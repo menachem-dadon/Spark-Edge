@@ -18,6 +18,7 @@
     "ggml/src/ggml-cpu/arch/x86/repack.cpp",
     "ggml/src/ggml-cpu/ggml-cpu.c",
     "ggml/src/ggml-cpu/ggml-cpu.cpp",
+    "ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp",
     "include/llama.h",
     "src/CMakeLists.txt",
     "src/llama-context.cpp",
@@ -41,6 +42,7 @@
     "tools/server/server-context.cpp",
     "tools/server/server-context.h",
     "tools/server/server-models.cpp",
+    "tools/server/server-models.h",
     "tools/server/server.cpp"
   ],
   "points": [
