@@ -1,11 +1,21 @@
 # Spark Edge: start here in a new conversation
 
-Updated 2026-08-31. This document replaces the need to reload the long research
+Updated 2026-12-06. This document replaces the need to reload the long research
 and implementation conversation. Verify `git status` before doing new work.
 
 For a separate Qwen3.8 Flash-Next research conversation, use the advisory
 [QWEN38_FLASH_NEXT_HANDOFF.md](QWEN38_FLASH_NEXT_HANDOFF.md). It carries forward
 earlier findings and open questions without prescribing the new design.
+
+## December 2026: where to start
+
+- Spark Edge 0.5.1-alpha runs on llama.cpp master `7258196bf` (2026-12-05), recorded in `UPSTREAM_BASE.txt`. Updater refs: backup `sparkmoe-backup/20261206-030942-31467e`, candidate branch `codex/upstream-20261206-030942-31467e`.
+- New upstream models: Qwen4-35B-A3B (PLE streaming, MTP sidecar), MiniCPM5-15B-A2.5B and Inkling 2 Mini. Only test slices are validated, see [TEST_SLICES.md](TEST_SLICES.md). The slices are in `C:\models\Spark-Edge-Tiny`. The full models are not validated on this 16 GB machine.
+- Next work: the master plan [UPGRADE_MASTER_PLAN_HE.md](UPGRADE_MASTER_PLAN_HE.md), roadmap 0.6 (section 15.2). It starts with R-01, E-01, E-02 and A-05, which change the manager in `tools/sparkmoe` and no upstream files.
+- Findings from this refresh for the plan:
+  - The per-layer cache divides the budget equally between layers. Layers with larger experts (Inkling's Q8_0 layers) raise the minimum for every layer. Sizing each layer by its expert bytes belongs in plan sections 8.3 and 8.6.
+  - A looped graph visits one layer under several graph layer ids. Paging now keys on the layer that owns the experts. ctest has no looped fixture yet; only the Inkling slice covers it.
+  - Upstream tests can stop compiling with MSVC between syncs (`test-mtmd-model.cpp` this time). The full Windows gate catches it.
 
 ## Decisions that must persist
 
@@ -15,12 +25,13 @@ earlier findings and open questions without prescribing the new design.
   no dropped/substituted experts, changed routing or reduced top-k.
 - Preserve per-layer caches, partial-layer paging, manual pinning, Hebrew Windows
   paths, full llama-server/OpenAI APIs, chat/control UI, settings, MTP and context UX.
-- Do not add Qwen3.8/Flash-Next support in a performance/maintenance task.
-  Generic bounded row streaming exists; no PLE graph adapter has been implemented.
+- `qwen4exp` (Qwen3.8-Flash-Next, Qwen4-35B-A3B) PLE streaming and MTP are
+  implemented; see `QWEN38_IMPLEMENTATION.md`.
 - Predictive prefetch is not shipped. A transition-predictor experiment was slower;
   its archived patch is not BMoE's hidden-state gate predictor.
-- No push, public release or PR has been authorized. Local merge to main was
-  explicitly requested after the user successfully installed 0.4.0-alpha.
+- Push, merge to main and replacing the installed version happen only when the
+  user asks, for each action. The December 2026 refresh was pushed at the user's
+  request. No PR or public release has been authorized.
 
 ## Current foundation
 
@@ -48,7 +59,7 @@ The original BMoE research is locally archived at
 Its alternate-backend recommendation was rejected by the user. Do not restart
 that architecture discussion. The mechanism findings remain useful.
 
-## Recommended next task: request latency tuning
+## Earlier task: request latency tuning (now part of the master plan)
 
 The user reports correct working inference but slow visible prefill. The installed
 0.4.0-alpha server was left running, with no settings changed. It used direct I/O,

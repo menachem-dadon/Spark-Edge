@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.5.1-alpha - 2026-12-06
+
+- Synchronized llama.cpp to master `7258196bf` (396 upstream commits). This adds Qwen4-35B-A3B (the `qwen4` tokenizer, chat template and parser, and the MTP hidden-norm fix), MiniCPM5 MoE, Inkling 2 updates and the new FP8/NVFP4 weight and input scales.
+- Explicit paging applies per-expert weight scales by the original expert ids. Expert input scales fail with an explicit error, because a paged slot cannot select them.
+- Looped models page their experts by the layer that owns them. Inkling 2 visits layers 6-17 three times per token under other graph layer ids; before this fix the second and third passes read unpaged expert memory and produced non-finite logits.
+- MTP with a microbatch smaller than the rollback window now uses sequence checkpoints instead of aborting, also without paging.
+- The Qwen PLE, checkpoint and MTP regression runs in ctest. It now trims the full-attention cells after a partial restore, as the server does.
+- Added `scripts/slice-gguf-remote.py` and `docs/TEST_SLICES.md`. Slices of Qwen4-35B-A3B, MiniCPM5-15B-A2.5B and Inkling 2 Mini pass full-logit paging parity.
+- `tests/test-mtmd-model.cpp` from upstream did not compile with MSVC (implicit lambda captures). Three constants are now `static constexpr`, which a lambda without captures can read.
+
 ## 0.2.0-alpha - 2026-07-13
 
 - Added launcher and chat settings for MTP, context size, batching, KV cache precision, prompt cache, context shift, and controlled server restart.

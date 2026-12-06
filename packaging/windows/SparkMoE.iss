@@ -3,10 +3,10 @@
 
 #define AppName "Spark Edge"
 #ifndef AppVersion
-#define AppVersion "0.5.0-alpha"
+#define AppVersion "0.5.1-alpha"
 #endif
 #ifndef SourceDir
-#define SourceDir "..\..\artifacts\release\spark-edge-0.5.0-alpha-windows-x64-avx2"
+#define SourceDir "..\..\artifacts\release\spark-edge-0.5.1-alpha-windows-x64-avx2"
 #endif
 #ifndef OutputDir
 #define OutputDir "..\..\artifacts\release"

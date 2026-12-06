@@ -178,6 +178,11 @@ bool paging_manager::handles_layer(int32_t layer) const {
     return index.has_layer(layer);
 }
 
+int32_t paging_manager::layer_of(const ggml_tensor * original) const {
+    const auto * descriptor = original ? index.find(original->name) : nullptr;
+    return descriptor && index.has_layer(descriptor->layer) ? descriptor->layer : -1;
+}
+
 bool paging_manager::set_expert_pinned(int32_t layer, int32_t expert, bool pinned) {
     if (!index.has_layer(layer)) {
         return false;

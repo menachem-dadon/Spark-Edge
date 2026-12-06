@@ -34,6 +34,7 @@
     "tests/CMakeLists.txt",
     "tests/test-chat.cpp",
     "tests/test-model-resolution.cpp",
+    "tests/test-mtmd-model.cpp",
     "tools/CMakeLists.txt",
     "tools/llama-bench/llama-bench.cpp",
     "tools/server/CMakeLists.txt",

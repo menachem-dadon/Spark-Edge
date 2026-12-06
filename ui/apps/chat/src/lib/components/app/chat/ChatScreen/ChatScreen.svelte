@@ -148,8 +148,9 @@
 			return false;
 		}
 
-		// Sending re-arms following: the reply streams in under the message.
-		stick.scrollToBottom();
+		// Sending re-arms following: the message glides to the top of the screen
+		// and the reply streams in under it.
+		stick.glideToBottom();
 
 		await chatStore.sendMessage(message, result?.extras);
 
@@ -257,10 +258,6 @@
 		}
 	}
 
-	async function handleSystemPromptAdd(draft: { message: string; files: ChatUploadedFile[] }) {
-		await chatStore.addSystemPrompt(draft);
-	}
-
 	$effect(() => {
 		stick.setEnabled(!settingsStore.config.disableAutoScroll);
 	});
@@ -290,7 +287,15 @@
 	<div
 		style:--chat-form-bottom-position={chatFormBottomPosition}
 		style:--chat-form-side-inset={chatFormSideInset}
-		class="chat-screen flex grow flex-col min-h-[calc(100dvh-1rem)] md:min-h-[calc(100dvh-var(--chat-tabs-offset,0px))] px-4 md:py-0 pt-(--page-top) pb-48 md:pb-4"
+		class={[
+			'chat-screen flex grow flex-col min-h-[calc(100dvh-1rem)] md:min-h-[calc(100dvh-var(--chat-tabs-offset,0px))] px-4 md:py-0 pt-(--page-top) pb-48',
+			// a chat's form row reaches the window's bottom (it pads itself, see ChatForm). By where
+			// the form is drawn, not by the route: that changes while the form is still in view
+			isFormCentered ? 'md:pb-4' : 'md:pb-0',
+			// the lifted form's row hangs below it; measured from the sticky form's place at the
+			// bottom, it would make an empty page scroll
+			isFormLifted && 'md:overflow-y-clip'
+		]}
 		ondragenter={dragAndDrop.dragHandlers.dragenter}
 		ondragleave={dragAndDrop.dragHandlers.dragleave}
 		ondragover={dragAndDrop.dragHandlers.dragover}
@@ -336,7 +341,7 @@
 			class={[
 				// moves between the centered and bottom positions with a fade (see moveForm), at
 				// the same height in the page, so the messages never shift
-				'pointer-events-none md:sticky fixed mt-auto max-md:z-10',
+				'group/chat-form-host pointer-events-none md:sticky fixed mt-auto max-md:z-10',
 				// a phone holds it in place on screen while the page is slid aside
 				deviceStore.isMobile && 'sidebar-reveal-pin-bottom',
 				// on a phone the expanded form is a sheet: flush with the screen's sides and bottom
@@ -353,10 +358,12 @@
 				isFormLifted && 'md:[--chat-form-drop:calc(50dvh-1rem-var(--chat-form-resting-height))]',
 				isFormLifted && !uiStore.isComposerExpanded
 					? 'md:bottom-[calc(var(--chat-form-drop)+1rem)]'
-					: 'md:bottom-4',
+					: // the row under the form reaches the bottom and pads itself (see ChatForm)
+						'md:bottom-0',
 				!isFormMoving &&
 					'transition-[left,right,bottom] duration-400 ease-[var(--chat-form-resize-ease,cubic-bezier(0.3,1.12,0.5,1))] max-md:transition-none motion-reduce:transition-none'
 			]}
+			data-chat-form-lifted={isFormLifted || undefined}
 		>
 			<ChatScreenGreeting
 				faded={uiStore.isComposerExpanded}
@@ -371,7 +378,7 @@
 			{/if}
 
 			<div class="pointer-events-none flex flex-col gap-6 items-center w-full">
-				{#if stick.farFromBottom && page.url.hash.includes(ROUTES.CHAT) && page.params.id}
+				{#if stick.farFromBottom && page.route.id === ROUTES.CHAT && page.params.id}
 					<ChatScreenActionScrollDown onclick={() => stick.scrollToBottom('smooth')} />
 				{/if}
 			</div>
@@ -386,7 +393,6 @@
 				onFileUpload={fileUpload.handleFileUpload}
 				onSend={handleSendMessage}
 				onStop={() => chatStore.stopGeneration()}
-				onSystemPromptAdd={handleSystemPromptAdd}
 			/>
 		</div>
 	</div>

@@ -12,7 +12,7 @@ Keep at least 110 GB free for the `UD-IQ4_XS` shards, the MTP sidecar and downlo
 
 ## What the integration does
 
-- Imports the pinned `qwen4exp` architecture and graph-split support recorded in `config/qwen38-integration.json`. This is a selective backport; it does not claim that Spark Edge is synchronized with current llama.cpp.
+- Uses the upstream `qwen4exp` architecture. Since the December 2026 refresh (`config/qwen38-integration.json`), Spark Edge follows upstream llama.cpp for this model instead of a selective backport.
 - Leaves all routed and shared experts intact. Routing, top-k, tensor quantization and reduction order are unchanged.
 - Keeps `per_layer_token_embd.weight` out of mmap and resident model buffers. Spark Edge computes the exact 64-bit n-gram hashes, reads the required IQ4_NL or Q5_0 rows through a bounded 4 KiB page cache, dequantizes only those rows to F32 and uploads the gathered input.
 - Uses a global hybrid expert budget. Only the active layer must retain its routed top-k floor; inactive layers can be reclaimed. This removes the previous requirement to retain a top-k floor in every routed layer.
@@ -21,6 +21,14 @@ Keep at least 110 GB free for the `UD-IQ4_XS` shards, the MTP sidecar and downlo
 - Accepts a Unicode model path and exposes PLE/MTP budgets plus the sidecar path through the Spark Edge manager and chat settings.
 
 The conversion script handles the target architecture only. It does not export the Qwen MTP head; use a published sidecar.
+
+## Qwen4-35B-A3B
+
+Qwen4-35B-A3B uses the same `qwen4exp` architecture: 40 layers, 256 routed experts (top 8) and one shared expert, a hashed n-gram (PLE) table on layer 2 and a separate one-layer MTP sidecar. The official `ggml-org/Qwen4-35B-A3B-GGUF` files need this refresh: they use the new `qwen4` pre-tokenizer and chat template.
+
+- The Q4_K_M model is 36 GB in three shards. Its `per_layer_token_embd.weight` is IQ4_NL, 11.5 GB, and Spark Edge streams it through the bounded PLE cache.
+- Pass the first shard as the model and `mtp-Qwen4-35B-A3B-*.gguf` as the draft model (`-md`) with `--spec-type draft-mtp`.
+- A 4-layer, 16-expert slice of the official Q4_K_M and Q4_0 MTP files passes full-logit parity in every paging mode, PLE cache eviction and greedy MTP on/off equality. See [test slices](TEST_SLICES.md). The full model is not validated on this machine.
 
 ## First full-model run
 

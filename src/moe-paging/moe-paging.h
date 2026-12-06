@@ -34,6 +34,8 @@ public:
     ggml_tensor * bind_device_pool(int32_t layer, const ggml_tensor * host);
     ggml_tensor * remap_ids(ggml_context * ctx, ggml_tensor * selected_experts, int32_t layer);
     bool handles_layer(int32_t layer) const;
+    // the paged layer that owns an expert tensor, or -1; a looped model visits one layer under several graph layer ids
+    int32_t layer_of(const ggml_tensor * original) const;
     bool set_expert_pinned(int32_t layer, int32_t expert, bool pinned);
     uint32_t max_safe_ubatch() const;
 

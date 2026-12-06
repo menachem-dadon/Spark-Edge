@@ -27,6 +27,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cache-mib", type=int, default=4096)
     parser.add_argument("--mtp", action="store_true", help="also require a successful built-in MTP run")
+    parser.add_argument("--draft-model", type=Path, help="MTP sidecar GGUF for models without a built-in MTP head")
     args = parser.parse_args()
     if not args.model.is_file():
         parser.error("model must already exist locally")
@@ -44,6 +45,8 @@ def main():
         if mtp:
             command += ["--spec-type", "draft-mtp", "--spec-draft-n-max", "3", "--spec-draft-ngl", "0",
                         "--spec-draft-threads", "4"]
+            if args.draft_model:
+                command += ["-md", str(args.draft_model.resolve())]
         log_path = args.output.with_suffix(".mtp.log" if mtp else ".normal.log")
         with log_path.open("wb") as log:
             env = {k: v for k, v in os.environ.items() if not k.startswith("LLAMA_ARG_")}
@@ -75,6 +78,9 @@ def main():
                 report["runs"].append({"mtp": mtp, "command": command, "config": config, "stats": stats,
                                        "content": result["content"], "timings": result["timings"]})
                 args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                if mtp:
+                    # greedy speculative decoding must not change the output
+                    assert result["content"] == report["runs"][0]["content"], "MTP changed the greedy output"
                 print(f"PASS real server mtp={mtp}: 12 tokens, active paging, {result['timings']}", flush=True)
             finally:
                 proc.terminate()

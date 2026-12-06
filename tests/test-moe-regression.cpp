@@ -202,6 +202,8 @@ static void qwen_fixture(const char * path, bool draft, ggml_type ple_type = GGM
     require(gguf_write_to_file(file.get(), path, false), "cannot write Qwen fixture");
 }
 
+static uint64_t g_real_cache_bytes = 512ull * 1024 * 1024;
+
 static std::vector<float> evaluate(const char * path, llama_moe_paging_mode mode, int layers = 0,
                                   llama_moe_io_mode io_mode = LLAMA_MOE_IO_MODE_BUFFERED, bool synthetic = true,
                                   bool hybrid = false, bool overlap = false, bool prefetch = false, uint32_t real_ubatch = 1,
@@ -221,7 +223,7 @@ static std::vector<float> evaluate(const char * path, llama_moe_paging_mode mode
     if (!synthetic) {
         params.n_ubatch = real_ubatch;
         params.moe_paging.n_slots = 0;
-        params.moe_paging.cache_bytes = 512ull * 1024 * 1024;
+        params.moe_paging.cache_bytes = g_real_cache_bytes;
     }
     params.moe_paging.n_layers = layers;
     params.moe_paging.io_mode = io_mode;
@@ -258,10 +260,10 @@ static std::vector<float> evaluate(const char * path, llama_moe_paging_mode mode
     for (int step = 0; step < 12; ++step) {
         if (hybrid && step == 3) {
             require(!llama_context_moe_paging_request_cache_resize(ctx, 1), "unsafe resize was accepted");
-            require(llama_context_moe_paging_request_cache_resize(ctx, synthetic ? 98304 : 448ull * 1024 * 1024), "safe shrink was rejected");
+            require(llama_context_moe_paging_request_cache_resize(ctx, synthetic ? 98304 : g_real_cache_bytes / 8 * 7), "safe shrink was rejected");
         }
         if (hybrid && step == 7) {
-            require(llama_context_moe_paging_request_cache_resize(ctx, synthetic ? 196608 : 512ull * 1024 * 1024), "safe grow was rejected");
+            require(llama_context_moe_paging_request_cache_resize(ctx, synthetic ? 196608 : g_real_cache_bytes), "safe grow was rejected");
         }
         const auto * row = llama_get_logits_ith(ctx, -1);
         require(row != nullptr, "missing logits");
@@ -274,7 +276,9 @@ static std::vector<float> evaluate(const char * path, llama_moe_paging_mode mode
         require(llama_decode(ctx, llama_batch_get_one(&next, 1)) == 0, "generation decode failed");
     }
     llama_moe_paging_stats stats{};
-    require(llama_context_moe_paging_get_stats(ctx, &stats) == paging, "paging enabled in the wrong mode");
+    const bool has_stats = llama_context_moe_paging_get_stats(ctx, &stats);
+    // PLE row streaming reports stats without expert paging
+    require(has_stats == paging || (has_stats && stats.ple_cache_bytes && !stats.cache_misses), "paging enabled in the wrong mode");
     if (paging) {
         require(stats.cache_committed_bytes && stats.resident_experts, "cache residency telemetry is empty");
         if (overlap) { require(stats.async_experts > 0, "async reads did not run"); }
@@ -338,12 +342,15 @@ static std::vector<float> qwen_evaluate(const char * path, bool paging, bool mtp
     std::vector<float> result;
     for (llama_token token : {70, 71, 2, 72, 73}) {
         const auto flags = LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY;
+        const llama_pos pos_max = llama_memory_seq_pos_max(llama_get_memory(ctx), 0);
         std::vector<uint8_t> state(llama_state_seq_get_size_ext(ctx, 0, flags));
         require(llama_state_seq_get_data_ext(ctx, state.data(), state.size(), 0, flags) == state.size(), "checkpoint save failed");
         require(llama_decode(ctx, llama_batch_get_one(&token, 1)) == 0, "Qwen continuation failed");
         const auto * row = llama_get_logits_ith(ctx, -1);
         std::vector<float> expected(row, row + 259);
         require(llama_state_seq_set_data_ext(ctx, state.data(), state.size(), 0, flags) == state.size(), "checkpoint restore failed");
+        // a partial state does not hold the full-attention cells: trim them as the server does
+        require(llama_memory_seq_rm(llama_get_memory(ctx), 0, pos_max + 1, -1), "checkpoint trim failed");
         require(llama_decode(ctx, llama_batch_get_one(&token, 1)) == 0, "Qwen replay failed");
         row = llama_get_logits_ith(ctx, -1);
         parity(expected, std::vector<float>(row, row + 259));
@@ -399,7 +406,8 @@ int main(int argc, char ** argv) {
             llama_backend_free();
             return 0;
         }
-        if (argc == 3 && std::string(argv[1]) == "--model") {
+        if ((argc == 3 || argc == 4) && std::string(argv[1]) == "--model") {
+            if (argc == 4) { g_real_cache_bytes = std::stoull(argv[3]) * 1024 * 1024; }
             const auto baseline = evaluate(argv[2], LLAMA_MOE_PAGING_MODE_OFF, 0, LLAMA_MOE_IO_MODE_BUFFERED, false);
             parity(baseline, evaluate(argv[2], LLAMA_MOE_PAGING_MODE_EXPLICIT, 0, LLAMA_MOE_IO_MODE_BUFFERED, false));
             parity(baseline, evaluate(argv[2], LLAMA_MOE_PAGING_MODE_EXPLICIT, 0, LLAMA_MOE_IO_MODE_DIRECT, false));
