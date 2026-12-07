@@ -11,7 +11,7 @@ earlier findings and open questions without prescribing the new design.
 
 - Spark Edge 0.5.1-alpha runs on llama.cpp master `7258196bf` (2026-12-05), recorded in `UPSTREAM_BASE.txt`. Updater refs: backup `sparkmoe-backup/20261206-030942-31467e`, candidate branch `codex/upstream-20261206-030942-31467e`.
 - New upstream models: Qwen4-35B-A3B (PLE streaming, MTP sidecar), MiniCPM5-15B-A2.5B and Inkling 2 Mini. Only test slices are validated, see [TEST_SLICES.md](TEST_SLICES.md). The slices are in `C:\models\Spark-Edge-Tiny`. The full models are not validated on this 16 GB machine.
-- Next work: the master plan [UPGRADE_MASTER_PLAN_HE.md](UPGRADE_MASTER_PLAN_HE.md), roadmap 0.6 (section 15.2). It starts with R-01, E-01, E-02 and A-05, which change the manager in `tools/sparkmoe` and no upstream files.
+- Next work: the master plan [UPGRADE_MASTER_PLAN_HE.md](UPGRADE_MASTER_PLAN_HE.md), roadmap 0.6 (section 15.2), done in waves. Read [UPGRADE_PROGRESS.md](UPGRADE_PROGRESS.md) first: it holds the wave order, the status of each backlog item and what was measured. Wave 0 added API contract tests in `tools/sparkmoe/tests`; strict `xfail` tests name the backlog item that makes them pass. The next wave is wave 1 (R-01, A-05, E-01, E-02), which changes the manager in `tools/sparkmoe` and no upstream files.
 - Findings from this refresh for the plan:
   - The per-layer cache divides the budget equally between layers. Layers with larger experts (Inkling's Q8_0 layers) raise the minimum for every layer. Sizing each layer by its expert bytes belongs in plan sections 8.3 and 8.6.
   - A looped graph visits one layer under several graph layer ids. Paging now keys on the layer that owns the experts. ctest has no looped fixture yet; only the Inkling slice covers it.
