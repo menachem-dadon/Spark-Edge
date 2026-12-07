@@ -294,6 +294,7 @@ public:
     void moe_paging_reset_stats();
     bool moe_paging_set_expert_pinned(int32_t layer, int32_t expert, bool pinned);
     bool moe_paging_request_cache_resize(uint64_t bytes);
+    bool moe_paging_apply_cache_resize();
 
 private:
     llm_graph_result * get_gf_res_prev();

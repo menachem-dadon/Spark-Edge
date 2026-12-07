@@ -27,6 +27,7 @@ const limits: Partial<Record<keyof SparkMoeModelProfile, [number, number]>> = {
 	batch_size: [1, 16384],
 	cache: [0, 2147483647],
 	cache_ram_mib: [-1, 1048576],
+	cache_reuse: [0, 65536],
 	ctx_checkpoints: [0, 128],
 	ctx_size: [0, 1048576],
 	inference_threads: [0, 128],
@@ -120,8 +121,9 @@ export class SparkMoeProfileStore {
 						) as Pick<ModelSettingsDraft, 'value' | 'saved' | 'revision'> | null;
 						if (stored && stored.value && stored.saved && Number.isInteger(stored.revision)) {
 							if (JSON.stringify(stored.value) !== JSON.stringify(response.profile)) {
-								draft.value = stored.value;
-								draft.saved = stored.saved;
+								// settings added by a newer version keep their saved values
+								draft.value = { ...response.profile, ...stored.value };
+								draft.saved = { ...response.profile, ...stored.saved };
 								draft.revision = stored.revision;
 								draft.error =
 									stored.revision === response.revision

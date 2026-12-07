@@ -247,3 +247,15 @@ bool llama_context_moe_paging_request_cache_resize(llama_context * ctx, uint64_t
 bool llama_context::moe_paging_request_cache_resize(uint64_t bytes) {
     return moe_paging && moe_paging->request_resize(bytes);
 }
+
+bool llama_context_moe_paging_apply_cache_resize(llama_context * ctx) {
+    return ctx && ctx->moe_paging_apply_cache_resize();
+}
+
+bool llama_context::moe_paging_apply_cache_resize() {
+    if (!moe_paging || !moe_paging->has_pending_resize()) { return false; }
+    synchronize();
+    const bool applied = moe_paging->apply_pending_resize();
+    cparams.n_ubatch = std::min(cparams.n_ubatch, moe_paging->max_safe_ubatch());
+    return applied;
+}

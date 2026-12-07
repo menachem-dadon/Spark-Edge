@@ -703,6 +703,9 @@ extern "C" {
     // Queue a hybrid-cache resize; applied before the next decode. False means unsupported/invalid.
     LLAMA_API bool llama_context_moe_paging_request_cache_resize(struct llama_context * ctx, uint64_t bytes);
 
+    // Apply a queued hybrid-cache resize now instead of before the next decode. Call between decodes. False when nothing was applied.
+    LLAMA_API bool llama_context_moe_paging_apply_cache_resize(struct llama_context * ctx);
+
     LLAMA_API bool llama_context_moe_paging_set_expert_pinned(
         struct llama_context * ctx,
         int32_t layer,

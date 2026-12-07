@@ -9,6 +9,7 @@
 #include "connections.h"
 #include "downloads.h"
 #include "engine-packages.h"
+#include "memory-measure.h"
 #include "ui.h"
 #include <nlohmann/json.hpp>
 
@@ -23,7 +24,9 @@
 #include <fstream>
 #include <iomanip>
 #include <iterator>
+#include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <sstream>
@@ -104,11 +107,12 @@ struct model_profile {
     int batch_size = 1024;
     int ubatch_size = 128;
     int parallel = 1;
-    int ctx_checkpoints = 4;
-    int cache_ram_mib = 0;
+    int ctx_checkpoints = 32;
+    int cache_ram_mib = 8192;
+    int cache_reuse = 256;
     std::string cache_type_k = "f16";
     std::string cache_type_v = "f16";
-    bool context_shift = true;
+    bool context_shift = false;
     std::string reasoning = "default";
     std::string speculative_types;
     bool mtp_enabled = false;
@@ -120,7 +124,12 @@ struct model_profile {
     int mtp_threads = 0;
     bool mtp_backend_sampling = true;
     json ngram_options = json::object();
+    // Not saved: whether the memory plan of a resolved profile came from a measurement of the model.
+    bool memory_measured = false;
 };
+
+// Settings saved before this revision hold the old defaults (context shift on, 4 checkpoints, no prompt cache).
+constexpr int defaults_revision = 2;
 
 struct app_state {
     std::mutex mutex;
@@ -133,7 +142,8 @@ struct app_state {
     std::map<std::string, model_profile> applied_profiles;
     std::map<std::string, uint64_t> profile_revisions;
     json library = json::array();
-    json application = {{"background_mode", false}, {"launch_at_login", false}, {"default_model", ""}, {"last_loaded_model", ""}, {"locale", "he"}, {"keepalive_seconds", 30}};
+    json application = {{"background_mode", false}, {"launch_at_login", false}, {"default_model", ""}, {"last_loaded_model", ""}, {"locale", "he"}, {"keepalive_seconds", 30}, {"power_saving_on_battery", false}};
+    std::unique_ptr<sparkmoe::memory_measurements> measurements;
     std::unordered_set<std::string> loaded_models;
     json last_model_status = json::array();
     std::string engine_id;
@@ -146,6 +156,9 @@ struct app_state {
     std::atomic<int> active_requests{0};
     std::map<std::string, int> model_requests;
     std::atomic<int> keepalive_seconds{30};
+    std::atomic<bool> power_saving_on_battery{false};
+    std::atomic<bool> on_battery{false};
+    std::atomic<bool> power_saving{false};
     std::atomic<bool> background_mode{false};
     std::atomic<bool> hebrew{true};
     std::function<void()> open_ui;
@@ -362,6 +375,7 @@ json profile_json(const model_profile & profile) {
         {"parallel", profile.parallel},
         {"ctx_checkpoints", profile.ctx_checkpoints},
         {"cache_ram_mib", profile.cache_ram_mib},
+        {"cache_reuse", profile.cache_reuse},
         {"cache_type_k", profile.cache_type_k},
         {"cache_type_v", profile.cache_type_v},
         {"context_shift", profile.context_shift},
@@ -405,6 +419,7 @@ model_profile profile_from_json(const json & input, const model_profile & base) 
     profile.parallel = input.value("parallel", profile.parallel);
     profile.ctx_checkpoints = input.value("ctx_checkpoints", profile.ctx_checkpoints);
     profile.cache_ram_mib = input.value("cache_ram_mib", profile.cache_ram_mib);
+    profile.cache_reuse = input.value("cache_reuse", profile.cache_reuse);
     profile.cache_type_k = input.value("cache_type_k", profile.cache_type_k);
     profile.cache_type_v = input.value("cache_type_v", profile.cache_type_v);
     profile.context_shift = input.value("context_shift", profile.context_shift);
@@ -545,7 +560,8 @@ void validate_profile(const model_profile & profile, bool validate_files = true)
     if (profile.ctx_size < 0 || profile.ctx_size > 1048576 || profile.batch_size < 1 ||
             profile.batch_size > 16384 || profile.ubatch_size < 1 || profile.ubatch_size > profile.batch_size ||
             profile.parallel < 1 || profile.parallel > 32 || profile.ctx_checkpoints < 0 ||
-            profile.ctx_checkpoints > 128 || profile.cache_ram_mib < -1 || profile.cache_ram_mib > 1048576) {
+            profile.ctx_checkpoints > 128 || profile.cache_ram_mib < -1 || profile.cache_ram_mib > 1048576 ||
+            profile.cache_reuse < 0 || profile.cache_reuse > 65536) {
         throw std::runtime_error("invalid context profile");
     }
     if (cache_types.count(profile.cache_type_k) == 0 || cache_types.count(profile.cache_type_v) == 0) {
@@ -589,6 +605,7 @@ void write_profile(std::ostream & output, const model_profile & profile) {
     output << "parallel = " << profile.parallel << '\n';
     output << "ctx-checkpoints = " << profile.ctx_checkpoints << '\n';
     output << "cache-ram = " << profile.cache_ram_mib << '\n';
+    output << "cache-reuse = " << profile.cache_reuse << '\n';
     output << "cache-type-k = " << profile.cache_type_k << '\n';
     output << "cache-type-v = " << profile.cache_type_v << '\n';
     output << "context-shift = " << (profile.context_shift ? "true" : "false") << '\n';
@@ -761,6 +778,7 @@ void save_config_locked(app_state & state) {
     if (state.configuration_read_only) throw std::runtime_error("These settings require a newer Spark Edge version. Install that version before saving changes.");
     const json root = {
         {"version", 2},
+        {"defaults_revision", defaults_revision},
         {"revision", state.revision},
         {"router", router_config_json(state.router)},
         {"default_profile", profile_json(state.default_profile)},
@@ -771,6 +789,15 @@ void save_config_locked(app_state & state) {
         {"application", state.application},
     };
     sparkmoe::atomic_write(state.config_path, root.dump(2) + '\n');
+}
+
+// Saved settings hold every field, so values left at an old default are dropped and the new default applies.
+void migrate_defaults(json & profile) {
+    if (!profile.is_object()) return;
+    const std::pair<const char *, json> old_defaults[] = {{"ctx_checkpoints", 4}, {"cache_ram_mib", 0}, {"context_shift", true}};
+    for (const auto & [key, value] : old_defaults) {
+        if (profile.contains(key) && profile[key] == value) profile.erase(key);
+    }
 }
 
 void load_config(app_state & state) {
@@ -787,8 +814,10 @@ void load_config(app_state & state) {
     const int version = root.value("version", 1);
     if (version > 2) throw std::runtime_error("Settings were created by a newer Spark Edge version.");
     router_config router = router_config_from_json(root.value("router", json::object()), state.router);
-    model_profile default_profile = profile_from_json(
-        root.value("default_profile", json::object()), state.default_profile);
+    const bool old_defaults = root.value("defaults_revision", 0) < defaults_revision;
+    json saved_default = root.value("default_profile", json::object());
+    if (old_defaults) migrate_defaults(saved_default);
+    model_profile default_profile = profile_from_json(saved_default, state.default_profile);
     if (version == 1) {
         default_profile.context_mode = "manual";
         default_profile.memory_mode = "manual";
@@ -802,9 +831,11 @@ void load_config(app_state & state) {
     validate_profile(default_profile, false);
     for (const auto & item : saved_profiles.items()) {
         validate_model_id(item.key());
-        model_profile profile = profile_from_json(item.value(), default_profile);
+        json saved = item.value();
+        if (old_defaults) migrate_defaults(saved);
+        model_profile profile = profile_from_json(saved, default_profile);
         validate_profile(profile, false);
-        profiles[item.key()] = version == 1 ? profile_json(profile) : item.value();
+        profiles[item.key()] = version == 1 ? profile_json(profile) : saved;
     }
     std::lock_guard<std::mutex> lock(state.mutex);
     state.router = router;
@@ -815,6 +846,7 @@ void load_config(app_state & state) {
     state.background_mode = state.application.value("background_mode", false);
     state.hebrew = state.application.value("locale", "he") == std::string("he");
     state.keepalive_seconds = state.application.value("keepalive_seconds", 30);
+    state.power_saving_on_battery = state.application.value("power_saving_on_battery", false);
     state.revision = root.value("revision", uint64_t(1));
     state.profile_revisions = root.value("profile_revisions", std::map<std::string, uint64_t>());
     state.removed_paths = root.value("removed_paths", std::unordered_set<std::string>());
@@ -873,10 +905,77 @@ void configure_initial_recommendation(app_state & state) {
     state.default_profile.ubatch_size = recommendation["ubatch_size"].get<int>();
 }
 
-json model_recommendation(const app_state & state, const std::string & id) {
+// llama-fit-params of the bundled engine. Engine packages share its llama.cpp version, so its CPU measurement holds for them.
+std::filesystem::path measurement_tool() {
+#if defined(_WIN32)
+    return executable_directory() / L"llama-fit-params.exe";
+#else
+    return executable_directory() / "llama-fit-params";
+#endif
+}
+
+sparkmoe::memory_measurement_request measurement_request(const std::string & model_path, const model_profile & profile) {
+    sparkmoe::memory_measurement_request request;
+    request.tool = measurement_tool();
+    request.model = native_path(model_path);
+    request.cache_type_k = profile.cache_type_k;
+    request.cache_type_v = profile.cache_type_v;
+    request.batch_size = profile.batch_size;
+    request.ubatch_size = profile.ubatch_size;
+    return request;
+}
+
+// The measurement that the memory plan of a model with its saved settings uses. Nullopt for models that cannot load.
+std::optional<sparkmoe::memory_measurement_request> measurement_request_locked(const app_state & state, const std::string & id) {
+    for (const auto & model : state.library) {
+        if (model["id"] != id) continue;
+        if (model.contains("error") || sparkmoe::is_draft_model(model) || !model_files_present(model)) return std::nullopt;
+        return measurement_request(model["path"].get<std::string>(), profile_from_json(recipe_locked(state, id), state.default_profile));
+    }
+    return std::nullopt;
+}
+
+// Measures a model unless a result is cached. The first time takes about two seconds: call without state.mutex.
+void measure_model(app_state & state, const std::string & id) {
+    std::optional<sparkmoe::memory_measurement_request> request;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        request = measurement_request_locked(state, id);
+    }
+    if (request && state.measurements) state.measurements->measure(*request);
+}
+
+// Measures the first model without a cached result. False when every model is measured.
+bool measure_next_model(app_state & state) {
+    std::optional<sparkmoe::memory_measurement_request> next;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (!state.measurements) return false;
+        for (const auto & model : state.library) {
+            const auto request = measurement_request_locked(state, model["id"].get<std::string>());
+            if (request && !state.measurements->known(*request)) {
+                next = request;
+                break;
+            }
+        }
+    }
+    if (!next) return false;
+    state.measurements->measure(*next);
+    return true;
+}
+
+// The memory plan of a model: context, expert cache, prompt cache and checkpoints. It uses a measurement of the model when one is cached, and an estimate from metadata otherwise.
+json model_recommendation(const app_state & state, const std::string & id, const model_profile & profile) {
+    constexpr uint64_t mib = 1048576;
     json result = recommendation_json();
     json metadata = json::object();
-    for (const auto & model : state.library) if (model["id"] == id) metadata = model.value("metadata", json::object());
+    std::string path;
+    for (const auto & model : state.library) {
+        if (model["id"] != id) continue;
+        metadata = model.value("metadata", json::object());
+        path = model.value("path", std::string());
+    }
+    const json overrides = state.overrides.count(id) ? state.overrides.at(id) : json::object();
     auto number = [&](const char * key, uint64_t fallback = 0) -> uint64_t {
         return metadata.contains(key) && metadata[key].is_number_integer() && metadata[key].get<int64_t>() > 0 ? metadata[key].get<uint64_t>() : fallback;
     };
@@ -884,30 +983,109 @@ json model_recommendation(const app_state & state, const std::string & id) {
     const uint64_t available = result["available_ram_mib"].get<uint64_t>();
     const uint64_t reserve = std::max<uint64_t>(1024, total / 8);
     const uint64_t budget = available > reserve ? available - reserve : 0;
-    const uint64_t resident = number("resident_bytes") / 1048576;
-    const uint64_t layers = number("block_count", 32);
-    const uint64_t heads = number("attention.head_count", 32);
-    const uint64_t kv_heads = number("attention.head_count_kv", heads);
-    const uint64_t dimension = number("embedding_length", 4096) / std::max<uint64_t>(1, heads);
-    const uint64_t kv_per_token = 2 * layers * kv_heads *
-        (number("attention.key_length", dimension) + number("attention.value_length", dimension));
-    uint64_t context = std::min<uint64_t>(8192, number("context_length", 4096));
-    const uint64_t free = budget > resident + 512 ? budget - resident - 512 : 0;
-    while (context > 512 && (context * kv_per_token / 1048576) > free / 2) context /= 2;
-    const uint64_t kv = context * kv_per_token / 1048576;
-    const uint64_t cache = std::max<uint64_t>(64, std::min<uint64_t>(8192, free > kv ? free - kv : 64));
+    const uint64_t resident = number("resident_bytes") / mib;
+    const uint64_t experts = (number("expert_bytes") + mib - 1) / mib;
+    const uint64_t trained = number("context_length", 4096);
+    const bool has_weights = metadata.contains("expert_bytes") && metadata.contains("resident_bytes");
+    const auto measured = path.empty() || !state.measurements ? std::nullopt : state.measurements->find(measurement_request(path, profile));
+    uint64_t kv_per_token = 0;
+    uint64_t state_mib = 0;
+    uint64_t compute = 512;
+    if (measured) {
+        kv_per_token = measured->kv_bytes_per_token;
+        state_mib = (measured->state_bytes + mib - 1) / mib;
+        // the measurement covers the compute buffers; the rest is runtime overhead
+        compute = (measured->compute_bytes + mib - 1) / mib + 256;
+    } else {
+        const uint64_t layers = number("block_count", 32);
+        const uint64_t heads = number("attention.head_count", 32);
+        const uint64_t kv_heads = number("attention.head_count_kv", heads);
+        const uint64_t dimension = number("embedding_length", 4096) / std::max<uint64_t>(1, heads);
+        kv_per_token = 2 * layers * kv_heads * (number("attention.key_length", dimension) + number("attention.value_length", dimension));
+    }
+    // The expert cache keeps at least twice the experts that one token reads, so lending memory never makes it thrash.
+    const uint64_t expert_count = number("expert_count");
+    const uint64_t expert_used = number("expert_used_count");
+    const uint64_t expert_floor = std::min(experts, std::max<uint64_t>(512,
+        expert_count && expert_used ? 2 * experts * expert_used / expert_count : experts / 16));
+    // memory for the context, the experts and the prompt cache
+    const uint64_t free = budget > resident + compute ? budget - resident - compute : 0;
+    const uint64_t full_free = free > experts ? free - experts : 0;
+    // A checkpoint copies the fixed state. In automatic memory mode checkpoints get at most an eighth of the free memory, and at least the two that each request makes.
+    uint64_t checkpoints = static_cast<uint64_t>(profile.ctx_checkpoints);
+    if (profile.memory_mode == "auto" && !overrides.contains("ctx_checkpoints") && state_mib > 0) {
+        checkpoints = std::min<uint64_t>(checkpoints, std::max<uint64_t>(2, free / 8 / state_mib));
+    }
+    const uint64_t checkpoint_mib = checkpoints * state_mib;
+    const auto kv_mib = [&](uint64_t context) { return (context * kv_per_token + mib - 1) / mib + state_mib; };
+    // a saved prompt holds its context and its checkpoints
+    const auto copy_mib = [&](uint64_t context) { return kv_mib(context) + checkpoint_mib; };
+    // the running context, plus one saved copy when the prompt cache cannot borrow from the expert cache
+    const auto context_mib = [&](uint64_t context, bool with_copy) {
+        return kv_mib(context) + checkpoint_mib + (with_copy ? copy_mib(context) : 0);
+    };
+    const auto largest = [&](uint64_t start, const std::function<bool(uint64_t)> & fits) {
+        uint64_t context = std::min(start, trained);
+        while (context > 4096 && !fits(context)) context = std::max<uint64_t>(4096, context / 2);
+        return context;
+    };
+    // only the hybrid expert cache can shrink while the model runs
+    const bool shared = profile.cache_policy == "hybrid";
+    bool fits_in_ram = profile.mode == "os" || profile.mode == "off";
+    if (profile.mode == "auto" && profile.slots == 0 && has_weights) {
+        fits_in_ram = experts == 0 || context_mib(std::min<uint64_t>(32768, trained), true) <= full_free;
+    }
+    uint64_t context = 0;
+    if (fits_in_ram) {
+        context = largest(131072, [&](uint64_t value) { return context_mib(value, true) <= full_free; });
+    } else {
+        // balanced: 64K while the context takes at most half of the free memory, 32K otherwise, and less only to keep the expert floor
+        context = largest(65536, [&](uint64_t value) { return value <= 32768 || context_mib(value, !shared) <= free / 2; });
+        context = largest(context, [&](uint64_t value) { return context_mib(value, !shared) + expert_floor <= free; });
+    }
+    const uint64_t loaded_context = profile.context_mode == "auto" ? context : profile.ctx_size > 0 ? static_cast<uint64_t>(profile.ctx_size) : trained;
+    const uint64_t kv = kv_mib(loaded_context);
+    const uint64_t copy = copy_mib(loaded_context);
+    const uint64_t room = fits_in_ram ? full_free : free;
+    const uint64_t left = room > kv + checkpoint_mib ? room - kv - checkpoint_mib : 0;
+    uint64_t cache = 0;
+    uint64_t prompt_cache = 0;
+    if (fits_in_ram) {
+        // no expert cache to share: the prompt cache takes what is left, up to the upstream default or one saved context
+        prompt_cache = std::min<uint64_t>(std::max<uint64_t>(8192, copy), left);
+        cache = std::max<uint64_t>(64, std::min<uint64_t>(8192, left));
+    } else if (shared) {
+        // The expert cache lends the prompt cache its memory while saved prompts need it (sparkmoe_share_prompt_cache), and holds it otherwise.
+        prompt_cache = std::min<uint64_t>(std::max<uint64_t>(8192, copy), left > expert_floor ? left - expert_floor : 0);
+        cache = std::max<uint64_t>(64, std::min<uint64_t>(left, 8192 + prompt_cache));
+    } else {
+        // the lru expert cache cannot shrink, so the prompt cache gets a fixed slice of at least one saved context
+        cache = std::max<uint64_t>(64, std::min<uint64_t>(8192, left > copy ? left - copy : 0));
+        prompt_cache = std::min<uint64_t>(std::max<uint64_t>(8192, copy), left > cache ? left - cache : 0);
+    }
+    const bool enough = fits_in_ram ? kv + checkpoint_mib <= full_free : kv + checkpoint_mib + expert_floor <= free;
     result["ctx_size"] = context;
     result["cache_mib"] = cache;
+    result["prompt_cache_mib"] = prompt_cache;
+    result["prompt_cache_shared"] = shared && !fits_in_ram;
+    result["ctx_checkpoints"] = checkpoints;
+    result["checkpoint_mib"] = state_mib;
     result["estimated_kv_mib"] = kv;
     result["resident_mib"] = resident;
-    result["expert_mib"] = (number("expert_bytes") + 1048575) / 1048576;
+    result["expert_mib"] = experts;
+    result["expert_floor_mib"] = expert_floor;
     result["kv_bytes_per_token"] = kv_per_token;
+    result["compute_mib"] = compute;
     result["memory_budget_mib"] = budget;
-    result["has_weight_estimate"] = metadata.contains("expert_bytes") && metadata.contains("resident_bytes");
+    result["has_weight_estimate"] = has_weights;
+    result["fits_in_ram"] = fits_in_ram;
+    result["agent_ready"] = loaded_context >= 32768;
     result["headroom_mib"] = reserve;
-    result["estimate"] = true;
-    result["memory_fit"] = budget > resident + kv + 512 ? "estimated" : "limited";
-    result["reason"] = budget > resident + kv + 512 ? "Based on model metadata and available memory." : "Available memory is limited. A smaller model or context may be needed.";
+    result["memory_source"] = measured ? "measured" : "estimated";
+    result["estimate"] = !measured;
+    result["memory_fit"] = !enough ? "limited" : measured ? "measured" : "estimated";
+    result["reason"] = !enough ? "Available memory is limited. A smaller model or context may be needed." :
+        measured ? "Based on a memory measurement of this model and the available memory." : "Based on model metadata and available memory.";
     result["supports_reasoning"] = metadata.value("supports_reasoning", json(nullptr));
     result["supports_mtp"] = metadata.value("supports_mtp", json(false));
     result["ubatch_size"] = std::min<uint64_t>(128, std::max<uint64_t>(2, free / 64));
@@ -916,21 +1094,20 @@ json model_recommendation(const app_state & state, const std::string & id) {
 
 model_profile resolved_profile(const app_state & state, const std::string & id) {
     model_profile profile = profile_from_json(recipe_locked(state, id), state.default_profile);
-    const json recommendation = model_recommendation(state, id);
+    const json recommendation = model_recommendation(state, id, profile);
+    const json overrides = state.overrides.count(id) ? state.overrides.at(id) : json::object();
     if (profile.context_mode == "auto") profile.ctx_size = recommendation["ctx_size"].get<int>();
-    if (profile.memory_mode == "auto") profile.cache = recommendation["cache_mib"].get<int>();
-    if (profile.mode == "auto" && profile.slots == 0 && recommendation["has_weight_estimate"].get<bool>()) {
-        const auto experts = recommendation["expert_mib"].get<uint64_t>();
-        const auto kv = static_cast<uint64_t>(profile.ctx_size) * recommendation["kv_bytes_per_token"].get<uint64_t>() / 1048576;
-        const auto weights = recommendation["resident_mib"].get<uint64_t>() + experts;
-        if (experts == 0 || weights + kv + 512 <= recommendation["memory_budget_mib"].get<uint64_t>()) {
-            profile.mode = "os";
-        }
+    if (profile.memory_mode == "auto") {
+        profile.cache = recommendation["cache_mib"].get<int>();
+        // a value the user set for this model wins
+        if (!overrides.contains("cache_ram_mib")) profile.cache_ram_mib = recommendation["prompt_cache_mib"].get<int>();
+        if (!overrides.contains("ctx_checkpoints")) profile.ctx_checkpoints = recommendation["ctx_checkpoints"].get<int>();
     }
-    if (profile.context_mode == "auto" && profile.memory_mode == "auto" &&
-            (!state.overrides.count(id) || !state.overrides.at(id).contains("ubatch_size"))) {
+    if (profile.mode == "auto" && recommendation["fits_in_ram"].get<bool>()) profile.mode = "os";
+    if (profile.context_mode == "auto" && profile.memory_mode == "auto" && !overrides.contains("ubatch_size")) {
         profile.ubatch_size = std::min(profile.batch_size, recommendation["ubatch_size"].get<int>());
     }
+    profile.memory_measured = recommendation["memory_source"] == "measured";
     return profile;
 }
 
@@ -939,7 +1116,7 @@ json model_profile_response(app_state & state, const std::string & requested) {
     const auto recipe = recipe_locked(state, id);
     const auto applied = state.applied_recipes.find(id);
     return {{"model", id}, {"is_override", state.overrides.count(id) != 0}, {"profile", recipe},
-        {"revision", state.profile_revisions[id]}, {"recommendation", model_recommendation(state, id)},
+        {"revision", state.profile_revisions[id]}, {"recommendation", model_recommendation(state, id, profile_from_json(recipe, state.default_profile))},
         {"applied_profile", state.applied_profiles.count(id) ? profile_json(state.applied_profiles.at(id)) : json(nullptr)},
         {"pending", applied != state.applied_recipes.end() && applied->second != recipe}};
 }
@@ -1266,6 +1443,41 @@ bool router_ready_locked(const app_state & state) {
     return response && response->status == 200;
 }
 
+#if defined(_WIN32)
+// Windows slows background processes on its own (EcoQoS). Spark Edge and its model processes run at full speed, unless the user allows power saving and the computer runs on battery.
+void apply_power_policy(app_state & state) {
+    SYSTEM_POWER_STATUS power{};
+    const bool on_battery = GetSystemPowerStatus(&power) && power.ACLineStatus == 0;
+    const bool saving = on_battery && state.power_saving_on_battery;
+    state.on_battery = on_battery;
+    state.power_saving = saving;
+    PROCESS_POWER_THROTTLING_STATE throttling{};
+    throttling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    throttling.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    throttling.StateMask = saving ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0;
+    SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling));
+    std::vector<DWORD> processes;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (!state.job) return;
+        // the router and every model process it starts stay in its job
+        std::vector<char> buffer(sizeof(JOBOBJECT_BASIC_PROCESS_ID_LIST) + 255 * sizeof(ULONG_PTR));
+        auto list = reinterpret_cast<JOBOBJECT_BASIC_PROCESS_ID_LIST *>(buffer.data());
+        if (!QueryInformationJobObject(state.job, JobObjectBasicProcessIdList, list, static_cast<DWORD>(buffer.size()), nullptr) &&
+                GetLastError() != ERROR_MORE_DATA) {
+            return;
+        }
+        for (DWORD i = 0; i < list->NumberOfProcessIdsInList; ++i) processes.push_back(static_cast<DWORD>(list->ProcessIdList[i]));
+    }
+    for (const DWORD id : processes) {
+        HANDLE process = OpenProcess(PROCESS_SET_INFORMATION, FALSE, id);
+        if (!process) continue;
+        SetProcessInformation(process, ProcessPowerThrottling, &throttling, sizeof(throttling));
+        CloseHandle(process);
+    }
+}
+#endif
+
 json status_json(app_state & state) {
     std::lock_guard<std::mutex> lock(state.mutex);
     const bool running = process_running_locked(state);
@@ -1289,6 +1501,8 @@ json status_json(app_state & state) {
         {"last_exit_code", state.has_exit_code ? json(state.last_exit_code) : json(nullptr)},
         {"log_session", state.log_session},
         {"config", router_config_json(state.router)},
+        {"power", {{"on_battery", state.on_battery.load()}, {"saving_on_battery", state.power_saving_on_battery.load()},
+            {"saving", state.power_saving.load()}}},
 #if defined(_WIN32)
         {"pid", state.pid},
 #else
@@ -1899,21 +2113,26 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
     const auto status = model_status(router_models(router.port), id);
     const bool running = status == "loaded" || status == "loading" || status == "sleeping";
     if (mode == prepare_mode::request && !running && !router.models_autoload) throw sparkmoe::spark_error("SE-REQ-AUTOLOAD-DISABLED");
+    if (!running) measure_model(state, id);
     bool pending;
+    bool remeasured;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
         pending = !state.applied_recipes.count(id) || state.applied_recipes.at(id) != recipe_locked(state, id);
+        // A model that is not running loads with its measured memory plan. Only its own preset section changes, so running models are untouched.
+        remeasured = !pending && !running && !state.applied_profiles.at(id).memory_measured && resolved_profile(state, id).memory_measured;
     }
     if (running && (mode != prepare_mode::apply || !pending)) return true;
-    if (mode == prepare_mode::request && !pending) return true;
+    if (mode == prepare_mode::request && !pending && !remeasured) return true;
     // Loading a model with its applied settings leaves the other models alone. Applying new settings reloads the presets, which restarts every running model whose preset changed, including through [*].
     if (pending && state.active_requests > 0) {
         if (mode == prepare_mode::request) return false;
         throw sparkmoe::spark_error("SE-BUSY-ACTIVE-REQUESTS");
     }
+    const bool rewrite = pending || remeasured;
     std::map<std::string, model_profile> previous_profiles;
     std::map<std::string, json> previous_recipes;
-    if (pending) {
+    if (rewrite) {
         std::lock_guard<std::mutex> lock(state.mutex);
         previous_profiles = state.applied_profiles;
         previous_recipes = state.applied_recipes;
@@ -1923,9 +2142,9 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
         catch (...) { state.applied_profiles = previous_profiles; state.applied_recipes = previous_recipes; throw; }
     }
     try {
-        if (pending && !reload_router_models(router)) throw sparkmoe::spark_error("SE-ENGINE-ERROR", "The model server could not read the saved settings.");
+        if (rewrite && !reload_router_models(router)) throw sparkmoe::spark_error("SE-ENGINE-ERROR", "The model server could not read the saved settings.");
         if (mode == prepare_mode::request) return true;
-        const auto load_status = pending ? model_status(router_models(router.port), id) : status;
+        const auto load_status = rewrite ? model_status(router_models(router.port), id) : status;
         if (load_status == "unloaded" || load_status == "failed") {
             const auto response = client.Post("/models/load", json({{"model", id}}).dump(), "application/json");
             if (!response) throw sparkmoe::spark_error("SE-ENGINE-UNAVAILABLE");
@@ -1935,7 +2154,7 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
             }
         }
     } catch (...) {
-        if (pending) {
+        if (rewrite) {
             std::lock_guard<std::mutex> lock(state.mutex);
             state.applied_profiles = previous_profiles;
             state.applied_recipes = previous_recipes;
@@ -2022,6 +2241,7 @@ int run_manager() {
     state.preset_path = state.data_directory / "model-profiles.ini";
     state.logs_directory = state.data_directory / "logs";
     std::filesystem::create_directories(state.logs_directory);
+    state.measurements = std::make_unique<sparkmoe::memory_measurements>(state.data_directory / "memory-measurements.json");
     configure_initial_recommendation(state);
     try {
         load_config(state);
@@ -2236,7 +2456,10 @@ int run_manager() {
                 library_response_locked(state);
                 for (auto model : state.library) {
                     if (!model.value("available", false)) continue;
-                    model["context_length"] = resolved_profile(state, model["id"].get<std::string>()).ctx_size;
+                    const auto id = model["id"].get<std::string>();
+                    const auto applied = state.applied_profiles.find(id);
+                    // the context the model loads with, as agents must not send more
+                    model["context_length"] = applied != state.applied_profiles.end() ? applied->second.ctx_size : resolved_profile(state, id).ctx_size;
                     model["supports_tools"] = model.value("metadata", json::object()).value("supports_tools", json(nullptr));
                     context.models.push_back(model);
                 }
@@ -2442,7 +2665,7 @@ int run_manager() {
             for (const auto & field : input.items()) {
                 if (field.key() == "revision") {
                     if (field.value() != state.revision) { json_response(response, {{"error", "Settings changed in another window."}}, 409); return; }
-                } else if (field.key() == "background_mode" || field.key() == "launch_at_login") next[field.key()] = field.value().get<bool>();
+                } else if (field.key() == "background_mode" || field.key() == "launch_at_login" || field.key() == "power_saving_on_battery") next[field.key()] = field.value().get<bool>();
                 else if (field.key() == "locale") {
                     const auto locale = field.value().get<std::string>();
                     if (locale != "he" && locale != "en") throw std::runtime_error("Choose Hebrew or English.");
@@ -2487,6 +2710,7 @@ int run_manager() {
             state.background_mode = next.value("background_mode", false);
             state.hebrew = next.value("locale", "he") == std::string("he");
             state.keepalive_seconds = next.value("keepalive_seconds", 30);
+            state.power_saving_on_battery = next.value("power_saving_on_battery", false);
             next["revision"] = state.revision;
             json_response(response, next);
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
@@ -2789,6 +3013,8 @@ int run_manager() {
         auto indexed = std::move(initial_files);
         auto previous = indexed;
         std::string last_error;
+        // every model is measured for the settings of this revision
+        uint64_t measured_revision = 0;
         std::unique_lock<std::mutex> wait(watcher_mutex);
         while (!watcher_wakeup.wait_for(wait, std::chrono::seconds(1), [&]() { return stop_watcher; })) {
             wait.unlock();
@@ -2810,6 +3036,13 @@ int run_manager() {
                     last_error.clear();
                 }
                 previous = std::move(files);
+#if defined(_WIN32)
+                apply_power_policy(state);
+#endif
+                // Measure one model per tick while no request runs, so model settings show measured plans before the first load.
+                uint64_t revision;
+                { std::lock_guard<std::mutex> lock(state.mutex); revision = state.revision; }
+                if (state.active_requests == 0 && revision != measured_revision && !measure_next_model(state)) measured_revision = revision;
             } catch (const std::exception & error) {
                 if (last_error != error.what()) append_log(state, std::string("Model folder refresh failed: ") + error.what());
                 last_error = error.what();

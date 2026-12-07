@@ -3,6 +3,7 @@
 #include "server-common.h"
 #include "server-task.h"
 
+#include <functional>
 #include <list>
 #include <memory>
 #include <vector>
@@ -90,6 +91,9 @@ struct server_prompt_cache {
 
     // in tokens, 0 = no limit
     size_t limit_tokens = 0;
+
+    // called with the cache size in bytes before an entry is allocated (the planned size) and after entries are removed
+    std::function<void(size_t)> on_resize;
 
     size_t size() const;
 

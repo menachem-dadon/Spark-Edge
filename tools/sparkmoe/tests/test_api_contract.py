@@ -10,11 +10,19 @@ and the marker must be removed.
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+import ctypes
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import time
+import urllib.parse
 
 import pytest
 
-from harness import parse_sse, sse_events
+from harness import Manager, parse_sse, sse_events, wait_until
 
 SYSTEM = "You are a contract test agent. Answer briefly. " * 2
 OTHER_SYSTEM = "Write a short title for this chat. Use few words. " * 2
@@ -47,6 +55,20 @@ def body_of(response):
 
 def cached_ratio(usage):
     return usage["prompt_tokens_details"]["cached_tokens"] / usage["prompt_tokens"]
+
+
+def for_model(route, model):
+    return route + "?" + urllib.parse.urlencode({"model": model})
+
+
+def engine_config(manager, model):
+    return manager.api("GET", for_model("/sparkmoe/v1/config", model))
+
+
+def save_profile(manager, model, **changes):
+    """Save only these fields, as the settings screen does, so the other fields keep following the defaults."""
+    revision = manager.api("GET", for_model("/api/model-profile", model))["revision"]
+    manager.api("POST", "/api/model-profile", {"model": model, "profile": changes, "revision": revision})
 
 
 def tokens_for(manager, model, seconds):
@@ -291,15 +313,151 @@ def test_long_request_does_not_block_other_model(manager, models):
     assert not blocked, f"the request to the other model waited {elapsed:.1f} s, until the long request ended"
 
 
-# Target contract: plan sections 9.3 and 9.9.
+# Defaults for chat and agents (wave 2: A-01, A-02, A-03, P-03).
 
-@target("A-02", "cache-ram is 0, so a request with another prompt evicts the agent prompt from the only slot")
 def test_agent_prompt_survives_background_request(manager, models):
+    """A request with another prompt, such as a title, moves the agent prompt to the prompt cache instead of dropping it."""
     chat(manager, models.agent)
     chat(manager, models.agent, system=OTHER_SYSTEM)
     usage = chat(manager, models.agent).json()["usage"]
     assert cached_ratio(usage) >= 0.9
 
+
+def test_chat_and_agent_defaults_reach_the_engine(manager, models):
+    config = engine_config(manager, models.agent)
+    assert config["context_shift"] is False
+    assert config["ctx_checkpoints"] == 32
+    assert config["cache_ram_mib"] == 8192
+    assert config["cache_reuse"] == 256
+    assert (config["cache_type_k"], config["cache_type_v"]) == ("f16", "f16")
+
+
+def test_speed_script_reports_with_provenance(manager, models, tmp_path):
+    """scripts/measure-speed.py (P-01), on sizes that fit the 256-token fixtures."""
+    output = tmp_path / "speed.json"
+    script = Path(__file__).resolve().parents[3] / "scripts" / "measure-speed.py"
+    run = subprocess.run([sys.executable, str(script), "--base-url", manager.base, "--model", models.agent, "--repeat", "2",
+                          "--pp", "8", "--tg", "8", "--agent-prefix", "10", "--output", str(output)],
+                         timeout=300, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["schema"] == "spark-edge-speed/1"
+    assert report["provenance"]["upstream_commit"] and report["provenance"]["engine_settings"]["context_shift"] is False
+    results = report["results"]
+    assert results["pp8"]["prompt_per_second"]["median"] > 0 and len(results["pp8"]["runs"]) == 2
+    assert results["tg8"]["generation_per_second"]["median"] > 0
+    assert results["warm8"]["cached_ratio"]["median"] >= 0.5
+    # the background request does not push the agent prefix out of the cache (A-02)
+    assert results["agent"]["after_background_cached_ratio"]["median"] >= 0.5
+
+
+def test_settings_reject_invalid_cache_reuse(manager, models):
+    revision = manager.api("GET", for_model("/api/model-profile", models.agent))["revision"]
+    response = manager.call("POST", "/api/model-profile", {"model": models.agent, "profile": {"cache_reuse": -1}, "revision": revision})
+    assert response.status_code == 400
+
+
+def test_power_saving_on_battery_is_off_by_default(manager):
+    power = manager.api("GET", "/api/status")["power"]
+    assert power["saving_on_battery"] is False and power["saving"] is False
+    assert isinstance(power["on_battery"], bool)
+    assert manager.api("GET", "/api/application")["power_saving_on_battery"] is False
+    assert manager.call("POST", "/api/application", {"power_saving_on_battery": "yes"}).status_code == 400
+    manager.api("POST", "/api/application", {"power_saving_on_battery": True})
+    try:
+        assert manager.api("GET", "/api/status")["power"]["saving_on_battery"] is True
+    finally:
+        manager.api("POST", "/api/application", {"power_saving_on_battery": False})
+
+
+@pytest.mark.skipif(os.name != "nt" or sys.getwindowsversion().build < 22000,
+                    reason="Windows reports power throttling (EcoQoS) from Windows 11")
+def test_engine_runs_at_full_speed(manager):
+    """Windows must not slow the model server down in the background (EcoQoS): its throttling is turned off explicitly."""
+
+    class Throttling(ctypes.Structure):
+        _fields_ = [("version", ctypes.c_ulong), ("control_mask", ctypes.c_ulong), ("state_mask", ctypes.c_ulong)]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    process_query_information, process_power_throttling, execution_speed = 0x0400, 4, 1
+    handle = kernel32.OpenProcess(process_query_information, False, manager.api("GET", "/api/status")["pid"])
+    assert handle, ctypes.get_last_error()
+    try:
+        state = Throttling(1, 0, 0)
+
+        def query():
+            return kernel32.GetProcessInformation(ctypes.c_void_p(handle), process_power_throttling, ctypes.byref(state), ctypes.sizeof(state))
+
+        assert query(), ctypes.get_last_error()
+        wait_until(lambda: query() and state.control_mask & execution_speed and not state.state_mask & execution_speed, 5,
+                   "the model server opts out of power throttling")
+    finally:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+
+
+def test_old_defaults_move_to_new_defaults(manager, models):
+    """Settings saved by 0.5 hold the old defaults in every field: values left at them follow the new defaults, other values stay."""
+    model = "migrated-model"
+    with tempfile.TemporaryDirectory(prefix="spark-edge-migration-", ignore_cleanup_errors=True) as folder:
+        state = Path(folder) / "state"
+        state.mkdir()
+        old = {"ctx_checkpoints": 4, "cache_ram_mib": 0, "context_shift": True}
+        config = {"version": 2, "revision": 1, "default_profile": {**old, "ctx_size": 8192},
+                  "profiles": {model: {**old, "cache_ram_mib": 512}}, "application": {"locale": "en"}}
+        (state / "config.json").write_text(json.dumps(config), encoding="utf-8")
+        (Path(folder) / "models").mkdir()
+        old_manager = Manager(manager.bin_dir, state, Path(folder) / "manager.log")
+        try:
+            old_manager.start(Path(folder) / "models")
+            profile = old_manager.api("GET", for_model("/api/model-profile", model))["profile"]
+        finally:
+            old_manager.stop()
+        saved = json.loads((state / "config.json").read_text(encoding="utf-8"))
+    assert (profile["ctx_checkpoints"], profile["context_shift"], profile["ctx_size"]) == (32, False, 8192)
+    assert profile["cache_ram_mib"] == 512
+    assert saved["defaults_revision"] == 2
+
+
+# Memory plans from a measurement (A-01) and the prompt cache sharing the hybrid expert cache (A-02). These load a third model, so they run last.
+
+@pytest.fixture
+def moe_model(manager, models):
+    yield models.moe
+    manager.call("POST", "/models/unload", {"model": models.moe})
+
+
+def test_measured_memory_plan_reaches_the_engine(manager, moe_model):
+    save_profile(manager, moe_model, mode="explicit", context_mode="manual", ctx_size=256, memory_mode="auto",
+                 slots=0, io_threads=2, inference_threads=2, batch_size=4, ubatch_size=4)
+    manager.load(moe_model)
+    response = manager.api("GET", for_model("/api/model-profile", moe_model))
+    plan, applied = response["recommendation"], response["applied_profile"]
+    assert plan["memory_source"] == "measured" and plan["kv_bytes_per_token"] > 0
+    assert plan["agent_ready"] is False, "a 256-token context is too small for agents"
+    # the sizes depend on the free memory of this computer; the engine must get the plan of the load
+    config = engine_config(manager, moe_model)
+    assert config["cache_ram_mib"] == applied["cache_ram_mib"] >= 0
+    assert config["ctx_checkpoints"] == applied["ctx_checkpoints"] > 0
+    assert config["cache_bytes"] == applied["cache"] * 2**20
+
+
+def test_prompt_cache_borrows_from_hybrid_expert_cache(manager, moe_model):
+    save_profile(manager, moe_model, mode="explicit", context_mode="manual", ctx_size=256, memory_mode="manual", cache=64,
+                 cache_policy="hybrid", slots=0, io_threads=2, inference_threads=2, batch_size=4, ubatch_size=4)
+    manager.api("POST", "/api/model-apply", {"model": moe_model})
+    manager.load(moe_model)
+    paging = manager.api("GET", for_model("/sparkmoe/v1/paging", moe_model))
+    assert paging["cache_limit_bytes"] == 64 * 2**20
+    chat(manager, moe_model)
+    chat(manager, moe_model, system=OTHER_SYSTEM)
+    paging = manager.api("GET", for_model("/sparkmoe/v1/paging", moe_model))
+    # one saved prompt borrows a whole 32 MiB step
+    assert paging["cache_limit_bytes"] == 32 * 2**20 and paging["resize_failures"] == 0
+    assert cached_ratio(chat(manager, moe_model).json()["usage"]) >= 0.9
+
+
+# Target contract: plan section 9.9.
 
 @target("A-10", "the Claude Code connector does not set CLAUDE_CODE_ATTRIBUTION_HEADER=0")
 def test_claude_code_preview_disables_attribution_header(manager, models):

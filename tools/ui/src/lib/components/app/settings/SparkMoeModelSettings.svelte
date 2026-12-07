@@ -99,7 +99,12 @@
 			fields: [
 				{ key: 'slots', label: 'Expert slots per layer (0 = automatic)', min: 0 },
 				{ key: 'cache_policy', label: 'Cache policy', options: ['lru', 'hybrid'] },
-				{ key: 'cache_ram_mib', label: 'Resident cache reserve (MiB, -1 = automatic)', min: -1 },
+				{
+					key: 'cache_ram_mib',
+					label: 'Prompt cache in RAM (MiB, 0 = off, -1 = no limit)',
+					min: -1,
+					help: 'In automatic memory mode Spark Edge sizes this from free memory, unless you change it for this model.'
+				},
 				{
 					key: 'dense_residency',
 					label: 'Dense and shared weights',
@@ -116,8 +121,20 @@
 			title: 'Context and batching',
 			description: 'Larger context and batches can increase memory use.',
 			fields: [
-				{ key: 'context_shift', label: 'Allow context shifting', type: 'boolean' },
-				{ key: 'ctx_checkpoints', label: 'Context checkpoints', min: 0, max: 128 },
+				{
+					key: 'context_shift',
+					label: 'Allow context shifting',
+					type: 'boolean',
+					help: 'When off, a full context returns a clear error instead of silently dropping earlier messages.'
+				},
+				{ key: 'ctx_checkpoints', label: 'Context checkpoints', min: 0, max: 128, help: 'In automatic memory mode Spark Edge sizes this from free memory, unless you change it for this model.' },
+				{
+					key: 'cache_reuse',
+					label: 'Reuse cached chunks (minimum tokens, 0 = off)',
+					min: 0,
+					max: 65536,
+					help: 'Reuses matching parts of an edited conversation. Hybrid and multimodal models turn this off on their own.'
+				},
 				{ key: 'cache_type_k', label: 'Key cache type', options: cacheTypes },
 				{ key: 'cache_type_v', label: 'Value cache type', options: cacheTypes },
 				{ key: 'batch_size', label: 'Batch size', min: 1, max: 16384 },

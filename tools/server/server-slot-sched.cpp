@@ -133,6 +133,10 @@ server_prompt_cache_state * server_prompt_cache::alloc(const server_prompt & pro
     common_state_data state_data_tgt;
     common_state_data state_data_dft;
 
+    if (on_resize) {
+        on_resize(size() + state_size_new);
+    }
+
     // check if we can allocate enough memory for the new state
     try {
         state_data_tgt.resize(state_size_tgt);
@@ -268,6 +272,10 @@ bool server_prompt_cache::load(server_prompt & prompt, const server_tokens & tok
 
         states.erase(it_best);
 
+        if (on_resize) {
+            on_resize(size());
+        }
+
         SRV_TRC("slot %d: prompt cache restore took %.2f ms\n", id_slot, (ggml_time_us() - t_start) / 1000.0);
     }
 
@@ -296,6 +304,10 @@ void server_prompt_cache::update() {
 
             states.pop_front();
         }
+    }
+
+    if (on_resize) {
+        on_resize(size());
     }
 
     SRV_TRC(" - cache state: %zu prompts, %.3f MiB (limits: %.3f MiB, %zu tokens, %zu est)\n",

@@ -299,14 +299,16 @@ bool paging_manager::request_resize(uint64_t bytes) {
 
 bool paging_manager::has_pending_resize() const { return pending_resize.load() != 0; }
 
-void paging_manager::apply_pending_resize() {
+bool paging_manager::apply_pending_resize() {
     const uint64_t bytes = pending_resize.exchange(0);
-    if (!bytes || !budget) { return; }
+    if (!bytes || !budget) { return false; }
     budget->release_active();
     if (!budget->resize(bytes)) {
         ++resize_failures;
         LLAMA_LOG_WARN("MoE paging: resize rejected by pinned/active expert or per-layer floor constraints\n");
+        return false;
     }
+    return true;
 }
 
 void paging_manager::reset_stats() {

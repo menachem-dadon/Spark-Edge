@@ -102,7 +102,7 @@ if ($LASTEXITCODE) { throw "CMake configure failed with exit code $LASTEXITCODE"
 $buildArgs = @('--build', $cmakeBuildRoot, '--config', 'Release', '--parallel', $Jobs)
 if ($EngineOnly) {
     $buildArgs += @('--target', 'llama-server')
-    if ($RunTests) { $buildArgs += @('test-moe-regression', 'test-moe-paging', 'test-sparkmoe-api-errors') }
+    if ($RunTests) { $buildArgs += @('test-moe-regression', 'test-moe-paging', 'test-sparkmoe-api-errors', 'test-sparkmoe-memory-measure') }
 }
 & cmake @buildArgs
 if ($LASTEXITCODE) { throw "Build failed with exit code $LASTEXITCODE" }

@@ -113,6 +113,7 @@ describe('autosave isolation and failures', () => {
 			cache: 2048,
 			cache_policy: 'lru',
 			cache_ram_mib: 0,
+			cache_reuse: 256,
 			cache_type_k: 'f16',
 			cache_type_v: 'f16',
 			context_shift: true,

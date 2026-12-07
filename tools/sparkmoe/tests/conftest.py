@@ -14,6 +14,8 @@ from harness import Manager, generate_fixtures  # noqa: E402
 
 AGENT_MODEL = "test-sharded"
 LOAD_MODEL = "test-dense-regression"
+# Loaded only by the last tests, which change its memory settings.
+MOE_MODEL = "test-moe-regression"
 
 
 def pytest_addoption(parser):
@@ -39,7 +41,7 @@ def manager(request):
         try:
             instance.start(models, models_max=2)
             ids = {model["id"] for model in instance.api("GET", "/models")["data"]}
-            assert {AGENT_MODEL, LOAD_MODEL} <= ids, f"fixtures missing from the library: {sorted(ids)}"
+            assert {AGENT_MODEL, LOAD_MODEL, MOE_MODEL} <= ids, f"fixtures missing from the library: {sorted(ids)}"
             # The fixtures are trained for 256 tokens and tokenize about one token per character.
             common = dict(context_mode="manual", memory_mode="manual", inference_threads=2, ctx_size=256, parallel=1)
             instance.configure(AGENT_MODEL, mode="explicit", cache=1, slots=4, io_threads=2,
@@ -55,4 +57,4 @@ def manager(request):
 
 @pytest.fixture(scope="session")
 def models():
-    return SimpleNamespace(agent=AGENT_MODEL, load=LOAD_MODEL)
+    return SimpleNamespace(agent=AGENT_MODEL, load=LOAD_MODEL, moe=MOE_MODEL)

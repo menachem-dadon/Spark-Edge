@@ -111,6 +111,10 @@ json sparkmoe_config_json(const common_params & params, const llama_context * co
             {"effective_ubatch_size", llama_n_ubatch(context)},
             {"parallel", params.n_parallel},
             {"context_shift", params.ctx_shift},
+            {"ctx_checkpoints", params.n_ctx_checkpoints},
+            {"checkpoint_min_step", params.checkpoint_min_step},
+            {"cache_ram_mib", params.cache_ram_mib},
+            {"cache_reuse", params.n_cache_reuse},
             {"cache_type_k", ggml_type_name(params.cache_type_k)},
             {"cache_type_v", ggml_type_name(params.cache_type_v)},
             {"mtp_enabled", mtp_enabled},
@@ -122,6 +126,26 @@ json sparkmoe_config_json(const common_params & params, const llama_context * co
         };
 }
 
+void sparkmoe_share_prompt_cache(llama_context * context, const common_params & params, size_t prompt_cache_bytes) {
+    const auto & paging = params.moe_paging;
+    llama_moe_paging_stats stats{};
+    if (!context || paging.cache_policy != LLAMA_MOE_CACHE_HYBRID || paging.cache_bytes == 0 ||
+            !llama_context_moe_paging_get_stats(context, &stats)) {
+        return;
+    }
+    // whole 32 MiB steps, so small prompts do not resize the expert cache on every request
+    const uint64_t step = 32ull << 20;
+    const uint64_t lent = std::min<uint64_t>(paging.cache_bytes, (prompt_cache_bytes + step - 1) / step * step);
+    const uint64_t target = paging.cache_bytes - lent;
+    if (stats.cache_limit_bytes == target) {
+        return;
+    }
+    if (!llama_context_moe_paging_request_cache_resize(context, target) || !llama_context_moe_paging_apply_cache_resize(context)) {
+        SRV_WRN("the expert cache cannot shrink to %.0f MiB for the prompt cache\n", target / (1024.0 * 1024.0));
+        return;
+    }
+    SRV_INF("expert cache limit %.0f MiB, %.0f MiB lent to the prompt cache\n", target / (1024.0 * 1024.0), lent / (1024.0 * 1024.0));
+}
 
 void server_routes::init_sparkmoe_routes(std::function<server_http_res_ptr()> make_response) {
     this->post_sparkmoe_cache = [this, make_response](const server_http_req & req) {

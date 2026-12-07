@@ -44,7 +44,8 @@
 			const next = {
 				background_mode: application.background_mode,
 				launch_at_login: application.launch_at_login,
-				default_model: application.default_model
+				default_model: application.default_model,
+				power_saving_on_battery: application.power_saving_on_battery ?? false
 			};
 			if (!dirty) config = next;
 			saved = next;
@@ -149,6 +150,21 @@
 					checked={config.background_mode}
 					onchange={(event) => {
 						config!.background_mode = event.currentTarget.checked;
+						void save();
+					}}
+					type="checkbox"
+				/></label
+			>
+			<label class="flex items-start justify-between gap-4 text-sm"
+				><span
+					>{t("Save power on battery")}<span class="mt-1 block text-xs text-muted-foreground"
+						>{t("When off, models run at full speed on battery too. When on, Windows may slow them down to save battery.")}</span
+					></span
+				><input
+					class="mt-1"
+					checked={config.power_saving_on_battery}
+					onchange={(event) => {
+						config!.power_saving_on_battery = event.currentTarget.checked;
 						void save();
 					}}
 					type="checkbox"

@@ -23,7 +23,7 @@ if (-not $stageRoot.StartsWith($outputRoot, [StringComparison]::OrdinalIgnoreCas
 if (Test-Path $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
 $bin = Join-Path $BuildDir 'bin'
 if (-not (Test-Path (Join-Path $bin 'SparkMoE.exe'))) { $bin = Join-Path $bin 'Release' }
-$required = @('SparkMoE.exe', 'llama-server.exe', 'llama-cli.exe', 'llama-bench.exe', 'sparkmoe-iobench.exe')
+$required = @('SparkMoE.exe', 'llama-server.exe', 'llama-fit-params.exe', 'llama-cli.exe', 'llama-bench.exe', 'sparkmoe-iobench.exe')
 $cmakeCache = Get-Content -LiteralPath (Join-Path $BuildDir 'CMakeCache.txt') -Raw -Encoding UTF8
 $webviewEnabled = $cmakeCache -match '(?m)^SPARKMOE_WEBVIEW2:BOOL=ON\r?$'
 $webviewManifest = $null

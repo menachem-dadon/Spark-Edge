@@ -43,7 +43,8 @@ public:
     void reset_stats();
     bool request_resize(uint64_t bytes);
     bool has_pending_resize() const;
-    void apply_pending_resize();
+    // false when the resize was rejected
+    bool apply_pending_resize();
 
 private:
     layer_cache & get_or_create_layer(int32_t layer);

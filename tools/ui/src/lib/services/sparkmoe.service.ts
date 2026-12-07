@@ -77,6 +77,7 @@ export interface SparkMoeApplication {
 	background_mode: boolean;
 	launch_at_login: boolean;
 	default_model: string;
+	power_saving_on_battery: boolean;
 }
 
 export interface SparkMoeConnector {
@@ -149,6 +150,7 @@ export interface SparkMoeModelProfile {
 	cache: number;
 	cache_policy: 'lru' | 'hybrid';
 	cache_ram_mib: number;
+	cache_reuse: number;
 	cache_type_k: string;
 	cache_type_v: string;
 	context_shift: boolean;
