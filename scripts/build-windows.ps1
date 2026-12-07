@@ -115,4 +115,8 @@ if ($RunTests) {
     if ($EngineOnly) { $smokeArgs += '--skip-manager' }
     & python (Join-Path $PSScriptRoot 'test-sparkmoe-server.py') @smokeArgs
     if ($LASTEXITCODE) { throw "Server regression failed with exit code $LASTEXITCODE" }
+    if (-not $EngineOnly) {
+        & python -m pytest (Join-Path $repo 'tools/sparkmoe/tests') -p no:cacheprovider -q --bin-dir $bin --log-dir (Join-Path $BuildRoot 'contract-tests')
+        if ($LASTEXITCODE) { throw "API contract tests failed with exit code $LASTEXITCODE" }
+    }
 }
