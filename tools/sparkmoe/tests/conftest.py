@@ -26,7 +26,7 @@ def pytest_addoption(parser):
 def manager(request):
     bin_dir = request.config.getoption("--bin-dir")
     if not bin_dir:
-        pytest.fail("pass --bin-dir or set SPARK_EDGE_BIN_DIR")
+        raise pytest.UsageError("pass --bin-dir or set SPARK_EDGE_BIN_DIR")
     bin_dir = Path(bin_dir).resolve()
     # Hebrew folder name: model and log paths must survive non-ASCII characters.
     with tempfile.TemporaryDirectory(prefix="spark-edge-\u05d7\u05d5\u05d6\u05d4-", ignore_cleanup_errors=True) as folder:

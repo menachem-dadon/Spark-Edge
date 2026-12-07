@@ -76,14 +76,14 @@ class Manager:
         env.update(SPARKMOE_NO_BROWSER="1", SPARKMOE_NO_TRAY="1", SPARKMOE_DATA_DIR=str(self.state_dir),
                    SPARKMOE_MANAGER_PORT=str(self.port), SPARKMOE_SERVER_PORT=str(self.router_port))
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        self.log = self.log_path.open("ab")
-        self.proc = subprocess.Popen([str(self.bin_dir / ("SparkMoE" + EXE))], cwd=self.bin_dir, env=env,
-                                     stdout=self.log, stderr=self.log, creationflags=NO_WINDOW)
+        self.log = log = self.log_path.open("ab")
+        self.proc = proc = subprocess.Popen([str(self.bin_dir / ("SparkMoE" + EXE))], cwd=self.bin_dir, env=env,
+                                            stdout=log, stderr=log, creationflags=NO_WINDOW)
         config = {}
 
         def started():
-            if self.proc.poll() is not None:
-                raise ManagerExited(f"manager exited with code {self.proc.returncode}, see {self.log_path}")
+            if proc.poll() is not None:
+                raise ManagerExited(f"manager exited with code {proc.returncode}, see {self.log_path}")
             config.update(self.api("GET", "/api/config", timeout=2))
             return True
 
@@ -130,7 +130,9 @@ class Manager:
             self.proc.kill()
             self.proc.wait()
         self.proc = None
-        self.log.close()
+        if self.log is not None:
+            self.log.close()
+            self.log = None
 
 
 def sse_events(response):
