@@ -1,0 +1,3 @@
+// Generated from errors.json by CMake.
+#pragma once
+static const char spark_edge_errors_json[] = R"errors_json(@SPARKMOE_ERRORS_JSON@)errors_json";

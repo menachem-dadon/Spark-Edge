@@ -19,5 +19,5 @@ else
 fi
 cmake "${args[@]}"
 cmake --build "$build" --parallel 4
-ctest --test-dir "$build" --output-on-failure -R '^test-moe-'
+ctest --test-dir "$build" --output-on-failure -R '^test-(moe|sparkmoe)-'
 python3 "$root/scripts/test-sparkmoe-server.py" --bin-dir "$build/bin" --log-dir "$build/server-smoke"

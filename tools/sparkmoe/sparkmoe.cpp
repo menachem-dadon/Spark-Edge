@@ -4,6 +4,7 @@
 #include "httplib.h"
 #include "model-library.h"
 #include "http-facade.h"
+#include "api-errors.h"
 #include "desktop-window.h"
 #include "connections.h"
 #include "downloads.h"
@@ -53,6 +54,8 @@ using json = nlohmann::ordered_json;
 namespace {
 
 constexpr int default_manager_port = 18080;
+// A backstop only: a generation request ends when its client disconnects.
+constexpr int generation_timeout_seconds = 24 * 60 * 60;
 constexpr size_t max_log_read_bytes = 1024 * 1024;
 
 int manager_port() {
@@ -130,7 +133,7 @@ struct app_state {
     std::map<std::string, model_profile> applied_profiles;
     std::map<std::string, uint64_t> profile_revisions;
     json library = json::array();
-    json application = {{"background_mode", false}, {"launch_at_login", false}, {"default_model", ""}, {"last_loaded_model", ""}, {"locale", "he"}};
+    json application = {{"background_mode", false}, {"launch_at_login", false}, {"default_model", ""}, {"last_loaded_model", ""}, {"locale", "he"}, {"keepalive_seconds", 30}};
     std::unordered_set<std::string> loaded_models;
     json last_model_status = json::array();
     std::string engine_id;
@@ -141,6 +144,8 @@ struct app_state {
     bool catalog_reload_pending = false;
     std::mutex operation_mutex;
     std::atomic<int> active_requests{0};
+    std::map<std::string, int> model_requests;
+    std::atomic<int> keepalive_seconds{30};
     std::atomic<bool> background_mode{false};
     std::atomic<bool> hebrew{true};
     std::function<void()> open_ui;
@@ -809,6 +814,7 @@ void load_config(app_state & state) {
     state.application.update(root.value("application", json::object()));
     state.background_mode = state.application.value("background_mode", false);
     state.hebrew = state.application.value("locale", "he") == std::string("he");
+    state.keepalive_seconds = state.application.value("keepalive_seconds", 30);
     state.revision = root.value("revision", uint64_t(1));
     state.profile_revisions = root.value("profile_revisions", std::map<std::string, uint64_t>());
     state.removed_paths = root.value("removed_paths", std::unordered_set<std::string>());
@@ -1018,6 +1024,7 @@ std::vector<std::string> router_arguments(const app_state & state) {
         "--models-preset", utf8_path(state.preset_path),
         "--models-max", std::to_string(state.router.models_max),
         state.router.models_autoload ? "--models-autoload" : "--no-models-autoload",
+        "--timeout", std::to_string(generation_timeout_seconds),
         "--metrics",
         "--log-colors", "off",
         "--log-timestamps",
@@ -1841,16 +1848,42 @@ std::string model_status(const json & models, const std::string & id) {
     return "unloaded";
 }
 
+// Counts one generation request from admission until its response is finished. Create it with operation_mutex held, so actions that check active requests see it.
+struct request_lease {
+    request_lease(app_state & state, std::string model) : state(state), model(std::move(model)) {
+        ++state.active_requests;
+        std::lock_guard<std::mutex> lock(state.mutex);
+        ++state.model_requests[this->model];
+    }
+    ~request_lease() {
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            if (--state.model_requests[model] <= 0) state.model_requests.erase(model);
+        }
+        --state.active_requests;
+    }
+    request_lease(const request_lease &) = delete;
+    request_lease & operator=(const request_lease &) = delete;
+    app_state & state;
+    std::string model;
+};
+
+// request: a generation request; the router loads the model when the request reaches it.
+// start: load the model if it is not running.
+// apply: also reload a running model whose saved settings changed.
+enum class prepare_mode { request, start, apply };
+
 // Call with operation_mutex held. Requests keep their applied settings until the next load.
-void prepare_model(app_state & state, const std::string & requested, bool apply_pending) {
+// Returns false when a request must wait until no request is active before settings are applied.
+bool prepare_model(app_state & state, const std::string & requested, prepare_mode mode) {
     std::string id;
     router_config router;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
         id = canonical_model(state, requested);
         const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == id; });
-        if (model == state.library.end() || sparkmoe::is_draft_model(*model)) throw std::runtime_error("Model not found in the library.");
-        if (model->contains("error") || !model_files_present(*model)) throw std::runtime_error("Model files are missing or incomplete. Update the model location.");
+        if (model == state.library.end() || sparkmoe::is_draft_model(*model)) throw sparkmoe::spark_error("SE-REQ-MODEL-NOT-FOUND", {{"model", requested}});
+        if (model->contains("error") || !model_files_present(*model)) throw sparkmoe::spark_error("SE-LOAD-FILES-MISSING", {{"model", id}});
         if (!process_running_locked(state)) start_router_locked(state);
         router = state.applied_router;
     }
@@ -1860,21 +1893,27 @@ void prepare_model(app_state & state, const std::string & requested, bool apply_
     for (int attempt = 0; attempt < 100; ++attempt) {
         const auto health = client.Get("/health");
         if (health && health->status == 200) break;
-        if (attempt == 99) throw std::runtime_error("The model server is still starting. Try again shortly.");
+        if (attempt == 99) throw sparkmoe::spark_error("SE-ENGINE-STARTING");
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     const auto status = model_status(router_models(router.port), id);
     const bool running = status == "loaded" || status == "loading" || status == "sleeping";
+    if (mode == prepare_mode::request && !running && !router.models_autoload) throw sparkmoe::spark_error("SE-REQ-AUTOLOAD-DISABLED");
     bool pending;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
         pending = !state.applied_recipes.count(id) || state.applied_recipes.at(id) != recipe_locked(state, id);
     }
-    if (running && (!apply_pending || !pending)) return;
-    if (state.active_requests > 0) throw std::runtime_error("Wait for active requests to finish before loading or reloading a model.");
+    if (running && (mode != prepare_mode::apply || !pending)) return true;
+    if (mode == prepare_mode::request && !pending) return true;
+    // Loading a model with its applied settings leaves the other models alone. Applying new settings reloads the presets, which restarts every running model whose preset changed, including through [*].
+    if (pending && state.active_requests > 0) {
+        if (mode == prepare_mode::request) return false;
+        throw sparkmoe::spark_error("SE-BUSY-ACTIVE-REQUESTS");
+    }
     std::map<std::string, model_profile> previous_profiles;
     std::map<std::string, json> previous_recipes;
-    {
+    if (pending) {
         std::lock_guard<std::mutex> lock(state.mutex);
         previous_profiles = state.applied_profiles;
         previous_recipes = state.applied_recipes;
@@ -1884,18 +1923,38 @@ void prepare_model(app_state & state, const std::string & requested, bool apply_
         catch (...) { state.applied_profiles = previous_profiles; state.applied_recipes = previous_recipes; throw; }
     }
     try {
-        if (!reload_router_models(router)) throw std::runtime_error("The model server could not read the saved settings.");
-        const auto reloaded_status = model_status(router_models(router.port), id);
-        if (reloaded_status == "unloaded" || reloaded_status == "failed") {
+        if (pending && !reload_router_models(router)) throw sparkmoe::spark_error("SE-ENGINE-ERROR", "The model server could not read the saved settings.");
+        if (mode == prepare_mode::request) return true;
+        const auto load_status = pending ? model_status(router_models(router.port), id) : status;
+        if (load_status == "unloaded" || load_status == "failed") {
             const auto response = client.Post("/models/load", json({{"model", id}}).dump(), "application/json");
-            if (!response || response->status != 200) throw std::runtime_error("The model could not be loaded. Check Activity for details.");
+            if (!response) throw sparkmoe::spark_error("SE-ENGINE-UNAVAILABLE");
+            if (response->status != 200) {
+                const auto error = sparkmoe::upstream_error(response->status, response->body);
+                throw error.code == "SE-BUSY-LIMIT" ? error : sparkmoe::spark_error("SE-LOAD-FAILED", {{"detail", error.what()}});
+            }
         }
     } catch (...) {
-        std::lock_guard<std::mutex> lock(state.mutex);
-        state.applied_profiles = previous_profiles;
-        state.applied_recipes = previous_recipes;
-        write_preset_locked(state);
+        if (pending) {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            state.applied_profiles = previous_profiles;
+            state.applied_recipes = previous_recipes;
+            write_preset_locked(state);
+        }
         throw;
+    }
+    return true;
+}
+
+// Waits without holding operation_mutex while settings wait for active requests to finish. Runs on the proxy transfer thread, so keepalive covers the wait.
+std::shared_ptr<request_lease> admit_request(app_state & state, const std::string & model, const std::function<bool()> & stopped) {
+    while (true) {
+        {
+            std::lock_guard<std::mutex> operation(state.operation_mutex);
+            if (prepare_model(state, model, prepare_mode::request)) return std::make_shared<request_lease>(state, model);
+        }
+        if (stopped()) throw std::runtime_error("The client closed the connection.");
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
 }
 
@@ -2081,7 +2140,7 @@ int run_manager() {
                 }
                 if (!ready) throw std::runtime_error("The engine did not pass its readiness check.");
                 if (!last_model.empty()) {
-                    prepare_model(state, last_model, false);
+                    prepare_model(state, last_model, prepare_mode::start);
                     int port;
                     {
                         std::lock_guard<std::mutex> lock(state.mutex);
@@ -2183,8 +2242,10 @@ int run_manager() {
                 }
             }
             context.ensure_model_ready = [&](const std::string & id) {
-                std::lock_guard<std::mutex> operation(state.operation_mutex);
-                prepare_model(state, id, false);
+                {
+                    std::lock_guard<std::mutex> operation(state.operation_mutex);
+                    prepare_model(state, id, prepare_mode::start);
+                }
                 int port;
                 { std::lock_guard<std::mutex> lock(state.mutex); port = state.applied_router.port; }
                 for (int attempt = 0; attempt < 120; ++attempt) {
@@ -2388,6 +2449,10 @@ int run_manager() {
                     next[field.key()] = locale;
                 }
                 else if (field.key() == "default_model") next[field.key()] = field.value().get<std::string>();
+                else if (field.key() == "keepalive_seconds") {
+                    if (!field.value().is_number_integer() || field.value().get<int>() < 0 || field.value().get<int>() > 600) throw std::runtime_error("Keep-alive must be 0 to 600 seconds.");
+                    next[field.key()] = field.value();
+                }
                 else throw std::runtime_error("Unknown application setting.");
             }
             const auto default_model = next.value("default_model", "");
@@ -2421,6 +2486,7 @@ int run_manager() {
             }
             state.background_mode = next.value("background_mode", false);
             state.hebrew = next.value("locale", "he") == std::string("he");
+            state.keepalive_seconds = next.value("keepalive_seconds", 30);
             next["revision"] = state.revision;
             json_response(response, next);
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
@@ -2481,7 +2547,7 @@ int run_manager() {
             const auto input = json::parse(request.body);
             std::lock_guard<std::mutex> operation(state.operation_mutex);
             const auto model = input.value("model", std::string());
-            prepare_model(state, model, true);
+            prepare_model(state, model, prepare_mode::apply);
             std::lock_guard<std::mutex> lock(state.mutex);
             json_response(response, model_profile_response(state, model));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
@@ -2588,7 +2654,15 @@ int run_manager() {
         json_response(response, diagnostic);
     });
     auto proxy = [&](const httplib::Request & request, httplib::Response & response) {
-        if (!origin_allowed(request, state)) { json_response(response, {{"error", "Request origin is not allowed."}}, 403); return; }
+        const bool generation = request.method == "POST" &&
+            (request.path.find("complet") != std::string::npos || request.path == "/v1/responses" || request.path == "/responses" || request.path == "/v1/messages");
+        const bool control = request.path == "/models/load" || request.path == "/models/unload";
+        const auto api = sparkmoe::api_kind_for(request.path);
+        if (!origin_allowed(request, state)) {
+            if (generation || control) sparkmoe::send_api_error(response, api, sparkmoe::spark_error("SE-AUTH-ORIGIN"));
+            else json_response(response, {{"error", "Request origin is not allowed."}}, 403);
+            return;
+        }
         set_cors_headers(request, response);
         if (request.method == "GET" && sparkmoe::serve_ui_asset(request, response)) return;
         if (request.path.rfind("/api/", 0) == 0) { json_response(response, {{"error", "Unknown management endpoint."}}, 404); return; }
@@ -2597,55 +2671,70 @@ int run_manager() {
                 json_response(response, public_models(state, request.path == "/models"));
                 return;
             }
-            const bool generation = request.method == "POST" &&
-                (request.path.find("complet") != std::string::npos || request.path == "/v1/responses" || request.path == "/responses" || request.path == "/v1/messages");
-            const bool control = request.path == "/models/load" || request.path == "/models/unload";
-            httplib::Request forwarded = request;
-            std::unique_lock<std::mutex> operation(state.operation_mutex, std::defer_lock);
-            if (generation || control) operation.lock();
-            if (generation || request.path == "/models/load") {
-                auto body = json::parse(request.body);
-                std::string model = body.value("model", "");
-                if (model.empty()) {
-                    std::lock_guard<std::mutex> lock(state.mutex);
-                    model = state.application.value("default_model", "");
-                    if (model.empty() && state.library.size() == 1) model = state.library[0]["id"].get<std::string>();
-                }
-                if (generation) {
-                    bool autoload;
-                    int engine_port;
-                    { std::lock_guard<std::mutex> lock(state.mutex); autoload = state.applied_router.models_autoload; engine_port = state.applied_router.port; model = canonical_model(state, model); }
-                    const auto status = model_status(router_models(engine_port), model);
-                    if (!autoload && status != "loaded" && status != "loading" && status != "sleeping") throw std::runtime_error("Automatic model loading is disabled. Load the model in Spark Edge first.");
-                }
-                prepare_model(state, model, request.path == "/models/load");
-                { std::lock_guard<std::mutex> lock(state.mutex); body["model"] = canonical_model(state, model); }
-                forwarded.body = body.dump();
-                if (request.path == "/models/load") { json_response(response, {{"success", true}}); return; }
-            } else if (control && state.active_requests > 0) {
-                json_response(response, {{"error", "Wait for active requests to finish before unloading the model."}}, 409);
-                return;
-            }
             int port;
             { std::lock_guard<std::mutex> lock(state.mutex); port = state.applied_router.port; }
-            if (request.path == "/models/unload" && request.method == "POST") {
-                const auto body = json::parse(request.body);
+            if (!generation && !control) {
+                sparkmoe::proxy_request(request, response, port);
+                return;
+            }
+            json body;
+            try { body = json::parse(request.body); }
+            catch (const json::parse_error &) { throw sparkmoe::spark_error("SE-REQ-INVALID-JSON"); }
+            if (!body.is_object()) throw sparkmoe::spark_error("SE-REQ-INVALID", "The request body must be a JSON object.");
+            std::string model = body.value("model", "");
+            if (request.path == "/models/unload") {
                 std::string id;
-                { std::lock_guard<std::mutex> lock(state.mutex); id = canonical_model(state, body.value("model", "")); }
-                httplib::Client client("127.0.0.1", port);
-                client.set_connection_timeout(1);
-                client.set_read_timeout(30);
-                const auto result = client.Post("/models/unload", json({{"model", id}}).dump(), "application/json");
-                if (!result || result->status != 200) throw std::runtime_error("The model could not be unloaded.");
+                {
+                    std::lock_guard<std::mutex> operation(state.operation_mutex);
+                    {
+                        std::lock_guard<std::mutex> lock(state.mutex);
+                        id = canonical_model(state, model);
+                        if (state.model_requests.count(id)) throw sparkmoe::spark_error("SE-BUSY-ACTIVE-REQUESTS");
+                    }
+                    httplib::Client client("127.0.0.1", port);
+                    client.set_connection_timeout(1);
+                    client.set_read_timeout(30);
+                    const auto result = client.Post("/models/unload", json({{"model", id}}).dump(), "application/json");
+                    if (!result) throw sparkmoe::spark_error("SE-ENGINE-UNAVAILABLE");
+                    if (result->status != 200) throw sparkmoe::upstream_error(result->status, result->body);
+                }
                 for (int attempt = 0; attempt < 300; ++attempt) {
                     if (model_status(router_models(port), id) == "unloaded") { json_response(response, {{"success", true}}); return; }
                     std::this_thread::sleep_for(std::chrono::milliseconds(100));
                 }
-                throw std::runtime_error("The model is still unloading. Try again shortly.");
+                throw sparkmoe::spark_error("SE-BUSY-UNLOADING");
             }
-            sparkmoe::proxy_request(forwarded, response, port, generation ? &state.active_requests : nullptr);
-        } catch (const std::exception & error) { json_response(response, {{"error", {{"message", error.what()}, {"type", "invalid_request_error"}}}}, 400); }
-
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                if (model.empty()) model = state.application.value("default_model", "");
+                if (model.empty() && state.library.size() == 1) model = state.library[0]["id"].get<std::string>();
+                model = canonical_model(state, model);
+            }
+            if (request.path == "/models/load") {
+                std::lock_guard<std::mutex> operation(state.operation_mutex);
+                prepare_model(state, model, prepare_mode::apply);
+                json_response(response, {{"success", true}});
+                return;
+            }
+            sparkmoe::proxy_options options;
+            options.stream = body.value("stream", false);
+            options.admit = [&state, model](const std::function<bool()> & stopped) {
+                auto lease = admit_request(state, model, stopped);
+                std::lock_guard<std::mutex> lock(state.mutex);
+                return sparkmoe::admission{std::move(lease), state.applied_router.port};
+            };
+            options.api = api;
+            options.keepalive_seconds = state.keepalive_seconds;
+            options.read_timeout_seconds = generation_timeout_seconds;
+            httplib::Request forwarded = request;
+            body["model"] = model;
+            forwarded.body = body.dump();
+            sparkmoe::proxy_request(forwarded, response, port, options);
+        } catch (const sparkmoe::spark_error & error) {
+            sparkmoe::send_api_error(response, api, error);
+        } catch (const std::exception & error) {
+            sparkmoe::send_api_error(response, api, sparkmoe::spark_error("SE-REQ-INVALID", std::string(error.what())));
+        }
     };
     server.Get(R"(/.*)", proxy);
     server.Post(R"(/.*)", proxy);

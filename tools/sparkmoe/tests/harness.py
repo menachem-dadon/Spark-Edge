@@ -137,8 +137,12 @@ class Manager:
 
 def sse_events(response):
     """Return (event name or None, parsed data) pairs; data is the string "[DONE]" for the OpenAI end marker."""
+    return parse_sse(response.iter_lines())
+
+
+def parse_sse(lines):
     events, name = [], None
-    for raw in response.iter_lines():
+    for raw in lines:
         line = raw.decode("utf-8")
         if line.startswith("event:"):
             name = line[6:].strip()

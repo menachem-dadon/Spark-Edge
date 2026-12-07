@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from harness import sse_events
+from harness import parse_sse, sse_events
 
 SYSTEM = "You are a contract test agent. Answer briefly. " * 2
 OTHER_SYSTEM = "Write a short title for this chat. Use few words. " * 2
@@ -49,11 +49,15 @@ def cached_ratio(usage):
     return usage["prompt_tokens_details"]["cached_tokens"] / usage["prompt_tokens"]
 
 
+def tokens_for(manager, model, seconds):
+    rate = chat(manager, model, max_tokens=256).json()["timings"]["predicted_per_second"]
+    return int(rate * seconds)
+
+
 @contextmanager
 def busy(manager, model, seconds):
     """Keep one non-streaming request running on `model` for about `seconds`."""
-    rate = chat(manager, model, max_tokens=256).json()["timings"]["predicted_per_second"]
-    tokens = int(rate * seconds)
+    tokens = tokens_for(manager, model, seconds)
     with ThreadPoolExecutor(1) as pool:
         future = pool.submit(chat, manager, model, max_tokens=tokens, timeout=seconds * 20 + 60)
         deadline = time.monotonic() + 10
@@ -62,6 +66,15 @@ def busy(manager, model, seconds):
             time.sleep(0.05)
         yield future
         assert future.result().status_code == 200
+
+
+@contextmanager
+def keepalive(manager, seconds):
+    manager.api("POST", "/api/application", {"keepalive_seconds": seconds})
+    try:
+        yield
+    finally:
+        manager.api("POST", "/api/application", {"keepalive_seconds": 30})
 
 
 # Current behavior: these must keep passing.
@@ -77,6 +90,7 @@ def test_models_list(manager, models):
 def test_openai_chat(manager, models):
     response = chat(manager, models.agent)
     assert response.status_code == 200, response.text
+    assert not response.content.startswith(b" "), "keepalive started before its delay"
     body = response.json()
     assert body["object"] == "chat.completion" and body["model"] == models.agent
     choice = body["choices"][0]
@@ -135,8 +149,9 @@ def test_invalid_json_is_client_error(manager):
 
 
 def test_context_exceeded_is_client_error(manager, models):
-    for response in (chat(manager, models.agent, content=TOO_LONG), messages(manager, models.agent, content=TOO_LONG)):
-        assert response.status_code == 400, response.text
+    for stream in (False, True):
+        for response in (chat(manager, models.agent, content=TOO_LONG, stream=stream), messages(manager, models.agent, content=TOO_LONG, stream=stream)):
+            assert response.status_code == 400, response.text
 
 
 def test_repeated_prompt_hits_cache(manager, models):
@@ -158,6 +173,73 @@ def test_management_responsive_during_long_request(manager, models):
             assert not long_request.done(), f"{route} answered only after the long request ended"
 
 
+def test_restart_refused_during_request(manager, models):
+    with busy(manager, models.load, 4) as long_request:
+        response = manager.call("POST", "/api/restart", {})
+        assert response.status_code == 409, response.text
+        assert not long_request.done()
+
+
+def test_unload_idle_model_during_other_request(manager, models):
+    with busy(manager, models.load, 8) as long_request:
+        refused = manager.call("POST", "/models/unload", {"model": models.load})
+        assert refused.status_code == 409 and body_of(refused)["error"]["code"] == "model_busy"
+        assert manager.call("POST", "/models/unload", {"model": models.agent}).status_code == 200
+        assert manager.model_status(models.agent) == "unloaded"
+        # The router loads the model again for the next request.
+        assert chat(manager, models.agent).status_code == 200
+        # Loading by hand needs no idle server while the model's settings are already applied.
+        assert manager.call("POST", "/models/unload", {"model": models.agent}).status_code == 200
+        loaded = manager.call("POST", "/models/load", {"model": models.agent})
+        assert loaded.status_code == 200, loaded.text
+        assert not long_request.done(), "unloading or loading one model waited for a request to another"
+    manager.load(models.agent)
+
+
+def test_keepalive_while_new_settings_wait(manager, models):
+    # A running model keeps its applied settings until its next load. Loading one with new settings reloads the presets, which restarts running models, so the request waits for the other requests first; keepalive covers that wait.
+    try:
+        with keepalive(manager, 1), busy(manager, models.load, 6) as long_request:
+            assert manager.call("POST", "/models/unload", {"model": models.agent}).status_code == 200
+            manager.configure(models.agent, batch_size=8)
+            response = chat(manager, models.agent, stream=True)
+            assert response.status_code == 200
+            assert not long_request.done(), "nothing was sent while the request waited for the other one"
+            lines = list(response.iter_lines())
+    finally:
+        manager.configure(models.agent, batch_size=4)
+        manager.load(models.agent)
+    assert lines[0] == b":"
+    events = [data for _, data in parse_sse(lines)]
+    assert events[-1] == "[DONE]" and len(events) > 1
+
+
+def test_keepalive_non_streaming(manager, models):
+    tokens = tokens_for(manager, models.load, 3)
+    with keepalive(manager, 1):
+        response = chat(manager, models.load, max_tokens=tokens)
+    assert response.status_code == 200
+    assert response.content.startswith(b" ")
+    assert response.json()["usage"]["completion_tokens"] == tokens
+
+
+def test_keepalive_streaming_while_queued(manager, models):
+    with keepalive(manager, 1), busy(manager, models.load, 4):
+        response = chat(manager, models.load, stream=True)
+        assert response.status_code == 200
+        lines = list(response.iter_lines())
+    assert lines[0] == b":", "no keepalive comment while the request waited for a slot"
+    events = [data for _, data in parse_sse(lines)]
+    assert events[-1] == "[DONE]" and len(events) > 1
+
+
+def test_errors_carry_spark_edge_code(manager):
+    response = chat(manager, "no-such-model")
+    assert "Retry-After" not in response.headers
+    error = body_of(response)["error"]
+    assert error["spark_edge_code"] == "SE-REQ-MODEL-NOT-FOUND" and error["type"] == "invalid_request_error"
+
+
 def test_claude_code_preview_targets_manager(manager, models):
     preview = manager.api("POST", "/api/connections/preview", {"connector": "claude-code", "model_id": models.agent, "experimental": True})
     environment = preview["environment"]
@@ -165,16 +247,14 @@ def test_claude_code_preview_targets_manager(manager, models):
     assert environment["ANTHROPIC_DEFAULT_SONNET_MODEL"] == models.agent
 
 
-# Target contract: plan sections 6.2, 7.2, 9.3 and 9.9.
+# Error envelopes (E-02) and per-model locking (R-01).
 
-@target("E-02", "an unknown model returns HTTP 400 without an error code")
 def test_unknown_model_openai(manager):
     response = chat(manager, "no-such-model")
     assert response.status_code == 404
     assert body_of(response).get("error", {}).get("code") == "model_not_found"
 
 
-@target("E-02", "an unknown model returns HTTP 400 in the OpenAI error shape")
 def test_unknown_model_anthropic(manager):
     response = messages(manager, "no-such-model")
     assert response.status_code == 404
@@ -182,7 +262,6 @@ def test_unknown_model_anthropic(manager):
     assert body.get("type") == "error" and body.get("error", {}).get("type") == "not_found_error"
 
 
-@target("E-02", "/v1/messages errors use the OpenAI error shape")
 def test_invalid_json_anthropic(manager):
     response = manager.call("POST", "/v1/messages", data=b"{not json", headers=ANTHROPIC_HEADERS)
     assert response.status_code == 400
@@ -190,19 +269,18 @@ def test_invalid_json_anthropic(manager):
     assert body.get("type") == "error" and body.get("error", {}).get("type") == "invalid_request_error"
 
 
-@target("E-02", "llama-server reports exceed_context_size_error without the OpenAI code")
 def test_context_exceeded_openai_code(manager, models):
     error = body_of(chat(manager, models.agent, content=TOO_LONG)).get("error", {})
     assert error.get("type") == "invalid_request_error" and error.get("code") == "context_length_exceeded"
 
 
-@target("E-02", "/v1/messages errors use the OpenAI error shape")
 def test_context_exceeded_anthropic(manager, models):
     body = body_of(messages(manager, models.agent, content=TOO_LONG))
     assert body.get("type") == "error" and body.get("error", {}).get("type") == "invalid_request_error"
+    # Claude Code compacts the conversation when it sees this message.
+    assert body["error"]["message"].startswith("prompt is too long: ")
 
 
-@target("R-01", "the manager holds one global lock until a non-streaming response is complete")
 def test_long_request_does_not_block_other_model(manager, models):
     with busy(manager, models.load, 6) as long_request:
         started = time.monotonic()
@@ -212,6 +290,8 @@ def test_long_request_does_not_block_other_model(manager, models):
     assert response.status_code == 200
     assert not blocked, f"the request to the other model waited {elapsed:.1f} s, until the long request ended"
 
+
+# Target contract: plan sections 9.3 and 9.9.
 
 @target("A-02", "cache-ram is 0, so a request with another prompt evicts the agent prompt from the only slot")
 def test_agent_prompt_survives_background_request(manager, models):

@@ -2,10 +2,13 @@
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 #include "http-facade.h"
 #include "ui.h"
+#include <algorithm>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 namespace sparkmoe {
 bool serve_ui_asset(const httplib::Request & request, httplib::Response & response) {
@@ -36,40 +39,156 @@ bool serve_ui_asset(const httplib::Request & request, httplib::Response & respon
 }
 
 namespace {
+using steady = std::chrono::steady_clock;
+
 struct transfer {
-    explicit transfer(int port, std::atomic<int> * counter) : client("127.0.0.1", port), active(counter) {
-        if (active) ++*active;
-        client.set_connection_timeout(2);
-        client.set_read_timeout(600);
-        client.set_write_timeout(60);
-        client.set_decompress(false);
-    }
+    explicit transfer(int read_timeout_seconds) : read_timeout_seconds(read_timeout_seconds) {}
     ~transfer() {
-        { std::lock_guard<std::mutex> lock(mutex); cancelled = true; }
+        httplib::Client * target;
+        { std::lock_guard<std::mutex> lock(mutex); cancelled = true; target = client.get(); }
         changed.notify_all();
-        client.stop();
+        if (target) target->stop();
         if (worker.joinable()) worker.join();
-        if (active) --*active;
     }
-    httplib::Client client;
+    void cancel(std::unique_lock<std::mutex> & lock) {
+        cancelled = true;
+        const auto target = client.get();
+        changed.notify_all();
+        lock.unlock();
+        if (target) target->stop();
+    }
+    // Call with mutex held. The client is created only after admission, which may change the router port; it lives until the transfer ends so cancel can stop it from any thread.
+    httplib::Client * connect(int port) {
+        if (cancelled) return nullptr;
+        client = std::make_unique<httplib::Client>("127.0.0.1", port);
+        client->set_connection_timeout(2);
+        client->set_read_timeout(read_timeout_seconds);
+        client->set_write_timeout(60);
+        client->set_decompress(false);
+        return client.get();
+    }
+    const int read_timeout_seconds;
+    std::unique_ptr<httplib::Client> client;
+    std::optional<spark_error> refused;
     std::mutex mutex;
     std::condition_variable changed;
     std::deque<std::string> chunks;
     size_t queued = 0;
     httplib::Response head;
     bool headers_ready = false, done = false, cancelled = false, failed = false;
+    std::string partial_event;
     std::thread worker;
-    std::atomic<int> * active;
+    std::shared_ptr<void> lease;
 };
+
 bool hop_header(std::string name) {
     std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return name == "host" || name == "connection" || name == "transfer-encoding" || name == "content-length" ||
         name == "keep-alive" || name == "upgrade" || name == "proxy-authorization" || name == "proxy-authenticate" || name == "te" || name == "trailer";
 }
+
+// Error bodies are small; stop collecting at 64 KiB in case one is not.
+template <typename Gone>
+bool wait_for_body(transfer & state, std::unique_lock<std::mutex> & lock, Gone gone) {
+    while (!state.done && state.queued < 65536) {
+        state.changed.wait_for(lock, std::chrono::milliseconds(100));
+        if (gone()) { state.cancel(lock); return false; }
+    }
+    return true;
 }
 
-void proxy_request(const httplib::Request & incoming, httplib::Response & outgoing, int port, std::atomic<int> * active) {
-    const auto state = std::make_shared<transfer>(port, active);
+std::string take_body(transfer & state) {
+    std::string body;
+    for (const auto & chunk : state.chunks) body += chunk;
+    state.chunks.clear();
+    state.queued = 0;
+    state.changed.notify_all();
+    return body;
+}
+
+std::string complete_events(transfer & state, api_kind api, const std::string & chunk) {
+    state.partial_event += chunk;
+    std::string output;
+    size_t start = 0;
+    for (auto end = state.partial_event.find("\n\n"); end != std::string::npos; end = state.partial_event.find("\n\n", start)) {
+        output += translate_sse_event(api, state.partial_event.substr(start, end + 2 - start));
+        start = end + 2;
+    }
+    state.partial_event.erase(0, start);
+    return output;
+}
+
+bool finish(httplib::DataSink & sink, const std::string & data) {
+    if (!data.empty() && !sink.write(data.data(), data.size())) return false;
+    sink.done();
+    return true;
+}
+
+// Sends the next upstream chunk; with an API, SSE error events are rewritten and an upstream failure ends the stream with an error event.
+bool forward_chunk(transfer & state, std::optional<api_kind> api, bool events, httplib::DataSink & sink) {
+    std::string chunk;
+    bool failed;
+    {
+        std::unique_lock<std::mutex> lock(state.mutex);
+        while (state.chunks.empty() && !state.done && !state.cancelled) {
+            state.changed.wait_for(lock, std::chrono::milliseconds(100));
+            if (!sink.is_writable()) { state.cancel(lock); return false; }
+        }
+        if (state.cancelled) return false;
+        failed = state.chunks.empty() && state.failed;
+        if (!state.chunks.empty()) {
+            chunk = std::move(state.chunks.front());
+            state.chunks.pop_front();
+            state.queued -= chunk.size();
+            state.changed.notify_all();
+        } else if (!failed) {
+            return finish(sink, std::exchange(state.partial_event, {}));
+        }
+    }
+    if (failed) return events && finish(sink, sse_error_event(*api, spark_error("SE-ENGINE-CRASHED")));
+    if (events) chunk = complete_events(state, *api, chunk);
+    return chunk.empty() || sink.write(chunk.data(), chunk.size());
+}
+
+// Starts a 200 response before upstream answers and sends whitespace (JSON) or SSE comments until it does, the first one at once since the delay has passed. An upstream error then goes into the body in the shape of the protocol.
+void send_with_keepalive(const std::shared_ptr<transfer> & state, httplib::Response & outgoing, api_kind api, bool stream, std::chrono::seconds delay) {
+    const auto interval = std::min(delay, std::chrono::seconds(10));
+    outgoing.status = 200;
+    outgoing.set_header("Cache-Control", "no-cache");
+    outgoing.set_chunked_content_provider(stream ? "text/event-stream" : "application/json; charset=utf-8", [state, api, stream, interval, first = true](size_t, httplib::DataSink & sink) mutable {
+        const auto error_body = [&](const spark_error & error) { return stream ? sse_error_event(api, error) : api_error_body(api, error); };
+        std::unique_lock<std::mutex> lock(state->mutex);
+        const auto deadline = steady::now() + (first ? std::chrono::seconds(0) : interval);
+        first = false;
+        while (!state->headers_ready && !state->done && !state->cancelled && steady::now() < deadline) {
+            state->changed.wait_for(lock, std::chrono::milliseconds(100));
+            if (!sink.is_writable()) { state->cancel(lock); return false; }
+        }
+        if (state->cancelled) return false;
+        if (!state->headers_ready && !state->done) {
+            lock.unlock();
+            const std::string filler = stream ? ":\n\n" : " ";
+            return sink.write(filler.data(), filler.size());
+        }
+        if (!state->headers_ready) {
+            const auto error = state->refused.value_or(spark_error("SE-ENGINE-UNAVAILABLE"));
+            lock.unlock();
+            return finish(sink, error_body(error));
+        }
+        if (state->head.status >= 400) {
+            if (!wait_for_body(*state, lock, [&]() { return !sink.is_writable(); })) return false;
+            const auto error = upstream_error(state->head.status, take_body(*state));
+            lock.unlock();
+            return finish(sink, error_body(error));
+        }
+        lock.unlock();
+        return forward_chunk(*state, api, stream, sink);
+    });
+}
+}
+
+void proxy_request(const httplib::Request & incoming, httplib::Response & outgoing, int port, const proxy_options & options) {
+    const auto state = std::make_shared<transfer>(options.read_timeout_seconds);
     httplib::Request request;
     request.method = incoming.method;
     request.path = incoming.target.empty() ? incoming.path : incoming.target;
@@ -94,44 +213,73 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
         raw->changed.notify_all();
         return true;
     };
-    state->worker = std::thread([raw = state.get(), request = std::move(request)]() {
-        const auto result = raw->client.send(request);
+    state->worker = std::thread([raw = state.get(), request = std::move(request), port, admit = options.admit]() {
+        int target_port = port;
+        std::optional<spark_error> refused;
+        if (admit) {
+            try {
+                auto admitted = admit([raw]() { std::lock_guard<std::mutex> lock(raw->mutex); return raw->cancelled; });
+                std::lock_guard<std::mutex> lock(raw->mutex);
+                raw->lease = std::move(admitted.lease);
+                target_port = admitted.port;
+            } catch (const spark_error & error) {
+                refused = error;
+            } catch (const std::exception & error) {
+                refused = spark_error("SE-REQ-INVALID", std::string(error.what()));
+            }
+        }
+        httplib::Client * client = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(raw->mutex);
+            if (!refused) client = raw->connect(target_port);
+            if (!client) {
+                raw->refused = std::move(refused);
+                raw->done = true;
+                raw->changed.notify_all();
+                return;
+            }
+        }
+        const auto result = client->send(request);
         std::lock_guard<std::mutex> lock(raw->mutex);
         raw->done = true;
         raw->failed = !result;
         raw->changed.notify_all();
     });
+    const auto api = options.api;
+    const auto keepalive = std::chrono::seconds(api ? options.keepalive_seconds : 0);
+    const auto started = steady::now();
     {
         std::unique_lock<std::mutex> lock(state->mutex);
         while (!state->headers_ready && !state->done) {
             state->changed.wait_for(lock, std::chrono::milliseconds(100));
-            if (incoming.is_connection_closed()) { state->cancelled = true; state->changed.notify_all(); return; }
+            if (incoming.is_connection_closed()) { state->cancel(lock); return; }
+            if (keepalive.count() > 0 && steady::now() - started >= keepalive) {
+                lock.unlock();
+                send_with_keepalive(state, outgoing, *api, options.stream, keepalive);
+                return;
+            }
         }
         if (!state->headers_ready) {
-            outgoing.status = 503;
-            outgoing.set_content(R"({"error":{"message":"The model server is unavailable. Open Spark Edge to start it.","type":"server_unavailable"}})", "application/json");
+            if (api) {
+                send_api_error(outgoing, *api, state->refused.value_or(spark_error("SE-ENGINE-UNAVAILABLE")));
+            } else {
+                outgoing.status = 503;
+                outgoing.set_content(R"({"error":{"message":"The model server is unavailable. Open Spark Edge to start it.","type":"server_unavailable"}})", "application/json");
+            }
+            return;
+        }
+        if (api && state->head.status >= 400) {
+            if (!wait_for_body(*state, lock, [&]() { return incoming.is_connection_closed(); })) return;
+            send_api_error(outgoing, *api, upstream_error(state->head.status, take_body(*state)));
             return;
         }
         outgoing.status = state->head.status;
         for (const auto & header : state->head.headers) if (!hop_header(header.first)) outgoing.headers.insert(header);
     }
     const auto content_type = state->head.get_header_value("Content-Type", "application/octet-stream");
-    outgoing.set_chunked_content_provider(content_type, [state](size_t, httplib::DataSink & sink) {
-        std::string chunk;
-        {
-            std::unique_lock<std::mutex> lock(state->mutex);
-            while (state->chunks.empty() && !state->done && !state->cancelled) {
-                state->changed.wait_for(lock, std::chrono::milliseconds(100));
-                if (!sink.is_writable()) { state->cancelled = true; state->changed.notify_all(); lock.unlock(); state->client.stop(); return false; }
-            }
-            if (state->cancelled) return false;
-            if (state->chunks.empty()) { if (state->failed) return false; sink.done(); return true; }
-            chunk = std::move(state->chunks.front());
-            state->chunks.pop_front();
-            state->queued -= chunk.size();
-            state->changed.notify_all();
-        }
-        return sink.write(chunk.data(), chunk.size());
+    const bool events = api && content_type.rfind("text/event-stream", 0) == 0;
+    outgoing.set_chunked_content_provider(content_type, [state, api, events](size_t, httplib::DataSink & sink) {
+        return forward_chunk(*state, api, events, sink);
     });
 }
 }

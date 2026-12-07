@@ -1,10 +1,27 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 #pragma once
+#include "api-errors.h"
 #include "httplib.h"
-#include <atomic>
+#include <functional>
+#include <memory>
+#include <optional>
 
 namespace sparkmoe {
+struct admission {
+    std::shared_ptr<void> lease;   // released when the response is finished
+    int port;                      // the router port after admission
+};
+
+struct proxy_options {
+    // Called on the transfer thread before anything is sent upstream, so keepalive covers the wait. stopped() turns true once the client is gone. Throw spark_error to refuse the request.
+    std::function<admission(const std::function<bool()> & stopped)> admit;
+    std::optional<api_kind> api;   // generation route: errors are sent in the shape of this protocol
+    bool stream = false;
+    int keepalive_seconds = 0;     // 0: wait for upstream headers without sending anything
+    int read_timeout_seconds = 600;
+};
+
 bool serve_ui_asset(const httplib::Request & request, httplib::Response & response);
-void proxy_request(const httplib::Request & request, httplib::Response & response, int port, std::atomic<int> * active = nullptr);
+void proxy_request(const httplib::Request & request, httplib::Response & response, int port, const proxy_options & options = {});
 }

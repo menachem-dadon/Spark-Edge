@@ -1,0 +1,161 @@
+{
+  "SE-REQ-INVALID": {
+    "http": 400,
+    "openai_type": "invalid_request_error",
+    "anthropic_type": "invalid_request_error",
+    "en": "The request is not valid.",
+    "he": "הבקשה אינה תקינה."
+  },
+  "SE-REQ-INVALID-JSON": {
+    "http": 400,
+    "openai_type": "invalid_request_error",
+    "anthropic_type": "invalid_request_error",
+    "en": "The request body is not valid JSON.",
+    "he": "גוף הבקשה אינו JSON תקין."
+  },
+  "SE-REQ-MODEL-NOT-FOUND": {
+    "http": 404,
+    "openai_type": "invalid_request_error",
+    "openai_code": "model_not_found",
+    "anthropic_type": "not_found_error",
+    "en": "The model '{model}' is not in the Spark Edge library.",
+    "he": "המודל '{model}' לא נמצא בספרייה של Spark Edge."
+  },
+  "SE-REQ-NOT-FOUND": {
+    "http": 404,
+    "openai_type": "invalid_request_error",
+    "anthropic_type": "not_found_error",
+    "en": "The requested resource was not found.",
+    "he": "המשאב המבוקש לא נמצא."
+  },
+  "SE-REQ-NOT-SUPPORTED": {
+    "http": 501,
+    "openai_type": "invalid_request_error",
+    "anthropic_type": "api_error",
+    "en": "This request is not supported by the model server.",
+    "he": "שרת המודלים לא תומך בבקשה הזו."
+  },
+  "SE-REQ-AUTOLOAD-DISABLED": {
+    "http": 409,
+    "openai_type": "invalid_request_error",
+    "openai_code": "model_not_loaded",
+    "anthropic_type": "invalid_request_error",
+    "en": "Automatic model loading is disabled. Load the model in Spark Edge first.",
+    "he": "טעינה אוטומטית של מודלים כבויה. יש לטעון את המודל ב-Spark Edge קודם."
+  },
+  "SE-CTX-EXCEEDED": {
+    "http": 400,
+    "openai_type": "invalid_request_error",
+    "openai_code": "context_length_exceeded",
+    "anthropic_type": "invalid_request_error",
+    "en": "prompt is too long: {n_prompt_tokens} tokens > {n_ctx} maximum",
+    "he": "הפרומפט ארוך מדי: {n_prompt_tokens} טוקנים, והמקסימום הוא {n_ctx}."
+  },
+  "SE-AUTH-INVALID-KEY": {
+    "http": 401,
+    "openai_type": "authentication_error",
+    "anthropic_type": "authentication_error",
+    "en": "The API key is missing or not valid.",
+    "he": "מפתח ה-API חסר או שגוי."
+  },
+  "SE-AUTH-PERMISSION": {
+    "http": 403,
+    "openai_type": "permission_error",
+    "anthropic_type": "permission_error",
+    "en": "This request is not allowed.",
+    "he": "הבקשה הזו אינה מורשית."
+  },
+  "SE-AUTH-ORIGIN": {
+    "http": 403,
+    "openai_type": "permission_error",
+    "anthropic_type": "permission_error",
+    "en": "Request origin is not allowed.",
+    "he": "מקור הבקשה אינו מורשה."
+  },
+  "SE-BUSY-ACTIVE-REQUESTS": {
+    "http": 409,
+    "openai_type": "invalid_request_error",
+    "openai_code": "model_busy",
+    "anthropic_type": "invalid_request_error",
+    "retry_after": 5,
+    "en": "Wait for active requests to finish before loading, reloading or unloading this model.",
+    "he": "יש להמתין לסיום הבקשות הפעילות לפני טעינה, טעינה מחדש או פריקה של המודל."
+  },
+  "SE-BUSY-UNAVAILABLE": {
+    "http": 503,
+    "anthropic_http": 529,
+    "openai_type": "server_error",
+    "openai_code": "model_loading",
+    "anthropic_type": "overloaded_error",
+    "retry_after": 5,
+    "en": "The model server is busy. Try again shortly.",
+    "he": "שרת המודלים עסוק. נסו שוב בעוד רגע."
+  },
+  "SE-BUSY-LIMIT": {
+    "http": 503,
+    "anthropic_http": 529,
+    "openai_type": "server_error",
+    "openai_code": "model_limit_reached",
+    "anthropic_type": "overloaded_error",
+    "retry_after": 10,
+    "en": "All model slots are busy. Try again when a request finishes.",
+    "he": "כל המקומות למודלים תפוסים. נסו שוב כשבקשה תסתיים."
+  },
+  "SE-BUSY-UNLOADING": {
+    "http": 503,
+    "anthropic_http": 529,
+    "openai_type": "server_error",
+    "anthropic_type": "overloaded_error",
+    "retry_after": 2,
+    "en": "The model is still unloading. Try again shortly.",
+    "he": "המודל עדיין נפרק. נסו שוב בעוד רגע."
+  },
+  "SE-ENGINE-STARTING": {
+    "http": 503,
+    "anthropic_http": 529,
+    "openai_type": "server_error",
+    "openai_code": "server_starting",
+    "anthropic_type": "overloaded_error",
+    "retry_after": 5,
+    "en": "The model server is still starting. Try again shortly.",
+    "he": "שרת המודלים עדיין עולה. נסו שוב בעוד רגע."
+  },
+  "SE-ENGINE-UNAVAILABLE": {
+    "http": 503,
+    "openai_type": "server_error",
+    "openai_code": "server_unavailable",
+    "anthropic_type": "api_error",
+    "retry_after": 5,
+    "en": "The model server is unavailable. Open Spark Edge to start it.",
+    "he": "שרת המודלים אינו זמין. יש לפתוח את Spark Edge כדי להפעיל אותו."
+  },
+  "SE-ENGINE-CRASHED": {
+    "http": 500,
+    "openai_type": "server_error",
+    "anthropic_type": "api_error",
+    "en": "The model server stopped while answering. Check Activity for details.",
+    "he": "שרת המודלים נעצר באמצע התשובה. פרטים במסך הפעילות."
+  },
+  "SE-ENGINE-ERROR": {
+    "http": 500,
+    "openai_type": "server_error",
+    "anthropic_type": "api_error",
+    "en": "The model server reported an error.",
+    "he": "שרת המודלים דיווח על שגיאה."
+  },
+  "SE-LOAD-FILES-MISSING": {
+    "http": 404,
+    "openai_type": "invalid_request_error",
+    "openai_code": "model_not_found",
+    "anthropic_type": "not_found_error",
+    "en": "Model files are missing or incomplete. Update the model location.",
+    "he": "קבצי המודל חסרים או חלקיים. יש לעדכן את מיקום המודל."
+  },
+  "SE-LOAD-FAILED": {
+    "http": 500,
+    "openai_type": "server_error",
+    "anthropic_type": "api_error",
+    "en": "The model could not be loaded. Check Activity for details.",
+    "he": "לא ניתן לטעון את המודל. פרטים במסך הפעילות."
+  }
+}
