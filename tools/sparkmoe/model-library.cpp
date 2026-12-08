@@ -84,21 +84,24 @@ library_json inspect_model(const std::filesystem::path & path) {
     result["name"] = value("general.name");
     result["file_type"] = value("general.file_type");
     const auto arch = result["architecture"].is_string() ? result["architecture"].get<std::string>() : "";
-    for (const auto & entry : {"context_length", "embedding_length", "block_count", "expert_count", "attention.head_count", "attention.head_count_kv", "attention.key_length", "attention.value_length"}) {
+    for (const auto & entry : {"context_length", "embedding_length", "block_count", "expert_count", "expert_used_count", "attention.head_count", "attention.head_count_kv", "attention.key_length", "attention.value_length"}) {
         result[entry] = value(arch + "." + entry);
     }
     result["split_count"] = value("split.count");
-    uint64_t expert_bytes = 0, resident_bytes = 0;
+    uint64_t expert_bytes = 0, resident_bytes = 0, streamed_bytes = 0;
     const auto file_size = std::filesystem::file_size(path);
     for (int64_t i = 0; i < gguf_get_n_tensors(metadata.get()); ++i) {
         const std::string name = gguf_get_tensor_name(metadata.get(), i);
         const uint64_t end = gguf_get_data_offset(metadata.get()) + gguf_get_tensor_offset(metadata.get(), i) + gguf_get_tensor_size(metadata.get(), i);
         if (end > file_size) throw std::runtime_error("The model file is incomplete. Download it again or resume the download.");
         if (name.find("_exps.") != std::string::npos) expert_bytes += gguf_get_tensor_size(metadata.get(), i);
+        // qwen4exp reads the rows of this table from disk through a small cache; discover_models checks the architecture
+        else if (name == "per_layer_token_embd.weight") streamed_bytes += gguf_get_tensor_size(metadata.get(), i);
         else resident_bytes += gguf_get_tensor_size(metadata.get(), i);
     }
     result["expert_bytes"] = expert_bytes;
     result["resident_bytes"] = resident_bytes;
+    result["streamed_bytes"] = streamed_bytes;
     result["supports_reasoning"] = nullptr;
     result["supports_tools"] = nullptr;
     result["supports_mtp"] = false;
@@ -171,6 +174,7 @@ library_json discover_models(const std::filesystem::path & source) {
                 uint64_t bytes = entry["size_bytes"].get<uint64_t>();
                 uint64_t resident = metadata["resident_bytes"].get<uint64_t>();
                 uint64_t expert = metadata["expert_bytes"].get<uint64_t>();
+                uint64_t streamed = metadata["streamed_bytes"].get<uint64_t>();
                 for (int part = 2; part <= count; ++part) {
                     char suffix[32];
                     std::snprintf(suffix, sizeof(suffix), "-%05d-of-%05d.gguf", part, count);
@@ -179,12 +183,19 @@ library_json discover_models(const std::filesystem::path & source) {
                     const auto part_metadata = inspect_model(file);
                     resident += part_metadata["resident_bytes"].get<uint64_t>();
                     expert += part_metadata["expert_bytes"].get<uint64_t>();
+                    streamed += part_metadata["streamed_bytes"].get<uint64_t>();
                     bytes += std::filesystem::file_size(file);
                     entry["files"].push_back(file.u8string());
                 }
                 metadata["resident_bytes"] = resident;
                 metadata["expert_bytes"] = expert;
+                metadata["streamed_bytes"] = streamed;
                 entry["size_bytes"] = bytes;
+            }
+            // only qwen4exp streams the per-layer embedding table, other models keep it with the resident weights
+            if (metadata["architecture"] != "qwen4exp") {
+                metadata["resident_bytes"] = metadata["resident_bytes"].get<uint64_t>() + metadata["streamed_bytes"].get<uint64_t>();
+                metadata["streamed_bytes"] = 0;
             }
             if (!projector.empty()) {
                 metadata["resident_bytes"] = metadata["resident_bytes"].get<uint64_t>() + std::filesystem::file_size(std::filesystem::u8path(projector));

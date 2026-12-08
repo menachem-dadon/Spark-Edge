@@ -34,6 +34,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <unordered_set>
 #include <vector>
 
@@ -104,7 +105,8 @@ struct model_profile {
     int slots = 0;
     int io_threads = 4;
     std::string io_mode = "buffered";
-    std::string cache_policy = "lru";
+    // the hybrid cache lets the active layer use the whole expert cache and lends memory to the prompt cache
+    std::string cache_policy = "hybrid";
     std::string overlap = "off";
     std::string prefetch = "off";
     std::string dense_residency = "auto";
@@ -136,8 +138,8 @@ struct model_profile {
     bool memory_measured = false;
 };
 
-// Settings saved before this revision hold the old defaults (context shift on, 4 checkpoints, no prompt cache).
-constexpr int defaults_revision = 2;
+// Settings saved before this revision can hold old defaults (migrate_defaults lists them).
+constexpr int defaults_revision = 3;
 
 struct app_state {
     std::mutex mutex;
@@ -837,12 +839,14 @@ void save_config_locked(app_state & state) {
     sparkmoe::atomic_write(state.config_path, root.dump(2) + '\n');
 }
 
-// Saved settings hold every field, so values left at an old default are dropped and the new default applies.
-void migrate_defaults(json & profile) {
+// Saved settings can hold every field, so values left at an old default are dropped and the new default applies.
+void migrate_defaults(json & profile, int saved_revision) {
     if (!profile.is_object()) return;
-    const std::pair<const char *, json> old_defaults[] = {{"ctx_checkpoints", 4}, {"cache_ram_mib", 0}, {"context_shift", true}};
-    for (const auto & [key, value] : old_defaults) {
-        if (profile.contains(key) && profile[key] == value) profile.erase(key);
+    // each old default, with the defaults revision that replaced it
+    const std::tuple<int, const char *, json> old_defaults[] = {
+        {2, "ctx_checkpoints", 4}, {2, "cache_ram_mib", 0}, {2, "context_shift", true}, {3, "cache_policy", "lru"}};
+    for (const auto & [revision, key, value] : old_defaults) {
+        if (saved_revision < revision && profile.contains(key) && profile[key] == value) profile.erase(key);
     }
 }
 
@@ -860,9 +864,9 @@ void load_config(app_state & state) {
     const int version = root.value("version", 1);
     if (version > 2) throw std::runtime_error("Settings were created by a newer Spark Edge version.");
     router_config router = router_config_from_json(root.value("router", json::object()), state.router);
-    const bool old_defaults = root.value("defaults_revision", 0) < defaults_revision;
+    const int saved_revision = root.value("defaults_revision", 0);
     json saved_default = root.value("default_profile", json::object());
-    if (old_defaults) migrate_defaults(saved_default);
+    migrate_defaults(saved_default, saved_revision);
     model_profile default_profile = profile_from_json(saved_default, state.default_profile);
     if (version == 1) {
         default_profile.context_mode = "manual";
@@ -878,7 +882,7 @@ void load_config(app_state & state) {
     for (const auto & item : saved_profiles.items()) {
         validate_model_id(item.key());
         json saved = item.value();
-        if (old_defaults) migrate_defaults(saved);
+        migrate_defaults(saved, saved_revision);
         model_profile profile = profile_from_json(saved, default_profile);
         validate_profile(profile, false);
         profiles[item.key()] = version == 1 ? profile_json(profile) : saved;
@@ -1047,19 +1051,20 @@ json model_recommendation(const app_state & state, const std::string & id, const
     const uint64_t budget = available > reserve + background_reserve ? available - reserve - background_reserve : 0;
     // Background requests are short: the background model gets a small context and no prompt cache.
     const bool background = !state.router.background_model.empty() && state.router.background_model == id;
-    const uint64_t resident = number("resident_bytes") / mib;
+    // a table that the engine streams from disk (the qwen4exp per-layer embeddings) takes only its row cache
+    const uint64_t resident = number("resident_bytes") / mib + (number("streamed_bytes") ? static_cast<uint64_t>(profile.ple_cache_mib) : 0);
     const uint64_t experts = (number("expert_bytes") + mib - 1) / mib;
     const uint64_t trained = number("context_length", 4096);
     const bool has_weights = metadata.contains("expert_bytes") && metadata.contains("resident_bytes");
     const auto measured = path.empty() || !state.measurements ? std::nullopt : state.measurements->find(measurement_request(path, profile));
     uint64_t kv_per_token = 0;
     uint64_t state_mib = 0;
-    uint64_t compute = 512;
+    // the compute buffers at the microbatch of the saved settings, and the runtime overhead
+    uint64_t buffers = 256;
     if (measured) {
         kv_per_token = measured->kv_bytes_per_token;
         state_mib = (measured->state_bytes + mib - 1) / mib;
-        // the measurement covers the compute buffers; the rest is runtime overhead
-        compute = (measured->compute_bytes + mib - 1) / mib + 256;
+        buffers = (measured->compute_bytes + mib - 1) / mib;
     } else {
         const uint64_t layers = number("block_count", 32);
         const uint64_t heads = number("attention.head_count", 32);
@@ -1067,13 +1072,15 @@ json model_recommendation(const app_state & state, const std::string & id, const
         const uint64_t dimension = number("embedding_length", 4096) / std::max<uint64_t>(1, heads);
         kv_per_token = 2 * layers * kv_heads * (number("attention.key_length", dimension) + number("attention.value_length", dimension));
     }
+    const uint64_t compute = buffers + 256;
     // The expert cache keeps at least twice the experts that one token reads, so lending memory never makes it thrash.
+    // With little memory it still gets this floor: the engine does not load with less, and a slow model is better than one that fails.
     const uint64_t expert_count = number("expert_count");
     const uint64_t expert_used = number("expert_used_count");
     const uint64_t expert_floor = std::min(experts, std::max<uint64_t>(512,
         expert_count && expert_used ? 2 * experts * expert_used / expert_count : experts / 16));
     // memory for the context, the experts and the prompt cache
-    const uint64_t free = budget > resident + compute ? budget - resident - compute : 0;
+    uint64_t free = budget > resident + compute ? budget - resident - compute : 0;
     const uint64_t full_free = free > experts ? free - experts : 0;
     // A checkpoint copies the fixed state. In automatic memory mode checkpoints get at most an eighth of the free memory, and at least the two that each request makes.
     uint64_t checkpoints = static_cast<uint64_t>(profile.ctx_checkpoints);
@@ -1099,6 +1106,15 @@ json model_recommendation(const app_state & state, const std::string & id, const
     if (profile.mode == "auto" && profile.slots == 0 && has_weights) {
         fits_in_ram = experts == 0 || context_mib(std::min<uint64_t>(32768, trained), true) <= full_free;
     }
+    // A paged model reads each expert that a microbatch uses once, so a larger microbatch reads less from the disk per token.
+    // The hybrid cache lets the active layer use all of its experts, so the engine keeps this microbatch. The lru cache cuts it to its slots.
+    const uint64_t ubatch = !fits_in_ram && shared ? 512 : std::min<uint64_t>(128, std::max<uint64_t>(2, free / 64));
+    // The compute buffers grow at most in proportion to the microbatch. resolved_profile applies the planned microbatch only in these modes.
+    const uint64_t saved_ubatch = static_cast<uint64_t>(std::max(1, profile.ubatch_size));
+    const bool planned_ubatch = profile.context_mode == "auto" && profile.memory_mode == "auto" && !overrides.contains("ubatch_size");
+    const uint64_t used_ubatch = planned_ubatch ? std::min<uint64_t>(ubatch, static_cast<uint64_t>(std::max(1, profile.batch_size))) : saved_ubatch;
+    const uint64_t extra_compute = used_ubatch > saved_ubatch ? buffers * (used_ubatch - saved_ubatch) / saved_ubatch : 0;
+    free = free > extra_compute ? free - extra_compute : 0;
     uint64_t context = 0;
     if (fits_in_ram) {
         context = largest(131072, [&](uint64_t value) { return context_mib(value, true) <= full_free; });
@@ -1122,10 +1138,10 @@ json model_recommendation(const app_state & state, const std::string & id, const
     } else if (shared) {
         // The expert cache lends the prompt cache its memory while saved prompts need it (sparkmoe_share_prompt_cache), and holds it otherwise.
         prompt_cache = std::min<uint64_t>(std::max<uint64_t>(8192, copy), left > expert_floor ? left - expert_floor : 0);
-        cache = std::max<uint64_t>(64, std::min<uint64_t>(left, 8192 + prompt_cache));
+        cache = std::max<uint64_t>({64, expert_floor, std::min<uint64_t>(left, 8192 + prompt_cache)});
     } else {
         // the lru expert cache cannot shrink, so the prompt cache gets a fixed slice of at least one saved context
-        cache = std::max<uint64_t>(64, std::min<uint64_t>(8192, left > copy ? left - copy : 0));
+        cache = std::max<uint64_t>({64, expert_floor, std::min<uint64_t>(8192, left > copy ? left - copy : 0)});
         prompt_cache = std::min<uint64_t>(std::max<uint64_t>(8192, copy), left > cache ? left - cache : 0);
     }
     if (background) prompt_cache = 0;
@@ -1141,7 +1157,7 @@ json model_recommendation(const app_state & state, const std::string & id, const
     result["expert_mib"] = experts;
     result["expert_floor_mib"] = expert_floor;
     result["kv_bytes_per_token"] = kv_per_token;
-    result["compute_mib"] = compute;
+    result["compute_mib"] = compute + extra_compute;
     result["memory_budget_mib"] = budget;
     result["has_weight_estimate"] = has_weights;
     result["fits_in_ram"] = fits_in_ram;
@@ -1156,7 +1172,7 @@ json model_recommendation(const app_state & state, const std::string & id, const
         measured ? "Based on a memory measurement of this model and the available memory." : "Based on model metadata and available memory.";
     result["supports_reasoning"] = metadata.value("supports_reasoning", json(nullptr));
     result["supports_mtp"] = metadata.value("supports_mtp", json(false));
-    result["ubatch_size"] = std::min<uint64_t>(128, std::max<uint64_t>(2, free / 64));
+    result["ubatch_size"] = ubatch;
     return result;
 }
 

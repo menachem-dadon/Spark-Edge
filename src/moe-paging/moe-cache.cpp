@@ -18,18 +18,30 @@ cache_budget::cache_budget(uint64_t limit, uint64_t minimum, int64_t floor) :
     if (!limit || limit < minimum || floor <= 0) { throw std::invalid_argument("hybrid cache budget is below per-layer floors"); }
 }
 
+// the experts of one layer that an equal split of the budget holds
+uint64_t cache_budget::share(const layer_cache * cache) const {
+    return limit / std::max<size_t>(1, layers.size()) / std::max<uint64_t>(1, cache->expert_bytes);
+}
+
+// The oldest expert of the layers above their share, or of all layers when no layer is above its share.
+// Taking from the layers above their share first brings the layers back to their shares after a large microbatch.
 std::pair<layer_cache *, int32_t> cache_budget::oldest(layer_cache * recipient) const {
-    std::pair<layer_cache *, int32_t> result{nullptr, -1};
-    uint64_t age = UINT64_MAX;
-    for (auto * cache : layers) {
-        cache->refresh_completed();
-        if (cache == recipient && cache->resident_count() <= static_cast<uint64_t>(floor)) { continue; }
-        for (const auto & entry : cache->entries) {
-            if (!entry.committed || entry.pinned || entry.active_refs || entry.state == entry_state::loading) { continue; }
-            if (entry.last_use < age) { result = {cache, entry.slot_id}; age = entry.last_use; }
+    for (const bool above_share : {true, false}) {
+        std::pair<layer_cache *, int32_t> result{nullptr, -1};
+        uint64_t age = UINT64_MAX;
+        for (auto * cache : layers) {
+            cache->refresh_completed();
+            const uint64_t resident = cache->resident_count();
+            if (cache == recipient && resident <= static_cast<uint64_t>(floor)) { continue; }
+            if (above_share && resident <= share(cache)) { continue; }
+            for (const auto & entry : cache->entries) {
+                if (!entry.committed || entry.pinned || entry.active_refs || entry.state == entry_state::loading) { continue; }
+                if (entry.last_use < age) { result = {cache, entry.slot_id}; age = entry.last_use; }
+            }
         }
+        if (result.first) { return result; }
     }
-    return result;
+    return {nullptr, -1};
 }
 
 void cache_budget::make_room(layer_cache * recipient, uint64_t bytes) {
@@ -164,7 +176,7 @@ uint64_t layer_cache::committed_bytes() const {
     return bytes;
 }
 
-void layer_cache::evict(int32_t slot) {
+void layer_cache::evict(int32_t slot, bool keep_memory) {
     auto & entry = entries[slot];
     for (auto & pool : pools) {
         const auto & read = pool.readiness->reads[slot];
@@ -177,12 +189,32 @@ void layer_cache::evict(int32_t slot) {
     }
     if (entry.prefetched) { counters->add(metric::prefetch_wasted); }
     if (entry.expert_id >= 0) { expert_to_slot[entry.expert_id] = -1; counters->add_eviction(); }
-    if (budget && entry.committed) {
+    const bool committed = entry.committed;
+    if (budget && committed && !keep_memory) {
         for (auto & pool : pools) { pool.memory->discard(static_cast<uint64_t>(slot) * pool.tensor->nb[2], pool.tensor->nb[2]); }
         budget->committed -= expert_bytes;
     }
     entry = {};
     entry.slot_id = slot;
+    entry.committed = committed && keep_memory;
+}
+
+// When the hybrid budget is full and this layer holds at least its share, the new expert takes the slot of the oldest expert
+// of this layer, and that slot keeps its memory. So while tokens are generated each layer keeps its share, as with lru,
+// and a miss needs no scan of all layers, no decommit, no commit and no new zeroed pages.
+// A layer below its share, or with all its experts in use by the microbatch, takes memory from the other layers.
+int32_t layer_cache::reuse_oldest(const std::vector<bool> & reserved) {
+    if (!budget || budget->committed + expert_bytes <= budget->limit || resident_count() < budget->share(this)) { return -1; }
+    int32_t victim = -1;
+    uint64_t age = UINT64_MAX;
+    for (const auto & entry : entries) {
+        if (!entry.committed || entry.pinned || entry.active_refs || entry.state == entry_state::loading || reserved[entry.slot_id]) {
+            continue;
+        }
+        if (entry.last_use < age) { victim = entry.slot_id; age = entry.last_use; }
+    }
+    if (victim >= 0) { evict(victim, true); }
+    return victim;
 }
 
 void layer_cache::commit_slot(int32_t slot) {
@@ -387,18 +419,21 @@ void layer_cache::resolve(const int32_t * expert_ids, size_t count, int32_t * sl
                 if (entries[slot].prefetched) { counters->add(metric::prefetch_hits); entries[slot].prefetched = false; }
                 for (auto & pool : pools) { pool.readiness->reads[slot]->promote(); }
             } else {
-                slot = choose_victim(reserved);
+                slot = reuse_oldest(reserved);
                 if (slot < 0) {
-                    // Cancel unconsumed speculation before rejecting a demand allocation.
-                    for (auto & entry : entries) {
-                        if (entry.prefetched && !entry.pinned && !entry.active_refs && !reserved[entry.slot_id]) {
-                            evict(entry.slot_id); slot = entry.slot_id; break;
+                    slot = choose_victim(reserved);
+                    if (slot < 0) {
+                        // Cancel unconsumed speculation before rejecting a demand allocation.
+                        for (auto & entry : entries) {
+                            if (entry.prefetched && !entry.pinned && !entry.active_refs && !reserved[entry.slot_id]) {
+                                evict(entry.slot_id); slot = entry.slot_id; break;
+                            }
                         }
                     }
+                    if (slot < 0) { throw std::runtime_error("no evictable MoE expert slot is available"); }
+                    evict(slot);
+                    commit_slot(slot);
                 }
-                if (slot < 0) { throw std::runtime_error("no evictable MoE expert slot is available"); }
-                evict(slot);
-                commit_slot(slot);
                 auto & entry = entries[slot];
                 entry.expert_id = expert;
                 entry.pinned = pin_requested[expert];

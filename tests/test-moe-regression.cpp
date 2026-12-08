@@ -247,7 +247,8 @@ static std::vector<float> evaluate(const char * path, llama_moe_paging_mode mode
         require((cap.indexed_tensor_count > 0) == paging, "wrong real-model paging activation");
     }
     if (paging && synthetic) {
-        require(llama_n_ubatch(ctx) == (hybrid && layers != 1 ? 4u : 2u), "microbatch was not bounded by cache slots");
+        // the hybrid budget of two layers holds all 8 experts of the active layer, so the microbatch keeps its size
+        require(llama_n_ubatch(ctx) == (hybrid && layers != 1 ? 8u : 2u), "microbatch was not bounded by cache slots");
         auto mismatch = llama_context_default_params();
         mismatch.n_ctx = 64;
         llama_context_ptr invalid(llama_init_from_model(model, mismatch));

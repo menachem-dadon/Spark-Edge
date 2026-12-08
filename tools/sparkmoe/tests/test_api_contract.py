@@ -415,15 +415,11 @@ def test_engine_runs_at_full_speed(manager):
         kernel32.CloseHandle(ctypes.c_void_p(handle))
 
 
-def test_old_defaults_move_to_new_defaults(manager, models):
-    """Settings saved by 0.5 hold the old defaults in every field: values left at them follow the new defaults, other values stay."""
-    model = "migrated-model"
+def load_saved_profile(manager, config, model):
+    """Start a manager on a saved configuration. Returns the profile of the model and the configuration it saves."""
     with tempfile.TemporaryDirectory(prefix="spark-edge-migration-", ignore_cleanup_errors=True) as folder:
         state = Path(folder) / "state"
         state.mkdir()
-        old = {"ctx_checkpoints": 4, "cache_ram_mib": 0, "context_shift": True}
-        config = {"version": 2, "revision": 1, "default_profile": {**old, "ctx_size": 8192},
-                  "profiles": {model: {**old, "cache_ram_mib": 512}}, "application": {"locale": "en"}}
         (state / "config.json").write_text(json.dumps(config), encoding="utf-8")
         (Path(folder) / "models").mkdir()
         old_manager = Manager(manager.bin_dir, state, Path(folder) / "manager.log")
@@ -432,10 +428,30 @@ def test_old_defaults_move_to_new_defaults(manager, models):
             profile = old_manager.api("GET", for_model("/api/model-profile", model))["profile"]
         finally:
             old_manager.stop()
-        saved = json.loads((state / "config.json").read_text(encoding="utf-8"))
+        return profile, json.loads((state / "config.json").read_text(encoding="utf-8"))
+
+
+def test_old_defaults_move_to_new_defaults(manager, models):
+    """Settings saved by 0.5 hold the old defaults in every field: values left at them follow the new defaults, other values stay."""
+    model = "migrated-model"
+    old = {"ctx_checkpoints": 4, "cache_ram_mib": 0, "context_shift": True, "cache_policy": "lru"}
+    config = {"version": 2, "revision": 1, "default_profile": {**old, "ctx_size": 8192},
+              "profiles": {model: {**old, "cache_ram_mib": 512}}, "application": {"locale": "en"}}
+    profile, saved = load_saved_profile(manager, config, model)
     assert (profile["ctx_checkpoints"], profile["context_shift"], profile["ctx_size"]) == (32, False, 8192)
     assert profile["cache_ram_mib"] == 512
-    assert saved["defaults_revision"] == 2
+    assert profile["cache_policy"] == "hybrid"
+    assert saved["defaults_revision"] == 3
+
+
+def test_migration_keeps_values_set_after_their_default_changed(manager, models):
+    """Settings of revision 2 already use the revision 2 defaults, so 4 checkpoints there is a choice of the user."""
+    model = "migrated-model"
+    config = {"version": 2, "revision": 1, "defaults_revision": 2, "default_profile": {"cache_policy": "lru"},
+              "profiles": {model: {"ctx_checkpoints": 4, "cache_policy": "lru"}}, "application": {"locale": "en"}}
+    profile, saved = load_saved_profile(manager, config, model)
+    assert (profile["ctx_checkpoints"], profile["cache_policy"]) == (4, "hybrid")
+    assert saved["defaults_revision"] == 3
 
 
 # Memory plans from a measurement (A-01) and the prompt cache sharing the hybrid expert cache (A-02). These load a third model, so they run last.

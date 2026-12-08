@@ -205,6 +205,10 @@ uint32_t paging_manager::max_safe_ubatch() const {
             slots = std::min<uint64_t>(index.expert_count(static_cast<int32_t>(layer)),
                 minimum_slots + (budget->limit - minimum_budget) / bytes);
         }
+        // a layer that can hold all of its experts fits any microbatch: tokens share the experts of the layer
+        if (slots >= index.expert_count(static_cast<int32_t>(layer))) {
+            continue;
+        }
         result = std::min(result, static_cast<uint64_t>(slots / minimum_slots));
     }
     if (!found_layer || result == 0) {

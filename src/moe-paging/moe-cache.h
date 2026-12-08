@@ -34,6 +34,7 @@ private:
     friend class layer_cache;
     void make_room(layer_cache * recipient, uint64_t bytes);
     std::pair<layer_cache *, int32_t> oldest(layer_cache * recipient) const;
+    uint64_t share(const layer_cache * cache) const;
     uint64_t minimum;
     int64_t floor;
     layer_cache * active = nullptr;
@@ -107,7 +108,8 @@ public:
 private:
     friend class cache_budget;
     std::recursive_mutex & cache_mutex() const;
-    void evict(int32_t slot);
+    void evict(int32_t slot, bool keep_memory = false);
+    int32_t reuse_oldest(const std::vector<bool> & reserved);
     void commit_slot(int32_t slot);
     void release_active();
     bool finish_slot(int32_t slot, bool required);

@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <future>
+#include <limits>
 
 class checked_reader : public llama_moe::file_reader {
 public:
@@ -358,6 +359,43 @@ int main() {
     }
 
     {
+        // a full hybrid budget of 4 experts: each of the 2 layers has a share of 2
+        const uint64_t page = llama_moe::memory_page_size();
+        auto budget = std::make_shared<llama_moe::cache_budget>(4 * page, 2 * page, 1);
+        llama_moe::layer_cache a(0, 4, 4, 2, 30000, index, backend.get(), nullptr, budget);
+        llama_moe::layer_cache b(1, 4, 4, 2, 30000, index, backend.get(), nullptr, budget);
+        auto * pa = a.bind_tensor(original, *index.find(original->name));
+        auto * pb = b.bind_tensor(sharded, *index.find(sharded->name));
+        const auto value = [](const ggml_tensor * pool, int32_t slot) {
+            return *reinterpret_cast<const float *>(static_cast<const uint8_t *>(pool->data) + slot * pool->nb[2]);
+        };
+        const int32_t first[] = {0, 1};
+        int32_t slots[3]{};
+        a.resolve(first, 2, slots);
+        b.resolve(first, 2, slots);
+        REQUIRE(budget->committed == 4 * page);
+
+        // a layer at its share loads into the slot of its own oldest expert, and the other layer keeps its experts
+        const int32_t third = 2;
+        a.resolve(&third, 1, slots);
+        REQUIRE(value(pa, slots[0]) == 20.0f);
+        REQUIRE(a.resident_count() == 2 && b.resident_count() == 2 && budget->committed == 4 * page);
+        const auto evictions = b.get_stats().snapshot().evictions;
+
+        // a microbatch that needs more than the share takes memory from the other layer
+        const int32_t wide[] = {0, 2, 3};
+        a.resolve(wide, 3, slots);
+        REQUIRE(value(pa, slots[0]) == 0.0f && value(pa, slots[2]) == 30.0f);
+        REQUIRE(a.resident_count() == 3 && b.resident_count() == 1 && budget->committed == 4 * page);
+        REQUIRE(b.get_stats().snapshot().evictions == evictions + 1);
+
+        // a layer below its share takes memory first from the layer above its share
+        b.resolve(first, 2, slots);
+        REQUIRE(value(pb, slots[0]) == 100.0f && value(pb, slots[1]) == 110.0f);
+        REQUIRE(a.resident_count() == 2 && b.resident_count() == 2 && budget->committed == 4 * page);
+    }
+
+    {
         auto executor = std::make_shared<llama_moe::io_executor>(1);
         std::promise<void> started, release;
         auto released = release.get_future().share();
@@ -417,9 +455,11 @@ int main() {
     safe_params.n_slots = 4;
     safe_params.io_threads = 1;
     safe_params.io_timeout_ms = 30000;
+    const uint32_t no_limit = std::numeric_limits<uint32_t>::max();
     {
+        // each layer holds all of its experts, so the microbatch has no limit
         llama_moe::paging_manager safe_manager(backend.get(), safe_params, index, 2);
-        REQUIRE(safe_manager.max_safe_ubatch() == 2);
+        REQUIRE(safe_manager.max_safe_ubatch() == no_limit);
 
         llama_moe::paging_manager draft_manager(backend.get(), safe_params, index, 2);
         auto * target_pool = safe_manager.bind_pool(0, original);
@@ -428,14 +468,26 @@ int main() {
         REQUIRE(target_pool != draft_pool && target_pool->data != draft_pool->data);
     }
     {
+        // 3 of 4 slots fit one token of 2 experts
+        safe_params.n_slots = 3;
+        llama_moe::paging_manager small_manager(backend.get(), safe_params, index, 2);
+        REQUIRE(small_manager.max_safe_ubatch() == 1);
+        safe_params.n_slots = 4;
+    }
+    {
         const uint64_t page = llama_moe::memory_page_size();
         safe_params.cache_policy = LLAMA_MOE_CACHE_HYBRID;
+        safe_params.cache_bytes = 3 * page;
+        llama_moe::paging_manager small_manager(backend.get(), safe_params, index, 2);
+        REQUIRE(small_manager.max_safe_ubatch() == 1);
+
         safe_params.cache_bytes = 6 * page;
         llama_moe::paging_manager rollback_manager(backend.get(), safe_params, index, 2, 2);
-        REQUIRE(rollback_manager.max_safe_ubatch() == 2);
+        REQUIRE(rollback_manager.max_safe_ubatch() == no_limit);
+        REQUIRE(!rollback_manager.request_resize(3 * page));
         REQUIRE(rollback_manager.request_resize(4 * page));
         rollback_manager.apply_pending_resize();
-        REQUIRE(rollback_manager.max_safe_ubatch() == 2);
+        REQUIRE(rollback_manager.max_safe_ubatch() == no_limit);
         REQUIRE(rollback_manager.request_resize(6 * page));
     }
 
