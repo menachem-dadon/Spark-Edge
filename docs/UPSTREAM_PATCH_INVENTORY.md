@@ -2,7 +2,7 @@
 
 Base: `7258196bf3df9cd7d78e8a00111f5412cf8c55da`. Generated from the manifest and working-tree diff.
 
-44 patched upstream files; 12 integration groups. Spark Edge-owned additions are excluded.
+46 patched upstream files; 12 integration groups. Spark Edge-owned additions are excluded.
 
 | Upstream file | Added lines | Removed lines |
 | --- | ---: | ---: |
@@ -24,10 +24,10 @@ Base: `7258196bf3df9cd7d78e8a00111f5412cf8c55da`. Generated from the manifest an
 | `ggml/src/ggml-cpu/ggml-cpu.c` | 1 | 0 |
 | `ggml/src/ggml-cpu/ggml-cpu.cpp` | 12 | 0 |
 | `ggml/src/ggml-vulkan/vulkan-shaders/vulkan-shaders-gen.cpp` | 14 | 2 |
-| `include/llama.h` | 103 | 0 |
+| `include/llama.h` | 106 | 0 |
 | `src/CMakeLists.txt` | 3 | 1 |
 | `src/llama-context.cpp` | 42 | 1 |
-| `src/llama-context.h` | 7 | 0 |
+| `src/llama-context.h` | 8 | 0 |
 | `src/llama-cparams.h` | 2 | 0 |
 | `src/llama-graph.cpp` | 56 | 6 |
 | `src/llama-graph.h` | 13 | 1 |
@@ -45,10 +45,12 @@ Base: `7258196bf3df9cd7d78e8a00111f5412cf8c55da`. Generated from the manifest an
 | `tools/server/CMakeLists.txt` | 4 | 1 |
 | `tools/server/README.md` | 1 | 1 |
 | `tools/server/server-common.cpp` | 2 | 1 |
-| `tools/server/server-context.cpp` | 4 | 0 |
+| `tools/server/server-context.cpp` | 5 | 0 |
 | `tools/server/server-context.h` | 7 | 0 |
 | `tools/server/server-models.cpp` | 67 | 5 |
 | `tools/server/server-models.h` | 5 | 1 |
+| `tools/server/server-slot-sched.cpp` | 12 | 0 |
+| `tools/server/server-slot-sched.h` | 4 | 0 |
 | `tools/server/server.cpp` | 10 | 0 |
 
 Branding, documentation and package-lock changes are included. Line counts are

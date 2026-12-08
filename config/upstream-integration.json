@@ -44,6 +44,8 @@
     "tools/server/server-context.h",
     "tools/server/server-models.cpp",
     "tools/server/server-models.h",
+    "tools/server/server-slot-sched.cpp",
+    "tools/server/server-slot-sched.h",
     "tools/server/server.cpp"
   ],
   "points": [
@@ -152,7 +154,14 @@
           "/sparkmoe/v1/paging/cache"
         ],
         "tools/server/server-context.cpp": [
-          "init_sparkmoe_routes("
+          "init_sparkmoe_routes(",
+          "prompt_cache->on_resize"
+        ],
+        "tools/server/server-slot-sched.h": [
+          "std::function<void(size_t)> on_resize"
+        ],
+        "tools/server/server-slot-sched.cpp": [
+          "on_resize(size() + state_size_new)"
         ],
         "tools/server/server-common.cpp": [
           "has_reasoning_budget"
