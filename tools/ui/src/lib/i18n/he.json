@@ -416,5 +416,11 @@
   "Model file not available": "קובץ המודל אינו זמין",
   "Model for background requests": "מודל לבקשות רקע",
   "Off: every request uses the model it asks for": "כבוי: כל בקשה משתמשת במודל שהיא מבקשת",
-  "Chat titles and agent summaries run on this small model, so they do not take the main model away from the conversation. Choose a model of 1B to 4B. Its memory is kept free in the plans of the other models, and it does not count in the model limit.": "כותרות של שיחות וסיכומים של סוכנים ירוצו על המודל הקטן הזה, כדי שלא יפריעו למודל הראשי בשיחה. כדאי לבחור מודל בגודל 1B עד 4B. הזיכרון שלו נשמר פנוי בתוכניות של שאר המודלים, והוא לא נספר במגבלת המודלים הטעונים."
+  "Chat titles and agent summaries run on this small model, so they do not take the main model away from the conversation. Choose a model of 1B to 4B. Its memory is kept free in the plans of the other models, and it does not count in the model limit.": "כותרות של שיחות וסיכומים של סוכנים ירוצו על המודל הקטן הזה, כדי שלא יפריעו למודל הראשי בשיחה. כדאי לבחור מודל בגודל 1B עד 4B. הזיכרון שלו נשמר פנוי בתוכניות של שאר המודלים, והוא לא נספר במגבלת המודלים הטעונים.",
+  "Keep conversations on disk": "לשמור שיחות בדיסק",
+  "When a conversation leaves memory, or its model stops, it is saved on the disk. When it continues, it is read back in seconds instead of being computed again for minutes. This also works after a restart.": "כששיחה יוצאת מהזיכרון, או כשהמודל שלה נעצר, היא נשמרת בדיסק. כשהשיחה ממשיכה, היא נקראת בחזרה תוך שניות, במקום חישוב מחדש של דקות. זה עובד גם אחרי הפעלה מחדש.",
+  "Disk space for saved conversations (GB)": "מקום בדיסק לשיחות שמורות (GB)",
+  "Saved conversations": "שיחות שמורות",
+  "Clear saved conversations": "למחוק את השיחות השמורות",
+  "Enter a disk space of 1 to 1024 GB.": "יש להזין מקום בדיסק בין 1 ל-1024 GB."
 }

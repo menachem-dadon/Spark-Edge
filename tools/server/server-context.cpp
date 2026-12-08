@@ -368,6 +368,18 @@ struct server_slot {
         SRV_TRC(" - saving prompt with length %d, total state size = %.3f MiB (draft: %.3f MiB)\n",
                 (int) prompt.tokens.size(), cur_size / (1024.0 * 1024.0), cur_size_dft / (1024.0 * 1024.0));
 
+        // a state over the RAM limit goes to the slower tier
+        if (prompt_cache.tier && prompt_cache.limit_size > 0) {
+            size_t ckpt_size = 0;
+            for (const auto & ckpt : prompt.checkpoints) {
+                ckpt_size += ckpt->size();
+            }
+            if (cur_size + ckpt_size > prompt_cache.limit_size) {
+                prompt_cache.tier->save_slot(id, prompt);
+                return false;
+            }
+        }
+
         auto * cur = prompt_cache.alloc(prompt, cur_size_tgt, cur_size_dft);
         if (cur == nullptr) {
             return false;
@@ -1170,6 +1182,10 @@ private:
     int64_t t_last_load_progress_ms = 0;
 
     void destroy() {
+        if (prompt_cache && prompt_cache->tier && ctx_tgt) {
+            prompt_cache->tier->flush(*prompt_cache, get_slot_infos());
+        }
+
         spec.reset();
         spec_init.reset();
 
@@ -1644,6 +1660,8 @@ private:
 
             prompt_cache = std::make_unique<server_prompt_cache>(params_base.cache_ram_mib, n_ctx);
             prompt_cache->on_resize = [this](size_t bytes) { sparkmoe_share_prompt_cache(ctx_tgt, params_base, bytes); };
+            sparkmoe_attach_prompt_disk(*prompt_cache, params_base, ctx_tgt, ctx_dft, spec.get(), mctx != nullptr,
+                    ctx_tgt_seq_rm_type != COMMON_CONTEXT_SEQ_RM_TYPE_PART || n_swa > 0, n_ctx_slot());
         } else {
             SRV_TRC("%s", "prompt cache is disabled - use `--cache-ram N` to enable it\n");
         }
@@ -2736,12 +2754,17 @@ private:
 
         while (slot.prompt.checkpoints.size() >= (size_t) params_base.n_ctx_checkpoints) {
             // make room for the new checkpoint, if needed
-            const auto & cur = *slot.prompt.checkpoints.front();
+            // keep the first one: it ends the prefix (system prompt and tools) that a new session of the same agent starts from
+            auto it_old = slot.prompt.checkpoints.begin();
+            if (slot.prompt.checkpoints.size() > 1) {
+                ++it_old;
+            }
+            const auto & cur = **it_old;
 
             SLT_WRN(slot, "erasing old context checkpoint (pos_min = %d, pos_max = %d, n_tokens = %" PRId64 ", size = %.3f MiB)\n",
                     cur.pos_min, cur.pos_max, cur.n_tokens, (float) cur.size() / 1024 / 1024);
 
-            slot.prompt.checkpoints.erase(slot.prompt.checkpoints.begin());
+            slot.prompt.checkpoints.erase(it_old);
         }
 
         // replace an existing checkpoint at the same n_tokens instead of appending a duplicate

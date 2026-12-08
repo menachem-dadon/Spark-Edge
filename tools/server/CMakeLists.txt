@@ -14,6 +14,7 @@ add_library(${TARGET} STATIC
     server-common.cpp
     server-common.h
     ../sparkmoe/server-api.cpp
+    ../sparkmoe/prompt-disk.cpp
     server-decision.cpp
     server-decision.h
     server-context.cpp

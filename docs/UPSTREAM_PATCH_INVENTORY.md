@@ -2,7 +2,7 @@
 
 Base: `7258196bf3df9cd7d78e8a00111f5412cf8c55da`. Generated from the manifest and working-tree diff.
 
-46 patched upstream files; 12 integration groups. Spark Edge-owned additions are excluded.
+46 patched upstream files; 13 integration groups. Spark Edge-owned additions are excluded.
 
 | Upstream file | Added lines | Removed lines |
 | --- | ---: | ---: |
@@ -14,7 +14,7 @@ Base: `7258196bf3df9cd7d78e8a00111f5412cf8c55da`. Generated from the manifest an
 | `common/CMakeLists.txt` | 1 | 0 |
 | `common/arg.cpp` | 4 | 0 |
 | `common/common.cpp` | 17 | 0 |
-| `common/common.h` | 11 | 0 |
+| `common/common.h` | 14 | 0 |
 | `common/log.cpp` | 1 | 1 |
 | `common/preset.cpp` | 94 | 57 |
 | `common/speculative.cpp` | 25 | 0 |
@@ -42,15 +42,15 @@ Base: `7258196bf3df9cd7d78e8a00111f5412cf8c55da`. Generated from the manifest an
 | `tests/test-mtmd-model.cpp` | 3 | 3 |
 | `tools/CMakeLists.txt` | 3 | 2 |
 | `tools/llama-bench/llama-bench.cpp` | 160 | 3 |
-| `tools/server/CMakeLists.txt` | 4 | 1 |
+| `tools/server/CMakeLists.txt` | 5 | 1 |
 | `tools/server/README.md` | 1 | 1 |
 | `tools/server/server-common.cpp` | 2 | 1 |
-| `tools/server/server-context.cpp` | 5 | 0 |
+| `tools/server/server-context.cpp` | 30 | 2 |
 | `tools/server/server-context.h` | 7 | 0 |
 | `tools/server/server-models.cpp` | 67 | 5 |
 | `tools/server/server-models.h` | 5 | 1 |
-| `tools/server/server-slot-sched.cpp` | 12 | 0 |
-| `tools/server/server-slot-sched.h` | 4 | 0 |
+| `tools/server/server-slot-sched.cpp` | 30 | 4 |
+| `tools/server/server-slot-sched.h` | 33 | 0 |
 | `tools/server/server.cpp` | 10 | 0 |
 
 Branding, documentation and package-lock changes are included. Line counts are

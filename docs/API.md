@@ -33,7 +33,8 @@ The normal OpenAI-compatible `/v1/chat/completions` and `/v1/responses` endpoint
 The hidden manager exposes a loopback-only API on `127.0.0.1:18080`:
 
 - `GET /api/status`, `/api/config`, `/api/recommendation`, `/api/diagnostics`
-- `POST /api/config` to persist Router port, models directory, automatic loading, `models-max` and `background_model`, then restart the Router
+- `POST /api/config` to persist Router port, models directory, automatic loading, `models-max`, `background_model`, `prompt_disk_cache` and `prompt_disk_cache_gib`, then restart the Router
+- `GET /api/prompt-disk-cache` for the folder, the number and the size (`used_mib`) of the saved prompts on disk; `POST /api/prompt-disk-cache/clear` removes them
 - `GET`, `POST`, and `DELETE /api/model-profile?model=<id>` for persistent per-model process profiles
 - `POST /api/browse-model-directory`, `/api/start`, `/api/stop`, `/api/restart`, `/api/shutdown`
 - `GET /api/log-sessions`, `/api/logs`, and `/api/logs/download` for complete persistent session logs
@@ -48,6 +49,17 @@ A generation request (`/v1/chat/completions`, `/v1/completions`, `/v1/responses`
 - With `spark-edge-background` and no background model, or a request too large for it, the request goes to the model that answered last and is still loaded, then to the default model.
 - The background model does not count in `models-max`. Before another model loads, the manager unloads the idle model used least recently. A model with an active request is never unloaded; while all of them are busy a generation request waits, and a manual load or an agent launch returns `SE-BUSY-LIMIT`.
 - `spark-edge-background` is not listed in `/v1/models`, and only generation requests are routed by it.
+
+## Prompt disk cache
+
+With `prompt_disk_cache` on (the default), each model keeps saved prompts on the SSD, in `prompt-cache` under the manager data folder:
+
+- A saved prompt that the RAM limit of the prompt cache removes, or one that is larger than that limit, goes to disk. The writes run at low I/O priority, so expert reads from the same drive go first.
+- A model that stops (unload, a switch to another model, or sleep) first writes its idle conversation and its RAM entries to disk. The router waits up to 30 seconds (`stop-timeout`). Before the manager stops the router (`/api/restart`, `/api/stop`, exit), it unloads the loaded models and waits for them up to 35 seconds, so their conversations are on disk after the restart. A crash or a forced stop keeps only the entries already on disk.
+- A request reads an entry back when it gives more of the prompt than the slot and the RAM entries: at least 64 tokens more, and one token more for each 2 MiB of the file. A model that cannot cut its state (a recurrent or SWA model) uses the checkpoint at or before the shared prefix.
+- Each model, build and KV layout has its own folder, so an entry never loads into a model it was not made with. All models share `prompt_disk_cache_gib` (1 to 1024, default 16); the least recently used entries go first, and 8 GiB of the drive always stay free.
+- Prompts with images or audio, prompts made with a LoRA adapter, and prompts of fewer than 64 tokens are not kept.
+- The engine flags are `--prompt-cache-disk <folder>` and `--prompt-cache-disk-mib <N>`.
 
 ## Keep-alive and wait status
 

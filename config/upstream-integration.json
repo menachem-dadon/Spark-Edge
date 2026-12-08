@@ -175,6 +175,38 @@
       }
     },
     {
+      "id": "prompt-disk",
+      "files": {
+        "tools/server/server-slot-sched.h": [
+          "struct server_prompt_cache_tier",
+          "std::unique_ptr<server_prompt_cache_tier> tier"
+        ],
+        "tools/server/server-slot-sched.cpp": [
+          "tier->evict(std::move(states.front()))",
+          "tier->has_better(*this, prompt, tokens_new, lora_new)",
+          "tier->load(*this, prompt, tokens_new, lora_new, id_slot)"
+        ],
+        "tools/server/server-context.cpp": [
+          "sparkmoe_attach_prompt_disk(",
+          "prompt_cache->tier->flush(",
+          "prompt_cache.tier->save_slot(id, prompt)",
+          "keep the first one: it ends the prefix"
+        ],
+        "tools/server/CMakeLists.txt": [
+          "../sparkmoe/prompt-disk.cpp"
+        ],
+        "common/common.h": [
+          "prompt_cache_disk_path"
+        ],
+        "common/sparkmoe.cpp": [
+          "--prompt-cache-disk"
+        ],
+        "tools/sparkmoe/prompt-disk.cpp": [
+          "class prompt_disk_tier"
+        ]
+      }
+    },
+    {
       "id": "build",
       "files": {
         "src/CMakeLists.txt": [

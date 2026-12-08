@@ -78,6 +78,29 @@ struct server_prompt_cache_state {
     }
 };
 
+struct server_prompt_cache;
+struct server_slot_info;
+
+// a slower tier below the RAM entries (Spark Edge keeps it on disk)
+struct server_prompt_cache_tier {
+    virtual ~server_prompt_cache_tier() = default;
+
+    // an entry that the size or token limit removes from RAM
+    virtual void evict(server_prompt_cache_state && state) = 0;
+
+    // a slot state that is larger than the RAM limit, the tier reads it from the context
+    virtual void save_slot(int32_t id_slot, const server_prompt & prompt) = 0;
+
+    // true if the tier holds a better start for tokens_new than the slot prompt and the RAM entries
+    virtual bool has_better(const server_prompt_cache & cache, const server_prompt & prompt, const server_tokens & tokens_new, const std::vector<common_adapter_lora_info> & lora_new) const = 0;
+
+    // restore that entry into the slot; false if the slot did not change, or if the restore failed and cleared the slot
+    virtual bool load(const server_prompt_cache & cache, server_prompt & prompt, const server_tokens & tokens_new, const std::vector<common_adapter_lora_info> & lora_new, int32_t id_slot) = 0;
+
+    // before the contexts are freed: keep the idle slot states and the RAM entries
+    virtual void flush(const server_prompt_cache & cache, const std::vector<server_slot_info> & slots) = 0;
+};
+
 struct server_prompt_cache {
     server_prompt_cache(int32_t limit_size_mib, size_t limit_tokens) {
         this->limit_size   = 1024ull*1024ull*(limit_size_mib < 0 ? 0 : limit_size_mib);
@@ -94,6 +117,12 @@ struct server_prompt_cache {
 
     // called with the cache size in bytes before an entry is allocated (the planned size) and after entries are removed
     std::function<void(size_t)> on_resize;
+
+    // nullptr if there is no slower tier
+    std::unique_ptr<server_prompt_cache_tier> tier;
+
+    // remove the oldest entry, the tier gets it
+    void evict_front();
 
     size_t size() const;
 

@@ -509,6 +509,9 @@ struct common_params {
         30000,
     };
     uint64_t moe_draft_cache_bytes = 512ull * 1024 * 1024;
+    // Spark Edge: disk tier of the prompt cache, an empty path turns it off
+    std::string prompt_cache_disk_path;
+    uint64_t prompt_cache_disk_bytes = 16ull << 30;
 
     int32_t n_gpu_layers       = -1;    // number of layers to store in VRAM, -1 is auto, <= -2 is all
     int32_t main_gpu           = 0;     // the GPU that is used for scratch and small tensors

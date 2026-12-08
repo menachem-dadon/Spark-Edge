@@ -13,6 +13,7 @@
 		SparkMoeService,
 		type SparkMoeApplication,
 		type SparkMoeLibraryModel,
+		type SparkMoePromptDiskUsage,
 		type SparkMoeRouterConfig
 	} from '$lib/services/sparkmoe.service';
 	import { onMount } from 'svelte';
@@ -34,6 +35,19 @@
 	let routerPending = $state(false);
 	let routerTimer: ReturnType<typeof setTimeout> | undefined;
 	let routerDirty = $derived(router !== null && JSON.stringify(router) !== savedRouter);
+	let diskUsage = $state<SparkMoePromptDiskUsage | null>(null);
+	let clearingDisk = $state(false);
+	async function clearDisk() {
+		clearingDisk = true;
+		error = '';
+		try {
+			diskUsage = await SparkMoeService.clearPromptDisk();
+		} catch (cause) {
+			error = cause instanceof Error ? cause.message : String(cause);
+		} finally {
+			clearingDisk = false;
+		}
+	}
 	async function load() {
 		try {
 			const [application, library, server] = await Promise.all([
@@ -54,6 +68,7 @@
 			router = server;
 			savedRouter = JSON.stringify(server);
 			routerPending = Boolean((await SparkMoeService.status()).pending);
+			diskUsage = await SparkMoeService.promptDiskUsage().catch(() => null);
 			available = true;
 			error = '';
 		} catch {
@@ -101,6 +116,11 @@
 			router.models_max > 64
 		) {
 			error = 'Enter a valid internal port and model limit.';
+			return;
+		}
+		const gib = router.prompt_disk_cache_gib ?? 16;
+		if (!Number.isInteger(gib) || gib < 1 || gib > 1024) {
+			error = t('Enter a disk space of 1 to 1024 GB.');
 			return;
 		}
 		const snapshot = { ...router };
@@ -260,6 +280,42 @@
 								>{/each}</select
 						></label
 					><label class="flex items-center gap-3 text-sm"
+						><input
+							checked={router.prompt_disk_cache ?? true}
+							disabled={saving}
+							onchange={(event) => changeRouter('prompt_disk_cache', event.currentTarget.checked)}
+							type="checkbox"
+						/><span
+							>{t('Keep conversations on disk')}<span class="mt-1 block text-xs text-muted-foreground"
+								>{t(
+									'When a conversation leaves memory, or its model stops, it is saved on the disk. When it continues, it is read back in seconds instead of being computed again for minutes. This also works after a restart.'
+								)}</span
+							></span
+						></label
+					>{#if router.prompt_disk_cache ?? true}<label class="grid gap-2 text-sm"
+							><span>{t('Disk space for saved conversations (GB)')}</span><input
+								class="rounded-md border border-input bg-background p-2"
+								max="1024"
+								min="1"
+								disabled={saving}
+								oninput={(event) =>
+									changeRouter(
+										'prompt_disk_cache_gib',
+										event.currentTarget.value === '' ? undefined : Number(event.currentTarget.value)
+									)}
+								type="number"
+								value={router.prompt_disk_cache_gib ?? 16}
+							/></label
+						>{/if}{#if diskUsage}<div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+							<span
+								>{t('Saved conversations')}: {diskUsage.entries} · {(diskUsage.used_mib / 1024).toFixed(1)} GB</span
+							><Button
+								disabled={clearingDisk || diskUsage.entries === 0}
+								onclick={() => void clearDisk()}
+								size="sm"
+								variant="outline">{t('Clear saved conversations')}</Button
+							>
+						</div>{/if}<label class="flex items-center gap-3 text-sm"
 						><input
 							checked={router.models_autoload}
 							disabled={saving}

@@ -129,6 +129,23 @@ std::vector<common_arg> sparkmoe_options() {
             params.moe_draft_cache_bytes = uint64_t(value) * 1024 * 1024;
         }
     ).set_env("LLAMA_ARG_MOE_DRAFT_CACHE_MIB"));
+    add_opt(common_arg(
+        {"--prompt-cache-disk"}, "PATH",
+        "folder for the disk tier of the prompt cache: prompts that leave RAM stay there across restarts (default: off)",
+        [](common_params & params, const std::string & value) {
+            params.prompt_cache_disk_path = value;
+        }
+    ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_PROMPT_CACHE_DISK"));
+    add_opt(common_arg(
+        {"--prompt-cache-disk-mib"}, "N",
+        "disk space for the disk tier of the prompt cache, shared by all models in the folder (default: 16384 MiB)",
+        [](common_params & params, int value) {
+            if (value < 1) {
+                throw std::invalid_argument("the prompt disk cache needs at least 1 MiB");
+            }
+            params.prompt_cache_disk_bytes = uint64_t(value) * 1024 * 1024;
+        }
+    ).set_examples({LLAMA_EXAMPLE_SERVER}).set_env("LLAMA_ARG_PROMPT_CACHE_DISK_MIB"));
     options.push_back(common_arg(
         {"--spark-edge-engine"}, "PATH",
         "Spark Edge managed model-worker executable",

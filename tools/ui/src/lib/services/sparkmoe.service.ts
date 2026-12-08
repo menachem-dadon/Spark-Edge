@@ -123,6 +123,16 @@ export interface SparkMoeRouterConfig {
 	port: number;
 	/** Model for background requests such as titles; empty when off */
 	background_model?: string;
+	/** Keep saved prompts on disk when they leave memory or the model stops */
+	prompt_disk_cache?: boolean;
+	/** Disk space for saved prompts, shared by all models */
+	prompt_disk_cache_gib?: number;
+}
+
+export interface SparkMoePromptDiskUsage {
+	folder: string;
+	used_mib: number;
+	entries: number;
 }
 
 export interface SparkMoeManagerStatus {
@@ -497,6 +507,14 @@ export class SparkMoeService {
 
 	static async routerConfig(): Promise<SparkMoeRouterConfig> {
 		return managerFetch('/api/config');
+	}
+
+	static async promptDiskUsage(): Promise<SparkMoePromptDiskUsage> {
+		return managerFetch('/api/prompt-disk-cache');
+	}
+
+	static async clearPromptDisk(): Promise<SparkMoePromptDiskUsage> {
+		return managerFetch('/api/prompt-disk-cache/clear', { method: 'POST' });
 	}
 
 	static async runtimeConfig(model: string): Promise<Record<string, unknown>> {
