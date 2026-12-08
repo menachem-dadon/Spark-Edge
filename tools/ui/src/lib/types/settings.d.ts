@@ -123,6 +123,8 @@ export interface SettingsChatServiceOptions {
 	timings_per_token?: boolean;
 	// Continuation control (vLLM compat), opt in to the explicit continue final message flag
 	continueFinalMessage?: boolean;
+	// Background request, such as a title: Spark Edge may answer it with its background model
+	background?: boolean;
 	// Callbacks
 	onChunk?: (chunk: string) => void;
 	onReasoningChunk?: (chunk: string) => void;

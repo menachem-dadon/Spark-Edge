@@ -1264,6 +1264,7 @@ void server_models::load(const std::string & name, const load_options & opts) {
     inst.meta.port        = common_http_get_free_port();
     inst.meta.status      = SERVER_MODEL_STATUS_LOADING;
     inst.meta.loaded_info = json{};
+    inst.meta.progress    = nullptr;
     inst.meta.last_used   = ggml_time_ms();
 
     if (inst.meta.port <= 0) {
@@ -2301,6 +2302,9 @@ void server_models_routes::init_routes() {
             if (meta.is_failed()) {
                 status["exit_code"] = meta.exit_code;
                 status["failed"]    = true;
+            }
+            if (meta.status == SERVER_MODEL_STATUS_LOADING && !meta.progress.is_null()) {
+                status["progress"] = meta.progress;
             }
 
             json model_info = json {

@@ -242,6 +242,23 @@
 							type="number"
 							value={router.models_max}
 						/></label
+					><label class="grid gap-2 text-sm"
+						><span
+							>{t('Model for background requests')}<span class="mt-1 block text-xs text-muted-foreground"
+								>{t(
+									'Chat titles and agent summaries run on this small model, so they do not take the main model away from the conversation. Choose a model of 1B to 4B. Its memory is kept free in the plans of the other models, and it does not count in the model limit.'
+								)}</span
+							></span
+						><select
+							class="rounded-md border border-input bg-background px-3 py-2"
+							disabled={saving}
+							onchange={(event) => changeRouter('background_model', event.currentTarget.value)}
+							value={router.background_model ?? ''}
+							><option value="">{t('Off: every request uses the model it asks for')}</option
+							>{#each models.filter((model) => !model.draft_only && model.available) as model}<option
+									value={model.id}>{model.display_name}</option
+								>{/each}</select
+						></label
 					><label class="flex items-center gap-3 text-sm"
 						><input
 							checked={router.models_autoload}

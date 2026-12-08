@@ -150,12 +150,13 @@ bool forward_chunk(transfer & state, std::optional<api_kind> api, bool events, h
     return chunk.empty() || sink.write(chunk.data(), chunk.size());
 }
 
-// Starts a 200 response before upstream answers and sends whitespace (JSON) or SSE comments until it does, the first one at once since the delay has passed. An upstream error then goes into the body in the shape of the protocol.
-void send_with_keepalive(const std::shared_ptr<transfer> & state, httplib::Response & outgoing, api_kind api, bool stream, std::chrono::seconds delay) {
-    const auto interval = std::min(delay, std::chrono::seconds(10));
+// Starts a 200 response before upstream answers and sends whitespace (JSON) or SSE comments with the wait status until it does, the first one at once since the delay has passed. An upstream error then goes into the body in the shape of the protocol.
+void send_with_keepalive(const std::shared_ptr<transfer> & state, httplib::Response & outgoing, api_kind api, bool stream, std::chrono::seconds delay,
+        std::function<std::string()> status) {
+    const auto interval = std::min(delay, std::chrono::seconds(5));
     outgoing.status = 200;
     outgoing.set_header("Cache-Control", "no-cache");
-    outgoing.set_chunked_content_provider(stream ? "text/event-stream" : "application/json; charset=utf-8", [state, api, stream, interval, first = true](size_t, httplib::DataSink & sink) mutable {
+    outgoing.set_chunked_content_provider(stream ? "text/event-stream" : "application/json; charset=utf-8", [state, api, stream, interval, status = std::move(status), first = true](size_t, httplib::DataSink & sink) mutable {
         const auto error_body = [&](const spark_error & error) { return stream ? sse_error_event(api, error) : api_error_body(api, error); };
         std::unique_lock<std::mutex> lock(state->mutex);
         const auto deadline = steady::now() + (first ? std::chrono::seconds(0) : interval);
@@ -167,7 +168,13 @@ void send_with_keepalive(const std::shared_ptr<transfer> & state, httplib::Respo
         if (state->cancelled) return false;
         if (!state->headers_ready && !state->done) {
             lock.unlock();
-            const std::string filler = stream ? ":\n\n" : " ";
+            std::string filler = " ";
+            if (stream) {
+                std::string text;
+                // the status is informative only
+                try { if (status) text = status(); } catch (const std::exception &) {}
+                filler = text.empty() ? ":\n\n" : ": " + text + "\n\n";
+            }
             return sink.write(filler.data(), filler.size());
         }
         if (!state->headers_ready) {
@@ -255,7 +262,7 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
             if (incoming.is_connection_closed()) { state->cancel(lock); return; }
             if (keepalive.count() > 0 && steady::now() - started >= keepalive) {
                 lock.unlock();
-                send_with_keepalive(state, outgoing, *api, options.stream, keepalive);
+                send_with_keepalive(state, outgoing, *api, options.stream, keepalive, options.status);
                 return;
             }
         }

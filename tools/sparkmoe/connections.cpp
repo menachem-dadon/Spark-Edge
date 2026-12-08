@@ -66,6 +66,9 @@ int64_t context_length(const json & model) {
     return found != model.end() && found->is_number_integer() ? std::max<int64_t>(0, found->get<int64_t>()) : 0;
 }
 
+// How long agents wait for a stream that sends no event, such as while a large model loads: 30 minutes.
+constexpr const char * stream_wait_ms = "1800000";
+
 void check_text(const std::string & value, const char * name, size_t max_size = 4096) {
     if (value.size() > max_size || value.find_first_of(std::string("\0\r\n", 3)) != std::string::npos) {
         throw std::runtime_error(std::string("Invalid ") + name);
@@ -294,7 +297,7 @@ json make_preview(const json & input, const connection_context & context) {
     auto add_file = [&](const std::string & name, const std::string & content) { files.push_back({{"name", name}, {"content", content}}); };
     if (connector == "codex") {
         const std::string provider = "{name=\"Spark Edge\",base_url=" + json(context.api_base_url).dump() +
-            ",env_key=\"SPARKMOE_API_KEY\",requires_openai_auth=false,wire_api=\"responses\"}";
+            ",env_key=\"SPARKMOE_API_KEY\",requires_openai_auth=false,wire_api=\"responses\",stream_idle_timeout_ms=" + stream_wait_ms + "}";
         arguments = {"-c", "model_provider=\"sparkmoe\"", "-c", "model_providers.sparkmoe=" + provider, "--model", id};
         if (context_length(models[0]) > 0) {
             arguments.push_back("-c");
@@ -302,7 +305,7 @@ json make_preview(const json & input, const connection_context & context) {
         }
         if (!project.empty()) { arguments.push_back("--cd"); arguments.push_back(project); }
         add_file("provider.toml", "model = " + json(id).dump() + "\nmodel_provider = \"sparkmoe\"\n\n[model_providers.sparkmoe]\nname = \"Spark Edge\"\nbase_url = " +
-            json(context.api_base_url).dump() + "\nenv_key = \"SPARKMOE_API_KEY\"\nrequires_openai_auth = false\nwire_api = \"responses\"\n");
+            json(context.api_base_url).dump() + "\nenv_key = \"SPARKMOE_API_KEY\"\nrequires_openai_auth = false\nwire_api = \"responses\"\nstream_idle_timeout_ms = " + stream_wait_ms + "\n");
         warnings.push_back("Codex CLI requires the Responses API. The selected model uses its own ID; the desktop model picker is unchanged.");
         if (models.size() > 1) { warnings.push_back("Each favourite is exported in models.json. Select another model in Spark Edge to create its Codex launcher."); }
     } else if (connector == "opencode") {
@@ -313,13 +316,14 @@ json make_preview(const json & input, const connection_context & context) {
             if (window > 0) { entry["limit"] = {{"context", window}, {"output", std::max<int64_t>(1, std::min<int64_t>(8192, window / 4))}}; }
             entries[model.at("id").get<std::string>()] = entry;
         }
+        if (!context.background_model.empty()) { entries[context.background_model] = {{"name", "Spark Edge background model"}}; }
         json config = {{"$schema", "https://opencode.ai/config.json"}, {"model", "sparkmoe/" + id}};
         if (info.value("version_two", false)) {
             config["providers"]["sparkmoe"] = {
                 {"name", "Spark Edge"}, {"env", {"SPARKMOE_API_KEY"}}, {"package", "@opencode/ai/providers/openai-compatible"},
                 {"settings", {{"baseURL", context.api_base_url}}}, {"models", entries}};
         } else {
-            config["small_model"] = "sparkmoe/" + id;
+            config["small_model"] = "sparkmoe/" + (context.background_model.empty() ? id : context.background_model);
             config["provider"]["sparkmoe"] = {
                 {"npm", "@ai-sdk/openai-compatible"}, {"name", "Spark Edge"}, {"options", {{"baseURL", context.api_base_url}, {"apiKey", "{env:SPARKMOE_API_KEY}"}}},
                 {"models", entries}};
@@ -344,11 +348,33 @@ json make_preview(const json & input, const connection_context & context) {
         warnings.push_back("Import the YAML as a separate Continue configuration and supply SPARKMOE_API_KEY as a Continue secret. Existing IDE settings are not changed.");
     } else if (connector == "claude-code") {
         if (!input.value("experimental", false)) { warnings.push_back("Explicit experimental opt-in is required before configuration or launch."); }
-        environment = {{"ANTHROPIC_BASE_URL", context.api_base_url.substr(0, context.api_base_url.size() - 3)},
+        // Checked against Claude Code 2.1.335. The token goes in ANTHROPIC_AUTH_TOKEN at launch; an empty API key avoids a second credential.
+        environment = {{"ANTHROPIC_BASE_URL", context.api_base_url.substr(0, context.api_base_url.size() - 3)}, {"ANTHROPIC_API_KEY", ""},
+            // provider settings in Claude Code settings files cannot redirect this process
+            {"CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1"},
+            {"CLAUDE_CODE_USE_BEDROCK", ""}, {"CLAUDE_CODE_USE_VERTEX", ""}, {"CLAUDE_CODE_USE_FOUNDRY", ""},
+            {"CLAUDE_CODE_USE_ANTHROPIC_AWS", ""}, {"CLAUDE_CODE_USE_MANTLE", ""},
+            // the header changes with the first message, so without this each new conversation processes the whole prompt again
+            {"CLAUDE_CODE_ATTRIBUTION_HEADER", "0"},
+            {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"}, {"DISABLE_ERROR_REPORTING", "1"}, {"DISABLE_FEEDBACK_COMMAND", "1"},
+            {"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY", "1"}, {"ENABLE_CLAUDEAI_MCP_SERVERS", "false"}, {"CLAUDE_CODE_TOTAL_TOKENS_REMINDER", "off"},
+            // the auto mode safety check runs on Anthropic servers, which this process does not use
+            {"CLAUDE_CODE_AUTO_MODE_SERVER", "0"},
             {"ANTHROPIC_CUSTOM_MODEL_OPTION", id}, {"ANTHROPIC_CUSTOM_MODEL_OPTION_NAME", models[0].value("display_name", id)},
             {"ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION", "Experimental local Spark Edge model"},
             {"ANTHROPIC_DEFAULT_OPUS_MODEL", id}, {"ANTHROPIC_DEFAULT_SONNET_MODEL", id}, {"ANTHROPIC_DEFAULT_HAIKU_MODEL", id},
-            {"CLAUDE_CODE_SUBAGENT_MODEL", id}};
+            {"CLAUDE_CODE_SUBAGENT_MODEL", id},
+            {"CLAUDE_STREAM_IDLE_TIMEOUT_MS", stream_wait_ms}, {"API_TIMEOUT_MS", stream_wait_ms}};
+        // Titles and summaries; subagents stay on the selected model.
+        if (!context.background_model.empty()) { environment["ANTHROPIC_SMALL_FAST_MODEL"] = context.background_model; }
+        const auto window = context_length(models[0]);
+        if (window > 0) {
+            // Claude Code assumes a 1M-token window for models it does not know.
+            environment["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = std::to_string(window);
+            if (window >= 100000 && window <= 1000000) { environment["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = std::to_string(window); }
+            environment["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = std::to_string(std::min<int64_t>(32000, std::max<int64_t>(4096, window / 4)));
+            if (window < 32768) { warnings.push_back("Claude Code sends more than 10,000 tokens of instructions and tool definitions. A context below 32K tokens leaves little room for the conversation."); }
+        }
         arguments = {"--model", id};
         add_file("environment.json", environment.dump(2) + "\n");
         warnings.push_back("Experimental: Anthropic does not support non-Claude models. Tool calling, compaction and model-specific behaviour need validation with the selected model.");
@@ -416,8 +442,8 @@ json launch_connection(const json & record, const connection_context & context) 
     if (project.empty()) { throw std::runtime_error("Choose a project directory before launching an agent"); }
     if (context.api_key.empty()) { throw std::runtime_error("A local Spark Edge API key is required for launch"); }
     check_text(context.api_key, "local API key");
-    if (!context.ensure_model_ready) { throw std::runtime_error("Model readiness check is unavailable"); }
-    context.ensure_model_ready(record.at("model_id").get<std::string>());
+    if (!context.start_model) { throw std::runtime_error("Model start is unavailable"); }
+    context.start_model(record.at("model_id").get<std::string>());
 #if defined(_WIN32)
     const auto executable = path_native(preview.at("executable").get<std::string>());
     auto command = command_line(executable, preview.at("arguments").get<std::vector<std::string>>());
@@ -435,10 +461,7 @@ json launch_connection(const json & record, const connection_context & context) 
     FreeEnvironmentStringsW(inherited);
     for (const auto & entry : preview.at("environment").items()) { variables[path_native(entry.key()).wstring()] = path_native(entry.value().get<std::string>()).wstring(); }
     variables[L"SPARKMOE_API_KEY"] = path_native(context.api_key).wstring();
-    if (record.value("connector", "") == "claude-code") {
-        variables[L"ANTHROPIC_AUTH_TOKEN"] = path_native(context.api_key).wstring();
-        variables[L"ANTHROPIC_API_KEY"] = path_native(context.api_key).wstring();
-    }
+    if (record.value("connector", "") == "claude-code") { variables[L"ANTHROPIC_AUTH_TOKEN"] = path_native(context.api_key).wstring(); }
     std::vector<wchar_t> environment;
     for (const auto & variable : variables) {
         const auto line = variable.first + L'=' + variable.second;

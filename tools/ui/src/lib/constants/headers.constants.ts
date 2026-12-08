@@ -27,6 +27,9 @@ export const HEADERS = {
 	/** Header carrying the stream-session identity (conversation id, optionally with a model suffix) */
 	X_CONVERSATION_ID_HEADER: 'X-Conversation-Id',
 
+	/** Header marking a background request (value `background`), which Spark Edge may answer with a smaller model */
+	X_SPARK_PRIORITY_HEADER: 'X-Spark-Priority',
+
 	/** Header asking the server to encode a tool's output differently, e.g. read_file returning base64. */
 	X_RESP_TYPE_HEADER: 'x-resp-type',
 

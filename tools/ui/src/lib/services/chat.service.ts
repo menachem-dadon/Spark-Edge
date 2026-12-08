@@ -388,6 +388,7 @@ export class ChatService {
 			await ChatService.sendMessage(
 				[message],
 				{
+					background: true,
 					custom: { chat_template_kwargs: { enable_thinking: false } },
 					model: model || undefined,
 					onChunk: (chunk: string) => {
@@ -1027,6 +1028,7 @@ export class ChatService {
 		signal?: AbortSignal
 	): Promise<string | void> {
 		const {
+			background,
 			backend_sampling,
 			continueFinalMessage,
 			custom,
@@ -1224,6 +1226,7 @@ export class ChatService {
 
 		try {
 			const headers: Record<string, string> = { ...getJsonHeaders() };
+			if (background) headers[HEADERS.X_SPARK_PRIORITY_HEADER] = 'background';
 
 			// tag streaming requests with the conversation id, this single header is the opt in for the
 			// server side replay buffer and powers discoverActiveStream on tab reopen. with an explicit

@@ -17,6 +17,8 @@ struct proxy_options {
     // Called on the transfer thread before anything is sent upstream, so keepalive covers the wait. stopped() turns true once the client is gone. Throw spark_error to refuse the request.
     std::function<admission(const std::function<bool()> & stopped)> admit;
     std::optional<api_kind> api;   // generation route: errors are sent in the shape of this protocol
+    // Text of the SSE keepalive comments, such as "spark-edge status=loading model=X progress=42". Called on the response thread; empty sends a bare comment.
+    std::function<std::string()> status;
     bool stream = false;
     int keepalive_seconds = 0;     // 0: wait for upstream headers without sending anything
     int read_timeout_seconds = 600;

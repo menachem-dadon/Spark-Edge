@@ -47,7 +47,7 @@ Base: `7258196bf3df9cd7d78e8a00111f5412cf8c55da`. Generated from the manifest an
 | `tools/server/server-common.cpp` | 2 | 1 |
 | `tools/server/server-context.cpp` | 4 | 0 |
 | `tools/server/server-context.h` | 7 | 0 |
-| `tools/server/server-models.cpp` | 63 | 5 |
+| `tools/server/server-models.cpp` | 67 | 5 |
 | `tools/server/server-models.h` | 5 | 1 |
 | `tools/server/server.cpp` | 10 | 0 |
 

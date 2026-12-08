@@ -413,5 +413,8 @@
   "Favorite models": "מודלים מועדפים",
   "Available models": "מודלים זמינים",
   "Model selection": "בחירת מודל",
-  "Model file not available": "קובץ המודל אינו זמין"
+  "Model file not available": "קובץ המודל אינו זמין",
+  "Model for background requests": "מודל לבקשות רקע",
+  "Off: every request uses the model it asks for": "כבוי: כל בקשה משתמשת במודל שהיא מבקשת",
+  "Chat titles and agent summaries run on this small model, so they do not take the main model away from the conversation. Choose a model of 1B to 4B. Its memory is kept free in the plans of the other models, and it does not count in the model limit.": "כותרות של שיחות וסיכומים של סוכנים ירוצו על המודל הקטן הזה, כדי שלא יפריעו למודל הראשי בשיחה. כדאי לבחור מודל בגודל 1B עד 4B. הזיכרון שלו נשמר פנוי בתוכניות של שאר המודלים, והוא לא נספר במגבלת המודלים הטעונים."
 }

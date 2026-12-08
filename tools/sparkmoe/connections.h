@@ -15,7 +15,10 @@ struct connection_context {
     nlohmann::ordered_json models = nlohmann::ordered_json::array();
     std::string api_base_url = "http://127.0.0.1:18080/v1";
     std::string api_key;
-    std::function<void(const std::string &)> ensure_model_ready;
+    // Model ID for background requests (titles, summaries); empty without a background model.
+    std::string background_model;
+    // Starts loading the model. It does not wait: the first request waits for the load.
+    std::function<void(const std::string &)> start_model;
 };
 
 nlohmann::ordered_json connections_dispatch(const std::string & action,

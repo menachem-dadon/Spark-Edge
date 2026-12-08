@@ -121,6 +121,8 @@ export interface SparkMoeRouterConfig {
 	models_autoload: boolean;
 	models_max: number;
 	port: number;
+	/** Model for background requests such as titles; empty when off */
+	background_model?: string;
 }
 
 export interface SparkMoeManagerStatus {

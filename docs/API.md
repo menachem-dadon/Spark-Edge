@@ -33,12 +33,36 @@ The normal OpenAI-compatible `/v1/chat/completions` and `/v1/responses` endpoint
 The hidden manager exposes a loopback-only API on `127.0.0.1:18080`:
 
 - `GET /api/status`, `/api/config`, `/api/recommendation`, `/api/diagnostics`
-- `POST /api/config` to persist Router port, models directory, automatic loading, and `models-max`, then restart the Router
+- `POST /api/config` to persist Router port, models directory, automatic loading, `models-max` and `background_model`, then restart the Router
 - `GET`, `POST`, and `DELETE /api/model-profile?model=<id>` for persistent per-model process profiles
 - `POST /api/browse-model-directory`, `/api/start`, `/api/stop`, `/api/restart`, `/api/shutdown`
 - `GET /api/log-sessions`, `/api/logs`, and `/api/logs/download` for complete persistent session logs
 
 The directory browser uses the native Windows folder picker, opens at the saved models directory, and uses the foreground browser as its owner so it stays in front. `/api/stop` keeps the manager alive; `/api/shutdown` exits the complete application after its response is sent. Requests with a browser `Origin` header are accepted only from the manager or the current/previous configured loopback Web UI port.
+
+## Background requests
+
+A generation request (`/v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`) is a background request when it has the header `X-Spark-Priority: background` or the model ID `spark-edge-background`. Any client can send one; the built-in chat sends its title requests this way, and the Claude Code and OpenCode connectors use the model ID as their small model when a background model is set.
+
+- With a background model (`background_model` in `/api/config`), the request goes to it when its files exist, it did not fail to load and the request body is at most twice its context size in bytes. Otherwise it stays on the model it asks for.
+- With `spark-edge-background` and no background model, or a request too large for it, the request goes to the model that answered last and is still loaded, then to the default model.
+- The background model does not count in `models-max`. Before another model loads, the manager unloads the idle model used least recently. A model with an active request is never unloaded; while all of them are busy a generation request waits, and a manual load or an agent launch returns `SE-BUSY-LIMIT`.
+- `spark-edge-background` is not listed in `/v1/models`, and only generation requests are routed by it.
+
+## Keep-alive and wait status
+
+When a generation request has no answer after `keepalive_seconds`, the manager sends status 200 and then, at once and every 5 seconds (or every `keepalive_seconds` when it is lower), a space for JSON or an SSE comment for streams. The comment tells the state of the wait:
+
+```text
+: spark-edge status=loading model=<id> progress=42
+```
+
+- `waiting`: the request waits for new settings to apply or for room for its model.
+- `starting`: the router has not started to load the model.
+- `loading`: the model loads; `progress` (0-100) is present when the model process reports it.
+- `queued`: the model is loaded and the request waits for a free slot.
+
+Clients ignore SSE comments, so they do not enter the conversation. While a model loads, the router includes the `progress` object that the model process reports (`stages`, `current`, `value`) in the model status of `GET /models`.
 
 ## OpenAI-compatible thinking control
 

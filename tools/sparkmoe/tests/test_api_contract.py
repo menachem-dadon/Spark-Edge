@@ -21,13 +21,16 @@ import time
 import urllib.parse
 
 import pytest
+import requests
 
-from harness import Manager, parse_sse, sse_events, wait_until
+from harness import Manager, generate_fixtures, parse_sse, sse_events, wait_until
 
 SYSTEM = "You are a contract test agent. Answer briefly. " * 2
 OTHER_SYSTEM = "Write a short title for this chat. Use few words. " * 2
 TOO_LONG = "ABC " * 1000
 ANTHROPIC_HEADERS = {"x-api-key": "sparkmoe-local", "anthropic-version": "2023-06-01"}
+BACKGROUND = {"X-Spark-Priority": "background"}
+BACKGROUND_ALIAS = "spark-edge-background"
 
 
 def target(item, reason):
@@ -38,6 +41,18 @@ def chat(manager, model, content="ABC", system=SYSTEM, max_tokens=4, timeout=120
     body = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
             "max_tokens": max_tokens, "temperature": 0, "ignore_eos": True, **extra}
     return manager.call("POST", "/v1/chat/completions", body, timeout=timeout, stream=bool(extra.get("stream")))
+
+
+def background_chat(manager, model, content="ABC", headers=BACKGROUND):
+    """A small title request: the model that answered is in the response."""
+    body = {"model": model, "messages": [{"role": "user", "content": content}], "max_tokens": 4}
+    response = manager.call("POST", "/v1/chat/completions", body, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()["model"]
+
+
+def comments(lines):
+    return [line.decode("utf-8") for line in lines if line.startswith(b":")]
 
 
 def messages(manager, model, content="ABC", max_tokens=4, **extra):
@@ -231,7 +246,8 @@ def test_keepalive_while_new_settings_wait(manager, models):
     finally:
         manager.configure(models.agent, batch_size=4)
         manager.load(models.agent)
-    assert lines[0] == b":"
+    # the comments tell what the request waits for (A-06)
+    assert comments(lines)[0] == f": spark-edge status=waiting model={models.agent}"
     events = [data for _, data in parse_sse(lines)]
     assert events[-1] == "[DONE]" and len(events) > 1
 
@@ -250,7 +266,7 @@ def test_keepalive_streaming_while_queued(manager, models):
         response = chat(manager, models.load, stream=True)
         assert response.status_code == 200
         lines = list(response.iter_lines())
-    assert lines[0] == b":", "no keepalive comment while the request waited for a slot"
+    assert lines[0] == f": spark-edge status=queued model={models.load}".encode(), "no keepalive comment while the request waited for a slot"
     events = [data for _, data in parse_sse(lines)]
     assert events[-1] == "[DONE]" and len(events) > 1
 
@@ -262,9 +278,12 @@ def test_errors_carry_spark_edge_code(manager):
     assert error["spark_edge_code"] == "SE-REQ-MODEL-NOT-FOUND" and error["type"] == "invalid_request_error"
 
 
+def preview(manager, connector, model):
+    return manager.api("POST", "/api/connections/preview", {"connector": connector, "model_id": model, "experimental": True})
+
+
 def test_claude_code_preview_targets_manager(manager, models):
-    preview = manager.api("POST", "/api/connections/preview", {"connector": "claude-code", "model_id": models.agent, "experimental": True})
-    environment = preview["environment"]
+    environment = preview(manager, "claude-code", models.agent)["environment"]
     assert environment["ANTHROPIC_BASE_URL"] == manager.base
     assert environment["ANTHROPIC_DEFAULT_SONNET_MODEL"] == models.agent
 
@@ -457,9 +476,137 @@ def test_prompt_cache_borrows_from_hybrid_expert_cache(manager, moe_model):
     assert cached_ratio(chat(manager, moe_model).json()["usage"]) >= 0.9
 
 
-# Target contract: plan section 9.9.
+# Connectors (wave 3: A-10, A-06, A-04).
 
-@target("A-10", "the Claude Code connector does not set CLAUDE_CODE_ATTRIBUTION_HEADER=0")
 def test_claude_code_preview_disables_attribution_header(manager, models):
-    preview = manager.api("POST", "/api/connections/preview", {"connector": "claude-code", "model_id": models.agent, "experimental": True})
-    assert preview["environment"].get("CLAUDE_CODE_ATTRIBUTION_HEADER") == "0"
+    assert preview(manager, "claude-code", models.agent)["environment"].get("CLAUDE_CODE_ATTRIBUTION_HEADER") == "0"
+
+
+def test_claude_code_preview_sets_loaded_context_and_one_credential(manager, models):
+    result = preview(manager, "claude-code", models.agent)
+    environment = result["environment"]
+    # the fixture loads with a 256-token context
+    assert environment["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] == "256"
+    assert "CLAUDE_CODE_AUTO_COMPACT_WINDOW" not in environment, "Claude Code accepts only 100K to 1M"
+    assert environment["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == "4096"
+    assert any("32K" in warning for warning in result["warnings"])
+    # the local key goes in ANTHROPIC_AUTH_TOKEN at launch; it is not in the preview
+    assert environment["ANTHROPIC_API_KEY"] == "" and "ANTHROPIC_AUTH_TOKEN" not in environment
+    assert environment["CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"] == "1"
+    assert all(environment[name] == "" for name in ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"))
+    assert environment["CLAUDE_STREAM_IDLE_TIMEOUT_MS"] == "1800000"
+    assert environment["CLAUDE_CODE_SUBAGENT_MODEL"] == environment["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == models.agent
+    assert "ANTHROPIC_SMALL_FAST_MODEL" not in environment, "no background model is set"
+    saved = json.loads(next(item["content"] for item in result["files"] if item["name"] == "environment.json"))
+    assert saved == environment
+
+
+def test_codex_preview_waits_for_slow_streams(manager, models):
+    result = preview(manager, "codex", models.agent)
+    assert any("stream_idle_timeout_ms=1800000" in argument for argument in result["arguments"])
+    assert "stream_idle_timeout_ms = 1800000" in next(item["content"] for item in result["files"] if item["name"] == "provider.toml")
+
+
+def test_background_request_without_background_model(manager, models):
+    """Without a background model the header changes nothing, and the alias goes to the model that ran last."""
+    assert background_chat(manager, models.load) == models.load
+    chat(manager, models.agent)
+    assert background_chat(manager, BACKGROUND_ALIAS, headers={}) == models.agent
+
+
+def test_background_model_must_be_in_library(manager):
+    response = manager.call("POST", "/api/config", {"background_model": "no-such-model"})
+    assert response.status_code == 400, response.text
+    assert manager.api("GET", "/api/config")["background_model"] == ""
+
+
+def test_router_reports_load_progress(manager, models):
+    """The router lists the load progress of a loading model, which the stream comments show (A-06)."""
+    seen = []
+    # A fixture reports progress for a few milliseconds of its load, so poll the router itself, without a pause, over several loads.
+    for _ in range(20):
+        assert manager.call("POST", "/models/unload", {"model": models.agent}).status_code == 200
+        with ThreadPoolExecutor(1) as pool:
+            future = pool.submit(chat, manager, models.agent)
+            while not future.done():
+                for model in requests.get(f"http://127.0.0.1:{manager.router_port}/models", timeout=5).json()["data"]:
+                    if model["id"] == models.agent and model["status"]["value"] == "loading" and "progress" in model["status"]:
+                        seen.append(model["status"]["progress"])
+            assert future.result().status_code == 200
+        if seen:
+            break
+    assert seen, "no load progress in /models"
+    assert all(0 <= item["value"] <= 1 and item["current"] in item["stages"] for item in seen)
+
+
+# A background model (A-04) needs a router started with it, so these tests use a second manager with a limit of one model.
+
+@pytest.fixture(scope="module")
+def helper_manager(manager, models):
+    with tempfile.TemporaryDirectory(prefix="spark-edge-helper-", ignore_cleanup_errors=True) as folder:
+        root = Path(folder)
+        model_dir = root / "models"
+        model_dir.mkdir()
+        generate_fixtures(manager.bin_dir, model_dir)
+        instance = Manager(manager.bin_dir, root / "state", root / "manager.log")
+        try:
+            instance.start(model_dir, models_max=1)
+            common = dict(mode="off", context_mode="manual", memory_mode="manual", inference_threads=2, parallel=1, batch_size=64, ubatch_size=64)
+            # a background request fits when its body has at most two bytes per token of the background context: 128 bytes here
+            instance.configure(models.agent, ctx_size=256, **common)
+            instance.configure(models.moe, ctx_size=256, **common)
+            instance.configure(models.load, ctx_size=64, **common)
+            instance.api("POST", "/api/config", {"background_model": models.load})
+            assert instance.api("GET", "/api/status")["pending"] is True
+            instance.api("POST", "/api/restart", {})
+            wait_until(lambda: instance.api("GET", "/api/status", timeout=5)["server_ready"], 60, "router start")
+            instance.load(models.agent)
+            yield instance
+        finally:
+            instance.stop()
+
+
+def test_background_request_goes_to_background_model(helper_manager, models):
+    assert background_chat(helper_manager, models.agent) == models.load
+    assert background_chat(helper_manager, BACKGROUND_ALIAS, headers={}) == models.load
+    # the background model has its own slot: the main model stays loaded with a limit of one model
+    assert helper_manager.model_status(models.agent) == "loaded"
+    assert helper_manager.model_status(models.load) == "loaded"
+
+
+def test_large_background_request_stays_on_main_model(helper_manager, models):
+    # more than 128 bytes, and less than the 256 tokens of the main model
+    content = "ABC " * 20
+    assert background_chat(helper_manager, models.agent, content=content) == models.agent
+    assert background_chat(helper_manager, BACKGROUND_ALIAS, content=content, headers={}) == models.agent
+
+
+def test_other_model_replaces_idle_main_model_not_background_model(helper_manager, models):
+    background_chat(helper_manager, models.agent)
+    assert chat(helper_manager, models.moe).status_code == 200
+    assert helper_manager.model_status(models.moe) == "loaded"
+    assert helper_manager.model_status(models.load) == "loaded", "the background model was unloaded"
+    assert helper_manager.model_status(models.agent) == "unloaded", "two main models are loaded with a limit of one"
+    assert chat(helper_manager, models.agent).status_code == 200
+    assert helper_manager.model_status(models.moe) == "unloaded"
+    assert helper_manager.model_status(models.load) == "loaded"
+
+
+def test_background_model_memory_is_kept_free(helper_manager, models):
+    plan = helper_manager.api("GET", for_model("/api/model-profile", models.load))["recommendation"]
+    assert plan["background_model"] is True and plan["prompt_cache_mib"] == 0 and plan["ctx_size"] <= 16384
+    assert helper_manager.call("POST", "/models/unload", {"model": models.load}).status_code == 200
+    helper_manager.api("GET", "/models")
+    plan = helper_manager.api("GET", for_model("/api/model-profile", models.agent))["recommendation"]
+    assert plan["background_reserve_mib"] > 0, "the plan of the main model does not keep memory for the background model"
+
+
+def test_connectors_use_background_model(helper_manager, models):
+    environment = preview(helper_manager, "claude-code", models.agent)["environment"]
+    assert environment["ANTHROPIC_SMALL_FAST_MODEL"] == BACKGROUND_ALIAS
+    # subagents stay on the selected model
+    assert environment["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == environment["CLAUDE_CODE_SUBAGENT_MODEL"] == models.agent
+    config = json.loads(next(item["content"] for item in preview(helper_manager, "opencode", models.agent)["files"] if item["name"] == "opencode.json"))
+    if "small_model" in config:
+        assert config["small_model"] == "sparkmoe/" + BACKGROUND_ALIAS
+        assert BACKGROUND_ALIAS in config["provider"]["sparkmoe"]["models"]
