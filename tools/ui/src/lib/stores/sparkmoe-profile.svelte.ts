@@ -58,6 +58,12 @@ export function validateModelSettings(profile: SparkMoeModelProfile): string {
 			return `${key.replaceAll('_', ' ')} must be ${key === 'mtp_p_min' ? 'a number' : 'a whole number'} from ${range[0]} to ${range[1]}.`;
 	}
 	if (profile.ubatch_size > profile.batch_size) return 'Micro-batch size cannot exceed batch size.';
+	const imageTokens = profile.image_max_tokens ?? 0;
+	if (
+		!Number.isInteger(imageTokens) ||
+		(imageTokens !== 0 && (imageTokens < 16 || imageTokens > 16384))
+	)
+		return 'Maximum tokens per image must be 0 or a whole number from 16 to 16384.';
 	if (profile.mtp_min_tokens > profile.mtp_draft_tokens)
 		return 'Minimum draft tokens cannot exceed maximum draft tokens.';
 	if (['auto', 'explicit'].includes(profile.mode) && profile.parallel !== 1)

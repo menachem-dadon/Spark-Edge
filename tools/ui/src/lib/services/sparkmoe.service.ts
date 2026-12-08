@@ -192,6 +192,8 @@ export interface SparkMoeModelProfile {
 	reasoning: 'default' | 'off' | 'low' | 'medium' | 'high' | 'max';
 	slots: number;
 	ubatch_size: number;
+	vision?: boolean;
+	image_max_tokens?: number;
 }
 
 export interface SparkMoeProfileResponse {

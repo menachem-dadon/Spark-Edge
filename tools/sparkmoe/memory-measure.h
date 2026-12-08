@@ -28,7 +28,7 @@ struct memory_measurement_request {
     std::string cache_type_k = "f16";
     std::string cache_type_v = "f16";
     int batch_size = 1024;
-    int ubatch_size = 128;
+    int ubatch_size = 512;
 };
 
 constexpr uint32_t measured_context_small = 16384;

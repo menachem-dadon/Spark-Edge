@@ -434,14 +434,15 @@ def load_saved_profile(manager, config, model):
 def test_old_defaults_move_to_new_defaults(manager, models):
     """Settings saved by 0.5 hold the old defaults in every field: values left at them follow the new defaults, other values stay."""
     model = "migrated-model"
-    old = {"ctx_checkpoints": 4, "cache_ram_mib": 0, "context_shift": True, "cache_policy": "lru"}
+    old = {"ctx_checkpoints": 4, "cache_ram_mib": 0, "context_shift": True, "cache_policy": "lru", "ubatch_size": 128}
     config = {"version": 2, "revision": 1, "default_profile": {**old, "ctx_size": 8192},
               "profiles": {model: {**old, "cache_ram_mib": 512}}, "application": {"locale": "en"}}
     profile, saved = load_saved_profile(manager, config, model)
     assert (profile["ctx_checkpoints"], profile["context_shift"], profile["ctx_size"]) == (32, False, 8192)
     assert profile["cache_ram_mib"] == 512
     assert profile["cache_policy"] == "hybrid"
-    assert saved["defaults_revision"] == 3
+    assert profile["ubatch_size"] == 512
+    assert saved["defaults_revision"] == 4
 
 
 def test_migration_keeps_values_set_after_their_default_changed(manager, models):
@@ -451,7 +452,30 @@ def test_migration_keeps_values_set_after_their_default_changed(manager, models)
               "profiles": {model: {"ctx_checkpoints": 4, "cache_policy": "lru"}}, "application": {"locale": "en"}}
     profile, saved = load_saved_profile(manager, config, model)
     assert (profile["ctx_checkpoints"], profile["cache_policy"]) == (4, "hybrid")
-    assert saved["defaults_revision"] == 3
+    assert saved["defaults_revision"] == 4
+
+
+def test_old_microbatch_default_moves_to_512(manager, models):
+    """Settings of revision 3 hold the old microbatch default of 128. A smaller saved batch caps the new default, so the settings stay valid."""
+    model = "migrated-model"
+    small = "small-batch-model"
+    config = {"version": 2, "revision": 1, "defaults_revision": 3, "default_profile": {"ubatch_size": 128, "batch_size": 1024},
+              "profiles": {model: {"ubatch_size": 128}, small: {"ubatch_size": 128, "batch_size": 256}},
+              "application": {"locale": "en"}}
+    profile, saved = load_saved_profile(manager, config, model)
+    assert profile["ubatch_size"] == 512
+    assert saved["defaults_revision"] == 4
+    assert saved["default_profile"]["ubatch_size"] == 512
+    assert saved["profiles"][small]["ubatch_size"] == 256
+
+
+def test_microbatch_chosen_after_the_new_default_stays(manager, models):
+    """Settings of revision 4 already use the default of 512, so 128 there is a choice of the user."""
+    model = "migrated-model"
+    config = {"version": 2, "revision": 1, "defaults_revision": 4, "default_profile": {},
+              "profiles": {model: {"ubatch_size": 128}}, "application": {"locale": "en"}}
+    profile, _ = load_saved_profile(manager, config, model)
+    assert profile["ubatch_size"] == 128
 
 
 # Memory plans from a measurement (A-01) and the prompt cache sharing the hybrid expert cache (A-02). These load a third model, so they run last.

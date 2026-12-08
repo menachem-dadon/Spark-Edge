@@ -112,9 +112,14 @@ size_t common_prefix(const llama_tokens & entry, const server_tokens & tokens) {
     return i;
 }
 
+// get_tokens() asserts on the tokens of a model with an mmproj, also when they hold only text
 bool has_media(const server_tokens & tokens) {
-    const auto & list = tokens.get_tokens();
-    return std::find(list.begin(), list.end(), LLAMA_TOKEN_NULL) != list.end();
+    for (size_t i = 0; i < tokens.size(); ++i) {
+        if (tokens[i] == LLAMA_TOKEN_NULL) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // only text prompts without adapters, long enough to be worth a read
@@ -659,7 +664,7 @@ private:
         }
         disk_entry entry;
         entry.path = path;
-        entry.tokens = tokens.get_tokens();
+        entry.tokens = tokens.get_text_tokens();
         for (const auto & ckpt : checkpoints) {
             entry.checkpoints.push_back(ckpt->n_tokens);
         }

@@ -115,7 +115,8 @@ struct model_profile {
     std::string cpu_repack = "auto";
     int ctx_size = 8192;
     int batch_size = 1024;
-    int ubatch_size = 128;
+    // A paged model reads each expert that a microbatch uses once, so a larger microbatch reads less from the disk per token.
+    int ubatch_size = 512;
     int parallel = 1;
     int ctx_checkpoints = 32;
     int cache_ram_mib = 8192;
@@ -134,12 +135,16 @@ struct model_profile {
     int mtp_threads = 0;
     bool mtp_backend_sampling = true;
     json ngram_options = json::object();
+    // Off: the model loads without its mmproj, so it takes less memory and cannot read images.
+    bool vision = true;
+    // Tokens of one image for vision models with dynamic resolution, 0 = the model default.
+    int image_max_tokens = 0;
     // Not saved: whether the memory plan of a resolved profile came from a measurement of the model.
     bool memory_measured = false;
 };
 
 // Settings saved before this revision can hold old defaults (migrate_defaults lists them).
-constexpr int defaults_revision = 3;
+constexpr int defaults_revision = 4;
 
 struct app_state {
     std::mutex mutex;
@@ -407,6 +412,8 @@ json profile_json(const model_profile & profile) {
         {"mtp_threads", profile.mtp_threads},
         {"mtp_backend_sampling", profile.mtp_backend_sampling},
         {"ngram_options", profile.ngram_options},
+        {"vision", profile.vision},
+        {"image_max_tokens", profile.image_max_tokens},
     };
 }
 
@@ -453,6 +460,8 @@ model_profile profile_from_json(const json & input, const model_profile & base) 
     profile.mtp_threads = input.value("mtp_threads", profile.mtp_threads);
     profile.mtp_backend_sampling = input.value("mtp_backend_sampling", profile.mtp_backend_sampling);
     profile.ngram_options = input.value("ngram_options", profile.ngram_options);
+    profile.vision = input.value("vision", profile.vision);
+    profile.image_max_tokens = input.value("image_max_tokens", profile.image_max_tokens);
     return profile;
 }
 
@@ -620,6 +629,9 @@ void validate_profile(const model_profile & profile, bool validate_files = true)
             profile.mtp_min_tokens > profile.mtp_draft_tokens || profile.mtp_p_min < 0.0 ||
             profile.mtp_p_min > 1.0 || profile.mtp_threads < 0 || profile.mtp_threads > 128) {
         throw std::runtime_error("invalid MTP profile");
+    }
+    if (profile.image_max_tokens != 0 && (profile.image_max_tokens < 16 || profile.image_max_tokens > 16384)) {
+        throw std::runtime_error("invalid image token limit");
     }
 }
 
@@ -789,10 +801,14 @@ void write_preset_locked(app_state & state) {
             }
         }
         if (!aliases.empty()) output << "alias = " << aliases << '\n';
-        const auto projector = model.value("mmproj", std::string());
-        if (!projector.empty()) { validate_ini_value(projector); output << "mmproj = " << projector << '\n'; }
         const auto applied = state.applied_profiles.find(id);
         const auto profile = applied == state.applied_profiles.end() ? resolved_profile(state, id) : applied->second;
+        const auto projector = model.value("mmproj", std::string());
+        if (!projector.empty() && profile.vision) {
+            validate_ini_value(projector);
+            output << "mmproj = " << projector << '\n';
+            if (profile.image_max_tokens > 0) output << "image-max-tokens = " << profile.image_max_tokens << '\n';
+        }
         write_profile(output, profile);
 #if defined(_WIN32)
         std::string primary = state.engine_id;
@@ -844,7 +860,8 @@ void migrate_defaults(json & profile, int saved_revision) {
     if (!profile.is_object()) return;
     // each old default, with the defaults revision that replaced it
     const std::tuple<int, const char *, json> old_defaults[] = {
-        {2, "ctx_checkpoints", 4}, {2, "cache_ram_mib", 0}, {2, "context_shift", true}, {3, "cache_policy", "lru"}};
+        {2, "ctx_checkpoints", 4}, {2, "cache_ram_mib", 0}, {2, "context_shift", true}, {3, "cache_policy", "lru"},
+        {4, "ubatch_size", 128}};
     for (const auto & [revision, key, value] : old_defaults) {
         if (saved_revision < revision && profile.contains(key) && profile[key] == value) profile.erase(key);
     }
@@ -868,6 +885,13 @@ void load_config(app_state & state) {
     json saved_default = root.value("default_profile", json::object());
     migrate_defaults(saved_default, saved_revision);
     model_profile default_profile = profile_from_json(saved_default, state.default_profile);
+    // The default microbatch grew to 512 in revision 4. A smaller saved batch caps it, so the saved settings stay valid.
+    const auto cap_microbatch = [&](model_profile & profile) {
+        if (saved_revision >= 4 || profile.ubatch_size <= profile.batch_size || profile.batch_size < 1) return false;
+        profile.ubatch_size = profile.batch_size;
+        return true;
+    };
+    cap_microbatch(default_profile);
     if (version == 1) {
         default_profile.context_mode = "manual";
         default_profile.memory_mode = "manual";
@@ -884,6 +908,7 @@ void load_config(app_state & state) {
         json saved = item.value();
         migrate_defaults(saved, saved_revision);
         model_profile profile = profile_from_json(saved, default_profile);
+        if (cap_microbatch(profile)) saved["ubatch_size"] = profile.ubatch_size;
         validate_profile(profile, false);
         profiles[item.key()] = version == 1 ? profile_json(profile) : saved;
     }
@@ -941,8 +966,8 @@ json recommendation_json() {
         {"io_threads", std::max<uint32_t>(1, std::min<uint32_t>(4, cpu_threads / 4))},
         {"ctx_size", ctx_size},
         {"batch_size", 1024},
-        {"ubatch_size", 128},
-        {"reason", "Keeps RAM headroom and limits prompt batches for CPU expert paging."},
+        {"ubatch_size", 512},
+        {"reason", "Keeps RAM headroom. A paged model reads each expert once per microbatch, so a large microbatch reads less from the SSD."},
     };
 }
 
@@ -1035,10 +1060,19 @@ json model_recommendation(const app_state & state, const std::string & id, const
     json result = recommendation_json();
     json metadata = json::object();
     std::string path;
+    std::string projector;
     for (const auto & model : state.library) {
         if (model["id"] != id) continue;
         metadata = model.value("metadata", json::object());
         path = model.value("path", std::string());
+        projector = model.value("mmproj", std::string());
+    }
+    // The mmproj loads whole into RAM next to the model, and only while vision is on.
+    uint64_t projector_mib = 0;
+    if (!projector.empty() && profile.vision) {
+        std::error_code error;
+        const auto bytes = std::filesystem::file_size(std::filesystem::u8path(projector), error);
+        if (!error) projector_mib = (bytes + mib - 1) / mib;
     }
     const json overrides = state.overrides.count(id) ? state.overrides.at(id) : json::object();
     auto number = [&](const char * key, uint64_t fallback = 0) -> uint64_t {
@@ -1052,7 +1086,7 @@ json model_recommendation(const app_state & state, const std::string & id, const
     // Background requests are short: the background model gets a small context and no prompt cache.
     const bool background = !state.router.background_model.empty() && state.router.background_model == id;
     // a table that the engine streams from disk (the qwen4exp per-layer embeddings) takes only its row cache
-    const uint64_t resident = number("resident_bytes") / mib + (number("streamed_bytes") ? static_cast<uint64_t>(profile.ple_cache_mib) : 0);
+    const uint64_t resident = number("resident_bytes") / mib + (number("streamed_bytes") ? static_cast<uint64_t>(profile.ple_cache_mib) : 0) + projector_mib;
     const uint64_t experts = (number("expert_bytes") + mib - 1) / mib;
     const uint64_t trained = number("context_length", 4096);
     const bool has_weights = metadata.contains("expert_bytes") && metadata.contains("resident_bytes");
@@ -1108,7 +1142,9 @@ json model_recommendation(const app_state & state, const std::string & id, const
     }
     // A paged model reads each expert that a microbatch uses once, so a larger microbatch reads less from the disk per token.
     // The hybrid cache lets the active layer use all of its experts, so the engine keeps this microbatch. The lru cache cuts it to its slots.
-    const uint64_t ubatch = !fits_in_ram && shared ? 512 : std::min<uint64_t>(128, std::max<uint64_t>(2, free / 64));
+    // A model in RAM also processes a prompt faster in large microbatches, while their compute buffers fit.
+    const uint64_t ubatch = !fits_in_ram ? (shared ? 512 : std::min<uint64_t>(128, std::max<uint64_t>(2, free / 64))) :
+        std::min<uint64_t>(512, std::max<uint64_t>(2, free / 16));
     // The compute buffers grow at most in proportion to the microbatch. resolved_profile applies the planned microbatch only in these modes.
     const uint64_t saved_ubatch = static_cast<uint64_t>(std::max(1, profile.ubatch_size));
     const bool planned_ubatch = profile.context_mode == "auto" && profile.memory_mode == "auto" && !overrides.contains("ubatch_size");
@@ -1172,6 +1208,8 @@ json model_recommendation(const app_state & state, const std::string & id, const
         measured ? "Based on a memory measurement of this model and the available memory." : "Based on model metadata and available memory.";
     result["supports_reasoning"] = metadata.value("supports_reasoning", json(nullptr));
     result["supports_mtp"] = metadata.value("supports_mtp", json(false));
+    result["supports_vision"] = !projector.empty();
+    result["projector_mib"] = projector_mib;
     result["ubatch_size"] = ubatch;
     return result;
 }
@@ -2354,10 +2392,21 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
 
 // Waits without holding operation_mutex while settings wait for active requests to finish. Runs on the proxy transfer thread, so keepalive covers the wait.
 std::shared_ptr<request_lease> admit_request(app_state & state, const std::string & model, const std::function<bool()> & stopped) {
+    const auto start = std::chrono::steady_clock::now();
+    bool reported = false;
     while (true) {
         {
             std::lock_guard<std::mutex> operation(state.operation_mutex);
-            if (prepare_model(state, model, prepare_mode::request)) return std::make_shared<request_lease>(state, model);
+            if (prepare_model(state, model, prepare_mode::request)) {
+                if (reported) append_log(state, "A request for model " + model + " starts after it waited");
+                return std::make_shared<request_lease>(state, model);
+            }
+        }
+        // The session log shows a request that waits before it reaches the model server, with what it waits for.
+        if (!reported && std::chrono::steady_clock::now() - start > std::chrono::seconds(30)) {
+            reported = true;
+            append_log(state, "A request for model " + model + " is waiting: its new settings need a reload, or no model slot is free, while " +
+                std::to_string(state.active_requests.load()) + " request(s) are active");
         }
         if (stopped()) throw std::runtime_error("The client closed the connection.");
         std::this_thread::sleep_for(std::chrono::milliseconds(250));

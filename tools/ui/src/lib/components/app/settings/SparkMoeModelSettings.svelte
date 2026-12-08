@@ -27,6 +27,7 @@
 	let draft = $derived(sparkMoeProfileStore.drafts.get(model));
 	let dirty = $derived(draft ? sparkMoeProfileStore.dirty(draft) : false);
 	let supportsReasoning = $derived(draft?.recommendation.supports_reasoning === true);
+	let supportsVision = $derived(draft?.recommendation.supports_vision === true);
 
     let supportsMtp = $derived(draft?.recommendation.supports_mtp);
     const speculativeMethods = [
@@ -156,6 +157,26 @@
 				{ key: 'io_mode', label: 'Storage I/O', options: ['buffered', 'direct'] },
 				{ key: 'overlap', label: 'Compute and I/O overlap', options: ['off', 'on'] },
 				{ key: 'prefetch', label: 'Expert prefetch', options: ['off', 'temporal'] }
+			]
+		},
+		{
+			title: 'Vision',
+			description:
+				'This model has an image component (mmproj). Changes take effect when the model is loaded.',
+			fields: [
+				{
+					key: 'vision',
+					label: 'Load the vision component',
+					type: 'boolean',
+					help: 'When off, the model loads without its image component. It uses less memory and cannot read images.'
+				},
+				{
+					key: 'image_max_tokens',
+					label: 'Maximum tokens per image (0 = model default)',
+					min: 0,
+					max: 16384,
+					help: 'For models that read images at a variable resolution. Fewer tokens read an image faster and leave more room in the context, with less detail. From 16 to 16384.'
+				}
 			]
 		},
 		{
@@ -346,7 +367,7 @@
 				{#if draft.recommendation.reason}<p class="text-xs text-muted-foreground">
 						{t(String(draft.recommendation.reason))}
 					</p>{/if}
-				{#each groups as group}
+				{#each groups.filter((group) => group.title !== 'Vision' || supportsVision) as group}
 					<details class="rounded-lg border border-border/60 p-4">
 						<summary class="cursor-pointer text-sm font-medium">{t(group.title)}</summary>
 						<p class="mt-2 text-xs text-muted-foreground">{t(group.description)}</p>
