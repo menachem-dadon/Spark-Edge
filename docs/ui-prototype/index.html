@@ -415,6 +415,7 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .warn-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--warning); background: var(--warning-soft); padding: 2px 8px; border-radius: 999px; }
 .warn-chip svg.i { width: 13px; height: 13px; }
 .num { width: 96px; direction: ltr; text-align: center; }
+.field:disabled { opacity: .55; cursor: not-allowed; }
 
 .loading .hive { display: block; margin: 2px auto 14px; }
 .stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; font-size: 13px; }
@@ -533,6 +534,45 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .srow.stack-row { grid-template-columns: 36px minmax(0, 1fr); }
 .srow.stack-row .srow-ctrl { grid-column: 2; }
 .srow.stack-row .srow-ctrl > * { flex: 1; }
+.mfields { display: flex; flex-wrap: wrap; gap: 10px 14px; }
+.mf { display: grid; gap: 4px; font-size: 12px; color: var(--text-2); }
+.mf .field { height: 34px; }
+.mf .num { width: 92px; }
+.mf select.field { min-width: 120px; }
+.mf .field.wide { width: 340px; max-width: 100%; }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 16px; }
+.check-sub { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--text-2); margin-top: 2px; }
+.check-sub ~ .check-sub { margin-top: 8px; }
+.srow-desc .link-btn { font-size: 12.5px; margin-top: 4px; }
+#micBtn { margin-inline-start: auto; }
+#micBtn + .send-btn { margin-inline-start: 0; }
+#micBtn[aria-pressed="true"] { color: var(--danger); background: var(--danger-soft); }
+.compact-note { display: flex; gap: 10px; margin: 20px 0; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; font-size: 13px; line-height: 1.65; color: var(--text-2); }
+.compact-note > svg.i { flex: none; margin-top: 3px; color: var(--accent); }
+.compact-note b { color: var(--text); font-weight: 600; }
+.compact-note .link-btn { margin-inline-start: 6px; }
+.compact-sum { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--layer); color: var(--text); white-space: pre-wrap; }
+/* conversation tabs */
+.conv-tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 12px 0; background: var(--layer); border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; }
+.ctab { display: flex; align-items: center; gap: 2px; max-width: 230px; min-width: 0; height: 34px; padding-inline: 2px 4px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; color: var(--text-2); }
+.ctab.on { background: var(--surface); border-color: var(--border); color: var(--text); height: 35px; margin-bottom: -1px; }
+.ctab .ct { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; padding: 6px 8px; border-radius: 6px; color: inherit; }
+.ctab .ct:hover { color: var(--text); }
+.ctab .icon-btn.sm { width: 24px; height: 24px; }
+.ctab .icon-btn.sm svg.i { width: 14px; height: 14px; }
+/* MCP resources */
+.res-list { display: grid; border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
+.res { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; }
+.res + .res, .res-prev + .res { border-top: 1px solid var(--border); }
+.res .rn { font-weight: 600; font-size: 13.5px; }
+.res .rd { font-size: 12px; color: var(--text-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res-prev { margin: 0; padding: 10px 14px; font-size: 12px; line-height: 1.6; background: var(--layer); border-top: 1px solid var(--border); white-space: pre-wrap; direction: ltr; text-align: left; }
+.res-tpl { display: grid; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--border); }
+.add-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.add-opt { display: grid; gap: 4px; justify-items: start; padding: 14px; border: 1px solid var(--border); border-radius: 12px; text-align: start; background: var(--surface); }
+.add-opt:hover { background: var(--fill); }
+.add-opt .nm { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13.5px; }
+.add-opt .sub { font-size: 12px; color: var(--text-2); line-height: 1.5; }
 .meter { height: 6px; border-radius: 999px; background: var(--accent-soft); overflow: hidden; }
 .meter > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .meter.warn { background: var(--warning-soft); } .meter.warn > i { background: var(--warning); }
@@ -977,6 +1017,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18"/></symbol>
   <symbol id="i-code" viewBox="0 0 24 24"><path d="M7 8l-4 4 4 4M17 8l4 4-4 4M14 4l-4 16"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
   <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M12 18h.01M9.17 15.17a4 4 0 0 1 5.66 0M6.34 12.34a8 8 0 0 1 11.31 0M3.51 9.51a12 12 0 0 1 16.97 0"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><path d="M16.56 3a4.44 4.44 0 0 1 0 8.88 4.4 4.4 0 0 1-1.6-.3L9 17.5V20H6.5v-2.5H4V15l5.42-5.42a4.44 4.44 0 0 1 7.14-6.58z"/><path d="M15 7h.01"/></symbol>
   <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M16 18a2 2 0 0 1 2 2 2 2 0 0 1 2-2 2 2 0 0 1-2-2 2 2 0 0 1-2 2zm0-12a2 2 0 0 1 2 2 2 2 0 0 1 2-2 2 2 0 0 1-2-2 2 2 0 0 1-2 2zM9 18a6 6 0 0 1 6-6 6 6 0 0 1-6-6 6 6 0 0 1-6 6 6 6 0 0 1 6 6z"/></symbol>
@@ -1059,6 +1100,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
         </aside>
 
         <div class="chat-main">
+          <nav class="conv-tabs" id="convTabs" aria-label="שיחות פתוחות" hidden></nav>
           <div class="chat-head">
             <h1 class="chat-title">תכנון זיכרון ל-Qwen4</h1>
             <div class="menu-anchor">
@@ -1176,13 +1218,14 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="composer-inner">
               <div class="gen-status" id="genStatus" role="status" aria-live="polite"></div>
               <div class="composer">
-                <div class="slash" id="slashWrap" hidden><div class="slash-head"><span>הנחיות</span><span>Enter לבחירה · Esc לסגירה</span></div><div class="slash-none" id="slashNone" hidden></div><div role="listbox" id="slashMenu" aria-label="הנחיות מוכנות"></div></div>
-                <textarea id="composerInput" rows="1" placeholder="מה תרצו לשאול? הקלידו / להנחיות מוכנות" aria-label="הודעה" aria-controls="slashMenu"></textarea>
+                <div class="slash" id="slashWrap" hidden><div class="slash-head"><span id="slashTitle">הנחיות</span><span>Enter לבחירה · Esc לסגירה</span></div><div class="slash-none" id="slashNone" hidden></div><div role="listbox" id="slashMenu" aria-label="הנחיות מוכנות"></div></div>
+                <textarea id="composerInput" rows="1" placeholder="מה תרצו לשאול? / להנחיות, @ לקבצים" aria-label="הודעה" aria-controls="slashMenu"></textarea>
                 <div class="composer-row">
-                  <button class="icon-btn" aria-label="צירוף קובץ או תמונה"><svg class="i"><use href="#i-clip"/></svg></button>
+                  <button class="icon-btn" id="attachBtn" aria-label="צירוף לשיחה" aria-haspopup="menu" aria-expanded="false" aria-controls="attachMenu"><svg class="i"><use href="#i-clip"/></svg></button>
                   <button class="icon-btn" id="promptBtn" data-sheet="promptSheet" aria-label="ספריית הנחיות" title="ספריית הנחיות. אפשר גם להקליד / בתיבת הכתיבה"><svg class="i"><use href="#i-book"/></svg></button>
                   <button class="chip"><svg class="i"><use href="#i-brain"/></svg>חשיבה: בינונית</button>
                   <button class="chip" data-min="advanced"><svg class="i"><use href="#i-tool"/></svg>כלים: 2</button>
+                  <button class="icon-btn" id="micBtn" aria-label="הקלטת קול" aria-pressed="false" title="הקלטת קול"><svg class="i"><use href="#i-mic"/></svg></button>
                   <button class="send-btn" id="sendBtn" aria-label="שליחה"><svg class="i"><use href="#i-up"/></svg></button>
                 </div>
               </div>
@@ -1252,7 +1295,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
         <div class="page-head">
           <div><h1 class="page-title">מודלים</h1><div class="page-sub">6 מודלים · 117GB בכונן · מודל עזר לכותרות: <bdi>Qwen3.5-2B</bdi></div></div>
           <div class="head-actions">
-            <button class="btn"><svg class="i"><use href="#i-folder"/></svg>הוספה מהמחשב</button>
+            <button class="btn" data-sheet="addModelSheet"><svg class="i"><use href="#i-folder"/></svg>הוספה מהמחשב</button>
             <button class="btn btn-primary" data-tab-go="discover"><svg class="i"><use href="#i-download"/></svg>הורדת מודל</button>
           </div>
         </div>
@@ -1335,6 +1378,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <label class="search" style="width:420px"><svg class="i"><use href="#i-search"/></svg><input class="field" value="qwen4" aria-label="חיפוש ב-Hugging Face"></label>
             <span class="muted" style="font-size:12.5px">מחפש ב-Hugging Face. ההתאמה מחושבת לפי המחשב שלך: 16GB זיכרון, כונן NVMe.</span>
           </div>
+          <div class="fld" style="margin:0 0 14px;max-width:720px"><label class="lbl" for="dlUrl">או הורדה מקישור ישיר</label><div class="input-row"><input class="field mono" id="dlUrl" placeholder="https://huggingface.co/.../model.gguf"><button class="btn" data-toast="ההורדה התחילה. אפשר לעקוב בלשונית &quot;הורדות&quot;."><svg class="i"><use href="#i-download"/></svg>הורדה</button></div><div class="hint">קישור לקובץ GGUF. מודל שמחולק לכמה קבצים יורד כולו.</div></div>
           <div class="model-list">
             <div class="result">
               <span class="hex-tile">Q</span>
@@ -1365,7 +1409,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div><div class="mname"><bdi>Gemma 4 27B</bdi><span class="tag ltr" style="font-weight:400;font-size:12px">Q4_K_M</span></div>
                 <div class="progress"><i style="width:62%"></i></div>
                 <div class="prog-meta"><span><bdi>9.8GB</bdi> מתוך <bdi>15.7GB</bdi> · <bdi>48MB/s</bdi></span><span>נותרו כ-2 דקות</span></div></div>
-              <div class="mrow-actions"><button class="btn btn-sm"><svg class="i"><use href="#i-pause"/></svg>השהיה</button><button class="icon-btn sm" aria-label="ביטול"><svg class="i"><use href="#i-x"/></svg></button></div>
+              <div class="mrow-actions"><button class="btn btn-sm" id="dlPause"><svg class="i"><use href="#i-pause"/></svg>השהיה</button><button class="icon-btn sm" aria-label="ביטול"><svg class="i"><use href="#i-x"/></svg></button></div>
             </div>
             <div class="dl-row">
               <span class="hex-tile">Q</span>
@@ -1396,7 +1440,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 
         <div class="mgrid">
           <div>
-            <div class="banner" id="dirtyBanner" data-dirty-banner hidden><svg class="i"><use href="#i-info"/></svg><span class="grow">השינויים נשמרו. הם ייכנסו לתוקף בטעינה הבאה של המודל.</span><button class="btn btn-sm btn-primary" data-action="reload">לטעון מחדש עכשיו</button></div>
+            <div class="banner" id="dirtyBanner" data-dirty-banner hidden><svg class="i"><use href="#i-info"/></svg><span class="grow">השינויים נשמרו. הם ייכנסו לתוקף בטעינה הבאה של המודל.</span><button class="btn btn-sm btn-ghost" data-action="discard">ביטול השינויים</button><button class="btn btn-sm btn-primary" data-action="reload">לטעון מחדש עכשיו</button></div>
 
             <div class="sgroup-title">הקשר וזיכרון</div>
             <div class="sgroup">
@@ -1406,14 +1450,43 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 
             <div class="sgroup-title" data-min="advanced">הזרמת מומחים<span class="badge-lvl">מתקדם</span></div>
             <div class="sgroup" data-min="advanced">
-              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-layers"/></svg></span><div><div class="srow-title">מטמון מומחים בזיכרון</div><div class="srow-desc">כמה מומחים נשמרים בזיכרון. יותר זיכרון כאן אומר פחות קריאה מהכונן וכתיבה מהירה יותר.</div></div><div class="srow-ctrl"><div class="range-wrap"><div class="range-row"><span></span><output>2.3GB</output></div><input class="range" type="range" min="0.5" max="6" step="0.1" value="2.3" aria-label="מטמון מומחים" data-unit="GB" data-dirty></div></div></div>
-              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-db"/></svg></span><div><div class="srow-title">שיטת המטמון</div><div class="srow-desc">משותף מחלק את המקום בין כל השכבות לפי הצורך. נפרד נותן לכל שכבה מקום קבוע.</div></div><div class="srow-ctrl"><div class="seg" data-dirty><button aria-pressed="true">משותף</button><button aria-pressed="false">נפרד לכל שכבה</button></div></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-drive"/></svg></span><div><div class="srow-title">אופן ההרצה</div><div class="srow-desc">איך המשקלים עוברים בין הכונן לזיכרון. באוטומטי Spark Edge בוחר לפי גודל המודל והזיכרון הפנוי.</div></div><div class="srow-ctrl"><select class="field" aria-label="אופן ההרצה" data-dirty><option>אוטומטי (עכשיו: הזרמה מהכונן)</option><option>הזרמת מומחים מהכונן (SSD)</option><option>מיפוי של Windows (mmap)</option><option>הכול בזיכרון</option></select></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-layers"/></svg></span><div><div class="srow-title">מטמון מומחים בזיכרון</div><div class="srow-desc">כמה מומחים נשמרים בזיכרון. יותר זיכרון כאן אומר פחות קריאה מהכונן וכתיבה מהירה יותר.<br><button class="link-btn" data-toast="הגודל החדש של המטמון ייכנס לתוקף לפני המילה הבאה, בלי לטעון מחדש.">להחיל עכשיו, בלי טעינה מחדש</button></div></div><div class="srow-ctrl"><div class="range-wrap"><div class="range-row"><span></span><output>2.3GB</output></div><input class="range" type="range" min="0.5" max="6" step="0.1" value="2.3" aria-label="מטמון מומחים" data-unit="GB" data-dirty></div></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-db"/></svg></span><div><div class="srow-title">שיטת המטמון (cache policy)</div><div class="srow-desc">גמיש (hybrid): כל השכבות חולקות תקציב אחד, וזיכרון שלא בשימוש חוזר ל-Windows. קבוע (lru): לכל שכבה מקום קבוע משלה.</div></div><div class="srow-ctrl"><div class="seg" data-dirty><button aria-pressed="true">גמיש</button><button aria-pressed="false">קבוע לכל שכבה</button></div></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-grid"/></svg></span><div><div class="srow-title">מקומות למומחים בכל שכבה (slots)</div><div class="srow-desc">כמה מומחים אפשר להחזיק בזיכרון בכל שכבה. אוטומטי מחשב לפי גודל המטמון.</div></div><div class="srow-ctrl"><input class="field num" value="אוטומטי" aria-label="מקומות למומחים בכל שכבה" data-dirty></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-lock"/></svg></span><div><div class="srow-title">החלקים הקבועים (dense)</div><div class="srow-desc">איפה נשמרים המשקלים שכל מילה צריכה, כמו שכבות הקשב. נעול (locked) מונע מ-Windows להוציא אותם מהזיכרון.</div></div><div class="srow-ctrl"><select class="field" aria-label="החלקים הקבועים" data-dirty><option>אוטומטי</option><option>מיפוי (mmap)</option><option>בזיכרון (resident)</option><option>נעול בזיכרון (locked)</option></select></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-layers"/></svg></span><div><div class="srow-title">שכבות בהזרמה (paged layers)</div><div class="srow-desc">כמה מהשכבות הראשונות קוראות מומחים מהכונן. השאר נשארות בזיכרון. 0&nbsp;=&nbsp;כל השכבות.</div></div><div class="srow-ctrl"><input class="field num" value="0" aria-label="שכבות בהזרמה" data-dirty></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-db"/></svg></span><div><div class="srow-title">מטמון PLE</div><div class="srow-desc">רק במודלים עם הטמעה נפרדת לכל שכבה (PLE), כמו Gemma 3n. למודל הזה אין, ולכן ההגדרה לא פעילה.</div></div><div class="srow-ctrl"><input class="field num" value="256" aria-label="מטמון PLE במגה-בייט" disabled><span class="muted">MiB</span></div></div>
               <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-drive"/></svg></span><div><div class="srow-title">קריאה ישירה מהכונן (Direct I/O)</div><div class="srow-desc">עוקפת את המטמון של Windows. במחשב הזה לא נמדד שיפור.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="קריאה ישירה מהכונן" data-dirty><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-drive"/></svg></span><div><div class="srow-title">קריאות מהכונן במקביל (I/O threads)</div><div class="srow-desc">כמה קריאות מהכונן רצות בבת אחת. בכונן NVMe עוד קריאות עוזרות, עד גבול מסוים.</div></div><div class="srow-ctrl"><input class="field num" value="4" aria-label="קריאות מהכונן במקביל" data-dirty></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-bolt"/></svg></span><div><div class="srow-title">חפיפה בין חישוב לקריאה (overlap)</div><div class="srow-desc">המעבד ממשיך לחשב בזמן שהמומחים הבאים נקראים מהכונן.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="חפיפה בין חישוב לקריאה" data-dirty><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-refresh"/></svg></span><div><div class="srow-title">טעינה מקדימה של מומחים (prefetch)</div><div class="srow-desc">מנחש אילו מומחים יידרשו לפי המילים הקודמות, וקורא אותם מהכונן מראש.</div></div><div class="srow-ctrl"><select class="field" aria-label="טעינה מקדימה של מומחים" data-dirty><option>כבוי</option><option>לפי הרצף (temporal)</option></select></div></div>
+            </div>
+
+            <div class="sgroup-title" data-min="advanced">מנוע וכרטיס מסך<span class="badge-lvl">מתקדם</span></div>
+            <div class="sgroup" data-min="advanced">
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-cpu"/></svg></span><div><div class="srow-title">המנוע של המודל הזה</div><div class="srow-desc">ברירת המחדל נקבעת בהגדרות, תחת "מנוע וחומרה".</div></div><div class="srow-ctrl"><select class="field" aria-label="המנוע של המודל הזה" data-dirty><option>לפי ברירת המחדל (CPU · AVX2)</option><option>CPU · AVX2</option><option>CPU מובנה</option></select></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-layers"/></svg></span><div><div class="srow-title">שכבות בכרטיס המסך (GPU layers)</div><div class="srow-desc">כמה שכבות רצות בכרטיס המסך. במחשב הזה לא נמצא כרטיס מסך מתאים, ולכן הכול רץ על המעבד.</div></div><div class="srow-ctrl"><input class="field num" value="אוטומטי" aria-label="שכבות בכרטיס המסך" data-dirty></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-db"/></svg></span><div><div class="srow-title">מטמון מומחים בכרטיס המסך (VRAM)</div><div class="srow-desc">כמה מומחים נשמרים בזיכרון של כרטיס המסך. 0&nbsp;=&nbsp;כבוי.</div></div><div class="srow-ctrl"><input class="field num" value="0" aria-label="מטמון מומחים בכרטיס המסך במגה-בייט" data-dirty><span class="muted">MiB</span></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-cpu"/></svg></span><div><div class="srow-title">סידור המשקלים למעבד (CPU repack)</div><div class="srow-desc">מסדר מחדש את המשקלים כך שהמעבד יחשב מהר יותר. בזמן הטעינה תופס עוד קצת זיכרון.</div></div><div class="srow-ctrl"><select class="field" aria-label="סידור המשקלים למעבד" data-dirty><option>אוטומטי</option><option>פעיל</option><option>כבוי</option></select></div></div>
+            </div>
+
+            <div class="sgroup-title" data-min="advanced">הקשר ומטמון<span class="badge-lvl">מתקדם</span></div>
+            <div class="sgroup" data-min="advanced">
+              <div class="srow stack-row"><span class="srow-icon"><svg class="i"><use href="#i-db"/></svg></span><div><div class="srow-title">דחיסת זיכרון ההקשר (KV cache)</div><div class="srow-desc">דחיסה (למשל q8_0) מאפשרת הקשר ארוך יותר באותו זיכרון, במחיר ירידה קטנה בדיוק. K ו-V הם שני חלקי זיכרון ההקשר.</div></div><div class="srow-ctrl"><div class="mfields"><label class="mf"><span>מפתחות (K)</span><select class="field" data-dirty><option>f16</option><option>bf16</option><option>q8_0</option><option>q5_1</option><option>q5_0</option><option>q4_1</option><option>q4_0</option><option>iq4_nl</option></select></label><label class="mf"><span>ערכים (V)</span><select class="field" data-dirty><option>f16</option><option>bf16</option><option>q8_0</option><option>q5_1</option><option>q5_0</option><option>q4_1</option><option>q4_0</option><option>iq4_nl</option></select></label></div></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-columns"/></svg></span><div><div class="srow-title">בקשות במקביל (parallel)</div><div class="srow-desc">כמה בקשות המודל עונה בבת אחת. כל בקשה מקבלת חלק מההקשר.</div></div><div class="srow-ctrl"><input class="field num" value="1" aria-label="בקשות במקביל" data-dirty></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-db"/></svg></span><div><div class="srow-title">מטמון הודעות בזיכרון (prompt cache)</div><div class="srow-desc">שומר בזיכרון את תחילת השיחות, כדי שהודעה בשיחה מוכרת תתחיל מהר. 0&nbsp;=&nbsp;כבוי, <bdi>-1</bdi>&nbsp;=&nbsp;בלי הגבלה.</div></div><div class="srow-ctrl"><input class="field num" value="1024" aria-label="מטמון הודעות בזיכרון במגה-בייט" data-dirty><span class="muted">MiB</span></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-next"/></svg></span><div><div class="srow-title">הזזת ההקשר כשהוא מתמלא (context shift)</div><div class="srow-desc">כשההקשר מתמלא, החלק הישן ביותר נמחק והשיחה ממשיכה, במקום לעצור.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="הזזת ההקשר כשהוא מתמלא" data-dirty><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-pin"/></svg></span><div><div class="srow-title">נקודות שמירה בהקשר (checkpoints)</div><div class="srow-desc">כמה מצבים של ההקשר נשמרים, כדי שעריכה או ניסיון חוזר לא יתחילו מההתחלה. באוטומטי נקבע לפי הזיכרון הפנוי.</div></div><div class="srow-ctrl"><input class="field num" value="אוטומטי" aria-label="נקודות שמירה בהקשר" data-dirty></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-refresh"/></svg></span><div><div class="srow-title">שימוש חוזר בקטעים שמורים (cache reuse)</div><div class="srow-desc">מוצא קטעים שכבר נקראו גם כשהם לא בתחילת ההודעה. המספר הוא האורך המינימלי בטוקנים. 0&nbsp;=&nbsp;כבוי.</div></div><div class="srow-ctrl"><input class="field num" value="0" aria-label="אורך מינימלי לשימוש חוזר" data-dirty></div></div>
             </div>
 
             <div class="sgroup-title">מהירות</div>
             <div class="sgroup">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-bolt"/></svg></span><div><div class="srow-title">ניחוש מילים מראש (MTP)<span class="warn-chip"><svg class="i"><use href="#i-alert"/></svg>מאט במחשב הזה</span></div><div class="srow-desc">המודל מנחש כמה מילים קדימה ובודק אותן יחד. במודל הזה, על 16GB, זה קורא יותר מהכונן ולכן מאט.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="ניחוש מילים מראש" data-dirty><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow stack-row" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-bolt"/></svg></span><div><div class="srow-title">שיטות ניחוש מראש (speculative decoding)</div><div class="srow-desc">אפשר לסמן כמה שיטות. כל שיטה מנחשת מילים קדימה בדרך אחרת, והמודל בודק את הניחושים יחד.</div></div><div class="srow-ctrl"><div class="check-grid"><span class="check-sub">בעזרת מודל טיוטה</span><label class="check"><input type="checkbox" checked data-dirty><bdi>draft-mtp</bdi></label><label class="check"><input type="checkbox" data-dirty><bdi>draft-simple</bdi></label><label class="check"><input type="checkbox" data-dirty><bdi>draft-eagle3</bdi></label><label class="check"><input type="checkbox" data-dirty><bdi>draft-dflash</bdi></label><label class="check"><input type="checkbox" data-dirty><bdi>draft-dflash2</bdi></label><label class="check"><input type="checkbox" data-dirty><bdi>draft-dspark</bdi></label><label class="check"><input type="checkbox" data-dirty><bdi>draft-lilicorr</bdi></label><span class="check-sub">לפי חזרות בטקסט (n-gram)</span><label class="check"><input type="checkbox" data-dirty><bdi>ngram-simple</bdi></label><label class="check"><input type="checkbox" data-dirty><bdi>ngram-map-k</bdi></label><label class="check"><input type="checkbox" data-dirty><bdi>ngram-map-k4v</bdi></label><label class="check"><input type="checkbox" data-dirty><bdi>ngram-mod</bdi></label><label class="check"><input type="checkbox" data-dirty><bdi>ngram-cache</bdi></label></div></div></div>
+              <div class="srow stack-row" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-lines"/></svg></span><div><div class="srow-title">ניחוש לפי חזרות (n-gram)</div><div class="srow-desc">לשיטות שמחפשות בטקסט קטעים שכבר הופיעו: כמה לחפש, כמה לנחש, וכמה התאמות צריך.</div></div><div class="srow-ctrl"><div class="mfields"><label class="mf"><span>אורך חיפוש (size-n)</span><input class="field num" value="12" data-dirty></label><label class="mf"><span>אורך ניחוש (size-m)</span><input class="field num" value="48" data-dirty></label><label class="mf"><span>התאמות מינימום (min-hits)</span><input class="field num" value="1" data-dirty></label><label class="mf"><span>אורך התאמה (n-match)</span><input class="field num" value="24" data-dirty></label><label class="mf"><span>ניחוש מינימלי (n-min)</span><input class="field num" value="48" data-dirty></label><label class="mf"><span>ניחוש מקסימלי (n-max)</span><input class="field num" value="64" data-dirty></label></div></div></div>
+              <div class="srow stack-row" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-file"/></svg></span><div><div class="srow-title">הגדרות MTP</div><div class="srow-desc">מודל הטיוטה ומגבלות הניחוש. נתיב ריק&nbsp;=&nbsp;Spark Edge מחפש קובץ MTP ליד המודל.</div></div><div class="srow-ctrl"><div class="mfields"><label class="mf"><span>נתיב מודל הטיוטה</span><input class="field mono wide" placeholder="אוטומטי" data-dirty></label><label class="mf"><span>טוקנים מקסימום</span><input class="field num" value="4" data-dirty></label><label class="mf"><span>טוקנים מינימום</span><input class="field num" value="0" data-dirty></label><label class="mf"><span>הסתברות מינימלית</span><input class="field num" value="0.75" data-dirty></label><label class="mf"><span>מטמון (MiB)</span><input class="field num" value="256" data-dirty></label><label class="mf"><span>מעבדים (threads)</span><input class="field num" value="אוטומטי" data-dirty></label></div><label class="check"><input type="checkbox" data-dirty>דגימת הטיוטה בתוך המנוע (backend sampling)</label></div></div>
             </div>
 
             <div class="sgroup-title">ראייה</div>
@@ -1431,7 +1504,14 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="sgroup" data-min="developer">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-cpu"/></svg></span><div><div class="srow-title">מעבדים לחישוב (threads)</div><div class="srow-desc">אוטומטי בוחר לפי מספר הליבות הפיזיות.</div></div><div class="srow-ctrl"><input class="field num" value="אוטומטי" aria-label="threads" data-dirty></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-grid"/></svg></span><div><div class="srow-title">גודל מנה (ubatch)</div><div class="srow-desc">מנה גדולה קוראת פחות מהכונן לכל טוקן בקריאת פרומפט.</div></div><div class="srow-ctrl"><input class="field num" value="512" aria-label="ubatch" data-dirty></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-grid"/></svg></span><div><div class="srow-title">גודל מנה לוגית (batch)</div><div class="srow-desc">כמה טוקנים נשלחים למנוע בבת אחת. המנה הקטנה (ubatch) היא החלק שמחושב בכל צעד.</div></div><div class="srow-ctrl"><input class="field num" value="2048" aria-label="batch" data-dirty></div></div>
+              <div class="srow stack-row"><span class="srow-icon"><svg class="i"><use href="#i-code"/></svg></span><div><div class="srow-title">תבנית השיחה (chat template)</div><div class="srow-desc">התבנית שממירה את השיחה לטקסט שהמודל מבין. נקראת מתוך קובץ המודל. אפשר להחליף אותה בקובץ Jinja משלכם.</div></div><div class="srow-ctrl"><div style="display:grid;gap:8px"><div class="input-row"><select class="field" aria-label="תבנית השיחה" data-dirty><option>מתוך קובץ המודל (מומלץ)</option><option>קובץ Jinja משלי</option></select><button class="btn btn-sm" data-toggle="tplView" aria-expanded="false">הצגה</button></div><pre class="res-prev" id="tplView" hidden style="border:1px solid var(--border);border-radius:10px">{%- for message in messages %}
+&lt;|im_start|&gt;{{ message.role }}
+{{ message.content }}&lt;|im_end|&gt;
+{%- endfor %}
+&lt;|im_start|&gt;assistant</pre></div></div></div>
             </div>
+            <div class="inline-actions" style="margin-top:20px"><button class="btn btn-ghost" id="modelDefaults"><svg class="i"><use href="#i-undo"/></svg>חזרה לברירות המחדל</button></div>
           </div>
 
           <div class="side">
@@ -1487,6 +1567,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           <button class="snav-item" data-spanel="general"><svg class="i"><use href="#i-settings"/></svg>כללי</button>
           <button class="snav-item" data-spanel="appearance" aria-current="page"><svg class="i"><use href="#i-palette"/></svg>מראה</button>
           <button class="snav-item" data-spanel="chat"><svg class="i"><use href="#i-chat"/></svg>צ'אט</button>
+          <button class="snav-item" data-spanel="voice"><svg class="i"><use href="#i-mic"/></svg>קול</button>
           <button class="snav-item" data-spanel="storage"><svg class="i"><use href="#i-folder"/></svg>מודלים ואחסון</button>
           <button class="snav-item" data-spanel="engine"><svg class="i"><use href="#i-cpu"/></svg>מנוע וחומרה</button>
           <button class="snav-item" data-spanel="privacy"><svg class="i"><use href="#i-shield"/></svg>פרטיות ונתונים</button>
@@ -1508,6 +1589,19 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-lines"/></svg></span><div><div class="srow-title">גודל הטקסט בשיחה</div><div class="srow-desc">משנה רק את טקסט ההודעות, לא את התפריטים.</div></div><div class="srow-ctrl"><div class="range-wrap"><div class="range-row"><span></span><output>100%</output></div><input class="range" type="range" min="90" max="130" step="5" value="100" id="scaleRange" data-unit="%" aria-label="גודל הטקסט בשיחה"></div></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-sidebar"/></svg></span><div><div class="srow-title">רוחב הקריאה</div><div class="srow-desc">כמה רחבה עמודת ההודעות במסך רחב.</div></div><div class="srow-ctrl"><div class="seg" id="widthSeg"><button data-w="640px" aria-pressed="false">צר</button><button data-w="760px" aria-pressed="true">רגיל</button><button data-w="920px" aria-pressed="false">רחב</button></div></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-activity"/></svg></span><div><div class="srow-title">צמצום תנועה</div><div class="srow-desc">מכבה אנימציות, כולל קו הניצוץ. נדלק לבד אם Windows מבקש פחות תנועה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" id="motionToggle" aria-label="צמצום תנועה"><span class="track"><span class="thumb"></span></span></label></div></div>
+            </div>
+            <div class="sgroup-title">פריסה</div>
+            <div class="sgroup">
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-sidebar"/></svg></span><div><div class="srow-title">סרגל השיחות תמיד פתוח</div><div class="srow-desc">במסך רחב הסרגל נשאר פתוח גם כשעוברים בין מסכים. אפשר עדיין לסגור אותו ידנית.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="סרגל השיחות תמיד פתוח"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-columns"/></svg></span><div><div class="srow-title">לשוניות לשיחות פתוחות</div><div class="srow-desc">כל שיחה שפותחים נשארת כלשונית מעל השיחה, כמו בדפדפן, ועוברים ביניהן בלחיצה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="לשוניות לשיחות פתוחות" id="tabsToggle"><span class="track"><span class="thumb"></span></span></label></div></div>
+            </div>
+            <div class="sgroup-title" data-min="advanced">שמות המודלים<span class="badge-lvl">מתקדם</span></div>
+            <div class="sgroup" data-min="advanced">
+              <div class="srow stack-row"><span class="srow-icon"><svg class="i"><use href="#i-models"/></svg></span><div><div class="srow-title">מה מוצג ליד שם המודל</div><div class="srow-desc">ברשימת המודלים ובבחירת המודל לשיחה.</div></div><div class="srow-ctrl"><div class="check-grid"><label class="check"><input type="checkbox" checked>קיבוץ לפי משפחה, למשל Qwen</label><label class="check"><input type="checkbox" checked>סמלי יכולות: ראייה, שמע, חשיבה, כלים</label><label class="check"><input type="checkbox" checked>סוג הכימות, למשל Q4_K_M (quantization)</label><label class="check"><input type="checkbox">הכימות והניחוש מראש גם על כפתור הבחירה</label><label class="check"><input type="checkbox">שם הארגון, למשל unsloth</label><label class="check"><input type="checkbox">כל התגיות, כולל כינויים (aliases)</label><label class="check"><input type="checkbox">השם המלא של הקובץ, במקום שם מקוצר</label></div></div></div>
+            </div>
+            <div class="sgroup-title" data-min="developer">מפתח<span class="badge-lvl">מפתח</span></div>
+            <div class="sgroup" data-min="developer">
+              <div class="srow stack-row"><span class="srow-icon"><svg class="i"><use href="#i-code"/></svg></span><div><div class="srow-title">עיצוב מותאם אישית (CSS)</div><div class="srow-desc">קוד CSS שנטען מעל העיצוב של Spark Edge. משנה רק את המראה. מוחקים אותו כדי לחזור למקור.</div></div><div class="srow-ctrl"><textarea class="field mono" aria-label="עיצוב מותאם אישית (CSS)" placeholder="/* למשל: .bubble { border-radius: 6px; } */"></textarea></div></div>
             </div>
           </div>
 
@@ -1552,9 +1646,13 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-bolt"/></svg></span><div><div class="srow-title">יצירתיות (טמפרטורה)</div><div class="srow-desc">נמוך: תשובות צפויות ומדויקות. גבוה: יותר גיוון ויצירתיות.</div></div><div class="srow-ctrl"><div class="range-wrap"><div class="range-row"><span></span><output>0.7</output></div><input class="range" type="range" min="0" max="2" step="0.1" value="0.7" aria-label="טמפרטורה כברירת מחדל"></div></div></div>
               <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-gauge"/></svg></span><div><div class="srow-title">Top P</div><div class="srow-desc">המודל בוחר רק מבין המילים הסבירות, עד שהן מסתכמות לאחוז הזה.</div></div><div class="srow-ctrl"><div class="range-wrap"><div class="range-row"><span></span><output>0.95</output></div><input class="range" type="range" min="0" max="1" step="0.05" value="0.95" aria-label="Top P כברירת מחדל"></div></div></div>
               <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-list"/></svg></span><div><div class="srow-title">Top K ו-Min P</div><div class="srow-desc">עוד שתי דרכים להגביל את המילים שהמודל שוקל. 0 מכבה.</div></div><div class="srow-ctrl"><input class="field num" value="40" aria-label="Top K"><input class="field num" value="0.05" aria-label="Min P"></div></div>
-              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-lines"/></svg></span><div><div class="srow-title">אורך תשובה מקסימלי</div><div class="srow-desc">בטוקנים. ריק = בלי הגבלה, עד סוף ההקשר.</div></div><div class="srow-ctrl"><input class="field num" value="" placeholder="ללא" aria-label="אורך תשובה מקסימלי"></div></div>
-              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-refresh"/></svg></span><div><div class="srow-title">עונשים על חזרות</div><div class="srow-desc">חזרה (repeat), נוכחות (presence) ותדירות (frequency). מונעים מהמודל לחזור על עצמו.</div></div><div class="srow-ctrl"><input class="field num" value="1.0" aria-label="עונש חזרה"><input class="field num" value="0" aria-label="עונש נוכחות"><input class="field num" value="0" aria-label="עונש תדירות"></div></div>
-              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-grid"/></svg></span><div><div class="srow-title">DRY וסדר הדגימה</div><div class="srow-desc">כפל DRY, וסדר השלבים שבהם נבחרת המילה הבאה (samplers).</div></div><div class="srow-ctrl"><input class="field num" value="0" aria-label="כפל DRY"><input class="field mono" style="width:220px" value="penalties;dry;top_k;top_p;min_p;temperature" aria-label="סדר הדגימה"></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-lines"/></svg></span><div><div class="srow-title">אורך תשובה מקסימלי</div><div class="srow-desc">בטוקנים. ריק&nbsp;=&nbsp;בלי הגבלה, עד סוף ההקשר.</div></div><div class="srow-ctrl"><input class="field num" value="" placeholder="ללא" aria-label="אורך תשובה מקסימלי"></div></div>
+              <div class="srow stack-row" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-refresh"/></svg></span><div><div class="srow-title">עונשים על חזרות</div><div class="srow-desc">מונעים מהמודל לחזור על עצמו. 1.0 ו-0 מכבים. הטווח קובע כמה טוקנים אחורה בודקים.</div></div><div class="srow-ctrl"><div class="mfields"><label class="mf"><span>חזרה (repeat)</span><input class="field num" value="1.0"></label><label class="mf"><span>נוכחות (presence)</span><input class="field num" value="0"></label><label class="mf"><span>תדירות (frequency)</span><input class="field num" value="0"></label><label class="mf"><span>טווח (last N)</span><input class="field num" value="64"></label></div></div></div>
+              <div class="srow stack-row" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-grid"/></svg></span><div><div class="srow-title">DRY: מניעת לולאות</div><div class="srow-desc">מעניש רצפים שכבר הופיעו בשיחה, כדי שהמודל לא ייתקע בלולאה. מכפיל 0 מכבה. טווח <bdi>-1</bdi>&nbsp;=&nbsp;כל ההקשר.</div></div><div class="srow-ctrl"><div class="mfields"><label class="mf"><span>מכפיל (multiplier)</span><input class="field num" value="0"></label><label class="mf"><span>בסיס (base)</span><input class="field num" value="1.75"></label><label class="mf"><span>אורך מותר (allowed length)</span><input class="field num" value="2"></label><label class="mf"><span>טווח (last N)</span><input class="field num" value="-1"></label></div></div></div>
+              <div class="srow stack-row" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-sparkle"/></svg></span><div><div class="srow-title">XTC: פחות מילים צפויות</div><div class="srow-desc">מדי פעם מדלג על המילים הצפויות ביותר, כדי שהטקסט יהיה פחות שגרתי. הסתברות 0 מכבה.</div></div><div class="srow-ctrl"><div class="mfields"><label class="mf"><span>הסתברות (probability)</span><input class="field num" value="0"></label><label class="mf"><span>סף (threshold)</span><input class="field num" value="0.1"></label></div></div></div>
+              <div class="srow stack-row" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-gauge"/></svg></span><div><div class="srow-title">Typical P וטמפרטורה דינמית</div><div class="srow-desc">Typical P בוחר מילים שמתאימות לסגנון הרגיל של הטקסט (1 מכבה). טמפרטורה דינמית (dynatemp) משנה את היצירתיות לפי מידת הביטחון של המודל (טווח 0 מכבה).</div></div><div class="srow-ctrl"><div class="mfields"><label class="mf"><span>Typical P</span><input class="field num" value="1"></label><label class="mf"><span>טווח (dynatemp range)</span><input class="field num" value="0"></label><label class="mf"><span>מעריך (exponent)</span><input class="field num" value="1"></label></div></div></div>
+              <div class="srow stack-row" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-list"/></svg></span><div><div class="srow-title">סדר הדגימה (samplers)</div><div class="srow-desc">באיזה סדר מופעלים השלבים שבוחרים את המילה הבאה.</div></div><div class="srow-ctrl"><input class="field mono" value="penalties;dry;top_n_sigma;top_k;typ_p;top_p;min_p;xtc;temperature" aria-label="סדר הדגימה"></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-cpu"/></svg></span><div><div class="srow-title">דגימה בתוך המנוע (backend sampling)</div><div class="srow-desc">חלק משלבי הבחירה רצים בתוך המנוע, מהר יותר. ההבדל בולט בעיקר כשיש כרטיס מסך.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="דגימה בתוך המנוע"><span class="track"><span class="thumb"></span></span></label></div></div>
             </div>
             <div class="sgroup-title">כתיבה וקבצים</div>
             <div class="sgroup">
@@ -1562,15 +1660,28 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-clip"/></svg></span><div><div class="srow-title">טקסט ארוך מודבק כקובץ</div><div class="srow-desc">הדבקה ארוכה מהמספר הזה של תווים תצורף כקובץ, כדי שתיבת הכתיבה תישאר נקייה.</div></div><div class="srow-ctrl"><input class="field num" value="2500" aria-label="אורך הדבקה שהופכת לקובץ"></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-photo"/></svg></span><div><div class="srow-title">גודל תמונה מקסימלי</div><div class="srow-desc">תמונה גדולה מוקטנת לפני השליחה. "לפי המודל" משתמש במגבלה שבעמוד המודל.</div></div><div class="srow-ctrl"><select class="field" aria-label="גודל תמונה מקסימלי"><option>לפי המודל</option><option>1 מגה-פיקסל</option><option>2 מגה-פיקסל</option><option>4 מגה-פיקסל</option></select></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-file"/></svg></span><div><div class="srow-title">PDF כתמונות</div><div class="srow-desc">למסמכים סרוקים. כל עמוד נשלח כתמונה, ולכן צריך מודל עם ראייה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="PDF כתמונות"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-file"/></svg></span><div><div class="srow-title">רזולוציה של עמודי PDF</div><div class="srow-desc">כמה פרטים יש בכל עמוד שנשלח כתמונה. 108 מתאים לרוב המסמכים, 216 לטבלאות צפופות.</div></div><div class="srow-ctrl"><input class="field num" value="108" aria-label="רזולוציה של עמודי PDF"><span class="muted">DPI</span></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-edit"/></svg></span><div><div class="srow-title">עיצוב Markdown תוך כדי כתיבה</div><div class="srow-desc">בתיבת הכתיבה, כל שורה חוץ מזו שכותבים בה מוצגת כמו שתיראה בשיחה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="עיצוב Markdown תוך כדי כתיבה"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-copy"/></svg></span><div><div class="srow-title">העתקת קבצי טקסט מצורפים כטקסט</div><div class="srow-desc">בהעתקת הודעה, תוכן הקבצים המצורפים מועתק כטקסט רגיל. כשכבוי, הדבקה בשיחה אחרת מחזירה אותם כקבצים מצורפים.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="העתקת קבצי טקסט מצורפים כטקסט"><span class="track"><span class="thumb"></span></span></label></div></div>
             </div>
             <div class="sgroup-title">תצוגה</div>
             <div class="sgroup">
-              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-brain"/></svg></span><div><div class="srow-title">להציג את החשיבה תוך כדי</div><div class="srow-desc">כשכבוי, החשיבה מופיעה מקופלת: "חשב 8 שניות".</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="להציג את החשיבה תוך כדי"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-brain"/></svg></span><div><div class="srow-title">להציג את העבודה תוך כדי</div><div class="srow-desc">החשיבה וקריאות הכלים נפתחות בזמן שהתשובה נכתבת, ומתקפלות כשהיא מוכנה. כשכבוי הן נשארות מקופלות: "חשב 8 שניות".</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="להציג את העבודה תוך כדי"><span class="track"><span class="thumb"></span></span></label></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-bolt"/></svg></span><div><div class="srow-title">כרטיס המנוע מתחת לתשובות</div><div class="srow-desc">מהירות, זמן עד המילה הראשונה, מטמון וקריאה מהכונן.</div></div><div class="srow-ctrl"><div class="seg"><button aria-pressed="false">מוסתר</button><button aria-pressed="false">מקוצר</button><button aria-pressed="true">מלא</button></div></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-bolt"/></svg></span><div><div class="srow-title">כרטיס המנוע בכל ההודעות</div><div class="srow-desc">כשכבוי, הכרטיס מופיע רק מתחת לתשובה האחרונה, ובהודעות קודמות כשמצביעים עליהן.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="כרטיס המנוע בכל ההודעות"><span class="track"><span class="thumb"></span></span></label></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-lines"/></svg></span><div><div class="srow-title">גלילה אוטומטית בזמן כתיבה</div><div class="srow-desc">גלילה למעלה בזמן כתיבה עוצרת אותה עד שחוזרים לסוף.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="גלילה אוטומטית"><span class="track"><span class="thumb"></span></span></label></div></div>
-              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-code"/></svg></span><div><div class="srow-title">בלוקי קוד בגובה מלא</div><div class="srow-desc">בלי גלילה פנימית בקוד ארוך.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="בלוקי קוד בגובה מלא"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-code"/></svg></span><div><div class="srow-title">גובה מלא לקוד, לחשיבה ולקריאות כלים</div><div class="srow-desc">בלי גלילה פנימית. כשכבוי, בלוק ארוך מוגבל בגובה ונגלל בתוכו.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="גובה מלא לקוד, לחשיבה ולקריאות כלים"><span class="track"><span class="thumb"></span></span></label></div></div>
               <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-edit"/></svg></span><div><div class="srow-title">עיצוב Markdown גם בהודעות שלי</div><div class="srow-desc">כוכביות, כותרות ורשימות בהודעות שאתם כותבים יוצגו מעוצבים.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="עיצוב Markdown בהודעות שלי"><span class="track"><span class="thumb"></span></span></label></div></div>
               <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-next"/></svg></span><div><div class="srow-title">כפתור "המשך" לתשובה שנקטעה</div><div class="srow-desc">כשתשובה נעצרה באמצע, אפשר לבקש מהמודל להמשיך מאותה נקודה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="כפתור המשך"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-brain"/></svg></span><div><div class="srow-title">עיצוב Markdown גם בחשיבה</div><div class="srow-desc">כותרות, רשימות וקוד בתוך החשיבה יוצגו מעוצבים, ולא כטקסט פשוט.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="עיצוב Markdown בחשיבה"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-eye"/></svg></span><div><div class="srow-title">הנחיית המערכת בראש השיחה</div><div class="srow-desc">ההנחיה מופיעה מעל ההודעה הראשונה, כדי שיהיה ברור מה המודל קיבל.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="הנחיית המערכת בראש השיחה"><span class="track"><span class="thumb"></span></span></label></div></div>
+            </div>
+            <div class="sgroup-title">שיחות ארוכות</div>
+            <div class="sgroup">
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-layers"/></svg></span><div><div class="srow-title">דחיסה אוטומטית</div><div class="srow-desc">כשהשיחה מתקרבת לסוף ההקשר, המודל מסכם את החלק הישן וממשיך מהסיכום. השיחה המלאה נשארת שמורה ואפשר לקרוא אותה. אפשר גם לדחוס ידנית מתפריט השיחה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="דחיסה אוטומטית"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-gauge"/></svg></span><div><div class="srow-title">מתי לדחוס</div><div class="srow-desc">כמה מההקשר השיחה יכולה לתפוס לפני שהיא מסוכמת. נשאר תמיד מקום לתשובה.</div></div><div class="srow-ctrl"><input class="field num" value="80" aria-label="מתי לדחוס, באחוזים מההקשר"><span class="muted">%</span></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-pin"/></svg></span><div><div class="srow-title">צעדים אחרונים שנשארים כמו שהם</div><div class="srow-desc">כמה מההודעות האחרונות לא מסוכמות, כדי שהמודל יראה אותן במדויק.</div></div><div class="srow-ctrl"><input class="field num" value="10" aria-label="צעדים אחרונים שנשארים כמו שהם"></div></div>
+              <div class="srow stack-row" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-code"/></svg></span><div><div class="srow-title">ההנחיה לסיכום</div><div class="srow-desc">מה המודל מתבקש לעשות כשהוא דוחס שיחה. ריק&nbsp;=&nbsp;ההנחיה המובנית.</div></div><div class="srow-ctrl"><textarea class="field mono" aria-label="ההנחיה לסיכום">Summarize this conversation so it can continue seamlessly in a fresh context. Use these sections: Goal, Constraints and preferences, Progress, Key decisions, Next steps, Critical context. Be brief and concrete. Return ONLY the summary.</textarea></div></div>
             </div>
             <div class="sgroup-title">כותרות לשיחות</div>
             <div class="sgroup">
@@ -1581,6 +1692,33 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="sgroup" data-min="developer">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-brain"/></svg></span><div><div class="srow-title">לא להפריד את החשיבה מהתשובה</div><div class="srow-desc">מציג את הטקסט הגולמי של המודל, כולל תגי החשיבה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="לא להפריד את החשיבה"><span class="track"><span class="thumb"></span></span></label></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-db"/></svg></span><div><div class="srow-title">הכנת המטמון אחרי תשובה</div><div class="srow-desc">אחרי כל תשובה המנוע קורא אותה מראש, כדי שההודעה הבאה תתחיל מהר יותר.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="הכנת המטמון אחרי תשובה"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-brain"/></svg></span><div><div class="srow-title">לא לשלוח למודל את החשיבה הקודמת</div><div class="srow-desc">לפני כל שליחה, החשיבה מהתשובות הקודמות מוסרת. חוסך מקום בהקשר, אבל המודל לא רואה איך הגיע לתשובות הקודמות.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="לא לשלוח למודל את החשיבה הקודמת"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-code"/></svg></span><div><div class="srow-title">כפתור טקסט גולמי בכל הודעה</div><div class="srow-desc">מוסיף לכל הודעה כפתור שמציג אותה כטקסט פשוט, בלי עיצוב Markdown.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="כפתור טקסט גולמי בכל הודעה"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow stack-row"><span class="srow-icon"><svg class="i"><use href="#i-code"/></svg></span><div><div class="srow-title">פרמטרים נוספים לכל בקשה (JSON)</div><div class="srow-desc">שדות שיתווספו לכל בקשה למנוע, למשל קבוע אקראיות (seed) לתשובות שחוזרות על עצמן. המנוע מתעלם משדה שהוא לא מכיר.</div></div><div class="srow-ctrl"><textarea class="field mono" aria-label="פרמטרים נוספים לכל בקשה (JSON)">{ "seed": 42 }</textarea></div></div>
+            </div>
+          </div>
+
+          <div class="spanel-inner" data-panel="voice" hidden>
+            <h2>קול</h2>
+            <div class="page-sub">מדברים במקום להקליד. ההקלטה והתמלול נעשים במחשב שלך, בלי לשלוח קול החוצה.</div>
+            <div class="sgroup-title">הקלטה</div>
+            <div class="sgroup">
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-mic"/></svg></span><div><div class="srow-title">מה קורה כשמדברים</div><div class="srow-desc">אוטומטי: למודל ששומע קול (audio) נשלחת הודעה קולית, ולמודל אחר הדיבור הופך לטקסט. תמיד הכתבה: הדיבור תמיד הופך לטקסט בתיבת הכתיבה, ואפשר לתקן לפני השליחה.</div></div><div class="srow-ctrl"><div class="seg"><button aria-pressed="true">אוטומטי</button><button aria-pressed="false">תמיד הכתבה</button></div></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-mic"/></svg></span><div><div class="srow-title">מיקרופון</div><div class="srow-desc">המיקרופון שממנו מקליטים.</div></div><div class="srow-ctrl"><select class="field" aria-label="מיקרופון"><option>ברירת המחדל של Windows</option><option>מיקרופון מובנה (Realtek)</option><option>אוזניות USB</option></select></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-mic"/></svg></span><div><div class="srow-title">כפתור מיקרופון כשאין טקסט</div><div class="srow-desc">כשתיבת הכתיבה ריקה, כפתור השליחה מתחלף במיקרופון.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="כפתור מיקרופון כשאין טקסט"><span class="track"><span class="thumb"></span></span></label></div></div>
+            </div>
+            <div class="sgroup-title">תמלול</div>
+            <div class="sgroup">
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-lang"/></svg></span><div><div class="srow-title">מודל התמלול</div><div class="srow-desc">מודל ששומע קול הופך את הדיבור לטקסט בשביל מודל שלא שומע. במחשב הזה עוד אין מודל כזה. אפשר להוריד אחד במסך המודלים.</div></div><div class="srow-ctrl"><select class="field" aria-label="מודל התמלול"><option>אוטומטי: מודל טעון ששומע קול</option><option>בלי תמלול</option></select></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-file"/></svg></span><div><div class="srow-title">תמלול הודעות קוליות</div><div class="srow-desc">מתחת לכל הודעה קולית יופיע מה נאמר, כדי שאפשר יהיה לקרוא אותה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="תמלול הודעות קוליות"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-lang"/></svg></span><div><div class="srow-title">שפת הדיבור</div><div class="srow-desc">קוד של שתי אותיות, למשל he או en. ריק&nbsp;=&nbsp;המודל מזהה לבד.</div></div><div class="srow-ctrl"><input class="field num" value="he" aria-label="שפת הדיבור"></div></div>
+            </div>
+            <div class="sgroup-title" data-min="advanced">איכות השמע<span class="badge-lvl">מתקדם</span></div>
+            <div class="sgroup" data-min="advanced">
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-activity"/></svg></span><div><div class="srow-title">הגברת דיבור שקט</div><div class="srow-desc">מגביר דיבור שקט עד פי 8, כדי שגם מיקרופון חלש או דיבור מרחוק יובנו. דיבור חזק נשאר כמו שהוא.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="הגברת דיבור שקט"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-activity"/></svg></span><div><div class="srow-title">סינון רעשי רקע</div><div class="srow-desc">מסנן רעשים מההקלטה. כשכבוי המודל מקבל את הצליל המקורי, ומודלים של דיבור מתמודדים איתו טוב.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="סינון רעשי רקע"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-activity"/></svg></span><div><div class="srow-title">ביטול הד</div><div class="srow-desc">מסיר מההקלטה את מה שהרמקולים משמיעים. בזמן ההקלטה Windows עלול להנמיך מוזיקה וצלילים אחרים.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="ביטול הד"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-activity"/></svg></span><div><div class="srow-title">איזון עוצמה אוטומטי</div><div class="srow-desc">משווה את עוצמת הקול לאורך ההקלטה. המילים הראשונות עלולות לצאת שקטות.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="איזון עוצמה אוטומטי"><span class="track"><span class="thumb"></span></span></label></div></div>
             </div>
           </div>
 
@@ -1606,6 +1744,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="sgroup">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-download"/></svg></span><div><div class="srow-title">תיקיית ההורדות</div><div class="srow-desc"><bdi class="mono-in">D:\Models</bdi></div></div><div class="srow-ctrl"><button class="btn btn-sm">שינוי</button></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-check"/></svg></span><div><div class="srow-title">בדיקת הקובץ אחרי הורדה</div><div class="srow-desc">משווה את הקובץ למקור (SHA-256), כדי לוודא שלא נפגם בדרך.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="בדיקת הקובץ אחרי הורדה"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-globe"/></svg></span><div><div class="srow-title">חיפוש ופרטים מ-Hugging Face</div><div class="srow-desc">מאפשר לחפש ולהוריד מודלים, ומביא עליהם פרטים כמו אורך הקשר ותבנית שיחה. כשכבוי, Spark Edge לא פונה לאינטרנט בשביל מודלים.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="חיפוש ופרטים מ-Hugging Face"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-key"/></svg></span><div><div class="srow-title">חשבון Hugging Face</div><div class="srow-desc">לחיבור לחשבון, כדי להוריד מודלים שדורשים אישור (gated). המפתח (token) נשמר מוצפן במחשב.</div></div><div class="srow-ctrl"><input class="field mono" type="password" placeholder="hf_..." aria-label="מפתח של Hugging Face" style="width:200px"><button class="btn btn-sm" data-toast="החשבון חובר. מודלים שקיבלתם אליהם אישור יופיעו בחיפוש.">חיבור</button></div></div>
             </div>
             <div class="sgroup-title">מטמון שיחות בכונן</div>
             <div class="sgroup">
@@ -1632,6 +1772,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-cpu"/></svg></span><div><div class="srow-title">CPU · AVX2<span class="pill pill-live"><span class="d"></span>פעיל</span></div><div class="srow-desc">המנוע שמתאים למחשב הזה. גרסה <bdi>7258196bf</bdi>.</div></div><div class="srow-ctrl"></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-layers"/></svg></span><div><div class="srow-title">Vulkan</div><div class="srow-desc">לכרטיסי מסך של AMD, Intel ו-NVIDIA. במחשב הזה צפוי שיפור קטן בקריאת הודעות ארוכות. 41MB.</div></div><div class="srow-ctrl"><button class="btn btn-sm"><svg class="i"><use href="#i-download"/></svg>הורדה</button></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-bolt"/></svg></span><div><div class="srow-title">CUDA 12</div><div class="srow-desc">לכרטיסי NVIDIA בלבד. לא נמצא כרטיס כזה במחשב.</div></div><div class="srow-ctrl"><span class="pill pill-off">לא מתאים למחשב</span></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-cpu"/></svg></span><div><div class="srow-title">מנוע ברירת מחדל</div><div class="srow-desc">המנוע שמריץ כל מודל שלא נבחר לו מנוע משלו, בעמוד המודל.</div></div><div class="srow-ctrl"><select class="field" aria-label="מנוע ברירת מחדל"><option>אוטומטי (עכשיו CPU · AVX2)</option><option>CPU · AVX2</option><option>CPU מובנה (מגיע עם Spark Edge)</option></select></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-download"/></svg></span><div><div class="srow-title">גרסת המנוע</div><div class="srow-desc">אפשר לחזור לגרסה קודמת אם משהו השתבש, או לנסות גרסה חדשה לפני שהיא נכנסת לשימוש לכולם.</div></div><div class="srow-ctrl"><select class="field" aria-label="גרסת המנוע"><option>7258196bf (בשימוש)</option><option>a91c03e2d (חדשה יותר)</option><option>5f1e7b0aa (קודמת)</option></select><button class="btn btn-sm" data-toast="הגרסה הותקנה. היא תופעל בטעינה הבאה של מודל.">התקנה והפעלה</button></div></div>
             </div>
             <div class="sgroup-title" data-min="advanced">ביצועים<span class="badge-lvl">מתקדם</span></div>
             <div class="sgroup" data-min="advanced">
@@ -1646,10 +1788,14 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="callout ok" style="margin-top:20px"><svg class="i"><use href="#i-lock"/></svg><div><b>הכול נשאר במחשב שלך.</b> Spark Edge לא שולח שיחות, קבצים או נתוני שימוש החוצה. חיבור לאינטרנט נעשה רק כשמורידים מודל, ובבדיקת עדכונים אם היא פועלת.</div></div>
             <div class="sgroup-title">שיחות</div>
             <div class="sgroup">
-              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-download"/></svg></span><div><div class="srow-title">ייצוא כל השיחות</div><div class="srow-desc">קובץ אחד עם כל השיחות והקבצים, לגיבוי או למעבר למחשב אחר.</div></div><div class="srow-ctrl"><button class="btn btn-sm" data-export-all>ייצוא</button><button class="btn btn-sm btn-ghost">ייבוא</button></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-download"/></svg></span><div><div class="srow-title">ייצוא וייבוא של שיחות</div><div class="srow-desc">קובץ אחד עם כל השיחות והקבצים, לגיבוי או למעבר למחשב אחר. בייבוא, השיחות מתווספות לרשימה בלי למחוק את הקיימות. אפשר לייבא גם קובץ ייצוא של llama.cpp.</div></div><div class="srow-ctrl"><button class="btn btn-sm" data-export-all>ייצוא</button><button class="btn btn-sm btn-ghost" data-toast="בממשק האמיתי ייפתח חלון לבחירת קובץ. השיחות יתווספו לרשימה.">ייבוא</button></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-clock"/></svg></span><div><div class="srow-title">גיבוי אוטומטי</div><div class="srow-desc">פעם ביום, לתיקייה שתבחרו. נשמרים 7 הגיבויים האחרונים.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="גיבוי אוטומטי"><span class="track"><span class="thumb"></span></span></label></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-trash"/></svg></span><div><div class="srow-title">סל המחזור</div><div class="srow-desc">שיחה שנמחקה נשארת בסל ואפשר לשחזר אותה. יש בסל 3 שיחות.</div></div><div class="srow-ctrl"><select class="field" aria-label="כמה זמן לשמור בסל המחזור"><option>30 ימים</option><option>7 ימים</option><option>90 ימים</option><option>לתמיד</option></select><button class="btn btn-sm" data-sheet="binSheet">פתיחה</button></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-refresh"/></svg></span><div><div class="srow-title">השיחות מהממשק הקודם</div><div class="srow-desc">יובאו 148 שיחות ו-2,310 הודעות ב-9 בדצמבר. המקור לא נמחק.</div></div><div class="srow-ctrl"><button class="btn btn-sm">ייבוא שוב</button></div></div>
+            </div>
+            <div class="sgroup-title" data-min="advanced">גיבוי ההגדרות<span class="badge-lvl">מתקדם</span></div>
+            <div class="sgroup" data-min="advanced">
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-settings"/></svg></span><div><div class="srow-title">ייצוא וייבוא של ההגדרות</div><div class="srow-desc">קובץ עם כל ההגדרות, כדי להעביר אותן למחשב אחר. מפתחות גישה וסיסמאות נכללים רק אם מסמנים.</div></div><div class="srow-ctrl"><label class="check" style="align-items:center"><input type="checkbox">לכלול מפתחות וסיסמאות</label><button class="btn btn-sm" data-toast="ההגדרות נשמרו בתיקיית ההורדות, בקובץ spark-edge-settings.json.">ייצוא</button><button class="btn btn-sm btn-ghost" data-toast="בממשק האמיתי ייפתח חלון לבחירת קובץ הגדרות. לפני שמחליפים, תוצג רשימה של מה ישתנה.">ייבוא</button></div></div>
             </div>
             <div class="sgroup-title">יומנים ועדכונים</div>
             <div class="sgroup">
@@ -1805,7 +1951,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
                 <div class="tool-row"><div><div class="tn">רשימת תיקייה<code>list_directory</code></div><div class="td">מראה אילו קבצים יש בתיקייה.</div></div><div class="seg sm" aria-label="הרשאה לרשימת תיקייה"><button aria-pressed="false">לשאול</button><button aria-pressed="true">תמיד</button><button aria-pressed="false">לחסום</button></div></div>
                 <div class="tool-row"><div><div class="tn">כתיבת קובץ<code>write_file</code><span class="warn-chip"><svg class="i"><use href="#i-alert"/></svg>משנה קבצים</span></div><div class="td">יוצר קובץ או כותב עליו.</div></div><div class="seg sm" aria-label="הרשאה לכתיבת קובץ"><button aria-pressed="true">לשאול</button><button aria-pressed="false">תמיד</button><button aria-pressed="false">לחסום</button></div></div>
                 <div class="tool-row"><div><div class="tn">העברת קובץ<code>move_file</code><span class="warn-chip"><svg class="i"><use href="#i-alert"/></svg>משנה קבצים</span></div><div class="td">מעביר או משנה שם של קובץ.</div></div><div class="seg sm" aria-label="הרשאה להעברת קובץ"><button aria-pressed="true">לשאול</button><button aria-pressed="false">תמיד</button><button aria-pressed="false">לחסום</button></div></div>
-                <div class="srv-foot"><span>ועוד 7 כלים</span><span>משאבים: 2</span><span>תבניות משאבים: 1</span><span class="grow"></span><button class="link-btn">דפדפן המשאבים<svg class="i flip-rtl"><use href="#i-next"/></svg></button><button class="icon-btn sm" aria-label="רענון השרת"><svg class="i"><use href="#i-refresh"/></svg></button><button class="icon-btn sm" aria-label="עריכת השרת" data-sheet="mcpSheet"><svg class="i"><use href="#i-edit"/></svg></button><button class="icon-btn sm" aria-label="מחיקת השרת"><svg class="i"><use href="#i-trash"/></svg></button></div>
+                <div class="srv-foot"><span>ועוד 7 כלים</span><span>משאבים: 2</span><span>תבניות משאבים: 1</span><span class="grow"></span><button class="link-btn" data-sheet="resSheet">דפדפן המשאבים<svg class="i flip-rtl"><use href="#i-next"/></svg></button><button class="icon-btn sm" aria-label="רענון השרת"><svg class="i"><use href="#i-refresh"/></svg></button><button class="icon-btn sm" aria-label="עריכת השרת" data-sheet="mcpSheet"><svg class="i"><use href="#i-edit"/></svg></button><button class="icon-btn sm" aria-label="מחיקת השרת"><svg class="i"><use href="#i-trash"/></svg></button></div>
               </div>
             </div>
 
@@ -1851,18 +1997,32 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           <div class="sgroup" style="margin-top:12px">
             <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-gauge"/></svg></span><div><div class="srow-title">מצב המחשב והמנוע</div><div class="srow-desc">המודל יכול לבדוק כמה זיכרון פנוי, מה טעון ומה מהירות הכונן. רק קריאה, בלי שינויים.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="מצב המחשב והמנוע"><span class="track"><span class="thumb"></span></span></label></div></div>
             <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-code"/></svg></span><div><div class="srow-title">הרצת קוד JavaScript מבודד</div><div class="srow-desc">המודל יכול לחשב ולבדוק דברים בקוד, בסביבה סגורה (sandbox) בלי גישה לקבצים או לרשת.</div></div><div class="srow-ctrl"><div class="seg sm" aria-label="הרשאה להרצת קוד"><button aria-pressed="false">לשאול</button><button aria-pressed="true">תמיד</button><button aria-pressed="false">לחסום</button></div></div></div>
-            <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-file"/></svg></span><div><div class="srow-title">קריאת קבצים שצורפו</div><div class="srow-desc">PDF, מסמכי טקסט וקוד שצירפתם לשיחה. המודל קורא רק את מה שצירפתם.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="קריאת קבצים שצורפו"><span class="track"><span class="thumb"></span></span></label></div></div>
+            <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-file"/></svg></span><div><div class="srow-title">קריאת קבצים שצורפו</div><div class="srow-desc">PDF, תמונות, שמע, מסמכי טקסט וקוד שצירפתם לשיחה. המודל קורא רק את מה שצירפתם.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="קריאת קבצים שצורפו"><span class="track"><span class="thumb"></span></span></label></div></div>
             <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-search"/></svg></span><div><div class="srow-title">חיפוש בשיחות הקודמות</div><div class="srow-desc">המודל יכול לחפש בשיחות השמורות שלך כדי להיזכר במה שכבר דיברתם עליו.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="חיפוש בשיחות הקודמות"><span class="track"><span class="thumb"></span></span></label></div></div>
             <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-clock"/></svg></span><div><div class="srow-title">שעה ותאריך</div><div class="srow-desc">המודל יודע מה השעה והתאריך עכשיו.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="שעה ותאריך"><span class="track"><span class="thumb"></span></span></label></div></div>
+            <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-grid"/></svg></span><div><div class="srow-title">חישוב מתמטי מדויק</div><div class="srow-desc">המודל יכול לפתור משוואות, לפשט ביטויים ולגזור, בחישוב סימבולי מדויק (symbolic math), בלי טעויות עיגול.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="חישוב מתמטי מדויק"><span class="track"><span class="thumb"></span></span></label></div></div>
+            <div class="srow stack-row" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-code"/></svg></span><div><div class="srow-title">כלים מותאמים אישית (JSON)</div><div class="srow-desc">הגדרות של כלים בפורמט JSON schema. המודל רואה אותם ויכול לקרוא להם, אבל Spark Edge לא מריץ אותם. שימושי כדי לבדוק איך מודל משתמש בכלים.</div></div><div class="srow-ctrl"><textarea class="field mono" aria-label="כלים מותאמים אישית (JSON)">[{ "type": "function", "function": { "name": "get_weather", "parameters": { "type": "object", "properties": { "city": { "type": "string" } } } } }]</textarea></div></div>
+          </div>
+          <div class="sgroup-title">תיקיית עבודה</div>
+          <div class="sgroup">
+            <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-folder"/></svg></span><div><div class="srow-title">התיקייה שהמודל עובד בה</div><div class="srow-desc">מקלידים @ בתיבת הכתיבה כדי לצרף קובץ או תיקייה מכאן. גם כלי הקבצים עובדים מהתיקייה הזו.</div></div><div class="srow-ctrl"><bdi class="mono-in">D:\Projects\spark-site</bdi><button class="btn btn-sm" data-toast="בממשק האמיתי ייפתח חלון לבחירת תיקייה.">שינוי</button></div></div>
+            <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-search"/></svg></span><div><div class="srow-title">קריאה וחיפוש בקבצים</div><div class="srow-desc">המודל יכול לקרוא קבצים, לחפש לפי שם ולחפש טקסט בתוכם (read, glob, grep). רק בתוך תיקיית העבודה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="קריאה וחיפוש בקבצים"><span class="track"><span class="thumb"></span></span></label></div></div>
+            <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-edit"/></svg></span><div><div class="srow-title">כתיבה ועריכה של קבצים<span class="warn-chip"><svg class="i"><use href="#i-alert"/></svg>משנה קבצים</span></div><div class="srow-desc">יוצר קבצים ומשנה קבצים קיימים בתיקיית העבודה. כל שינוי מבקש אישור, לפי ההגדרה בלשונית "התנהגות".</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="כתיבה ועריכה של קבצים"><span class="track"><span class="thumb"></span></span></label></div></div>
+            <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-code"/></svg></span><div><div class="srow-title">הרצת פקודות<span class="warn-chip"><svg class="i"><use href="#i-alert"/></svg>פועל במחשב</span></div><div class="srow-desc">מריץ פקודות בשורת הפקודה מתוך תיקיית העבודה. פקודה ארוכה יכולה לרוץ ברקע (background task) בזמן שהשיחה ממשיכה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="הרצת פקודות"><span class="track"><span class="thumb"></span></span></label></div></div>
+            <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-search"/></svg></span><div><div class="srow-title">עומק החיפוש אחרי @</div><div class="srow-desc">כמה רמות של תיקיות פנימיות נסרקות. יותר רמות מוצאות קבצים עמוקים, אבל החיפוש איטי יותר בתיקיות גדולות.</div></div><div class="srow-ctrl"><input class="field num" value="4" aria-label="עומק החיפוש אחרי @"></div></div>
+            <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-file"/></svg></span><div><div class="srow-title">נתיב מלא באזכור של קובץ</div><div class="srow-desc">באזכור של קובץ (@) יוצג הנתיב המלא, ולא רק השם.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="נתיב מלא באזכור של קובץ"><span class="track"><span class="thumb"></span></span></label></div></div>
           </div>
         </div>
 
         <div role="tabpanel" data-tabpanel="behavior" hidden>
           <div class="sgroup" style="margin-top:16px">
+            <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-plug"/></svg></span><div><div class="srow-title">שרתי MCP בשיחות</div><div class="srow-desc">כשכבוי, אף שרת MCP לא זמין בשיחות, גם אם הוא מופעל ברשימה. הכלים המובנים ממשיכים לעבוד.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="שרתי MCP בשיחות"><span class="track"><span class="thumb"></span></span></label></div></div>
             <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-shield"/></svg></span><div><div class="srow-title">אישור לפני כל פעולה שמשנה משהו</div><div class="srow-desc">כלי שכותב, מוחק או פועל בשמך יבקש אישור, גם אם סימנתם "תמיד".</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="אישור לפני כל פעולה שמשנה משהו"><span class="track"><span class="thumb"></span></span></label></div></div>
             <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-refresh"/></svg></span><div><div class="srow-title">מספר סבבי כלים בתשובה אחת</div><div class="srow-desc">כמה פעמים המודל יכול להפעיל כלים לפני שהוא חייב לענות (agentic turns).</div></div><div class="srow-ctrl"><input class="field num" value="10" aria-label="מספר סבבי כלים"></div></div>
             <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-clock"/></svg></span><div><div class="srow-title">זמן המתנה לשרת MCP</div><div class="srow-desc">אחרי כמה שניות לוותר על כלי שלא עונה.</div></div><div class="srow-ctrl"><input class="field num" value="30" aria-label="זמן המתנה לשרת MCP בשניות"><span class="muted">שניות</span></div></div>
             <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-tool"/></svg></span><div><div class="srow-title">להציג תמיד את תוכן קריאות הכלים</div><div class="srow-desc">בשיחה, כרטיס הכלי ייפתח עם מה שנשלח ומה שחזר.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="להציג תמיד את תוכן קריאות הכלים"><span class="track"><span class="thumb"></span></span></label></div></div>
+            <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-activity"/></svg></span><div><div class="srow-title">נתונים על כל סבב כלים</div><div class="srow-desc">מתחת לתשובה שהפעילה כלים, יוצג כמה זמן וכמה טוקנים לקח כל סבב (agentic turn).</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="נתונים על כל סבב כלים"><span class="track"><span class="thumb"></span></span></label></div></div>
+            <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-tool"/></svg></span><div><div class="srow-title">הפרמטר שמוצג בשורת הכלי</div><div class="srow-desc">בשורה המקופלת של קריאת כלי יוצג הערך של הפרמטר הזה, למשל הנתיב של קובץ. לכלי מסוים אפשר לקבוע פרמטר אחר בעריכת השרת שלו.</div></div><div class="srow-ctrl"><input class="field mono" value="path" placeholder="ללא" aria-label="הפרמטר שמוצג בשורת הכלי" style="width:140px"></div></div>
           </div>
         </div>
       </div>
@@ -1932,7 +2092,7 @@ reply = client.chat.completions.create(
             <div class="sgroup-title">טעינת מודלים</div>
             <div class="sgroup">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-power"/></svg></span><div><div class="srow-title">לטעון מודל אוטומטית לפי בקשה</div><div class="srow-desc">כשתוכנה מבקשת מודל שלא טעון, Spark Edge טוען אותו לבד. הבקשה הראשונה מחכה ומקבלת את התקדמות הטעינה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="לטעון מודל אוטומטית לפי בקשה" data-dirty><span class="track"><span class="thumb"></span></span></label></div></div>
-              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-layers"/></svg></span><div><div class="srow-title">מודלים טעונים יחד</div><div class="srow-desc">כמה מודלים יכולים להיות טעונים באותו זמן. כשמגיעים לגבול, המודל שלא היה בשימוש הכי הרבה זמן נפרק. 0 = בלי הגבלה.</div></div><div class="srow-ctrl"><input class="field num" value="3" aria-label="מודלים טעונים יחד" data-dirty></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-layers"/></svg></span><div><div class="srow-title">מודלים טעונים יחד</div><div class="srow-desc">כמה מודלים יכולים להיות טעונים באותו זמן. כשמגיעים לגבול, המודל שלא היה בשימוש הכי הרבה זמן נפרק. 0&nbsp;=&nbsp;בלי הגבלה.</div></div><div class="srow-ctrl"><input class="field num" value="3" aria-label="מודלים טעונים יחד" data-dirty></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-models"/></svg></span><div><div class="srow-title">מודל עזר לבקשות רקע</div><div class="srow-desc">בקשות קטנות, כמו יצירת כותרת לשיחה, ילכו למודל הקטן, בלי להפריע למודל הגדול.</div></div><div class="srow-ctrl"><select class="field" aria-label="מודל עזר לבקשות רקע" data-dirty><option>כבוי: כל בקשה למודל שלה</option><option selected>Qwen3.5-2B</option><option>Phi-5-mini</option></select></div></div>
             </div>
 
@@ -1993,6 +2153,7 @@ reply = client.chat.completions.create(
         </div>
 
         <div role="tabpanel" data-tabpanel="engine">
+          <div class="toolbar" style="margin-bottom:0"><label class="muted" for="actModel" style="font-size:12.5px">הנתונים של</label><select class="field" id="actModel" style="height:32px;min-width:240px;font-size:13px"><option>כל המודלים הטעונים</option><option>Qwen4-35B-A3B</option><option>Qwen3.5-2B (מודל עזר)</option></select></div>
           <div class="metrics" style="margin-top:16px">
             <div class="metric"><div class="k"><svg class="i"><use href="#i-bolt"/></svg>מהירות כתיבה</div><div class="v"><span id="mSpeed">3.1</span> <small>טוקנים/שנ׳</small></div><div class="x">כמה מילים (בערך) המודל כותב בשנייה.</div><svg class="spark" data-spark="3.0,3.2,2.9,3.1,3.3,3.0,2.8,3.1,3.2,3.0,3.1,3.1" aria-hidden="true"></svg></div>
             <div class="metric"><div class="k"><svg class="i"><use href="#i-file"/></svg>קריאת ההודעה</div><div class="v">15.2 <small>טוקנים/שנ׳</small></div><div class="x">כמה מהר המודל קורא את מה ששלחתם, לפני שהוא מתחיל לענות.</div><svg class="spark" data-spark="14,15,15.5,13.8,15,16,15.1,14.6,15.4,15,15.3,15.2" aria-hidden="true"></svg></div>
@@ -2181,6 +2342,11 @@ reply = client.chat.completions.create(
         <div role="tabpanel" data-tabpanel="http" class="stack" style="margin-top:12px" hidden>
           <div class="fld"><label class="lbl" for="mcpUrl">כתובת</label><input class="field mono" id="mcpUrl" value="https://"></div>
           <div class="fld"><label class="lbl" for="mcpAuth">הרשאה (Authorization)</label><input class="field mono" id="mcpAuth" type="password" placeholder="Bearer ..."><div class="hint">אופציונלי. נשמר מוצפן במחשב, ונשלח רק לכתובת הזו.</div></div>
+          <div class="fld" data-min="advanced"><span class="lbl">כותרות נוספות (headers)</span>
+            <div class="kv-rows"><div class="input-row"><input class="field mono" value="X-Client" aria-label="שם הכותרת"><input class="field mono" value="spark-edge" aria-label="ערך הכותרת"><button class="icon-btn sm" aria-label="הסרת הכותרת"><svg class="i"><use href="#i-x"/></svg></button></div></div>
+            <div><button class="btn btn-sm btn-ghost"><svg class="i"><use href="#i-plus"/></svg>הוספת כותרת</button></div>
+          </div>
+          <div class="fld" data-min="advanced"><label class="check"><input type="checkbox">חיבור דרך Spark Edge (proxy)</label><div class="hint">לשרתים שלא מאפשרים חיבור ישיר מהממשק (CORS). Spark Edge מעביר את הבקשות בעצמו.</div></div>
         </div>
       </div>
       <div class="inline-actions"><button class="btn" id="mcpTest"><svg class="i"><use href="#i-play"/></svg>בדיקת חיבור</button><button class="link-btn" data-toggle="mcpJson" aria-expanded="false">הדבקת הגדרות JSON</button></div>
@@ -2191,6 +2357,62 @@ reply = client.chat.completions.create(
   </div>
 </div>
 
+<!-- add a model from this computer -->
+<div class="sheet-overlay" id="addModelSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="addMTitle">
+    <div class="sheet-head"><span class="app-tile"><svg class="i"><use href="#i-folder"/></svg></span><h2 id="addMTitle">הוספת מודל מהמחשב</h2><button class="icon-btn sm" data-close aria-label="סגירה"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="sheet-body">
+      <div class="callout info"><svg class="i"><use href="#i-info"/></svg><div>הקובץ לא מועתק. Spark Edge קורא אותו מהמקום שבו הוא נמצא, ולכן לא תופס מקום נוסף בכונן.</div></div>
+      <div class="add-opts">
+        <button class="add-opt" data-toast="בממשק האמיתי ייפתח חלון לבחירת קובץ GGUF."><span class="nm"><svg class="i"><use href="#i-file"/></svg>בחירת קובץ</span><span class="sub">קובץ GGUF אחד, או החלק הראשון של מודל שמחולק לכמה קבצים.</span></button>
+        <button class="add-opt" data-toast="בממשק האמיתי ייפתח חלון לבחירת תיקייה."><span class="nm"><svg class="i"><use href="#i-folder"/></svg>בחירת תיקייה</span><span class="sub">כל קובצי GGUF בתיקייה יתווספו, כולל רכיב ראייה וקובץ MTP שליד המודל.</span></button>
+      </div>
+      <div class="fld"><label class="lbl" for="addMPath">או הדבקת נתיב</label><input class="field mono" id="addMPath" placeholder="D:\Models\Qwen4\model.gguf"><div class="hint">נתיב לקובץ או לתיקייה.</div></div>
+      <label class="check"><input type="checkbox" checked>להוסיף את התיקייה לרשימת התיקיות שנסרקות אוטומטית</label>
+    </div>
+    <div class="sheet-foot"><span class="grow"></span><button class="btn btn-ghost" data-close>ביטול</button><button class="btn btn-primary" id="addMGo">הוספה</button></div>
+  </div>
+</div>
+
+<!-- MCP resources browser -->
+<div class="sheet-overlay" id="resSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="resTitle">
+    <div class="sheet-head"><span class="app-tile"><svg class="i"><use href="#i-plug"/></svg></span><h2 id="resTitle">משאבים משרתי MCP</h2><button class="icon-btn sm" data-close aria-label="סגירה"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="sheet-body">
+      <div class="callout info"><svg class="i"><use href="#i-info"/></svg><div>משאב (resource) הוא מידע ששרת MCP מציע, כמו קובץ או רשומה. מצרפים אותו לשיחה, והמודל קורא אותו כמו קובץ מצורף.</div></div>
+      <div class="fld"><label class="lbl" for="resServer">שרת</label><select class="field" id="resServer"><option>קבצים מקומיים · 2 משאבים ותבנית אחת</option><option>GitHub · אין משאבים</option></select></div>
+      <div class="res-list">
+        <div class="res"><span class="srow-icon"><svg class="i"><use href="#i-file"/></svg></span><div><div class="rn">README.md</div><div class="rd"><bdi>file:///D:/Projects/README.md</bdi> · טקסט, 4KB</div></div><div class="inline-actions"><button class="btn btn-sm btn-ghost" data-toggle="resPrev1" aria-expanded="false">תצוגה</button><button class="btn btn-sm" data-res-attach="README.md">צירוף</button></div></div>
+        <pre class="res-prev" id="resPrev1" hidden># Projects
+spark-site/   landing page and docs
+api-server/   local API experiments</pre>
+        <div class="res"><span class="srow-icon"><svg class="i"><use href="#i-file"/></svg></span><div><div class="rn">todo.md</div><div class="rd"><bdi>file:///D:/Projects/todo.md</bdi> · טקסט, 1KB</div></div><div class="inline-actions"><button class="btn btn-sm btn-ghost" data-toggle="resPrev2" aria-expanded="false">תצוגה</button><button class="btn btn-sm" data-res-attach="todo.md">צירוף</button></div></div>
+        <pre class="res-prev" id="resPrev2" hidden>- [ ] finish the landing page
+- [x] measure Qwen4 on 16 GB</pre>
+        <div class="res-tpl"><div class="rn" style="font-weight:600;font-size:13.5px">תבנית: קובץ לפי נתיב</div><div class="rd" style="font-size:12px;color:var(--text-2)"><bdi>file:///{path}</bdi></div><div class="input-row"><input class="field mono" id="resPath" value="D:/Projects/spark-site/index.html" aria-label="הנתיב לקובץ"><button class="btn btn-sm" data-res-attach="index.html">צירוף</button></div></div>
+      </div>
+    </div>
+    <div class="sheet-foot"><span class="grow"></span><button class="btn btn-ghost" data-close>סגירה</button></div>
+  </div>
+</div>
+
+<!-- model row menu -->
+<div class="ctx pop" id="mrowMenu" role="menu" aria-label="פעולות על המודל" hidden>
+  <button role="menuitem" data-mm="open"><svg class="i"><use href="#i-settings"/></svg>עמוד המודל וההגדרות</button>
+  <button role="menuitem" data-mm="rename"><svg class="i"><use href="#i-edit"/></svg>שינוי השם שמוצג</button>
+  <button role="menuitem" data-mm="folder"><svg class="i"><use href="#i-folder"/></svg>הצגה בתיקייה</button>
+  <button role="menuitem" data-mm="copy"><svg class="i"><use href="#i-copy"/></svg>העתקת הנתיב</button>
+  <div class="menu-sep" role="separator"></div>
+  <button role="menuitem" class="danger" data-mm="remove"><svg class="i"><use href="#i-trash"/></svg>הסרה מהספרייה</button>
+</div>
+
+<!-- attach menu -->
+<div class="ctx pop" id="attachMenu" role="menu" aria-label="צירוף לשיחה" hidden>
+  <button role="menuitem" data-am="file"><svg class="i"><use href="#i-clip"/></svg>קובץ או תמונה מהמחשב</button>
+  <button role="menuitem" data-am="mention"><svg class="i"><use href="#i-folder"/></svg>קובץ מתיקיית העבודה<span class="n">@</span></button>
+  <button role="menuitem" data-am="mcp" data-min="advanced"><svg class="i"><use href="#i-plug"/></svg>משאב משרת MCP</button>
+</div>
+
 <!-- conversation context menu -->
 <div class="ctx" id="ctxMenu" role="menu" aria-label="פעולות על השיחה" hidden>
   <div role="group" aria-label="פעולות" data-ctx-page="main">
@@ -2198,6 +2420,7 @@ reply = client.chat.completions.create(
     <button role="menuitem" data-ctx="pin"><svg class="i"><use href="#i-pin"/></svg><span id="ctxPinT">הצמדה</span></button>
     <button role="menuitem" data-ctx="move"><svg class="i"><use href="#i-folder"/></svg>העברה לפרויקט<svg class="i sub flip-rtl"><use href="#i-next"/></svg></button>
     <button role="menuitem" data-ctx="dup"><svg class="i"><use href="#i-branch"/></svg>שכפול לשיחה חדשה</button>
+    <button role="menuitem" data-ctx="compact"><svg class="i"><use href="#i-layers"/></svg>דחיסת השיחה (סיכום)</button>
     <button role="menuitem" data-ctx="export"><svg class="i"><use href="#i-download"/></svg>ייצוא</button>
     <div class="menu-sep" role="separator"></div>
     <button role="menuitem" class="danger" data-ctx="delete"><svg class="i"><use href="#i-trash"/></svg>העברה לסל המחזור</button>
@@ -2655,7 +2878,8 @@ reply = client.chat.completions.create(
     { g: 'מודלים', icon: 'download', t: 'הורדת מודל חדש', run: () => { go('models'); tab('discover'); } },
     { g: 'הגדרות', icon: 'palette', t: 'מראה', hint: 'ערכת נושא, Mica, גודל טקסט', run: () => { go('settings'); $('[data-spanel="appearance"]').click(); } },
     { g: 'הגדרות', icon: 'gauge', t: 'רמת פירוט', hint: 'רגיל, מתקדם, מפתח', run: () => { go('settings'); $('[data-spanel="general"]').click(); } },
-    { g: 'הגדרות', icon: 'chat', t: "צ'אט", hint: 'הנחיית מערכת, פרמטרים, תצוגה', run: () => { go('settings'); $('[data-spanel="chat"]').click(); } },
+    { g: 'הגדרות', icon: 'chat', t: "צ'אט", hint: 'הנחיית מערכת, פרמטרים, תצוגה, שיחות ארוכות', run: () => { go('settings'); $('[data-spanel="chat"]').click(); } },
+    { g: 'הגדרות', icon: 'mic', t: 'קול', hint: 'מיקרופון, הכתבה ותמלול', run: () => { go('settings'); $('[data-spanel="voice"]').click(); } },
     { g: 'הגדרות', icon: 'folder', t: 'מודלים ואחסון', hint: 'תיקיות, הורדות, מטמון בכונן', run: () => { go('settings'); $('[data-spanel="storage"]').click(); } },
     { g: 'הגדרות', icon: 'cpu', t: 'מנוע וחומרה', run: () => { go('settings'); $('[data-spanel="engine"]').click(); } },
     { g: 'הגדרות', icon: 'shield', t: 'פרטיות ונתונים', hint: 'גיבוי, ייצוא, סל מחזור', run: () => { go('settings'); $('[data-spanel="privacy"]').click(); } },
@@ -3176,7 +3400,7 @@ reply = client.chat.completions.create(
   const VIEWS = ['msgs', 'newChatView', 'compareView', 'projectView'];
   function showView(id) {
     VIEWS.forEach((v) => ($('#' + v).hidden = v !== id));
-    $('#composerInput').placeholder = id === 'compareView' ? 'שאלה חדשה לשני המודלים' : 'מה תרצו לשאול? הקלידו / להנחיות מוכנות';
+    $('#composerInput').placeholder = id === 'compareView' ? 'שאלה חדשה לשני המודלים' : 'מה תרצו לשאול? / להנחיות, @ לקבצים';
     if (id !== 'compareView') stopCompare();
     closeArt();
     if (id !== 'projectView') $$('.conv-proj').forEach((p) => p.removeAttribute('aria-current'));
@@ -3223,6 +3447,7 @@ reply = client.chat.completions.create(
       markRow(row || $('.conv[data-conv="' + id + '"]'));
       $('#msgs').scrollTop = 0;
     }
+    syncTabs(id);
     if (query) highlight(query);
   }
   $('#convLists').addEventListener('click', (e) => {
@@ -3308,6 +3533,7 @@ reply = client.chat.completions.create(
     if (act === 'rename') renameRow(row);
     else if (act === 'pin') togglePin(row);
     else if (act === 'dup') dupRow(row);
+    else if (act === 'compact') compactConv(row);
     else if (act === 'export') openExport(row, ctxOpener);
     else if (act === 'delete') toBin(row);
   });
@@ -3815,7 +4041,35 @@ reply = client.chat.completions.create(
   /* slash menu in the composer */
   const slashWrap = $('#slashWrap'), slash = $('#slashMenu'), cin = $('#composerInput');
   let slashSel = 0, slashItems = [];
+  let slashMode = 'prompt';
+  const FILES = [
+    { n: 'README.md', p: 'README.md' }, { n: 'index.html', p: 'site\\index.html' }, { n: 'styles.css', p: 'site\\styles.css' },
+    { n: 'app.js', p: 'site\\app.js' }, { n: 'logo.svg', p: 'assets\\logo.svg' }, { n: 'docs', p: 'docs', dir: true }, { n: 'notes.md', p: 'docs\\notes.md' },
+  ];
+  function setSlashHead(t) { $('#slashTitle').textContent = t; slash.setAttribute('aria-label', t); }
+  function renderMention(q) {
+    slashMode = 'file'; setSlashHead('קבצים בתיקיית העבודה');
+    const ql = q.toLowerCase();
+    const matches = FILES.filter((f) => f.n.toLowerCase().startsWith(ql)).concat(FILES.filter((f) => !f.n.toLowerCase().startsWith(ql) && f.p.toLowerCase().includes(ql)));
+    slashItems = matches.slice(0, 5);
+    slash.textContent = '';
+    $('#slashNone').hidden = slashItems.length > 0;
+    $('#slashNone').textContent = 'אין בתיקיית העבודה קובץ שמתחיל ב-' + q + '.';
+    slashItems.forEach((f, i) => {
+      const o = document.createElement('div'); o.className = 'slash-item'; o.id = 'slo' + i; o.setAttribute('role', 'option');
+      o.innerHTML = '<span class="nm"></span><span class="tag"></span><span class="pv"><bdi></bdi></span>';
+      $('.nm', o).textContent = f.n; $('.tag', o).textContent = f.dir ? 'תיקייה' : 'קובץ'; $('.pv bdi', o).textContent = 'D:\\Projects\\spark-site\\' + f.p;
+      o.addEventListener('mousedown', (e) => { e.preventDefault(); chooseSlash(i); });
+      slash.appendChild(o);
+    });
+    const lib = document.createElement('div'); lib.className = 'slash-item lib'; lib.id = 'sloLib'; lib.setAttribute('role', 'option');
+    lib.innerHTML = '<svg class="i"><use href="#i-folder"/></svg><span>שינוי תיקיית העבודה</span>';
+    lib.addEventListener('mousedown', (e) => { e.preventDefault(); chooseSlash(slashItems.length); });
+    slash.appendChild(lib);
+    slashSel = 0; slashWrap.hidden = false; markSlash();
+  }
   function renderSlash(q) {
+    slashMode = 'prompt'; setSlashHead('הנחיות');
     const ql = q.toLowerCase(), byKey = (p) => p.k.toLowerCase().startsWith(ql), byWord = (p) => p.n.toLowerCase().split(' ').some((w) => w.startsWith(ql));
     const matches = q ? PROMPTS.filter(byKey).concat(PROMPTS.filter((p) => !byKey(p) && byWord(p))) : PROMPTS.slice();
     slashItems = matches.slice(0, 5);
@@ -3845,10 +4099,20 @@ reply = client.chat.completions.create(
   function closeSlash() { slashWrap.hidden = true; cin.removeAttribute('aria-activedescendant'); }
   function chooseSlash(i) {
     closeSlash();
+    if (slashMode === 'file') {
+      if (i >= slashItems.length) { go('tools'); $('#screen-tools [data-tab="builtin"]').click(); return; }
+      cin.value = cin.value.replace(/@([^\s@]*)$/, '@' + slashItems[i].p + ' ');
+      cin.focus(); return;
+    }
     if (i >= slashItems.length) { cin.value = ''; renderPrompts(); openSheet('promptSheet', cin); return; }
     insertPrompt(slashItems[i].t);
   }
-  cin.addEventListener('input', () => { if (/^\/[^\s]*$/.test(cin.value)) renderSlash(cin.value.slice(1)); else if (!slashWrap.hidden) closeSlash(); });
+  cin.addEventListener('input', () => {
+    const at = /(^|\s)@([^\s@]*)$/.exec(cin.value);
+    if (/^\/[^\s]*$/.test(cin.value)) renderSlash(cin.value.slice(1));
+    else if (at) renderMention(at[2]);
+    else if (!slashWrap.hidden) closeSlash();
+  });
   cin.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== cin) closeSlash(); }, 150));
   $('.composer').addEventListener('keydown', (e) => {
     if (slashWrap.hidden || e.target !== cin) return;
@@ -3858,6 +4122,181 @@ reply = client.chat.completions.create(
     else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); chooseSlash(slashSel); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSlash(); }
   }, true);
+
+  /* ---------- small pop-up menus: model row, attach ---------- */
+  let popEl = null, popOpener = null;
+  const popItems = (m) => $$('[role="menuitem"]', m).filter((b) => b.getClientRects().length);
+  function closePop(refocus) {
+    if (!popEl) return;
+    popEl.hidden = true; popOpener.setAttribute('aria-expanded', 'false');
+    if (refocus && popOpener.isConnected) popOpener.focus();
+    popEl = null;
+  }
+  function openPop(m, opener) {
+    closePop(false); closeMenus();
+    popEl = m; popOpener = opener; m.hidden = false;
+    const r = opener.getBoundingClientRect(), mr = m.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(r.right - mr.width, innerWidth - mr.width - 8)) + 'px';
+    let top = r.bottom + 4; if (top + mr.height > innerHeight - 8) top = r.top - mr.height - 4;
+    m.style.top = Math.max(8, top) + 'px';
+    opener.setAttribute('aria-expanded', 'true');
+    popItems(m)[0].focus();
+  }
+  function togglePop(m, opener) { if (popEl === m && popOpener === opener) closePop(true); else openPop(m, opener); }
+  $$('.ctx.pop').forEach((m) => m.addEventListener('keydown', (e) => {
+    const items = popItems(m), i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(true); }
+    else if (e.key === 'Tab') closePop(false);
+  }));
+  ['click', 'contextmenu'].forEach((ev) => document.addEventListener(ev, (e) => { if (popEl && !popEl.contains(e.target) && !popOpener.contains(e.target)) closePop(false); }));
+
+  /* model row menu */
+  const mrowMenu = $('#mrowMenu'); let mrowCur = null;
+  $$('.mrow-actions .icon-btn[aria-label="עוד"]').forEach((b) => {
+    const row = b.closest('.mrow');
+    b.setAttribute('aria-label', 'עוד פעולות על ' + $('.mname bdi', row).textContent);
+    b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-controls', 'mrowMenu');
+    b.addEventListener('click', (e) => { e.stopPropagation(); mrowCur = row; togglePop(mrowMenu, b); });
+  });
+  function renameModel(row) {
+    const nm = $('.mname', row), bd = $('bdi', nm);
+    const inp = document.createElement('input');
+    inp.className = 'field'; inp.style.height = '32px'; inp.value = bd.textContent; inp.setAttribute('aria-label', 'השם שמוצג למודל');
+    nm.hidden = true; nm.before(inp); inp.focus(); inp.select();
+    let done = false;
+    const commit = (save) => {
+      if (done) return; done = true;
+      const v = inp.value.trim();
+      if (save && v && v !== bd.textContent) { bd.textContent = v; toast('השם עודכן. הקובץ עצמו לא שונה.'); }
+      inp.remove(); nm.hidden = false;
+      ($('.row-link', nm) || $('.mrow-actions [aria-haspopup]', row)).focus();
+    };
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); commit(false); }
+    });
+    inp.addEventListener('blur', () => commit(true));
+  }
+  mrowMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('[role="menuitem"]'); if (!b) return;
+    const row = mrowCur, name = $('.mname bdi', row).textContent, act = b.dataset.mm;
+    closePop(act === 'folder' || act === 'copy');
+    if (act === 'open') go('model');
+    else if (act === 'rename') renameModel(row);
+    else if (act === 'folder') toast('התיקייה של ' + name + ' נפתחה בסייר הקבצים.');
+    else if (act === 'copy') toast('הנתיב של ' + name + ' הועתק.');
+    else if (act === 'remove') {
+      row.hidden = true;
+      const next = $$('#screen-models [data-tabpanel="library"] .mrow').find((r) => !r.hidden);
+      if (next) ($('.row-link', next) || $('button', next)).focus();
+      toastUndo(name + ' הוסר מהספרייה. הקובץ נשאר בכונן.', () => { row.hidden = false; });
+    }
+  });
+
+  /* attach menu */
+  const attachMenu = $('#attachMenu'), attachBtn = $('#attachBtn');
+  attachBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePop(attachMenu, attachBtn); });
+  attachMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('[role="menuitem"]'); if (!b) return;
+    const act = b.dataset.am;
+    if (act === 'file') { closePop(true); toast('בממשק האמיתי ייפתח כאן חלון לבחירת קבצים ותמונות.'); }
+    else if (act === 'mention') { closePop(false); const v = cin.value; cin.value = v + (v && !/\s$/.test(v) ? ' ' : '') + '@'; cin.focus(); cin.dispatchEvent(new Event('input')); }
+    else if (act === 'mcp') { closePop(false); openSheet('resSheet', attachBtn); }
+  });
+
+  /* MCP resources: attach */
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-res-attach]'); if (!b) return;
+    const name = b.dataset.resAttach === 'index.html' ? $('#resPath').value.split('/').pop() : b.dataset.resAttach;
+    closeSheet($('#resSheet'));
+    toast('המשאב ' + name + ' יצורף להודעה הבאה.');
+  });
+
+  /* add model sheet */
+  $('#addMGo').addEventListener('click', () => {
+    const v = $('#addMPath').value.trim();
+    closeSheet($('#addModelSheet'));
+    toast(v ? 'המודל נוסף לספרייה מהנתיב שהודבק.' : 'בחרו קובץ, תיקייה או הדביקו נתיב, ואז לחצו "הוספה".');
+  });
+
+  /* download pause and resume */
+  const dlp = $('#dlPause');
+  dlp.addEventListener('click', () => {
+    const paused = dlp.dataset.paused !== '1';
+    dlp.dataset.paused = paused ? '1' : '';
+    dlp.innerHTML = paused ? '<svg class="i"><use href="#i-play"/></svg>המשך' : '<svg class="i"><use href="#i-pause"/></svg>השהיה';
+    $$('.prog-meta span', dlp.closest('.dl-row'))[1].textContent = paused ? 'מושהה. ההורדה תמשיך מאותה נקודה.' : 'נותרו כ-2 דקות';
+  });
+
+  /* model page: discard and defaults */
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-action="discard"]')) { $('#dirtyBanner').hidden = true; toast('השינויים בוטלו. המודל נשאר עם ההגדרות שבשימוש.'); }
+  });
+  $('#modelDefaults').addEventListener('click', () => { $('#dirtyBanner').hidden = false; toast('ההגדרות של המודל חזרו לברירת המחדל. הן ייכנסו לתוקף בטעינה הבאה.'); });
+
+  /* conversation tabs */
+  const TABS = ['mem'];
+  let curTab = 'mem';
+  function renderTabs() {
+    const nav = $('#convTabs'); nav.textContent = '';
+    TABS.forEach((id) => {
+      const c = CONVS[id]; if (!c) return;
+      const w = document.createElement('div'); w.className = 'ctab' + (id === curTab ? ' on' : '');
+      const b = document.createElement('button'); b.className = 'ct'; b.textContent = c.t;
+      if (id === curTab) b.setAttribute('aria-current', 'page');
+      b.addEventListener('click', () => { if (id !== curTab) openConv(id); });
+      w.appendChild(b);
+      if (TABS.length > 1) {
+        const x = document.createElement('button'); x.className = 'icon-btn sm'; x.setAttribute('aria-label', 'סגירת הלשונית ' + c.t);
+        x.innerHTML = '<svg class="i"><use href="#i-x"/></svg>';
+        x.addEventListener('click', () => {
+          const i = TABS.indexOf(id); TABS.splice(i, 1);
+          if (id === curTab) openConv(TABS[Math.max(0, i - 1)]); else renderTabs();
+          const f = $('#convTabs .ctab.on .ct'); if (f) f.focus();
+        });
+        w.appendChild(x);
+      }
+      nav.appendChild(w);
+    });
+  }
+  function syncTabs(id) { if (!TABS.includes(id)) { TABS.push(id); if (TABS.length > 6) TABS.shift(); } curTab = id; renderTabs(); }
+  renderTabs();
+  $('#tabsToggle').addEventListener('change', (e) => { $('#convTabs').hidden = !e.target.checked; });
+
+  /* microphone: dictation for a model that does not hear audio */
+  const mic = $('#micBtn');
+  mic.addEventListener('click', () => {
+    const on = mic.getAttribute('aria-pressed') !== 'true';
+    mic.setAttribute('aria-pressed', String(on));
+    mic.setAttribute('aria-label', on ? 'עצירת ההקלטה' : 'הקלטת קול');
+    if (on) { toast('מקליט. לחיצה נוספת עוצרת.'); return; }
+    const v = cin.value;
+    cin.value = v + (v && !/\s$/.test(v) ? ' ' : '') + 'כמה זיכרון צריך להקשר של 64K?';
+    cin.focus();
+    toast('הדיבור הפך לטקסט (הכתבה), כי המודל הזה לא שומע קול. אפשר לתקן לפני השליחה.');
+  });
+
+  /* compact a conversation */
+  let compactN = 0;
+  function compactConv(row) {
+    if (row.getAttribute('aria-current') !== 'true') openConv(row.dataset.conv, null, row);
+    compactN += 1;
+    const n = document.createElement('div'); n.className = 'compact-note'; n.setAttribute('role', 'note');
+    n.innerHTML = '<svg class="i"><use href="#i-layers"/></svg><div><b>השיחה נדחסה.</b> ההודעות הקודמות סוכמו כדי לפנות מקום בהקשר, והשיחה המלאה נשארת שמורה כאן למעלה.'
+      + '<button class="link-btn" aria-expanded="false" data-toggle="cmpSum' + compactN + '">הצגת הסיכום</button>'
+      + '<div class="compact-sum" id="cmpSum' + compactN + '" hidden></div></div>';
+    $('.compact-sum', n).textContent = 'מטרה: להריץ את Qwen4-35B-A3B עם הקשר של 32K במחשב עם 16GB.\nמה הוחלט: הקשר 32K, מטמון מומחים 2.3GB, ניחוש מראש (MTP) כבוי.\nהצעד הבא: לטעון מחדש ולבדוק את מהירות הכתיבה.';
+    $('.link-btn', n).addEventListener('click', () => setTimeout(() => $('.compact-sum', n).scrollIntoView({ block: 'nearest' }), 0));
+    $('#msgsInner').appendChild(n);
+    n.scrollIntoView({ block: 'center' });
+    toast('השיחה נדחסה. ההקשר בשימוש ירד מ-6.2K ל-1.1K טוקנים.');
+  }
 
   /* ---------- start ---------- */
   if (matchMedia('(max-width: 1180px)').matches) setInspector(false);
