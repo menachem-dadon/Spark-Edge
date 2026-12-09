@@ -1,0 +1,49 @@
+import adapter from '@sveltejs/adapter-static';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+
+// CMake sets SPARK_UI_OUT_DIR to a folder in the build tree. A manual build writes to ./dist.
+const outDir = process.env.SPARK_UI_OUT_DIR ?? './dist';
+// The manager serves the preview UI under /next/. The hash router cannot use relative asset URLs, so the base is fixed here.
+const base = process.env.SPARK_UI_BASE ?? '/next';
+
+/** @type {import('@sveltejs/kit').Config} */
+const config = {
+	compilerOptions: {
+		runes: true
+	},
+	kit: {
+		adapter: adapter({
+			// With the hash router the app is one page, index.html, and every route lives after the #. No fallback page is needed.
+			assets: outDir,
+			pages: outDir,
+			precompress: false,
+			strict: true
+		}),
+		// Scripts run only from Spark Edge itself. The start script gets a hash, so no inline script runs without it.
+		// Styles allow inline values, because components set CSS variables and positions on elements.
+		csp: {
+			mode: 'hash',
+			directives: {
+				'default-src': ['self'],
+				'script-src': ['self'],
+				'style-src': ['self', 'unsafe-inline'],
+				'img-src': ['self'],
+				'font-src': ['self'],
+				'connect-src': ['self'],
+				'object-src': ['none'],
+				'base-uri': ['self'],
+				'form-action': ['self']
+			}
+		},
+		output: {
+			bundleStrategy: 'single'
+		},
+		paths: {
+			base
+		},
+		router: { type: 'hash' }
+	},
+	preprocess: [vitePreprocess()]
+};
+
+export default config;

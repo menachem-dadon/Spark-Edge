@@ -11,6 +11,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <dwmapi.h>
 #include <WebView2.h>
 #include <WebView2EnvironmentOptions.h>
 #include <wrl.h>
@@ -34,6 +35,7 @@ struct desktop_window::implementation {
     static constexpr UINT show_message = WM_APP + 10;
     static constexpr UINT stop_message = WM_APP + 11;
     static constexpr UINT recover_message = WM_APP + 12;
+    static constexpr UINT page_message = WM_APP + 13;
     static constexpr UINT_PTR startup_timer = 1;
     static constexpr const wchar_t * class_name = L"SparkMoE.Desktop";
     using create_environment_fn = HRESULT (STDAPICALLTYPE *)(PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions *, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler *);
@@ -52,6 +54,11 @@ struct desktop_window::implementation {
     bool recovered = false;
     bool custom_frame = false;
     bool reveal_pending = false;
+    // The Windows 11 Mica material is behind the page. Only the new UI asks for it.
+    bool mica = false;
+    // The theme the page asked for: -1 follows Windows, 0 is light, 1 is dark.
+    int page_theme = -1;
+    std::wstring pending_route;   // guarded by mutex
     HMODULE loader = nullptr;
     create_environment_fn create_environment = nullptr;
     ComPtr<ICoreWebView2Environment> environment;
@@ -100,6 +107,13 @@ struct desktop_window::implementation {
         return candidate.compare(0, 8, L"https://") == 0 || candidate.compare(0, 7, L"http://") == 0;
     }
 
+    // True for an address of the new UI, which the manager serves under /next/.
+    bool next_ui(const std::wstring & candidate) const {
+        const std::wstring prefix = origin + L"/next";
+        return candidate.compare(0, prefix.size(), prefix) == 0 &&
+            (candidate.size() == prefix.size() || candidate[prefix.size()] == L'/' || candidate[prefix.size()] == L'?' || candidate[prefix.size()] == L'#');
+    }
+
     void open_external(const std::wstring & candidate) {
         if (external(candidate)) {
             ShellExecuteW(window.load(), L"open", candidate.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -125,20 +139,57 @@ struct desktop_window::implementation {
         if (SUCCEEDED(result)) reveal_pending = false;
     }
 
+    // Calls DwmSetWindowAttribute from dwmapi.dll, which is loaded only when it is needed.
+    HRESULT set_window_attribute(DWORD attribute, const void * value, DWORD size) const {
+        HMODULE dwm = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (!dwm) return HRESULT_FROM_WIN32(GetLastError());
+        using set_attribute_fn = HRESULT (WINAPI *)(HWND, DWORD, LPCVOID, DWORD);
+        auto set_attribute = reinterpret_cast<set_attribute_fn>(GetProcAddress(dwm, "DwmSetWindowAttribute"));
+        const HRESULT result = set_attribute ? set_attribute(window.load(), attribute, value, size) : E_NOTIMPL;
+        FreeLibrary(dwm);
+        return result;
+    }
+
     void theme() {
-        DWORD light = 1;
-        DWORD size = sizeof(light);
-        RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
-        const BOOL dark = light == 0;
+        BOOL dark = page_theme == 1;
+        if (page_theme < 0) {
+            DWORD light = 1;
+            DWORD size = sizeof(light);
+            RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
+            dark = light == 0;
+        }
+        set_window_attribute(20, &dark, sizeof(dark));   // DWMWA_USE_IMMERSIVE_DARK_MODE
+    }
+
+    // Puts Mica behind the page, or takes it away. Mica needs Windows 11 22H2. On older versions the page keeps its own background.
+    void backdrop(bool on) {
+        const HWND hwnd = window.load();
+        const DWORD type = on ? 2 : 0;   // DWMSBT_MAINWINDOW (Mica) or DWMSBT_AUTO
+        const bool applied = SUCCEEDED(set_window_attribute(38, &type, sizeof(type))) && on;   // DWMWA_SYSTEMBACKDROP_TYPE
+        if (!applied && !mica) return;
         HMODULE dwm = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (dwm) {
-            using set_attribute_fn = HRESULT (WINAPI *)(HWND, DWORD, LPCVOID, DWORD);
-            auto set_attribute = reinterpret_cast<set_attribute_fn>(GetProcAddress(dwm, "DwmSetWindowAttribute"));
-            if (set_attribute) {
-                set_attribute(window.load(), 20, &dark, sizeof(dark));
-            }
+            // Blur behind with an empty region makes the transparent pixels of the window see-through, with no blur.
+            // Extending the frame would do the same, but then Windows draws its own caption buttons under the page.
+            using blur_behind_fn = HRESULT (WINAPI *)(HWND, const DWM_BLURBEHIND *);
+            auto blur_behind = reinterpret_cast<blur_behind_fn>(GetProcAddress(dwm, "DwmEnableBlurBehindWindow"));
+            HRGN empty = applied ? CreateRectRgn(0, 0, -1, -1) : nullptr;
+            DWM_BLURBEHIND blur{};
+            blur.dwFlags = applied ? DWM_BB_ENABLE | DWM_BB_BLURREGION : DWM_BB_ENABLE;
+            blur.fEnable = applied;
+            blur.hRgnBlur = empty;
+            if (blur_behind) blur_behind(hwnd, &blur);
+            if (empty) DeleteObject(empty);
             FreeLibrary(dwm);
         }
+        ComPtr<ICoreWebView2Controller2> transparent;
+        if (controller && SUCCEEDED(controller.As(&transparent))) {
+            // A transparent page background lets Mica show where the page has no background of its own.
+            transparent->put_DefaultBackgroundColor(applied ? COREWEBVIEW2_COLOR{0, 0, 0, 0} : COREWEBVIEW2_COLOR{255, 255, 255, 255});
+        }
+        mica = applied;
+        if (applied && webview) webview->ExecuteScript(L"document.documentElement.dataset.backdrop = 'mica'", nullptr);
+        InvalidateRect(hwnd, nullptr, TRUE);
     }
 
     std::filesystem::path placement_file() const {
@@ -229,6 +280,11 @@ struct desktop_window::implementation {
                         if (command == L"window:minimize") PostMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0);
                         if (command == L"window:toggle-maximize") PostMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
                         if (command == L"window:close") PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                        if (command == L"window:backdrop:mica") backdrop(true);
+                        if (command == L"window:theme:light" || command == L"window:theme:dark") {
+                            page_theme = command == L"window:theme:dark" ? 1 : 0;
+                            theme();
+                        }
                     }
                     CoTaskMemFree(message);
                     return S_OK;
@@ -249,6 +305,10 @@ struct desktop_window::implementation {
                 args->get_IsUserInitiated(&user_initiated);
                 if (user_initiated) { open_external(candidate); }
                 log("blocked navigation outside manager origin");
+            } else if (!next_ui(candidate)) {
+                // Mica and the theme belong to the page of the new UI. The main UI uses the plain window.
+                if (mica) backdrop(false);
+                if (page_theme >= 0) { page_theme = -1; theme(); }
             }
             return S_OK;
         }).Get(), &token);
@@ -396,6 +456,22 @@ struct desktop_window::implementation {
         }
         if (!self) { return DefWindowProcW(hwnd, message, wparam, lparam); }
         switch (message) {
+            case page_message: {
+                std::wstring route;
+                {
+                    std::lock_guard<std::mutex> lock(self->mutex);
+                    route.swap(self->pending_route);
+                }
+                if (self->webview && !route.empty()) {
+                    LPWSTR raw = nullptr;
+                    self->webview->get_Source(&raw);
+                    const std::wstring current = raw ? raw : L"";
+                    CoTaskMemFree(raw);
+                    const std::wstring target = self->origin + route;
+                    if (self->next_ui(current) != self->next_ui(target)) self->webview->Navigate(target.c_str());
+                }
+                [[fallthrough]];
+            }
             case show_message:
                 ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
                 SetForegroundWindow(hwnd);
@@ -464,6 +540,15 @@ struct desktop_window::implementation {
             }
             case WM_SETTINGCHANGE:
                 self->theme();
+                break;
+            case WM_ERASEBKGND:
+                if (self->mica) {
+                    // With Mica, black has no alpha and is see-through.
+                    RECT client{};
+                    GetClientRect(hwnd, &client);
+                    FillRect(reinterpret_cast<HDC>(wparam), &client, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+                    return 1;
+                }
                 break;
             case WM_TIMER:
                 if (wparam == startup_timer) { self->fail("startup timeout", HRESULT_FROM_WIN32(ERROR_TIMEOUT)); }
@@ -597,6 +682,15 @@ bool desktop_window::show() {
     return impl_->ready && hwnd && PostMessageW(hwnd, implementation::show_message, 0, 0);
 }
 
+bool desktop_window::show_page(const std::string & route) {
+    if (route.empty() || route[0] != '/' || route.find_first_of("\r\n\\") != std::string::npos) return false;
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    const HWND hwnd = impl_->window.load();
+    if (!impl_->ready || !hwnd) return false;
+    impl_->pending_route.assign(route.begin(), route.end());
+    return PostMessageW(hwnd, implementation::page_message, 0, 0) != 0;
+}
+
 void desktop_window::stop() {
     impl_->stop_requested.store(true);
     const HWND hwnd = impl_->window.load();
@@ -616,6 +710,7 @@ desktop_window::desktop_window() : impl_(std::make_unique<implementation>()) {}
 desktop_window::~desktop_window() = default;
 bool desktop_window::start(options) { return false; }
 bool desktop_window::show() { return false; }
+bool desktop_window::show_page(const std::string &) { return false; }
 void desktop_window::stop() {}
 void * desktop_window::native_handle() const { return nullptr; }
 }

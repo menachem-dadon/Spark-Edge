@@ -1,0 +1,36 @@
+<script lang="ts">
+	import type { HTMLInputAttributes } from 'svelte/elements';
+	import Icon from './Icon.svelte';
+
+	interface Props extends Omit<HTMLInputAttributes, 'value'> {
+		value?: string | number | null;
+		// "mono" is for paths and code (always left to right). "num" is a short number box.
+		variant?: 'text' | 'mono' | 'num';
+		// Adds the search icon at the start of the field.
+		search?: boolean;
+		ref?: HTMLInputElement | null;
+	}
+
+	let { value = $bindable(''), variant = 'text', search = false, ref = $bindable(null), class: className, ...rest }: Props = $props();
+</script>
+
+{#if search}
+	<label class="search">
+		<Icon name="search" />
+		<input bind:this={ref} bind:value class={['field', className]} {...rest} />
+	</label>
+{:else}
+	<input bind:this={ref} bind:value class={['field', variant === 'mono' && 'mono', variant === 'num' && 'num', className]} {...rest} />
+{/if}
+
+<style>
+	.field { height: 38px; width: 100%; border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); padding-inline: 12px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+	.field::placeholder { color: var(--text-2); }
+	.field:disabled { opacity: .55; cursor: not-allowed; }
+	.field.mono { font-family: var(--font-mono); font-size: 13px; direction: ltr; text-align: start; }
+	.num { width: 96px; direction: ltr; text-align: center; }
+	.search { position: relative; display: block; }
+	.search > :global(svg.i) { position: absolute; inset-inline-start: 11px; top: 50%; translate: 0 -50%; color: var(--text-2); width: 16px; height: 16px; pointer-events: none; }
+	.search .field { padding-inline-start: 34px; }
+</style>

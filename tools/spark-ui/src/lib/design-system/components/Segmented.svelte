@@ -1,0 +1,41 @@
+<script lang="ts" generics="T extends string">
+	import type { SegmentedOption } from '../types';
+	import Icon from './Icon.svelte';
+
+	interface Props {
+		options: readonly SegmentedOption<T>[];
+		value: T;
+		// Names the group for screen readers, for example the setting title.
+		label?: string;
+		labelledby?: string;
+		describedby?: string;
+		size?: 'md' | 'sm';
+		onchange?: (value: T) => void;
+	}
+
+	let { options, value = $bindable(), label, labelledby, describedby, size = 'md', onchange }: Props = $props();
+
+	function choose(next: T) {
+		if (next === value) return;
+		value = next;
+		onchange?.(next);
+	}
+</script>
+
+<div class={['seg', size === 'sm' && 'sm']} role="group" aria-label={label} aria-labelledby={labelledby} aria-describedby={describedby}>
+	{#each options as option (option.value)}
+		<button type="button" aria-pressed={option.value === value} onclick={() => choose(option.value)}>
+			{#if option.icon}<Icon name={option.icon} />{/if}{option.label}{#if option.count !== undefined}<span class="count">{option.count}</span>{/if}
+		</button>
+	{/each}
+</div>
+
+<style>
+	.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-control); background: var(--surface-2); border: 1px solid var(--border); }
+	.seg button { height: 30px; padding-inline: 12px; border-radius: 8px; font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; transition: background var(--m-fast) var(--ease), color var(--m-fast); }
+	.seg button:hover { color: var(--text); }
+	.seg button[aria-pressed="true"] { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: var(--shadow-sm); }
+	.seg button .count { font-size: 11px; min-width: 18px; height: 18px; border-radius: 999px; background: var(--accent); color: var(--on-accent); display: inline-grid; place-items: center; padding-inline: 5px; }
+	.seg.sm { padding: 2px; }
+	.seg.sm button { height: 26px; padding-inline: 10px; font-size: 12px; }
+</style>

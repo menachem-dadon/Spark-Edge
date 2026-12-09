@@ -11,6 +11,7 @@ command -v npm >/dev/null || { echo "Node.js 22 and npm are required to build th
 unset NODE_TLS_REJECT_UNAUTHORIZED
 export NODE_USE_SYSTEM_CA=1
 (cd "$root/tools/ui" && npm ci && npm run check && npm run build)
+(cd "$root/tools/spark-ui" && npm ci && npm run check && npm run test:unit && npm run build)
 args=(-S "$root" -B "$build" -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TESTS=ON)
 if [[ "$variant" == generic ]]; then
   args+=(-DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF)

@@ -25,5 +25,7 @@ struct proxy_options {
 };
 
 bool serve_ui_asset(const httplib::Request & request, httplib::Response & response);
+// The new UI (tools/spark-ui) under /next/. Returns false for every path outside /next.
+bool serve_next_ui(const httplib::Request & request, httplib::Response & response);
 void proxy_request(const httplib::Request & request, httplib::Response & response, int port, const proxy_options & options = {});
 }

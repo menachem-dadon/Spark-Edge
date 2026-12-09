@@ -17,6 +17,13 @@ Windows MSVC packages include Microsoft Visual C++ runtime DLLs from the Visual
 Studio redistributable directory. These Microsoft components retain their own
 copyright and distribution terms; the Spark Edge license does not apply to them.
 
+The new interface in `tools/spark-ui` (served under `/next/`) compiles in Svelte,
+SvelteKit and bits-ui, with the parts of Floating UI, runed, svelte-toolbelt,
+tabbable and style-to-object that bits-ui uses. All of them are MIT licensed. Its
+icons are drawn from Tabler Icons (MIT, https://tabler.io/icons). The development
+tools of that folder (Vite, Vitest, Playwright, axe-core, Testing Library) are used
+only to build and test it, and are not in the program.
+
 Windows desktop builds use the official Microsoft.Web.WebView2 SDK version
 1.0.3650.58 and redistribute its x64 WebView2Loader.dll. The package includes
 Microsoft's LICENSE.txt and NOTICE.txt under licenses/WebView2. The shared

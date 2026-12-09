@@ -60,6 +60,20 @@ if (-not $EngineOnly) {
     } finally {
         Pop-Location
     }
+    # The new UI, served under /next/ (tools/spark-ui).
+    Push-Location (Join-Path $repo 'tools/spark-ui')
+    try {
+        & $npmPath ci
+        if ($LASTEXITCODE) { throw "npm ci for the new UI failed with exit code $LASTEXITCODE" }
+        & $npmPath run check
+        if ($LASTEXITCODE) { throw "New UI check failed with exit code $LASTEXITCODE" }
+        & $npmPath run test:unit
+        if ($LASTEXITCODE) { throw "New UI unit tests failed with exit code $LASTEXITCODE" }
+        & $npmPath run build
+        if ($LASTEXITCODE) { throw "New UI build failed with exit code $LASTEXITCODE" }
+    } finally {
+        Pop-Location
+    }
 }
 
 $cmakeArgs = @(
@@ -118,5 +132,13 @@ if ($RunTests) {
     if (-not $EngineOnly) {
         & python -m pytest (Join-Path $repo 'tools/sparkmoe/tests') -p no:cacheprovider -q --bin-dir $bin --log-dir (Join-Path $BuildRoot 'contract-tests')
         if ($LASTEXITCODE) { throw "API contract tests failed with exit code $LASTEXITCODE" }
+        # Accessibility, keyboard and design checks of the new UI, in Microsoft Edge.
+        Push-Location (Join-Path $repo 'tools/spark-ui')
+        try {
+            & $npmPath run test:e2e
+            if ($LASTEXITCODE) { throw "New UI browser tests failed with exit code $LASTEXITCODE" }
+        } finally {
+            Pop-Location
+        }
     }
 }

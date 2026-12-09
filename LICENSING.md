@@ -9,6 +9,7 @@ The original Spark Edge components listed below are offered under the PolyForm N
 - `src/moe-paging/`
 - `tools/sparkmoe/`
 - `tools/sparkmoe-iobench/`
+- `tools/spark-ui/`, except `tools/spark-ui/embed.cpp`, which is based on the upstream `tools/ui/embed.cpp` and stays MIT
 - `packaging/`
 - `scripts/build-installer.ps1`
 - `scripts/build-linux.sh`

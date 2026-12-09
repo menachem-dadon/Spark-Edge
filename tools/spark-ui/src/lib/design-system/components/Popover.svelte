@@ -1,0 +1,51 @@
+<script lang="ts">
+	import { Popover } from 'bits-ui';
+	import type { Snippet } from 'svelte';
+	import { useUiScope } from '$lib/state/ui-scope';
+
+	// A picker panel that opens from a button: option rows with an explanation, actions and a footer.
+	interface Props {
+		label: string;
+		open?: boolean;
+		trigger: Snippet<[{ props: Record<string, unknown> }]>;
+		children: Snippet;
+		// Links at the bottom, under a separator.
+		footer?: Snippet;
+	}
+
+	let { label, open = $bindable(false), trigger, children, footer }: Props = $props();
+	const scope = useUiScope();
+
+	// forceMount is not an HTML attribute. Rest keeps the symbol keys (the ref attachment).
+	function attributes(props: Record<string, unknown>): Record<string, unknown> {
+		const { forceMount: _, ...rest } = props;
+		return rest;
+	}
+</script>
+
+<Popover.Root bind:open>
+	<Popover.Trigger>
+		{#snippet child({ props })}{@render trigger({ props })}{/snippet}
+	</Popover.Trigger>
+	<Popover.Portal to={scope.portal}>
+		<Popover.Content align="end" sideOffset={6} collisionPadding={8} aria-label={label}>
+			<!-- The popover part mounts this only while the panel is open (and while it closes). -->
+			{#snippet child({ wrapperProps, props })}
+				<div {...wrapperProps}>
+					<!-- A non-modal dialog, as in the approved design: it holds buttons, not menu items. -->
+					<div {...attributes(props)} role="dialog" class="menu" dir={scope.dir} lang={scope.locale}>
+						{@render children()}
+						{#if footer}<div class="menu-sep"></div><div class="menu-foot">{@render footer()}</div>{/if}
+					</div>
+				</div>
+			{/snippet}
+		</Popover.Content>
+	</Popover.Portal>
+</Popover.Root>
+
+<style>
+	.menu { width: 360px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; animation: fade var(--m-menu) var(--ease); }
+	.menu:focus { outline: none; }
+	.menu-sep { height: 1px; background: var(--border); margin: 6px 4px; }
+	.menu-foot { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 2px; }
+</style>

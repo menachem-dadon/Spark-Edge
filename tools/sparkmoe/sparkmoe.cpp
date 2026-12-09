@@ -178,6 +178,7 @@ struct app_state {
     std::atomic<bool> background_mode{false};
     std::atomic<bool> hebrew{true};
     std::function<void()> open_ui;
+    std::function<void()> open_next_ui;
     std::function<void *()> native_window;
     std::filesystem::path data_directory;
     std::filesystem::path config_path;
@@ -1786,6 +1787,7 @@ constexpr UINT tray_command_open = 1001;
 constexpr UINT tray_command_start = 1002;
 constexpr UINT tray_command_stop = 1003;
 constexpr UINT tray_command_exit = 1004;
+constexpr UINT tray_command_next = 1005;
 
 class notification_area {
 public:
@@ -1942,6 +1944,7 @@ private:
             return;
         }
         AppendMenuW(menu, MF_STRING | MF_DEFAULT, tray_command_open, state_.hebrew ? L"פתיחת Spark Edge" : L"Open Spark Edge");
+        AppendMenuW(menu, MF_STRING, tray_command_next, state_.hebrew ? L"ממשק חדש (תצוגה מקדימה)" : L"New interface (preview)");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         const std::wstring status = value.running ?
             L"Router: Running on port " + std::to_wstring(value.port) : L"Router: Stopped";
@@ -1967,6 +1970,9 @@ private:
         switch (command) {
             case tray_command_open:
                 open_ui();
+                break;
+            case tray_command_next:
+                if (state_.open_next_ui) state_.open_next_ui();
                 break;
             case tray_command_start:
                 start_router();
@@ -3186,6 +3192,7 @@ int run_manager() {
             return;
         }
         set_cors_headers(request, response);
+        if (request.method == "GET" && sparkmoe::serve_next_ui(request, response)) return;
         if (request.method == "GET" && sparkmoe::serve_ui_asset(request, response)) return;
         if (request.path.rfind("/api/", 0) == 0) { json_response(response, {{"error", "Unknown management endpoint."}}, 404); return; }
         try {
@@ -3283,7 +3290,9 @@ int run_manager() {
     std::atomic<bool> desktop_ready{false};
     const std::string initial_route = state.library.empty() ? "/#/sparkmoe" : "/";
     state.native_window = [&]() { return desktop.native_handle(); };
-    state.open_ui = [&]() { if (!desktop_ready || !desktop.show()) open_browser(manager_port(), initial_route); };
+    // Opening Spark Edge shows the main UI, also when the window was on the new UI.
+    state.open_ui = [&]() { if (!desktop_ready || !desktop.show_page(initial_route)) open_browser(manager_port(), initial_route); };
+    state.open_next_ui = [&]() { if (!desktop_ready || !desktop.show_page("/next/")) open_browser(manager_port(), "/next/"); };
     if (!server.bind_to_port("127.0.0.1", manager_port())) {
         append_log(state, "The Spark Edge application port is already in use.");
         std::lock_guard<std::mutex> lock(state.mutex);

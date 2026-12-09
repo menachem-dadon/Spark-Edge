@@ -31,6 +31,9 @@ public:
     // Call start and stop from the owner thread. Callbacks must not join this window's thread.
     bool start(options config);
     bool show();
+    // Shows the window with a page of the manager, for example "/next/". The new UI (under /next/) and the
+    // main UI are two sections: a page in the section of route stays as it is, so its state is kept.
+    bool show_page(const std::string & route);
     void stop();
     void * native_handle() const;
 

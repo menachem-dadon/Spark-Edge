@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { isLocale, localeInfo, locales, translate, type Message } from '$lib/i18n';
+import { en } from '$lib/i18n/messages/en';
+import { he } from '$lib/i18n/messages/he';
+
+function placeholders(message: Message): string[] {
+	const text = typeof message === 'string' ? message : Object.values(message).join(' ');
+	return [...new Set(text.match(/\{\w+\}/g) ?? [])].sort();
+}
+
+describe('translations', () => {
+	it('has the same keys in Hebrew and English', () => {
+		expect(Object.keys(en).sort()).toEqual(Object.keys(he).sort());
+	});
+
+	it('has no empty message', () => {
+		for (const locale of locales) {
+			for (const [key, message] of Object.entries(localeInfo[locale].messages)) {
+				expect(typeof message === 'string' ? message.trim() : message.other.trim(), `${locale} ${key}`).not.toBe('');
+			}
+		}
+	});
+
+	it('uses the same placeholders in both languages', () => {
+		for (const key of Object.keys(he) as (keyof typeof he)[]) expect(placeholders(en[key]), key).toEqual(placeholders(he[key]));
+	});
+
+	it('has no characters that the code style forbids', () => {
+		for (const locale of locales) {
+			for (const [key, message] of Object.entries(localeInfo[locale].messages)) {
+				expect(JSON.stringify(message), `${locale} ${key}`).not.toMatch(/[\u2014\u2026\u00d7\u2190-\u21ff]/);
+			}
+		}
+	});
+
+	it('fills placeholders and formats numbers for the language', () => {
+		expect(translate('en', 'gallery.menuChose', { item: 'Pin' })).toBe('Chosen: Pin');
+		expect(translate('he', 'gallery.menuChose', { item: 'הצמדה' })).toBe('נבחר: הצמדה');
+		expect(translate('en', 'gallery.frame', { theme: 'Dark', language: 'English' })).toBe('Dark · English');
+	});
+
+	it('sets the text direction for each language', () => {
+		expect(localeInfo.he.dir).toBe('rtl');
+		expect(localeInfo.en.dir).toBe('ltr');
+		expect(isLocale('he')).toBe(true);
+		expect(isLocale('fr')).toBe(false);
+	});
+});

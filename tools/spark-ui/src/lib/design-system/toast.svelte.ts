@@ -1,0 +1,73 @@
+import { getContext, setContext } from 'svelte';
+
+export interface ToastItem {
+	id: number;
+	text: string;
+	undo?: () => void;
+}
+
+// How long a toast stays, as in the approved design. The time stops while the pointer or focus is on it.
+export const TOAST_MS = 4200;
+
+// One toast at a time: a new toast replaces the one on screen.
+export class Toaster {
+	current = $state<ToastItem | null>(null);
+	#next = 1;
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	#left = TOAST_MS;
+	#since = 0;
+
+	show(text: string, options: { undo?: () => void } = {}): void {
+		this.#clear();
+		this.current = { id: this.#next++, text, undo: options.undo };
+		this.#left = TOAST_MS;
+		this.#start();
+	}
+
+	dismiss(): void {
+		this.#clear();
+		this.current = null;
+	}
+
+	undo(): void {
+		const action = this.current?.undo;
+		this.dismiss();
+		action?.();
+	}
+
+	pause(): void {
+		if (this.#timer === undefined) return;
+		this.#clear();
+		this.#left = Math.max(0, this.#left - (Date.now() - this.#since));
+	}
+
+	resume(): void {
+		if (this.current && this.#timer === undefined) this.#start();
+	}
+
+	#start(): void {
+		this.#since = Date.now();
+		this.#timer = setTimeout(() => {
+			this.#timer = undefined;
+			this.current = null;
+		}, this.#left);
+	}
+
+	#clear(): void {
+		clearTimeout(this.#timer);
+		this.#timer = undefined;
+	}
+}
+
+const KEY = Symbol('toaster');
+
+export function provideToaster(toaster = new Toaster()): Toaster {
+	setContext(KEY, toaster);
+	return toaster;
+}
+
+export function useToast(): Toaster {
+	const toaster = getContext<Toaster | undefined>(KEY);
+	if (!toaster) throw new Error('useToast needs a ToastHost above it.');
+	return toaster;
+}

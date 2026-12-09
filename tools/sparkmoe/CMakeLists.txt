@@ -18,7 +18,7 @@ target_compile_features(${TARGET} PRIVATE cxx_std_17)
 target_include_directories(${TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/common)
 target_include_directories(${TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/vendor/cpp-httplib)
 target_include_directories(${TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/vendor)
-target_link_libraries(${TARGET} PRIVATE cpp-httplib llama-common llama-ui vendor::hash)
+target_link_libraries(${TARGET} PRIVATE cpp-httplib llama-common llama-ui spark-ui vendor::hash)
 target_sources(${TARGET} PRIVATE model-library.cpp http-facade.cpp api-errors.cpp desktop-window.cpp connections.cpp downloads.cpp engine-packages.cpp memory-measure.cpp)
 
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/errors.json" SPARKMOE_ERRORS_JSON)

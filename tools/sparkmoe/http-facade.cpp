@@ -2,6 +2,7 @@
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 #include "http-facade.h"
 #include "ui.h"
+#include "spark-ui.h"
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -34,6 +35,34 @@ bool serve_ui_asset(const httplib::Request & request, httplib::Response & respon
         response.set_header("Content-Encoding", "gzip");
         response.set_header("Vary", "Accept-Encoding");
     }
+    response.set_content(reinterpret_cast<const char *>(asset->data), asset->size, asset->type);
+    return true;
+}
+
+bool serve_next_ui(const httplib::Request & request, httplib::Response & response) {
+    if (request.path == "/next") {
+        response.status = 308;
+        response.set_header("Location", "/next/");
+        return true;
+    }
+    static const std::string prefix = "/next/";
+    if (request.path.compare(0, prefix.size(), prefix) != 0) return false;
+    response.set_header("X-Content-Type-Options", "nosniff");
+    response.set_header("Referrer-Policy", "same-origin");
+    // The routes of the new UI are after the # in the address, so every file has an exact name.
+    const std::string name = request.path.size() == prefix.size() ? "index.html" : request.path.substr(prefix.size());
+    const auto * asset = spark_ui_find_asset(name);
+    if (!asset) {
+        response.status = 404;
+        response.set_content(spark_ui_asset_count() == 0 ? "The new interface is not part of this build." : "Not found.", "text/plain; charset=utf-8");
+        return true;
+    }
+    // Files under _app/immutable have a hash in the name and never change. The others can change with the next build.
+    const bool immutable = name.compare(0, 15, "_app/immutable/") == 0;
+    response.set_header("Cache-Control", immutable ? "public, max-age=31536000, immutable" : "no-cache");
+    response.set_header("ETag", asset->etag);
+    if (name == "index.html") response.set_header("X-Frame-Options", "DENY");
+    if (request.get_header_value("If-None-Match") == asset->etag) { response.status = 304; return true; }
     response.set_content(reinterpret_cast<const char *>(asset->data), asset->size, asset->type);
     return true;
 }
