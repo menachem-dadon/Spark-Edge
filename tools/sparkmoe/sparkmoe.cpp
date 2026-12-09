@@ -178,6 +178,7 @@ struct app_state {
     std::atomic<bool> background_mode{false};
     std::atomic<bool> hebrew{true};
     std::function<void()> open_ui;
+    std::function<void()> open_main_ui;
     std::function<void()> open_next_ui;
     std::function<void *()> native_window;
     std::filesystem::path data_directory;
@@ -1969,7 +1970,7 @@ private:
     void handle_command(UINT command) {
         switch (command) {
             case tray_command_open:
-                open_ui();
+                if (state_.open_main_ui) state_.open_main_ui();
                 break;
             case tray_command_next:
                 if (state_.open_next_ui) state_.open_next_ui();
@@ -3290,8 +3291,9 @@ int run_manager() {
     std::atomic<bool> desktop_ready{false};
     const std::string initial_route = state.library.empty() ? "/#/sparkmoe" : "/";
     state.native_window = [&]() { return desktop.native_handle(); };
-    // Opening Spark Edge shows the main UI, also when the window was on the new UI.
-    state.open_ui = [&]() { if (!desktop_ready || !desktop.show_page(initial_route)) open_browser(manager_port(), initial_route); };
+    state.open_ui = [&]() { if (!desktop_ready || !desktop.show()) open_browser(manager_port(), initial_route); };
+    // The Open item of the tray menu shows the main UI, also when the window is on the new UI.
+    state.open_main_ui = [&]() { if (!desktop_ready || !desktop.show_page(initial_route)) open_browser(manager_port(), initial_route); };
     state.open_next_ui = [&]() { if (!desktop_ready || !desktop.show_page("/next/")) open_browser(manager_port(), "/next/"); };
     if (!server.bind_to_port("127.0.0.1", manager_port())) {
         append_log(state, "The Spark Edge application port is already in use.");

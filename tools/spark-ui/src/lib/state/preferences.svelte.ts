@@ -29,7 +29,7 @@ interface Stored {
 	locale?: unknown;
 }
 
-// Theme and level stay in this browser until the manager stores UI preferences (wave UI-2).
+// Theme and level stay in this browser until the manager can store UI preferences.
 // The language is already a manager setting (/api/application), so it is read and written there.
 export class Preferences {
 	theme = $state<ThemeChoice>('system');
