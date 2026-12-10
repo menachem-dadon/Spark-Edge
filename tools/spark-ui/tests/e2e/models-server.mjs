@@ -1,0 +1,299 @@
+// The models part of the test manager: library, model settings, loading, downloads, model folders and storage.
+// It keeps the same rules as the manager where the UI depends on them (revisions, 409 on a stale save, honest answers).
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+
+export function defaultProfile() {
+	return {
+		context_mode: 'auto', memory_mode: 'auto', gpu_layers: 0, gpu_expert_cache_mib: 0, worker_engine: '', mode: 'auto', cache: 2048,
+		ple_cache_mib: 64, slots: 0, io_threads: 4, io_mode: 'buffered', cache_policy: 'hybrid', overlap: 'off', prefetch: 'off',
+		dense_residency: 'auto', paged_layers: 0, inference_threads: 0, cpu_repack: 'auto', ctx_size: 8192, batch_size: 1024, ubatch_size: 512,
+		parallel: 1, ctx_checkpoints: 32, cache_ram_mib: 8192, cache_reuse: 256, cache_type_k: 'f16', cache_type_v: 'f16', context_shift: false,
+		reasoning: 'default', speculative_types: '', mtp_enabled: false, mtp_model: '', chat_template_file: '', mtp_cache_mib: 512,
+		mtp_draft_tokens: 3, mtp_min_tokens: 0, mtp_p_min: 0, mtp_threads: 0, mtp_backend_sampling: true, ngram_options: {}, vision: true, image_max_tokens: 0
+	};
+}
+
+function recommendation(model) {
+	const moe = (model?.metadata?.expert_count ?? 0) > 1;
+	const size = (model?.size_bytes ?? 0) / MB;
+	return {
+		ctx_size: 32768, cache_mib: 2355, resident_mib: moe ? 1638 : Math.round(size), expert_mib: moe ? Math.round(size - 1638) : 0, estimated_kv_mib: 1024,
+		memory_budget_mib: 6144, fits_in_ram: !moe, memory_fit: 'estimated', memory_source: 'estimated', supports_reasoning: true,
+		supports_mtp: Boolean(model?.metadata?.supports_mtp), supports_vision: Boolean(model?.mmproj), projector_mib: model?.mmproj ? 861 : 0, total_ram_mib: 16384
+	};
+}
+
+// The library id of a file, made from its name as the manager makes it.
+function slug(name) {
+	return name.toLowerCase().replace(/_/g, '-').replace(/[^a-z0-9.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'model';
+}
+
+export function createModels({ live, publish }) {
+	let profiles = new Map();
+	let downloadSettings;
+	let folders;
+	let config;
+	let promptCacheBytes;
+	let browse;
+	// Removed models by file, so adding the same file again brings back the same id, as in the manager.
+	let removed = new Map();
+	let nextJob = 1;
+	const timers = new Set();
+
+	function reset() {
+		for (const timer of timers) clearTimeout(timer);
+		timers.clear();
+		profiles = new Map();
+		downloadSettings = { verify: true, huggingface: true, directory: 'C:/Models', default_directory: 'C:/Models', custom_directory: false, account: { connected: false, name: '' } };
+		folders = [{ path: 'C:/Models', primary: true, exists: true, models: 3, size_bytes: 26.5 * GB }];
+		config = { model_directory: 'C:/Models', extra_model_directories: [], port: 8080, models_max: 1, models_autoload: true, background_model: '', prompt_disk_cache: true, prompt_disk_cache_gib: 16 };
+		promptCacheBytes = 3.2 * GB;
+		browse = { cancelled: true };
+		removed = new Map();
+		nextJob = 1;
+	}
+	reset();
+
+	function later(ms, run) {
+		const timer = setTimeout(() => {
+			timers.delete(timer);
+			run();
+		}, ms);
+		timers.add(timer);
+	}
+
+	const libraryModel = (id) => live().library.models.find((model) => model.id === id);
+
+	function profileState(id) {
+		const model = libraryModel(id);
+		if (!profiles.has(id)) profiles.set(id, { profile: defaultProfile(), revision: 1, applied: null, override: false });
+		const entry = profiles.get(id);
+		const loaded = live().models.data.some((item) => item.id === id && item.status.value === 'loaded');
+		return {
+			model: id,
+			is_override: entry.override,
+			profile: entry.profile,
+			revision: entry.revision,
+			recommendation: recommendation(model),
+			applied_profile: loaded ? entry.applied : null,
+			pending: loaded && entry.applied !== null && JSON.stringify(entry.applied) !== JSON.stringify(entry.profile)
+		};
+	}
+
+	function setRuntime(id, status) {
+		const state = live();
+		const data = state.models.data.filter((item) => item.id !== id);
+		data.push({ id, status });
+		state.models = { ...state.models, data };
+		publish('models');
+	}
+
+	// Loading walks through the engine stages, as the router reports them.
+	function load(id) {
+		const entry = profiles.get(id) ?? profiles.set(id, { profile: defaultProfile(), revision: 1, applied: null, override: false }).get(id);
+		entry.applied = structuredClone(entry.profile);
+		setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0 } });
+		later(300, () => setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0.5 } }));
+		later(700, () => setRuntime(id, { value: 'loaded' }));
+	}
+
+	function publishLibrary(change) {
+		const state = live();
+		state.library = { ...state.library, models: change(state.library.models), revision: state.library.revision + 1 };
+		publish('library');
+		return state.library;
+	}
+
+	function jobs() {
+		return live().downloads;
+	}
+
+	function publishDownloads(change) {
+		const state = live();
+		state.downloads = { ...state.downloads, jobs: change(state.downloads.jobs) };
+		publish('downloads');
+		return state.downloads;
+	}
+
+	const catalogs = {
+		'unsloth/Qwen4-35B-A3B-GGUF': {
+			repo: 'unsloth/Qwen4-35B-A3B-GGUF', revision: 'main', gated: false, downloads: 412000, likes: 900, pipeline_tag: 'image-text-to-text', architecture: 'qwen3moe',
+			params: 35e9, context_length: 262144, supports_tools: true, supports_vision: true, moe: true, active_params: 3e9, model_card_url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF',
+			files: [
+				{ name: 'Qwen4-35B-A3B-Q3_K_M.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-Q3_K_M.gguf', size_bytes: 15.1 * GB, parts: 1, quant: 'Q3_K_M', sha256: '' },
+				{ name: 'Qwen4-35B-A3B-UD-IQ4_NL.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-UD-IQ4_NL.gguf', size_bytes: 17.6 * GB, parts: 1, quant: 'UD-IQ4_NL', sha256: '' },
+				{ name: 'Qwen4-35B-A3B-Q8_0.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-Q8_0.gguf', size_bytes: 36.9 * GB, parts: 1, quant: 'Q8_0', sha256: '' }
+			],
+			projectors: [{ name: 'mmproj-F16.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-F16.gguf', size_bytes: 861 * MB }]
+		},
+		'Qwen/Qwen4-4B-Instruct-GGUF': {
+			repo: 'Qwen/Qwen4-4B-Instruct-GGUF', revision: 'main', gated: false, downloads: 96000, likes: 300, pipeline_tag: 'text-generation', architecture: 'qwen3',
+			params: 4e9, context_length: 32768, supports_tools: true, supports_vision: false, moe: false, active_params: null, model_card_url: 'https://huggingface.co/Qwen/Qwen4-4B-Instruct-GGUF',
+			files: [
+				{ name: 'Qwen4-4B-Instruct-Q4_K_M.gguf', url: 'https://huggingface.co/Qwen/Qwen4-4B-Instruct-GGUF/resolve/main/Qwen4-4B-Instruct-Q4_K_M.gguf', size_bytes: 2.6 * GB, parts: 1, quant: 'Q4_K_M', sha256: '' },
+				{ name: 'Qwen4-4B-Instruct-Q8_0.gguf', url: 'https://huggingface.co/Qwen/Qwen4-4B-Instruct-GGUF/resolve/main/Qwen4-4B-Instruct-Q8_0.gguf', size_bytes: 4.3 * GB, parts: 1, quant: 'Q8_0', sha256: '' }
+			],
+			projectors: []
+		}
+	};
+
+	const off = () => ({ error: 'Hugging Face is turned off. Turn it on in Settings, Models and storage.' });
+
+	// Returns [status, body] for a models route, or undefined when the route is not one of them.
+	async function handle(method, url, body) {
+		const route = `${method} ${url.pathname}`;
+		const param = (name) => url.searchParams.get(name) ?? '';
+		switch (route) {
+			case 'GET /api/library':
+				return [200, live().library];
+			case 'POST /api/library': {
+				const path = String(body?.path ?? '');
+				if (!/\.gguf$/i.test(path)) return [400, { error: 'Select a readable GGUF file or model folder.' }];
+				if (live().library.models.some((model) => model.path === path)) return [200, live().library];
+				const stem = path.split(/[\\/]/).pop().replace(/\.gguf$/i, '');
+				const model = removed.get(path) ?? { id: slug(stem), display_name: stem, path, size_bytes: 4.1 * GB, favorite: false, available: true, missing: false, draft_only: false, metadata: { params: 4e9 } };
+				removed.delete(path);
+				return [200, publishLibrary((models) => [...models, { ...model, favorite: false, display_name: stem }])];
+			}
+			case 'PATCH /api/library': {
+				const model = libraryModel(body?.id);
+				if (!model) return [400, { error: 'Model not found.' }];
+				const next = { ...model };
+				if (body.display_name !== undefined) next.display_name = body.display_name;
+				if (body.favorite !== undefined) next.favorite = body.favorite;
+				if (body.path !== undefined) Object.assign(next, { path: body.path, missing: false, available: true });
+				return [200, publishLibrary((models) => models.map((item) => (item.id === next.id ? next : item)))];
+			}
+			case 'DELETE /api/library': {
+				const model = libraryModel(param('id'));
+				if (!model) return [400, { error: 'Model not found.' }];
+				removed.set(model.path, model);
+				return [200, publishLibrary((models) => models.filter((item) => item.id !== model.id))];
+			}
+			case 'POST /api/browse-model-file':
+			case 'POST /api/browse-model-directory':
+				return [200, browse];
+			case 'POST /api/reveal':
+				return [200, { ok: true, opened: false }];
+			case 'GET /api/model-profile':
+				return libraryModel(param('model')) ? [200, profileState(param('model'))] : [400, { error: 'Unknown model.' }];
+			case 'POST /api/model-profile':
+			case 'DELETE /api/model-profile': {
+				const id = method === 'DELETE' ? param('model') : body?.model;
+				profileState(id);
+				const entry = profiles.get(id);
+				const revision = method === 'DELETE' ? Number(param('revision')) : body?.revision;
+				if (revision !== undefined && revision !== entry.revision) return [409, { error: 'Model settings changed in another window. Reload them before saving.' }];
+				if (method === 'DELETE') Object.assign(entry, { profile: defaultProfile(), override: false });
+				else {
+					for (const key of Object.keys(body.profile ?? {})) if (!(key in entry.profile)) return [400, { error: `Unknown model setting: ${key}` }];
+					if (body.profile.parallel > 1 && entry.profile.mode !== 'off') return [400, { error: 'expert paging currently requires one parallel chat slot' }];
+					Object.assign(entry, { profile: { ...entry.profile, ...body.profile }, override: true });
+				}
+				entry.revision++;
+				return [200, { ...profileState(id), ok: true, router_reloaded: false }];
+			}
+			case 'POST /api/model-apply': {
+				const id = body?.model;
+				const entry = profiles.get(id);
+				if (entry) entry.applied = structuredClone(entry.profile);
+				load(id);
+				return [200, profileState(id)];
+			}
+			case 'POST /models/load':
+				if (!libraryModel(body?.model)) return [400, { error: { message: 'Unknown model.', type: 'invalid_request_error' } }];
+				load(body.model);
+				return [200, { success: true }];
+			case 'POST /models/unload':
+				setRuntime(body?.model, { value: 'unloaded' });
+				return [200, { success: true }];
+			case 'POST /sparkmoe/v1/paging/cache':
+				return [200, { ok: true, cache_mib: body?.cache_mib }];
+			case 'GET /api/model-template':
+				return [200, { source: 'model', path: libraryModel(param('model'))?.path ?? '', template: '{%- for message in messages %}\n<|im_start|>{{ message.role }}\n{{ message.content }}<|im_end|>\n{%- endfor %}' }];
+			case 'GET /api/engines':
+				return [200, { installed: [{ id: 'cpu-avx2', backend: 'cpu' }], active: 'cpu-avx2' }];
+
+			case 'GET /api/downloads':
+				return [200, jobs()];
+			case 'POST /api/downloads': {
+				if (!downloadSettings.huggingface) return [400, off()];
+				const url = String(body?.url ?? '');
+				if (!/^https:\/\/huggingface\.co\/.+\.gguf$/i.test(url)) return [400, { error: 'Paste a Hugging Face link to a GGUF file.' }];
+				const filename = url.split('/').pop();
+				const job = { id: `job-${nextJob++}`, url, filename, quant: '', status: 'downloading', downloaded_bytes: 9.8 * GB, total_bytes: 15.7 * GB, verified_bytes: 0, bytes_per_second: 48 * MB, verify: '', error: '', path: '', created_at: Math.floor(Date.now() / 1000), completed_at: null };
+				return [200, publishDownloads((list) => [...list, job])];
+			}
+			case 'POST /api/downloads/pause':
+				return [200, publishDownloads((list) => list.map((job) => (job.id === body?.id ? { ...job, status: 'paused', bytes_per_second: 0 } : job)))];
+			case 'POST /api/downloads/resume':
+				return [200, publishDownloads((list) => list.map((job) => (job.id === body?.id ? { ...job, status: 'downloading', bytes_per_second: 48 * MB, error: '' } : job)))];
+			case 'POST /api/downloads/remove':
+				return [200, publishDownloads((list) => list.filter((job) => job.id !== body?.id))];
+			case 'GET /api/downloads/search': {
+				if (!downloadSettings.huggingface) return [400, off()];
+				const q = param('q').toLowerCase();
+				const models = Object.values(catalogs)
+					.filter((item) => item.repo.toLowerCase().includes(q))
+					.map((item) => ({ id: item.repo, downloads: item.downloads, likes: item.likes, pipeline_tag: item.pipeline_tag, tags: ['gguf'] }));
+				return [200, { models }];
+			}
+			case 'GET /api/downloads/catalog':
+				if (!downloadSettings.huggingface) return [400, off()];
+				return catalogs[param('repo')] ? [200, catalogs[param('repo')]] : [400, { error: 'The repository was not found.' }];
+			case 'GET /api/downloads/settings':
+				return [200, downloadSettings];
+			case 'POST /api/downloads/settings':
+				for (const key of ['verify', 'huggingface']) if (typeof body?.[key] === 'boolean') downloadSettings[key] = body[key];
+				if (typeof body?.directory === 'string') Object.assign(downloadSettings, { directory: body.directory || downloadSettings.default_directory, custom_directory: Boolean(body.directory) });
+				return [200, downloadSettings];
+			case 'POST /api/downloads/account':
+				if (!/^hf_[A-Za-z0-9]{20,200}$/.test(String(body?.token ?? ''))) return [400, { error: 'This does not look like a Hugging Face token. It starts with hf_.' }];
+				downloadSettings.account = { connected: true, name: 'test-user' };
+				return [200, downloadSettings];
+			case 'DELETE /api/downloads/account':
+				downloadSettings.account = { connected: false, name: '' };
+				return [200, downloadSettings];
+
+			case 'GET /api/model-folders':
+				return [200, { folders }];
+			case 'POST /api/model-folders': {
+				const path = String(body?.path ?? '');
+				if (folders.some((folder) => folder.path === path)) return [400, { error: 'This folder is already in the list.' }];
+				folders = [...folders, { path, primary: false, exists: true, models: 1, size_bytes: 2 * GB }];
+				config = { ...config, extra_model_directories: [...config.extra_model_directories, path] };
+				return [200, { ok: true, path, models: 1 }];
+			}
+			case 'DELETE /api/model-folders':
+				folders = folders.filter((folder) => folder.path !== param('path'));
+				return [200, { ok: true }];
+			case 'GET /api/storage':
+				return [200, { models_bytes: 26.5 * GB, models: 3, prompt_cache_bytes: promptCacheBytes, prompt_cache_entries: promptCacheBytes > 0 ? 12 : 0, conversations_bytes: null, drive: { path: 'C:\\', capacity_bytes: 512 * GB, free_bytes: 380 * GB } }];
+			case 'GET /api/config':
+				return [200, config];
+			case 'POST /api/config': {
+				const state = live();
+				if (body?.revision !== undefined && body.revision !== state.status.revision) return [409, { error: 'Settings changed in another window. Reload them before saving.' }];
+				const { revision: _revision, ...patch } = body ?? {};
+				config = { ...config, ...patch };
+				state.status = { ...state.status, revision: state.status.revision + 1, pending: true, config };
+				publish('status');
+				return [200, { ok: true, port: 8080, status: state.status }];
+			}
+			case 'GET /api/prompt-disk-cache':
+				return [200, { folder: 'C:/Data/prompt-cache', used_mib: Math.round(promptCacheBytes / MB), entries: promptCacheBytes > 0 ? 12 : 0 }];
+			case 'POST /api/prompt-disk-cache/clear':
+				promptCacheBytes = 0;
+				return [200, { folder: 'C:/Data/prompt-cache', used_mib: 0, entries: 0 }];
+
+			// Test controls: what the next file or folder picker returns.
+			case 'POST /api/test/browse':
+				browse = body ?? { cancelled: true };
+				return [200, browse];
+		}
+		return undefined;
+	}
+
+	return { reset, handle, config: () => config };
+}

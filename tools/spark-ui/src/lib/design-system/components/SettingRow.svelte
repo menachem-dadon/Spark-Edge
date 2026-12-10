@@ -18,10 +18,12 @@
 		extra?: Snippet;
 		// Extra content in the title line, for example a warning chip.
 		titleExtra?: Snippet;
+		// The title is a path or code: monospace and always left to right.
+		mono?: boolean;
 		control: Snippet<[SettingRowIds]>;
 	}
 
-	let { title, description, icon, min = 'basic', layout = 'inline', extra, titleExtra, control }: Props = $props();
+	let { title, description, icon, min = 'basic', layout = 'inline', extra, titleExtra, mono = false, control }: Props = $props();
 	const uid = $props.id();
 	const ids: SettingRowIds = $derived({ controlId: `${uid}-control`, titleId: `${uid}-title`, descId: description ? `${uid}-desc` : undefined });
 </script>
@@ -30,7 +32,7 @@
 	<div class={['srow', layout === 'stack' && 'stack-row']}>
 		<span class="srow-icon" aria-hidden="true"><Icon name={icon} /></span>
 		<div>
-			<div class="srow-title"><span id={ids.titleId}>{title}</span>{@render titleExtra?.()}</div>
+			<div class="srow-title">{#if mono}<bdi class="mono-in" id={ids.titleId}>{title}</bdi>{:else}<span id={ids.titleId}>{title}</span>{/if}{@render titleExtra?.()}</div>
 			{#if description}<div class="srow-desc" id={ids.descId}>{description}</div>{/if}
 			{#if extra}<div class="srow-desc">{@render extra()}</div>{/if}
 		</div>

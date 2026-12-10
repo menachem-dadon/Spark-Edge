@@ -21,6 +21,7 @@ function context(level: Level, extra: Partial<CommandContext> = {}): CommandCont
 		copyApiUrl: vi.fn(),
 		downloadDiagnostics: vi.fn(),
 		restartServer: vi.fn(),
+		reloadModel: vi.fn(),
 		soon: vi.fn(),
 		...extra
 	};
@@ -99,6 +100,10 @@ describe('command palette', () => {
 		// A loaded model can be reloaded (built in UI-3).
 		const reload = buildCommands(ctx).find((command) => command.id === 'reload');
 		expect(reload?.label).toBe('טעינה מחדש של Qwen4');
+		expect(reload?.soon).toBeUndefined();
+		reload?.run();
+		expect(ctx.reloadModel).toHaveBeenCalledWith('qwen');
+		expect(ctx.soon).not.toHaveBeenCalled();
 	});
 
 	it('finds commands by name, hint and group, in group order', () => {

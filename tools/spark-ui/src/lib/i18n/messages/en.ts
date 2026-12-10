@@ -1,13 +1,18 @@
 import type { Messages } from '../index';
 import { enShell } from './en-shell';
+import { enModels } from './en-models';
+import { enSettings } from './en-settings';
 
 export const en: Messages = {
 	...enShell,
+	...enModels,
+	...enSettings,
 	'common.close': 'Close',
 	'common.cancel': 'Cancel',
 	'common.undo': 'Undo',
 	'common.next': 'Next',
 	'common.back': 'Back',
+	'common.save': 'Save',
 
 	'level.basic': 'Basic',
 	'level.advanced': 'Advanced',

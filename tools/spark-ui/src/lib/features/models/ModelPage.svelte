@@ -1,0 +1,262 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { api, ApiError } from '$lib/api/client';
+	import type { ModelProfile, ModelProfileState } from '$lib/api/types';
+	import { describeError, errorText } from '$lib/api/errors';
+	import Button from '$lib/design-system/components/Button.svelte';
+	import Icon from '$lib/design-system/components/Icon.svelte';
+	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
+	import { useToast } from '$lib/design-system/toast.svelte';
+	import { useShell } from '$lib/features/shell/shell.svelte';
+	import { formatBytes, formatNumber } from '$lib/format';
+	import { useLive } from '$lib/state/live.svelte';
+	import { useI18n } from '$lib/state/ui-scope';
+	import { useModelActions } from './actions.svelte';
+	import ModelSettings from './ModelSettings.svelte';
+	import ModelSide from './ModelSide.svelte';
+	import { capabilitiesOf, initialOf, isLoaded, libraryFit, paramsOf, quantOf, runtimeStatus } from './model-info';
+	import { profileChanges } from './profile';
+
+	interface Props {
+		id: string;
+	}
+
+	let { id }: Props = $props();
+	const i18n = useI18n();
+	const live = useLive();
+	const toast = useToast();
+	const shell = useShell();
+	const actions = useModelActions();
+
+	let profile = $state<ModelProfileState | null>(null);
+	let failed = $state('');
+	let engines = $state<string[]>([]);
+	// Changing it draws the settings again from the saved values, after a save that did not go through.
+	let settingsKey = $state(0);
+	let queue: Promise<void> = Promise.resolve();
+
+	const model = $derived(live.library?.models.find((entry) => entry.id === id));
+	const runtime = $derived(live.models.find((entry) => entry.id === id));
+	const status = $derived(runtimeStatus(live.models, id));
+	const loaded = $derived(isLoaded(status));
+	const metrics = $derived(live.metrics?.models[id]);
+	const memory = $derived(live.metrics?.memory.total_bytes ?? 0);
+	const params = $derived(model ? paramsOf(model) : undefined);
+	const caps = $derived(model ? capabilitiesOf(model) : undefined);
+	const quant = $derived(model ? quantOf(model.path) : '');
+	const fit = $derived(model ? libraryFit(model, memory, profile?.recommendation).fit : 'ok');
+	const engine = $derived(profile?.applied_profile?.worker_engine || profile?.profile.worker_engine || live.status?.engine || '');
+
+	async function refresh() {
+		try {
+			profile = await api.getModelProfile(id);
+			failed = '';
+		} catch (reason) {
+			failed = errorText(describeError(reason, i18n.locale));
+		}
+	}
+
+	$effect(() => {
+		api.getEngines().then(
+			(result) => (engines = result.installed.map((entry) => entry.id)),
+			() => (engines = [])
+		);
+	});
+
+	// The saved settings come again when the model loads or unloads, as "pending" depends on the loaded ones.
+	$effect(() => {
+		void status;
+		untrack(() => void refresh());
+	});
+
+	$effect(() => {
+		shell.detail = model?.display_name;
+		return () => (shell.detail = undefined);
+	});
+
+	// When this page saw the load start and end, the state card says how long it took.
+	let loadStartedAt = $state(0);
+	let loadedAt = $state(0);
+	let loadSeconds = $state(0);
+	let reloadingSince = 0;
+	let previous: string = untrack(() => status);
+	$effect(() => {
+		const now = status;
+		if (now === previous) return;
+		if (now === 'loading') loadStartedAt = Date.now();
+		if (isLoaded(now) && previous === 'loading') {
+			loadedAt = Date.now();
+			loadSeconds = loadStartedAt ? Math.round((loadedAt - loadStartedAt) / 100) / 10 : 0;
+			if (reloadingSince) {
+				toast.show(i18n.t('page.reloaded', { seconds: formatNumber(i18n.locale, (Date.now() - reloadingSince) / 1000) }));
+				reloadingSince = 0;
+			}
+		}
+		previous = now;
+	});
+
+	// Saves go one after another, each with the revision the previous one returned.
+	function save(changes: Partial<ModelProfile>) {
+		queue = queue.then(async () => {
+			if (!profile) return;
+			try {
+				profile = await api.saveModelProfile(id, changes, profile.revision);
+			} catch (reason) {
+				if (reason instanceof ApiError && reason.status === 409) {
+					toast.show(i18n.t('page.conflict'), { tone: 'error' });
+					await refresh();
+				} else {
+					toast.show(i18n.t('page.saveFailed', { error: errorText(describeError(reason, i18n.locale)) }), { tone: 'error' });
+				}
+				settingsKey++;
+			}
+		});
+	}
+
+	async function discard() {
+		if (!profile?.applied_profile) return;
+		save(profileChanges(profile.profile, profile.applied_profile));
+		await queue;
+		toast.show(i18n.t('page.discarded'));
+	}
+
+	async function reloadNow() {
+		try {
+			reloadingSince = Date.now();
+			profile = await api.applyModel(id);
+			toast.show(i18n.t('page.reloading'));
+		} catch (reason) {
+			reloadingSince = 0;
+			actions.error(reason);
+		}
+	}
+
+	async function defaults() {
+		if (!profile) return;
+		try {
+			profile = await api.resetModelProfile(id, profile.revision);
+			settingsKey++;
+			toast.show(i18n.t('page.defaultsDone'));
+		} catch (reason) {
+			actions.error(reason);
+		}
+	}
+
+	async function applyCache(mib: number) {
+		if (profile?.profile.cache_policy !== 'hybrid') {
+			toast.show(i18n.t('row.cacheApplyNeedsHybrid'), { tone: 'error' });
+			return;
+		}
+		try {
+			save({ cache: mib });
+			await queue;
+			await api.resizeExpertCache(id, mib);
+			toast.show(i18n.t('row.cacheApplied'));
+		} catch (reason) {
+			actions.error(reason);
+		}
+	}
+</script>
+
+<section class="page">
+	<div class="page-inner">
+		<nav class="crumbs" aria-label={i18n.t('page.crumbs')}>
+			<a href="#/models">{i18n.t('screen.models')}</a><Icon name="next" flip />{#if model}<bdi>{model.display_name}</bdi>{/if}
+		</nav>
+		{#if !model}
+			{#if live.library}
+				<div class="callout info"><Icon name="info" /><div class="grow">{i18n.t('page.notFound')}</div><a class="back" href="#/models">{i18n.t('page.backToLibrary')}</a></div>
+			{:else}
+				<p class="muted">{i18n.t('library.loading')}</p>
+			{/if}
+		{:else}
+			<div class="mhead">
+				<span class={['hex-tile', 'lg', loaded && 'live']} aria-hidden="true">{initialOf(model.display_name)}</span>
+				<div class="grow">
+					<h1 class="page-title title-row">
+						<bdi>{model.display_name}</bdi>
+						<IconButton icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
+					</h1>
+					<div class="mtags">
+						{#if params?.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}
+						{#if quant}<span class="tag ltr">{quant}</span>{/if}
+						<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
+						{#if caps?.vision}<span class="tag">{i18n.t('model.capVision')}</span>{/if}
+						{#if caps?.tools}<span class="tag">{i18n.t('model.capTools')}</span>{/if}
+						{#if caps?.reasoning}<span class="tag">{i18n.t('model.capReasoning')}</span>{/if}
+					</div>
+					<LevelGate min="advanced">
+						<div class="path-chip"><span>{model.path}</span><IconButton icon="copy" label={i18n.t('page.copyPath')} onclick={() => void actions.copyPath(model.path)} /></div>
+					</LevelGate>
+				</div>
+				<div class="head-actions">
+					<Button icon="refresh" disabled={status === 'loading' || !model.available} onclick={() => void (loaded ? actions.reload(model) : actions.load(model))}>{i18n.t('page.reload')}</Button>
+					<Button variant="primary" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('page.newChat')}</Button>
+				</div>
+			</div>
+
+			{#if model.missing}
+				<div class="callout err missing">
+					<Icon name="alert" />
+					<div class="grow"><b>{i18n.t('missing.title', { model: model.display_name })}</b><br />{i18n.t('missing.body')}</div>
+					<Button size="sm" icon="folder" onclick={() => void actions.locate(model)}>{i18n.t('model.locate')}</Button>
+				</div>
+			{/if}
+
+			<div class="mgrid">
+				<div>
+					{#if profile?.pending && loaded}
+						<div class="banner" role="status">
+							<Icon name="info" /><span class="grow">{i18n.t('page.dirty')}</span>
+							<Button size="sm" variant="ghost" onclick={() => void discard()}>{i18n.t('page.discard')}</Button>
+							<Button size="sm" variant="primary" onclick={() => void reloadNow()}>{i18n.t('page.reloadNow')}</Button>
+						</div>
+					{/if}
+					{#if failed && !profile}
+						<div class="callout err"><Icon name="alert" /><div>{failed}</div></div>
+					{:else if profile}
+						{#key settingsKey}
+							<ModelSettings {model} settings={profile} {loaded} {fit} {engines} onSave={save} onApplyCache={(mib) => void applyCache(mib)} onError={actions.error} />
+						{/key}
+						<div class="inline-actions defaults"><Button variant="ghost" icon="undo" disabled={!profile.is_override} onclick={() => void defaults()}>{i18n.t('page.defaults')}</Button></div>
+					{:else}
+						<p class="muted">{i18n.t('library.loading')}</p>
+					{/if}
+				</div>
+				<ModelSide
+					{model}
+					{runtime}
+					{status}
+					{metrics}
+					settings={profile}
+					memoryBytes={memory}
+					{engine}
+					{loadStartedAt}
+					{loadedAt}
+					{loadSeconds}
+					onCancel={() => void actions.unload(model).then((ok) => ok && toast.show(i18n.t('page.cancelled')))}
+					onLoad={() => void actions.load(model)}
+					onUnload={() => void actions.unload(model)}
+				/>
+			</div>
+		{/if}
+	</div>
+</section>
+
+<style>
+	.crumbs { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); margin-bottom: 14px; }
+	.crumbs a { color: var(--text-2); padding: 2px 4px; border-radius: 6px; text-decoration: none; }
+	.crumbs a:hover { color: var(--accent); }
+	.crumbs :global(svg.i) { width: 14px; height: 14px; }
+	.mhead { display: flex; gap: 18px; align-items: flex-start; margin: 4px 0 22px; }
+	.grow { flex: 1; min-width: 0; }
+	.title-row { display: flex; align-items: center; gap: 10px; }
+	.path-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding-block: 3px; padding-inline: 8px 4px; border-radius: 7px; direction: ltr; margin-top: 8px; }
+	.path-chip :global(.icon-btn) { width: 22px; height: 22px; }
+	.path-chip :global(.icon-btn svg.i) { width: 13px; height: 13px; }
+	.mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+	.defaults { margin-top: 20px; }
+	.missing { margin-bottom: 16px; align-items: center; }
+	.back { color: var(--accent); font-weight: 600; }
+</style>

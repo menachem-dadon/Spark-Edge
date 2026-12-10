@@ -1,5 +1,23 @@
 // Typed client for the Spark Edge manager API. The UI is served by the manager, so every path is same-origin.
-import type { ApplicationPatch, ApplicationSettings, ManagerStatus, UiPreferences } from './types';
+import type {
+	ApplicationPatch,
+	ApplicationSettings,
+	BrowseResult,
+	Catalog,
+	DownloadSettings,
+	DownloadsState,
+	LibraryModel,
+	LibraryState,
+	ManagerStatus,
+	ModelFolder,
+	ModelProfile,
+	ModelProfileState,
+	ModelTemplate,
+	RouterConfig,
+	SearchModel,
+	StorageUsage,
+	UiPreferences
+} from './types';
 
 export type { ApplicationPatch, ApplicationSettings } from './types';
 
@@ -40,6 +58,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
+const remove = <T>(path: string) => request<T>(path, { method: 'DELETE' });
+const query = (values: Record<string, string | number>) => new URLSearchParams(Object.entries(values).map(([key, value]) => [key, String(value)])).toString();
+
+export type LibraryPatch = { id: string } & Partial<Pick<LibraryModel, 'display_name' | 'favorite' | 'path'>>;
 
 export const api = {
 	getApplication: () => request<ApplicationSettings>('/api/application'),
@@ -49,7 +71,51 @@ export const api = {
 	setUiPreferences: (values: Record<string, unknown>, revision?: number) => post<UiPreferences>('/api/ui-preferences', revision === undefined ? { values } : { values, revision }),
 	getStatus: () => request<ManagerStatus>('/api/status'),
 	startServer: () => post<{ ok: boolean }>('/api/start'),
-	restartServer: () => post<{ ok: boolean }>('/api/restart')
+	restartServer: () => post<{ ok: boolean }>('/api/restart'),
+
+	// The model library. Adding a file or folder does not copy it; removing keeps the file on the drive.
+	getLibrary: (rescan = false) => request<LibraryState>(rescan ? '/api/library?rescan=1' : '/api/library'),
+	addToLibrary: (path: string) => post<LibraryState>('/api/library', { path }),
+	updateLibrary: (patch: LibraryPatch) => request<LibraryState>('/api/library', { method: 'PATCH', body: JSON.stringify(patch) }),
+	removeFromLibrary: (id: string) => remove<LibraryState>('/api/library?' + query({ id })),
+	browseModelFile: (kind: 'model' | 'template' = 'model') => post<BrowseResult>('/api/browse-model-file', { kind }),
+	browseFolder: () => post<BrowseResult>('/api/browse-model-directory'),
+	reveal: (path: string) => post<{ ok: boolean; opened: boolean }>('/api/reveal', { path }),
+
+	// Settings of one model. Saving keeps them for the next load; applyModel loads the model again with them.
+	getModelProfile: (model: string) => request<ModelProfileState>('/api/model-profile?' + query({ model })),
+	saveModelProfile: (model: string, profile: Partial<ModelProfile>, revision: number) => post<ModelProfileState>('/api/model-profile', { model, profile, revision }),
+	resetModelProfile: (model: string, revision: number) => remove<ModelProfileState>('/api/model-profile?' + query({ model, revision })),
+	applyModel: (model: string) => post<ModelProfileState>('/api/model-apply', { model }),
+	loadModel: (model: string) => post<{ success: boolean }>('/models/load', { model }),
+	unloadModel: (model: string) => post<{ success: boolean }>('/models/unload', { model }),
+	// Changes the expert cache of a loaded model before its next token, without loading it again.
+	resizeExpertCache: (model: string, cacheMib: number) => post<{ ok?: boolean }>('/sparkmoe/v1/paging/cache', { model, cache_mib: cacheMib }),
+	getModelTemplate: (model: string) => request<ModelTemplate>('/api/model-template?' + query({ model })),
+	getEngines: () => request<{ installed: { id: string; backend: string }[]; active: string }>('/api/engines'),
+
+	// Downloads from Hugging Face.
+	getDownloads: () => request<DownloadsState>('/api/downloads'),
+	addDownload: (url: string, extraUrls: string[] = []) => post<DownloadsState>('/api/downloads', { url, extra_urls: extraUrls }),
+	pauseDownload: (id: string) => post<DownloadsState>('/api/downloads/pause', { id }),
+	resumeDownload: (id: string) => post<DownloadsState>('/api/downloads/resume', { id }),
+	removeDownload: (id: string) => post<DownloadsState>('/api/downloads/remove', { id }),
+	searchModels: (q: string) => request<{ models: SearchModel[] }>('/api/downloads/search?' + query({ q })),
+	getCatalog: (repo: string) => request<Catalog>('/api/downloads/catalog?' + query({ repo })),
+	getDownloadSettings: () => request<DownloadSettings>('/api/downloads/settings'),
+	setDownloadSettings: (patch: Partial<Pick<DownloadSettings, 'verify' | 'huggingface' | 'directory'>>) => post<DownloadSettings>('/api/downloads/settings', patch),
+	connectAccount: (token: string) => post<DownloadSettings>('/api/downloads/account', { token }),
+	disconnectAccount: () => remove<DownloadSettings>('/api/downloads/account'),
+
+	// Folders that are scanned for models, and drive usage.
+	getModelFolders: () => request<{ folders: ModelFolder[] }>('/api/model-folders'),
+	addModelFolder: (path: string) => post<{ ok: boolean; path: string; models: number }>('/api/model-folders', { path }),
+	removeModelFolder: (path: string) => remove<{ ok: boolean }>('/api/model-folders?' + query({ path })),
+	getStorage: () => request<StorageUsage>('/api/storage'),
+	getConfig: () => request<RouterConfig>('/api/config'),
+	// Model server settings take effect when the model server restarts; status.pending says one is waiting.
+	setConfig: (patch: Partial<RouterConfig>, revision: number) => post<{ ok: boolean; status: ManagerStatus }>('/api/config', { ...patch, revision }),
+	clearPromptCache: () => post<{ used_mib: number; entries: number }>('/api/prompt-disk-cache/clear')
 };
 
 // The diagnostics bundle downloads as a file, so it is a link and not a fetch.

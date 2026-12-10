@@ -85,6 +85,8 @@ int manager_port() {
 
 struct router_config {
     std::string model_directory;
+    // More folders that are scanned for models, after model_directory.
+    std::vector<std::string> extra_model_directories;
     int port = 8080;
     int models_max = 1;
     bool models_autoload = true;
@@ -130,6 +132,8 @@ struct model_profile {
     std::string speculative_types;
     bool mtp_enabled = false;
     std::string mtp_model;
+    // A Jinja file that replaces the chat template of the model file; empty uses the model file.
+    std::string chat_template_file;
     int mtp_cache_mib = 512;
     int mtp_draft_tokens = 3;
     int mtp_min_tokens = 0;
@@ -358,6 +362,7 @@ void append_log(app_state & state, const std::string & message) {
 json router_config_json(const router_config & config) {
     return {
         {"model_directory", config.model_directory},
+        {"extra_model_directories", config.extra_model_directories},
         {"port", config.port},
         {"models_max", config.models_max},
         {"models_autoload", config.models_autoload},
@@ -370,6 +375,7 @@ json router_config_json(const router_config & config) {
 router_config router_config_from_json(const json & input, const router_config & base) {
     router_config config = base;
     config.model_directory = input.value("model_directory", config.model_directory);
+    config.extra_model_directories = input.value("extra_model_directories", config.extra_model_directories);
     config.port = input.value("port", config.port);
     config.models_max = input.value("models_max", config.models_max);
     config.models_autoload = input.value("models_autoload", config.models_autoload);
@@ -413,6 +419,7 @@ json profile_json(const model_profile & profile) {
         {"speculative_types", profile.speculative_types},
         {"mtp_enabled", profile.mtp_enabled},
         {"mtp_model", profile.mtp_model},
+        {"chat_template_file", profile.chat_template_file},
         {"mtp_cache_mib", profile.mtp_cache_mib},
         {"mtp_draft_tokens", profile.mtp_draft_tokens},
         {"mtp_min_tokens", profile.mtp_min_tokens},
@@ -461,6 +468,7 @@ model_profile profile_from_json(const json & input, const model_profile & base) 
     profile.speculative_types = input.value("speculative_types", profile.speculative_types);
     profile.mtp_enabled = input.value("mtp_enabled", profile.mtp_enabled);
     profile.mtp_model = input.value("mtp_model", profile.mtp_model);
+    profile.chat_template_file = input.value("chat_template_file", profile.chat_template_file);
     profile.mtp_cache_mib = input.value("mtp_cache_mib", profile.mtp_cache_mib);
     profile.mtp_draft_tokens = input.value("mtp_draft_tokens", profile.mtp_draft_tokens);
     profile.mtp_min_tokens = input.value("mtp_min_tokens", profile.mtp_min_tokens);
@@ -504,6 +512,40 @@ void validate_router_config(const router_config & config) {
     if (config.prompt_disk_cache_gib < 1 || config.prompt_disk_cache_gib > 1024) {
         throw std::runtime_error("the prompt disk cache must be between 1 and 1024 GiB");
     }
+    if (config.extra_model_directories.size() > 32) {
+        throw std::runtime_error("Spark Edge can scan at most 33 model folders.");
+    }
+    for (const auto & folder : config.extra_model_directories) {
+        if (folder.empty() || folder.size() > 1024 || folder.find_first_of("\r\n") != std::string::npos) {
+            throw std::runtime_error("A model folder path is not valid.");
+        }
+    }
+}
+
+// The scanned model folders: model_directory first, without duplicates.
+std::vector<std::string> model_folders(const router_config & config) {
+    std::vector<std::string> folders;
+    if (!config.model_directory.empty()) folders.push_back(config.model_directory);
+    for (const auto & folder : config.extra_model_directories) {
+        if (!folder.empty() && std::find(folders.begin(), folders.end(), folder) == folders.end()) folders.push_back(folder);
+    }
+    return folders;
+}
+
+// A path in one form for comparisons; on Windows the letter case does not matter.
+std::string path_key(const std::string & value) {
+    auto text = native_path(value).lexically_normal().generic_u8string();
+#if defined(_WIN32)
+    text = lowercase(text);
+#endif
+    while (text.size() > 1 && text.back() == '/') text.pop_back();
+    return text;
+}
+
+// True when a file path is inside a folder.
+bool path_inside(const std::string & file, const std::string & folder) {
+    const auto base = path_key(folder), path = path_key(file);
+    return !base.empty() && path.size() > base.size() && path.compare(0, base.size(), base) == 0 && path[base.size()] == '/';
 }
 
 bool local_gguf_is_valid(const std::string & path) {
@@ -632,6 +674,15 @@ void validate_profile(const model_profile & profile, bool validate_files = true)
     if (validate_files && !local_gguf_is_valid(profile.mtp_model)) {
         throw std::runtime_error("MTP sidecar must be a readable local .gguf file");
     }
+    if (!profile.chat_template_file.empty()) {
+        const std::string lower = lowercase(profile.chat_template_file);
+        std::error_code error;
+        const bool jinja = lower.size() > 6 && (lower.substr(lower.size() - 6) == ".jinja" || lower.substr(lower.size() - 7) == ".jinja2" ||
+            lower.substr(lower.size() - 4) == ".txt");
+        if (!jinja || (validate_files && (!std::filesystem::is_regular_file(native_path(profile.chat_template_file), error) || error))) {
+            throw std::runtime_error("The chat template must be a readable .jinja file.");
+        }
+    }
     if (profile.mtp_cache_mib < 1 || profile.mtp_cache_mib > 65536 ||
             profile.mtp_draft_tokens < 1 || profile.mtp_draft_tokens > 64 || profile.mtp_min_tokens < 0 ||
             profile.mtp_min_tokens > profile.mtp_draft_tokens || profile.mtp_p_min < 0.0 ||
@@ -658,7 +709,9 @@ void validate_ini_value(const std::string & value) {
 
 void write_profile(std::ostream & output, const model_profile & profile) {
     validate_ini_value(profile.mtp_model);
+    validate_ini_value(profile.chat_template_file);
     output << "n-gpu-layers = " << profile.gpu_layers << '\n';
+    if (!profile.chat_template_file.empty()) output << "chat-template-file = " << profile.chat_template_file << '\n';
     if (profile.gpu_expert_cache_mib > 0) output << "moe-cache-mib = " << profile.gpu_expert_cache_mib << '\n';
     output << "ctx-size = " << profile.ctx_size << '\n';
     output << "batch-size = " << profile.batch_size << '\n';
@@ -1313,6 +1366,9 @@ json library_response_locked(app_state & state) {
         model["available"] = present && !model.contains("error");
         model["missing"] = !present;
         model["draft_only"] = sparkmoe::is_draft_model(model);
+        // When a request last used the model in this session, in Unix milliseconds; 0 = not yet.
+        const auto used = state.model_last_used.find(model["id"].get<std::string>());
+        model["last_used"] = used == state.model_last_used.end() ? 0 : used->second;
     }
     return {{"models", models}, {"revision", state.revision}, {"catalog_revision", state.catalog_revision}};
 }
@@ -1648,7 +1704,7 @@ json status_json(app_state & state) {
     };
 }
 
-json browse_models_directory(const std::string & initial_directory, bool file = false, void * owner_window = nullptr) {
+json browse_models_directory(const std::string & initial_directory, bool file = false, void * owner_window = nullptr, bool template_file = false) {
 #if defined(_WIN32)
     const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     const bool uninitialize = SUCCEEDED(initialized);
@@ -1661,10 +1717,11 @@ json browse_models_directory(const std::string & initial_directory, bool file = 
     if (SUCCEEDED(result)) result = dialog->GetOptions(&options);
     if (SUCCEEDED(result)) result = dialog->SetOptions(options | (file ? FOS_FILEMUSTEXIST : FOS_PICKFOLDERS) | FOS_FORCEFILESYSTEM |
         FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT);
-    if (SUCCEEDED(result)) result = dialog->SetTitle(file ? L"Add model" : L"Add model folder");
+    if (SUCCEEDED(result)) result = dialog->SetTitle(template_file ? L"Choose a chat template" : file ? L"Add model" : L"Add model folder");
     if (SUCCEEDED(result)) result = dialog->SetOkButtonLabel(L"Select");
     const COMDLG_FILTERSPEC filters[] = {{L"GGUF models", L"*.gguf"}};
-    if (SUCCEEDED(result) && file) result = dialog->SetFileTypes(1, filters);
+    const COMDLG_FILTERSPEC template_filters[] = {{L"Chat templates", L"*.jinja;*.jinja2;*.txt"}};
+    if (SUCCEEDED(result) && file) result = dialog->SetFileTypes(1, template_file ? template_filters : filters);
     if (SUCCEEDED(result) && !initial_directory.empty()) {
         IShellItem * initial_item = nullptr;
         const HRESULT folder_result = SHCreateItemFromParsingName(
@@ -2171,15 +2228,30 @@ json scan_model_directory(const std::string & directory) {
     return sparkmoe::discover_models(native_path(directory));
 }
 
+json scan_model_folders(const std::vector<std::string> & folders) {
+    json result = json::array();
+    for (const auto & folder : folders) {
+        for (auto & entry : scan_model_directory(folder)) result.push_back(std::move(entry));
+    }
+    return result;
+}
+
+sparkmoe::model_files model_folders_snapshot(const std::vector<std::string> & folders) {
+    sparkmoe::model_files files;
+    for (const auto & folder : folders) files.merge(sparkmoe::model_directory_snapshot(native_path(folder)));
+    return files;
+}
+
 // Called with operation_mutex held.
-void refresh_model_directory(app_state & state, const std::string & directory, const json & discovered) {
+void refresh_model_directory(app_state & state, const std::vector<std::string> & folders, const json & discovered) {
     std::lock_guard<std::mutex> lock(state.mutex);
-    if (state.router.model_directory != directory) return;
+    if (model_folders(state.router) != folders) return;
     const auto revision = state.catalog_revision;
     merge_library_locked(state, discovered);
     write_preset_locked(state);
     if (state.catalog_revision == revision) ++state.catalog_revision;
-    state.applied_router.model_directory = directory;
+    state.applied_router.model_directory = state.router.model_directory;
+    state.applied_router.extra_model_directories = state.router.extra_model_directories;
     state.catalog_reload_pending = true;
 }
 
@@ -2714,10 +2786,10 @@ int run_manager() {
         }
         append_log(state, state.configuration_warning);
     }
-    auto initial_directory = state.router.model_directory;
-    auto initial_files = sparkmoe::model_directory_snapshot(native_path(initial_directory));
+    auto initial_directory = model_folders(state.router);
+    auto initial_files = model_folders_snapshot(initial_directory);
     try {
-        merge_library_locked(state, scan_model_directory(initial_directory));
+        merge_library_locked(state, scan_model_folders(initial_directory));
     } catch (const std::exception & error) {
         append_log(state, std::string("Model folder scan failed: ") + error.what());
     }
@@ -2764,7 +2836,11 @@ int run_manager() {
     });
     server.Post("/api/browse-model-file", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
-        try { json_response(response, browse_models_directory("", true, state.native_window ? state.native_window() : nullptr)); }
+        try {
+            const auto input = request.body.empty() ? json::object() : json::parse(request.body);
+            const bool template_file = input.value("kind", std::string()) == "template";
+            json_response(response, browse_models_directory("", true, state.native_window ? state.native_window() : nullptr, template_file));
+        }
         catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
 #if defined(_WIN32)
@@ -2901,7 +2977,215 @@ int run_manager() {
     server.Get("/api/downloads", [&](const auto & request, auto & response) { download_action("list", request, response); });
     server.Post("/api/downloads", [&](const auto & request, auto & response) { download_action("add", request, response); });
     for (const std::string action : {"search", "catalog"}) server.Get("/api/downloads/" + action, [&, action](const auto & request, auto & response) { download_action(action, request, response); });
-    for (const std::string action : {"pause", "resume"}) server.Post("/api/downloads/" + action, [&, action](const auto & request, auto & response) { download_action(action, request, response); });
+    for (const std::string action : {"pause", "resume", "remove"}) server.Post("/api/downloads/" + action, [&, action](const auto & request, auto & response) { download_action(action, request, response); });
+    server.Get("/api/downloads/settings", [&](const auto & request, auto & response) { download_action("settings", request, response); });
+    server.Post("/api/downloads/settings", [&](const auto & request, auto & response) { download_action("set-settings", request, response); });
+    // The account token goes in, but never comes back out.
+    server.Post("/api/downloads/account", [&](const auto & request, auto & response) { download_action("connect", request, response); });
+    server.Delete("/api/downloads/account", [&](const auto & request, auto & response) { download_action("disconnect", request, response); });
+
+    server.Get("/api/model-folders", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        std::vector<std::string> folders;
+        json library;
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            folders = model_folders(state.router);
+            library = state.library;
+        }
+        json rows = json::array();
+        for (size_t i = 0; i < folders.size(); ++i) {
+            int count = 0;
+            uint64_t bytes = 0;
+            for (const auto & model : library) {
+                if (!path_inside(model.value("path", std::string()), folders[i])) continue;
+                ++count;
+                bytes += model.value("size_bytes", uint64_t(0));
+            }
+            std::error_code error;
+            const bool exists = std::filesystem::is_directory(native_path(folders[i]), error);
+            rows.push_back({{"path", folders[i]}, {"primary", i == 0}, {"exists", exists && !error}, {"models", count}, {"size_bytes", bytes}});
+        }
+        json_response(response, {{"folders", rows}});
+    });
+    server.Post("/api/model-folders", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            std::lock_guard<std::mutex> operation(state.operation_mutex);
+            const auto input = json::parse(request.body);
+            const auto requested = input.value("path", std::string());
+            std::error_code error;
+            if (requested.empty() || !std::filesystem::is_directory(native_path(requested), error) || error) throw std::runtime_error("Choose a folder that exists.");
+            const auto folder = utf8_path(std::filesystem::weakly_canonical(native_path(requested)));
+            const auto discovered = scan_model_directory(folder);
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                const router_config previous = state.router;
+                router_config next = previous;
+                for (const auto & existing : model_folders(next)) {
+                    if (path_key(existing) == path_key(folder)) throw std::runtime_error("This folder is already in the list.");
+                }
+                if (next.model_directory.empty()) next.model_directory = folder;
+                else next.extra_model_directories.push_back(folder);
+                validate_router_config(next);
+                state.router = next;
+                ++state.revision;
+                try { save_config_locked(state); }
+                catch (...) { state.router = previous; --state.revision; throw; }
+                merge_library_locked(state, discovered);
+                write_preset_locked(state);
+                state.applied_router.model_directory = state.router.model_directory;
+                state.applied_router.extra_model_directories = state.router.extra_model_directories;
+                ++state.catalog_revision;
+                state.catalog_reload_pending = true;
+            }
+            publish_model_directory(state);
+            json_response(response, {{"ok", true}, {"path", folder}, {"models", discovered.size()}});
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    // Stops scanning a folder and takes its models out of the library; the files stay on the drive.
+    server.Delete("/api/model-folders", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            std::lock_guard<std::mutex> operation(state.operation_mutex);
+            if (state.active_requests > 0) { json_response(response, {{"error", "Wait for active requests to finish before removing a model folder."}}, 409); return; }
+            const auto folder = request.get_param_value("path");
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                const router_config previous_router = state.router;
+                const auto previous_library = state.library;
+                const auto previous_application = state.application;
+                router_config next = previous_router;
+                if (!folder.empty() && next.model_directory == folder) {
+                    next.model_directory = next.extra_model_directories.empty() ? std::string() : next.extra_model_directories.front();
+                    if (!next.extra_model_directories.empty()) next.extra_model_directories.erase(next.extra_model_directories.begin());
+                } else {
+                    const auto found = std::find(next.extra_model_directories.begin(), next.extra_model_directories.end(), folder);
+                    if (folder.empty() || found == next.extra_model_directories.end()) throw std::runtime_error("This folder is not in the list.");
+                    next.extra_model_directories.erase(found);
+                }
+                const auto remaining = model_folders(next);
+                std::vector<std::string> dropped;
+                state.library.erase(std::remove_if(state.library.begin(), state.library.end(), [&](const json & model) {
+                    const auto path = model.value("path", std::string());
+                    if (!path_inside(path, folder)) return false;
+                    if (std::any_of(remaining.begin(), remaining.end(), [&](const std::string & other) { return path_inside(path, other); })) return false;
+                    dropped.push_back(model["id"].get<std::string>());
+                    return true;
+                }), state.library.end());
+                auto is_dropped = [&](const std::string & id) { return !id.empty() && std::find(dropped.begin(), dropped.end(), id) != dropped.end(); };
+                for (const char * field : {"default_model", "last_loaded_model"}) {
+                    if (is_dropped(state.application.value(field, std::string()))) state.application[field] = "";
+                }
+                if (is_dropped(next.background_model)) next.background_model.clear();
+                state.router = next;
+                ++state.revision;
+                try {
+                    write_preset_locked(state);
+                    save_config_locked(state);
+                    ++state.catalog_revision;
+                } catch (...) {
+                    state.router = previous_router;
+                    state.library = previous_library;
+                    state.application = previous_application;
+                    --state.revision;
+                    write_preset_locked(state);
+                    throw;
+                }
+                state.applied_router.model_directory = state.router.model_directory;
+                state.applied_router.extra_model_directories = state.router.extra_model_directories;
+                state.catalog_reload_pending = true;
+            }
+            publish_model_directory(state);
+            json_response(response, {{"ok", true}});
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    // How the drive is used: models, saved prompts and free space.
+    server.Get("/api/storage", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            json library;
+            std::string anchor;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                library = state.library;
+                const auto folders = model_folders(state.router);
+                anchor = folders.empty() ? std::string() : folders.front();
+            }
+            uint64_t models = 0;
+            int count = 0;
+            for (const auto & model : library) {
+                if (!model_files_present(model)) continue;
+                models += model.value("size_bytes", uint64_t(0));
+                ++count;
+            }
+            const auto cache = prompt_disk_usage(state.data_directory / "prompt-cache", false);
+            std::error_code error;
+            auto where = anchor.empty() ? state.data_directory : native_path(anchor);
+            if (!std::filesystem::exists(where, error)) where = state.data_directory;
+            error.clear();
+            const auto space = std::filesystem::space(where, error);
+            const json drive = error ? json(nullptr) : json{{"path", utf8_path(where.root_path())}, {"capacity_bytes", space.capacity}, {"free_bytes", space.available}};
+            json_response(response, {{"models_bytes", models}, {"models", count}, {"prompt_cache_bytes", cache["used_mib"].get<uint64_t>() << 20},
+                {"prompt_cache_entries", cache["entries"]}, {"conversations_bytes", nullptr}, {"drive", drive}});
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 500); }
+    });
+    server.Get("/api/model-template", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto id = request.get_param_value("model");
+            std::string path, custom;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & entry) { return entry["id"] == id; });
+                if (model == state.library.end()) throw std::runtime_error("Model not found.");
+                path = (*model)["path"].get<std::string>();
+                custom = profile_from_json(recipe_locked(state, id), state.default_profile).chat_template_file;
+            }
+            if (!custom.empty()) {
+                std::ifstream input(native_path(custom), std::ios::binary);
+                if (!input) throw std::runtime_error("Cannot read the chat template file.");
+                std::string text;
+                text.resize(1 << 20);
+                input.read(text.data(), static_cast<std::streamsize>(text.size()));
+                text.resize(static_cast<size_t>(input.gcount()));
+                json_response(response, {{"source", "file"}, {"path", custom}, {"template", text}});
+                return;
+            }
+            json_response(response, {{"source", "model"}, {"path", ""}, {"template", sparkmoe::model_chat_template(native_path(path))}});
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    // Shows a model file or a model folder in File Explorer. Only paths that Spark Edge already knows are allowed.
+    server.Post("/api/reveal", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto target = json::parse(request.body).value("path", std::string());
+            const auto key = path_key(target);
+            bool known = false, folder = false;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                for (const auto & model : state.library) {
+                    if (path_key(model.value("path", std::string())) == key) known = true;
+                    for (const auto & file : model.value("files", json::array())) if (file.is_string() && path_key(file.get<std::string>()) == key) known = true;
+                }
+                for (const auto & existing : model_folders(state.router)) if (path_key(existing) == key) known = folder = true;
+            }
+            if (!known && path_key(downloads.dispatch("settings", json::object())["directory"].get<std::string>()) == key) known = folder = true;
+            if (!known && path_key(utf8_path(state.data_directory / "prompt-cache")) == key) known = folder = true;
+            if (target.empty() || !known) throw std::runtime_error("Spark Edge can show only model files and model folders.");
+            std::error_code error;
+            if (!std::filesystem::exists(native_path(target), error)) throw std::runtime_error("The file or folder is no longer on the drive.");
+            bool opened = false;
+#if defined(_WIN32)
+            if (!std::getenv("SPARKMOE_NO_BROWSER")) {
+                const std::wstring path = utf8_to_wide(utf8_path(native_path(target)));
+                const std::wstring parameters = folder ? L"\"" + path + L"\"" : L"/select,\"" + path + L"\"";
+                opened = reinterpret_cast<intptr_t>(ShellExecuteW(nullptr, L"open", L"explorer.exe", parameters.c_str(), nullptr, SW_SHOWNORMAL)) > 32;
+            }
+#endif
+            json_response(response, {{"ok", true}, {"opened", opened}});
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
     auto connection_action = [&](const std::string & action, const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
@@ -2997,9 +3281,9 @@ int run_manager() {
         if (!authorize(request, response)) return;
         try {
             if (request.get_param_value("rescan") == "1") {
-                std::string directory;
-                { std::lock_guard<std::mutex> lock(state.mutex); directory = state.router.model_directory; }
-                const auto discovered = scan_model_directory(directory);
+                std::vector<std::string> directory;
+                { std::lock_guard<std::mutex> lock(state.mutex); directory = model_folders(state.router); }
+                const auto discovered = scan_model_folders(directory);
                 std::lock_guard<std::mutex> operation(state.operation_mutex);
                 refresh_model_directory(state, directory, discovered);
                 publish_model_directory(state);
@@ -3543,12 +3827,12 @@ int run_manager() {
         while (!watcher_wakeup.wait_for(wait, std::chrono::seconds(1), [&]() { return stop_watcher; })) {
             wait.unlock();
             try {
-                std::string next_directory;
-                { std::lock_guard<std::mutex> lock(state.mutex); next_directory = state.router.model_directory; }
-                auto files = sparkmoe::model_directory_snapshot(native_path(next_directory));
+                std::vector<std::string> next_directory;
+                { std::lock_guard<std::mutex> lock(state.mutex); next_directory = model_folders(state.router); }
+                auto files = model_folders_snapshot(next_directory);
                 // Wait for two identical snapshots before inspecting a file being copied.
                 const bool changed = files == previous && (directory != next_directory || indexed != files);
-                const auto discovered = changed ? scan_model_directory(next_directory) : json::array();
+                const auto discovered = changed ? scan_model_folders(next_directory) : json::array();
                 std::unique_lock<std::mutex> operation(state.operation_mutex, std::try_to_lock);
                 if (operation.owns_lock()) {
                     if (changed) {

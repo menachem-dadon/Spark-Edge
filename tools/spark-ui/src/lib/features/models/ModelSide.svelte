@@ -1,0 +1,176 @@
+<script lang="ts">
+	import type { LibraryModel, ModelMetrics, ModelProfileState, RuntimeModel, RuntimeStatus } from '$lib/api/types';
+	import Button from '$lib/design-system/components/Button.svelte';
+	import Hive from '$lib/design-system/components/Hive.svelte';
+	import Icon from '$lib/design-system/components/Icon.svelte';
+	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
+	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
+	import { formatBytes, formatNumber, formatRate } from '$lib/format';
+	import { localeInfo } from '$lib/i18n';
+	import { loadFraction } from '$lib/state/engine';
+	import { useI18n } from '$lib/state/ui-scope';
+	import { gib, isLoaded, isMoe, libraryFit, loadSteps, speedOf, type Fit, type LoadStep } from './model-info';
+	import { contextLabel } from './profile';
+
+	interface Props {
+		model: LibraryModel;
+		runtime: RuntimeModel | undefined;
+		status: RuntimeStatus | 'failed';
+		metrics: ModelMetrics | undefined;
+		settings: ModelProfileState | null;
+		memoryBytes: number;
+		engine: string;
+		// When this page saw the load start and end, to say how long it took.
+		loadStartedAt: number;
+		loadedAt: number;
+		loadSeconds: number;
+		onCancel: () => void;
+		onLoad: () => void;
+		onUnload: () => void;
+	}
+
+	let { model, runtime, status, metrics, settings, memoryBytes, engine, loadStartedAt, loadedAt, loadSeconds, onCancel, onLoad, onUnload }: Props = $props();
+	const i18n = useI18n();
+	const MIB = 1024 * 1024;
+
+	const loaded = $derived(isLoaded(status));
+	const moe = $derived(isMoe(model));
+	const progress = $derived(runtime?.status.progress);
+	const fraction = $derived(loadFraction(progress));
+	const steps = $derived(loadSteps(progress, moe));
+	const stepText: Record<LoadStep, 'step.metadata' | 'step.allocate' | 'step.weights' | 'step.experts' | 'step.extras' | 'step.warmup'> = {
+		metadata: 'step.metadata',
+		allocate: 'step.allocate',
+		weights: 'step.weights',
+		experts: 'step.experts',
+		extras: 'step.extras',
+		warmup: 'step.warmup'
+	};
+
+	// The time left, from the share loaded so far and the time it took.
+	let now = $state(Date.now());
+	$effect(() => {
+		if (status !== 'loading') return;
+		const timer = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(timer);
+	});
+	const eta = $derived.by(() => {
+		if (!loadStartedAt || fraction < 0.05 || fraction >= 1) return '';
+		const seconds = Math.max(1, Math.round((((now - loadStartedAt) / 1000) * (1 - fraction)) / fraction));
+		return i18n.t('side.eta', { time: seconds >= 60 ? i18n.t('downloads.minutes', { count: Math.ceil(seconds / 60) }) : i18n.t('downloads.seconds', { count: seconds }) });
+	});
+
+	const fit = $derived(libraryFit(model, memoryBytes, settings?.recommendation));
+	const vramBytes = $derived((settings?.profile.gpu_expert_cache_mib ?? 0) * MIB);
+	const verdictTitle: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
+	const verdictText: Record<Fit, 'side.verdictOk' | 'side.verdictTight' | 'side.verdictSsd' | 'side.verdictSlow'> = { ok: 'side.verdictOk', tight: 'side.verdictTight', ssd: 'side.verdictSsd', slow: 'side.verdictSlow' };
+	const verdictIcon = { ok: 'check', tight: 'alert', ssd: 'bolt', slow: 'alert' } as const;
+
+	const context = $derived(settings?.applied_profile?.ctx_size ?? settings?.recommendation.ctx_size ?? 0);
+	const paging = $derived(metrics?.paging);
+	const speed = $derived(speedOf(metrics));
+	let whyOpen = $state(false);
+
+	const loadedText = $derived.by(() => {
+		if (!loadedAt) return '';
+		const tag = localeInfo[i18n.locale].tag;
+		const time = new Intl.DateTimeFormat(tag, { hour: '2-digit', minute: '2-digit' }).format(new Date(loadedAt));
+		return loadSeconds > 0 ? i18n.t('side.loadedValue', { time, seconds: formatNumber(i18n.locale, loadSeconds) }) : i18n.t('downloads.today', { time });
+	});
+</script>
+
+<div class="side">
+	{#if status === 'loading'}
+		<div class="card loading" aria-live="polite">
+			<h3>{i18n.t('side.loading')}</h3>
+			<Hive rings={2} size={12} gap={2.2} width={150} height={132} lit={fraction} />
+			<ol class="stages">
+				{#each steps as step (step.step)}
+					<li class={step.state}><span class="st"><Icon name="check" /></span>{i18n.t(stepText[step.step])}<span class="pct">{step.percent !== undefined ? `${step.percent}%` : ''}</span></li>
+				{/each}
+			</ol>
+			<div class="progress" role="progressbar" aria-label={i18n.t('side.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}><i style:width="{fraction * 100}%"></i></div>
+			<div class="prog-meta"><span>{Math.round(fraction * 100)}%</span><span>{eta}</span></div>
+			<Button block class="cancel" onclick={onCancel}>{i18n.t('common.cancel')}</Button>
+		</div>
+	{/if}
+
+	<div class="card fit-card">
+		<h3>{i18n.t('side.fit')}</h3>
+		<div class="tier lg" aria-hidden="true">
+			{#if vramBytes > 0}<span class="vram" style:flex={gib(vramBytes)}></span>{/if}
+			<span class="ram" style:flex={gib(fit.ramBytes)}></span>
+			{#if fit.driveBytes > 0}<span class="ssd" style:flex={gib(fit.driveBytes)}></span>{/if}
+			{#if fit.freeBytes > 0}<span style:flex={gib(fit.freeBytes)}></span>{/if}
+		</div>
+		<div class="legend">
+			<div><span class="sw vram"></span>{i18n.t('side.vram')}<span class="v">{formatBytes(i18n.locale, vramBytes)}</span></div>
+			<div><span class="sw ram"></span>{i18n.t('side.ram')}<span class="v">{formatBytes(i18n.locale, fit.ramBytes)}</span></div>
+			<div><span class="sw ssd"></span>{i18n.t('side.ssd')}<span class="v">{formatBytes(i18n.locale, fit.driveBytes)}</span></div>
+		</div>
+		<div class="verdict"><Icon name={verdictIcon[fit.fit]} /><div><b>{i18n.t(verdictTitle[fit.fit])}.</b> {i18n.t(verdictText[fit.fit])}</div></div>
+		<p class="muted basis">{i18n.t(settings?.recommendation.memory_source === 'measured' ? 'side.measured' : 'side.estimated')}</p>
+	</div>
+
+	<div class="card">
+		{#if loaded}
+			<h3><span class="live-dot"></span>{i18n.t('side.loaded')}</h3>
+			<div class="kv">
+				{#if loadedText}<div><span class="k">{i18n.t('side.loadedAt')}</span><span>{loadedText}</span></div>{/if}
+				{#if context}<div><span class="k">{i18n.t('row.context')}</span><span><bdi>{contextLabel(context)}</bdi></span></div>{/if}
+				{#if speed}<div><span class="k">{i18n.t('side.speedRow')}</span><span>{i18n.t('side.speedValue', { speed: formatNumber(i18n.locale, speed) })}</span></div>{/if}
+				{#if paging?.enabled}
+					<LevelGate min="advanced"><div><span class="k">{i18n.t('side.cacheRow')}</span><span><bdi>{formatBytes(i18n.locale, paging.cache_committed_bytes)}</bdi> · {i18n.t('side.hits', { hits: Math.round(paging.cache_hit_rate * 100) })}</span></div></LevelGate>
+				{/if}
+				{#if engine}<LevelGate min="advanced"><div><span class="k">{i18n.t('side.engineRow')}</span><span><bdi>{engine}</bdi></span></div></LevelGate>{/if}
+			</div>
+			<LinkButton class="why-btn" iconEnd="down" aria-expanded={whyOpen} aria-controls="why-box" onclick={() => (whyOpen = !whyOpen)}>{i18n.t('side.why')}</LinkButton>
+			{#if whyOpen}
+				<div class="why" id="why-box">
+					{#if moe && paging?.enabled}
+						{i18n.t('side.whyText', { miss: Math.round((1 - paging.cache_hit_rate) * 100), rate: formatRate(i18n.locale, metrics?.drive_bytes_per_second ?? 0) })}
+					{:else}
+						{i18n.t('side.whyDense')}
+					{/if}
+				</div>
+			{/if}
+			<div class="mrow-actions start"><Button size="sm" icon="power" onclick={onUnload}>{i18n.t('side.unload')}</Button></div>
+		{:else}
+			<h3>{i18n.t(status === 'failed' ? 'side.failed' : status === 'loading' ? 'model.statusLoading' : 'side.notLoaded')}</h3>
+			<p class="muted off">{i18n.t('side.offBody')}</p>
+			{#if status !== 'loading'}
+				<div class="mrow-actions start"><Button size="sm" icon="power" disabled={!model.available} onclick={onLoad}>{i18n.t('side.loadNow')}</Button></div>
+			{/if}
+		{/if}
+	</div>
+</div>
+
+<style>
+	.side { position: sticky; top: 0; display: grid; gap: 16px; }
+	.loading :global(.hive) { display: block; margin: 2px auto 14px; }
+	.loading :global(.cancel) { margin-top: 14px; }
+	.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; font-size: 13px; }
+	.stages li { display: flex; align-items: center; gap: 10px; color: var(--text-2); }
+	.stages .st { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--border); display: grid; place-items: center; flex: none; }
+	.stages .st :global(svg.i) { width: 12px; height: 12px; stroke-width: 2.5; display: none; }
+	.stages li.done { color: var(--text); }
+	.stages li.done .st { background: var(--success); border-color: var(--success); color: var(--surface); }
+	.stages li.done .st :global(svg.i) { display: block; }
+	.stages li.now { color: var(--text); font-weight: 600; }
+	.stages li.now .st { border-color: var(--accent); border-top-color: transparent; animation: spin .9s linear infinite; }
+	.stages li .pct { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--text-2); font-weight: 400; }
+	@keyframes spin { to { rotate: 360deg; } }
+	.legend { display: grid; gap: 8px; margin-top: 14px; font-size: 13px; }
+	.legend > div { display: flex; align-items: center; gap: 8px; }
+	.legend .v { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--text-2); }
+	.verdict { display: flex; gap: 10px; padding: 12px; border-radius: 12px; background: var(--brand-soft); margin-top: 14px; font-size: 13px; line-height: 1.65; }
+	.verdict :global(svg.i) { color: var(--brand); margin-top: 2px; flex: none; }
+	.basis { font-size: 12px; margin: 10px 0 0; }
+	.kv { display: grid; gap: 8px; font-size: 13px; }
+	.kv div { display: flex; justify-content: space-between; gap: 12px; }
+	.k { color: var(--text-2); }
+	.card :global(.why-btn) { margin-top: 12px; }
+	.why { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--layer); border: 1px solid var(--border); font-size: 13px; line-height: 1.7; }
+	.start { justify-content: flex-start; margin-top: 14px; }
+	.off { font-size: 13px; line-height: 1.65; margin: 0; }
+</style>

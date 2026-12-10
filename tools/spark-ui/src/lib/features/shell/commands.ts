@@ -35,6 +35,8 @@ export interface CommandContext {
 	copyApiUrl(): void;
 	downloadDiagnostics(): void;
 	restartServer(): void;
+	// Loads the model again with its saved settings.
+	reloadModel(id: string): void;
 	soon(label: string, wave: string): void;
 }
 
@@ -82,7 +84,7 @@ export function buildCommands(ctx: CommandContext): Command[] {
 	if (loaded) {
 		const name = ctx.library.find((model) => model.id === loaded.id)?.display_name ?? loaded.id;
 		const label = t('cmd.reload', { model: name });
-		commands.push({ id: 'reload', group: 'actions', icon: 'power', label, soon: 'UI-3', run: () => ctx.soon(label, 'UI-3') });
+		commands.push({ id: 'reload', group: 'actions', icon: 'power', label, run: () => ctx.reloadModel(loaded.id) });
 	}
 	commands.push(
 		{ id: 'theme-dark', group: 'actions', icon: 'moon', label: t('cmd.dark'), run: () => ctx.setTheme('dark') },

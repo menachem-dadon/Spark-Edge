@@ -1,5 +1,13 @@
 <script lang="ts">
-	import PlaceholderPage from '$lib/features/shell/PlaceholderPage.svelte';
+	import { page } from '$app/state';
+	import ModelPage from '$lib/features/models/ModelPage.svelte';
+	import ModelsScreen from '$lib/features/models/ModelsScreen.svelte';
 </script>
 
-<PlaceholderPage heading="screen.models" sub="screen.modelsSub" wave="UI-3" />
+{#if page.params.id}
+	{#key page.params.id}
+		<ModelPage id={page.params.id} />
+	{/key}
+{:else}
+	<ModelsScreen tab="library" />
+{/if}

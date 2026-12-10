@@ -1,0 +1,139 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import type { LibraryModel, ModelMetrics, RuntimeStatus } from '$lib/api/types';
+	import Button from '$lib/design-system/components/Button.svelte';
+	import Icon from '$lib/design-system/components/Icon.svelte';
+	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
+	import Menu from '$lib/design-system/components/Menu.svelte';
+	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
+	import MenuSeparator from '$lib/design-system/components/MenuSeparator.svelte';
+	import { formatBytes, formatNumber } from '$lib/format';
+	import { useI18n } from '$lib/state/ui-scope';
+	import type { ModelActions } from './actions.svelte';
+	import { capabilitiesOf, gib, initialOf, isLoaded, libraryFit, paramsOf, quantOf, speedOf, type Fit } from './model-info';
+
+	interface Props {
+		model: LibraryModel;
+		status: RuntimeStatus | 'failed';
+		metrics?: ModelMetrics;
+		memoryBytes: number;
+		// The background model that writes chat titles.
+		helper: boolean;
+		view: 'list' | 'grid';
+		actions: ModelActions;
+		onRename: (model: LibraryModel) => void;
+	}
+
+	let { model, status, metrics, memoryBytes, helper, view, actions, onRename }: Props = $props();
+	const i18n = useI18n();
+
+	const href = $derived(`#/models/${encodeURIComponent(model.id)}`);
+	const loaded = $derived(isLoaded(status));
+	const params = $derived(paramsOf(model));
+	const caps = $derived(capabilitiesOf(model));
+	const quant = $derived(quantOf(model.path));
+	const fit = $derived(libraryFit(model, memoryBytes));
+	const speed = $derived(loaded ? speedOf(metrics) : undefined);
+	const fitText: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
+	const fitClass: Record<Fit, string> = { ok: 'fit-ok', tight: 'fit-tight', ssd: 'fit-ssd', slow: 'fit-tight' };
+	const fitIcon = { ok: 'check', tight: 'alert', ssd: 'bolt', slow: 'alert' } as const;
+	const label = $derived(speed ? i18n.t('model.fitSpeed', { fit: i18n.t(fitText[fit.fit]), speed: formatNumber(i18n.locale, speed) }) : i18n.t(fitText[fit.fit]));
+</script>
+
+<div class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id}>
+	<span class={['hex-tile', loaded && 'live']} aria-hidden="true">{initialOf(model.display_name)}</span>
+	<div class="who">
+		<div class="mname">
+			{#if model.missing}<bdi>{model.display_name}</bdi>{:else}<a class="row-link" {href}><bdi>{model.display_name}</bdi></a>{/if}
+			{#if helper}<LevelGate min="advanced"><span class="pill pill-helper">{i18n.t('model.helper')}</span></LevelGate>{/if}
+		</div>
+		<div class="mtags">
+			{#if params.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}
+			{#if quant}<span class="tag ltr">{quant}</span>{/if}
+			<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
+		</div>
+	</div>
+	<div class="caps">
+		{#if caps.vision}<span class="cap" title={i18n.t('model.capVision')}><Icon name="eye" /><span class="sr-only">{i18n.t('model.capVision')}</span></span>{/if}
+		{#if caps.tools}<span class="cap" title={i18n.t('model.capTools')}><Icon name="tool" /><span class="sr-only">{i18n.t('model.capTools')}</span></span>{/if}
+		{#if caps.reasoning}<span class="cap" title={i18n.t('model.capReasoning')}><Icon name="brain" /><span class="sr-only">{i18n.t('model.capReasoning')}</span></span>{/if}
+		{#if caps.mtp}<LevelGate min="advanced"><span class="cap" title={i18n.t('model.capMtp')}><Icon name="bolt" /><span class="sr-only">{i18n.t('model.capMtp')}</span></span></LevelGate>{/if}
+	</div>
+	<div class="fit">
+		{#if model.missing}
+			<span class="muted note">{i18n.t('model.fileMissing')}</span>
+		{:else if !model.available && model.error}
+			<span class="muted note">{i18n.t('model.fileBroken', { error: model.error })}</span>
+		{:else}
+			<div class="tier" aria-hidden="true">
+				<span class="ram" style:flex={gib(fit.ramBytes)}></span>
+				{#if fit.driveBytes > 0}<span class="ssd" style:flex={gib(fit.driveBytes)}></span>{/if}
+				{#if fit.freeBytes > 0}<span style:flex={gib(fit.freeBytes)}></span>{/if}
+			</div>
+			<span class={['fit-label', fitClass[fit.fit]]}><Icon name={fitIcon[fit.fit]} />{label}</span>
+		{/if}
+	</div>
+	<span class="state">
+		{#if model.missing}
+			<span class="pill pill-miss"><Icon name="alert" />{i18n.t('model.statusMissing')}</span>
+		{:else if loaded}
+			<span class="pill pill-live"><span class="d"></span>{i18n.t('model.statusLoaded')}</span>
+		{:else if status === 'loading'}
+			<span class="pill pill-info"><span class="d"></span>{i18n.t('model.statusLoading')}</span>
+		{:else if status === 'failed'}
+			<span class="pill pill-miss"><Icon name="alert" />{i18n.t('model.statusFailed')}</span>
+		{:else}
+			<span class="pill pill-off">{i18n.t('model.statusOff')}</span>
+		{/if}
+	</span>
+	<div class="mrow-actions">
+		{#if model.missing}
+			<Button size="sm" icon="folder" onclick={() => void actions.locate(model)}>{i18n.t('model.locate')}</Button>
+		{:else}
+			<IconButton size="sm" icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
+			{#if loaded}
+				<Button size="sm" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('model.chat')}</Button>
+			{:else}
+				<Button size="sm" icon="power" disabled={status === 'loading' || !model.available} onclick={() => void actions.load(model)}>{i18n.t('model.load')}</Button>
+			{/if}
+		{/if}
+		<Menu label={i18n.t('model.moreFor', { model: model.display_name })}>
+			{#snippet trigger({ props })}<IconButton {...props} size="sm" icon="dots" label={i18n.t('model.more')} />{/snippet}
+			{#if !model.missing}<MenuItem icon="settings" onSelect={() => void goto(href)}>{i18n.t('model.menuPage')}</MenuItem>{/if}
+			<MenuItem icon="edit" onSelect={() => onRename(model)}>{i18n.t('model.menuRename')}</MenuItem>
+			{#if loaded}<MenuItem icon="power" onSelect={() => void actions.unload(model)}>{i18n.t('side.unload')}</MenuItem>{/if}
+			{#if !model.missing}<MenuItem icon="folder" onSelect={() => void actions.reveal(model.path)}>{i18n.t('model.menuReveal')}</MenuItem>{/if}
+			<MenuItem icon="copy" onSelect={() => void actions.copyPath(model.path)}>{i18n.t('model.menuCopyPath')}</MenuItem>
+			<MenuSeparator />
+			<MenuItem icon="trash" danger onSelect={() => void actions.remove(model)}>{i18n.t('model.menuRemove')}</MenuItem>
+		</Menu>
+	</div>
+</div>
+
+<style>
+	.mrow { position: relative; display: grid; grid-template-columns: 44px minmax(240px, 1.6fr) 128px minmax(150px, 1fr) 104px auto; align-items: center; gap: 16px; padding-block: 12px; padding-inline: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; text-align: start; width: 100%; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.mrow:hover, .mcard:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: var(--shadow-sm); }
+	/* The whole row opens the model page through its name link (one interactive target, no nested buttons). */
+	.row-link { font: inherit; color: inherit; text-align: start; text-decoration: none; }
+	.row-link::after { content: ""; position: absolute; inset: 0; border-radius: 14px; cursor: pointer; }
+	.row-link:focus-visible { outline: none; }
+	.row-link:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 2px; }
+	.caps, .mrow-actions, .mname :global(.pill) { position: relative; z-index: 1; }
+	.who { min-width: 0; }
+	.caps { display: flex; gap: 6px; }
+	.cap { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--layer); color: var(--text-2); border: 1px solid var(--border); }
+	.cap :global(svg.i) { width: 15px; height: 15px; }
+	.fit { display: grid; gap: 6px; }
+	.note { font-size: 12.5px; }
+	.pill-miss :global(svg.i) { width: 13px; height: 13px; }
+
+	/* Grid view: the same parts as a card. */
+	.mcard { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "tile who" "caps caps" "fit fit" "state actions"; gap: 12px 14px; align-items: center; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.mcard > .hex-tile { grid-area: tile; }
+	.mcard > .who { grid-area: who; }
+	.mcard > .caps { grid-area: caps; min-height: 28px; }
+	.mcard > .fit { grid-area: fit; }
+	.mcard > .state { grid-area: state; }
+	.mcard > .mrow-actions { grid-area: actions; }
+</style>

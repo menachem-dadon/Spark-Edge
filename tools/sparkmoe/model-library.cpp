@@ -88,13 +88,31 @@ library_json inspect_model(const std::filesystem::path & path) {
         result[entry] = value(arch + "." + entry);
     }
     result["split_count"] = value("split.count");
-    uint64_t expert_bytes = 0, resident_bytes = 0, streamed_bytes = 0;
+    // A model with a next-token prediction layer can use MTP.
+    const auto nextn = value(arch + ".nextn_predict_layers");
+    result["supports_mtp"] = nextn.is_number_integer() && nextn.get<int64_t>() > 0;
+    // The chat template tells which message kinds the model knows.
+    const auto chat_template = value("tokenizer.chat_template");
+    result["has_chat_template"] = chat_template.is_string();
+    result["supports_tools"] = nullptr;
+    result["supports_reasoning"] = nullptr;
+    if (chat_template.is_string()) {
+        const auto text = chat_template.get<std::string>();
+        result["supports_tools"] = text.find("tools") != std::string::npos || text.find("tool_call") != std::string::npos;
+        result["supports_reasoning"] = text.find("<think>") != std::string::npos || text.find("enable_thinking") != std::string::npos ||
+            text.find("reasoning_content") != std::string::npos || text.find("thinking") != std::string::npos;
+    }
+    uint64_t expert_bytes = 0, resident_bytes = 0, streamed_bytes = 0, param_count = 0, expert_params = 0;
     const auto file_size = std::filesystem::file_size(path);
     for (int64_t i = 0; i < gguf_get_n_tensors(metadata.get()); ++i) {
         const std::string name = gguf_get_tensor_name(metadata.get(), i);
         const uint64_t end = gguf_get_data_offset(metadata.get()) + gguf_get_tensor_offset(metadata.get(), i) + gguf_get_tensor_size(metadata.get(), i);
         if (end > file_size) throw std::runtime_error("The model file is incomplete. Download it again or resume the download.");
-        if (name.find("_exps.") != std::string::npos) expert_bytes += gguf_get_tensor_size(metadata.get(), i);
+        const auto type = gguf_get_tensor_type(metadata.get(), i);
+        const size_t type_size = type >= 0 && type < GGML_TYPE_COUNT ? ggml_type_size(type) : 0;
+        const uint64_t count = type_size ? gguf_get_tensor_size(metadata.get(), i) / type_size * uint64_t(ggml_blck_size(type)) : 0;
+        param_count += count;
+        if (name.find("_exps.") != std::string::npos) { expert_bytes += gguf_get_tensor_size(metadata.get(), i); expert_params += count; }
         // qwen4exp reads the rows of this table from disk through a small cache; discover_models checks the architecture
         else if (name == "per_layer_token_embd.weight") streamed_bytes += gguf_get_tensor_size(metadata.get(), i);
         else resident_bytes += gguf_get_tensor_size(metadata.get(), i);
@@ -102,10 +120,18 @@ library_json inspect_model(const std::filesystem::path & path) {
     result["expert_bytes"] = expert_bytes;
     result["resident_bytes"] = resident_bytes;
     result["streamed_bytes"] = streamed_bytes;
-    result["supports_reasoning"] = nullptr;
-    result["supports_tools"] = nullptr;
-    result["supports_mtp"] = false;
+    result["params"] = param_count;
+    result["expert_params"] = expert_params;
     return result;
+}
+
+std::string model_chat_template(const std::filesystem::path & path) {
+    const gguf_init_params params{true, nullptr};
+    std::unique_ptr<gguf_context, decltype(&gguf_free)> metadata(gguf_init_from_file(path.u8string().c_str(), params), gguf_free);
+    if (!metadata) throw std::runtime_error("Cannot read model metadata. Check that every model file is complete.");
+    const int64_t id = gguf_find_key(metadata.get(), "tokenizer.chat_template");
+    if (id < 0 || gguf_get_kv_type(metadata.get(), id) != GGUF_TYPE_STRING) return {};
+    return gguf_get_val_str(metadata.get(), id);
 }
 
 model_files model_directory_snapshot(const std::filesystem::path & path) {
@@ -175,6 +201,8 @@ library_json discover_models(const std::filesystem::path & source) {
                 uint64_t resident = metadata["resident_bytes"].get<uint64_t>();
                 uint64_t expert = metadata["expert_bytes"].get<uint64_t>();
                 uint64_t streamed = metadata["streamed_bytes"].get<uint64_t>();
+                uint64_t params = metadata["params"].get<uint64_t>();
+                uint64_t expert_params = metadata["expert_params"].get<uint64_t>();
                 for (int part = 2; part <= count; ++part) {
                     char suffix[32];
                     std::snprintf(suffix, sizeof(suffix), "-%05d-of-%05d.gguf", part, count);
@@ -184,12 +212,16 @@ library_json discover_models(const std::filesystem::path & source) {
                     resident += part_metadata["resident_bytes"].get<uint64_t>();
                     expert += part_metadata["expert_bytes"].get<uint64_t>();
                     streamed += part_metadata["streamed_bytes"].get<uint64_t>();
+                    params += part_metadata["params"].get<uint64_t>();
+                    expert_params += part_metadata["expert_params"].get<uint64_t>();
                     bytes += std::filesystem::file_size(file);
                     entry["files"].push_back(file.u8string());
                 }
                 metadata["resident_bytes"] = resident;
                 metadata["expert_bytes"] = expert;
                 metadata["streamed_bytes"] = streamed;
+                metadata["params"] = params;
+                metadata["expert_params"] = expert_params;
                 entry["size_bytes"] = bytes;
             }
             // only qwen4exp streams the per-layer embedding table, other models keep it with the resident weights
@@ -200,6 +232,15 @@ library_json discover_models(const std::filesystem::path & source) {
             if (!projector.empty()) {
                 metadata["resident_bytes"] = metadata["resident_bytes"].get<uint64_t>() + std::filesystem::file_size(std::filesystem::u8path(projector));
             }
+            // Parameters used for each token: the shared ones and the share of the experts a token uses.
+            const auto experts = metadata.value("expert_count", library_json(nullptr));
+            const auto used = metadata.value("expert_used_count", library_json(nullptr));
+            uint64_t active = metadata["params"].get<uint64_t>();
+            if (experts.is_number_integer() && used.is_number_integer() && experts.get<int64_t>() > 0) {
+                const uint64_t expert_params = metadata["expert_params"].get<uint64_t>();
+                active = active - expert_params + expert_params / uint64_t(experts.get<int64_t>()) * uint64_t(std::max<int64_t>(0, used.get<int64_t>()));
+            }
+            metadata["active_params"] = active;
             entry["metadata"] = std::move(metadata);
         }
         catch (const std::exception & error) { entry["metadata"] = library_json::object(); entry["error"] = error.what(); entry["available"] = false; }

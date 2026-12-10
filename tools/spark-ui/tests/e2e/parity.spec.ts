@@ -1,6 +1,7 @@
 // Compares the computed style of each component with the approved prototype (docs/ui-prototype/index.html).
 // The prototype markup is added to the prototype page, so its own CSS styles it. The same values must come out in the gallery.
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { compareFrame, normalize, readFrame, type FrameCase } from './compare';
 import { frame, openApp, openGallery } from './helpers';
 
 type Theme = 'light' | 'dark';
@@ -93,17 +94,6 @@ const cases: Case[] = [
 function read(el: Element, names: string[]): Record<string, string> {
 	const style = getComputedStyle(el);
 	return Object.fromEntries([...names, 'direction'].map((name) => [name, style.getPropertyValue(name).trim()]));
-}
-
-// Values that look the same but are written differently.
-function normalize(name: string, value: string | undefined, direction: string | undefined): string {
-	if (name === 'text-align' && (value === 'start' || value === 'end')) return (value === 'start') === (direction === 'ltr') ? 'left' : 'right';
-	// Column widths depend on the content. The count and the fixed first column must match.
-	if (name === 'grid-template-columns') {
-		const tracks = (value ?? '').split(/\s+/);
-		return `${tracks.length} columns, first ${tracks[0]}`;
-	}
-	return value ?? '';
 }
 
 async function prototypeStyle(page: Page, item: Case): Promise<Record<string, string>> {
@@ -240,15 +230,6 @@ for (const theme of ['light', 'dark'] as Theme[]) {
 }
 
 // The app frame: the same elements in the prototype page and in the app, measured where they live.
-interface FrameCase {
-	name: string;
-	// The element in the prototype page, and the same element in the app.
-	theirs: string;
-	ours: string;
-	props: string[];
-	pseudo?: '::before';
-}
-
 const frameCases: FrameCase[] = [
 	{ name: 'app grid', theirs: '#app', ours: '.app', props: ['display', 'grid-template-columns', 'grid-template-rows', 'min-width'] },
 	{ name: 'title bar', theirs: '.titlebar', ours: '.titlebar', props: ['height', 'display', 'align-items'] },
@@ -280,20 +261,6 @@ const paletteCases: FrameCase[] = [
 	{ name: 'palette foot', theirs: '.pal-foot', ours: '.pal-foot', props: ['padding-top', 'padding-inline-start', 'column-gap', 'border-top-width', 'border-top-color', 'font-size', 'color'] }
 ];
 
-async function readFrame(page: Page, selector: string, props: string[], pseudo?: string): Promise<Record<string, string>> {
-	return page.locator(selector).first().evaluate((el, { props, pseudo }) => {
-		const style = getComputedStyle(el, pseudo);
-		return Object.fromEntries(props.map((name) => [name, style.getPropertyValue(name).trim()]));
-	}, { props, pseudo });
-}
-
-function compareFrame(items: FrameCase[], theirs: Record<string, string>[], ours: Record<string, string>[]): string[] {
-	return items.flatMap((item, i) =>
-		item.props
-			.filter((name) => normalize(name, theirs[i]?.[name], 'rtl') !== normalize(name, ours[i]?.[name], 'rtl'))
-			.map((name) => `${item.name} ${name}: prototype "${theirs[i]?.[name]}", app "${ours[i]?.[name]}"`)
-	);
-}
 
 for (const theme of ['light', 'dark'] as Theme[]) {
 	test(`the app frame matches the prototype, ${theme} theme`, async ({ page, context }) => {

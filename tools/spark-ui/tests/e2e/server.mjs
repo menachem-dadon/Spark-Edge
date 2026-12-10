@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createModels } from './models-server.mjs';
 
 const root = resolve(fileURLToPath(new URL('../../dist', import.meta.url)));
 const prototype = fileURLToPath(new URL('../../../../docs/ui-prototype/index.html', import.meta.url));
@@ -46,11 +47,14 @@ let refuseEvents = false;
 let busy = false;
 let nextEventId = 1;
 const streams = new Set();
+const models = createModels({ live: () => live, publish: (topic) => publish(topic) });
 
 function reset() {
 	application = { revision: 1, locale: 'he' };
 	ui = { revision: 1, values: {} };
 	live = freshLive();
+	models.reset();
+	live.status.config = models.config();
 	refuseEvents = false;
 	busy = false;
 	dropStreams();
@@ -122,6 +126,13 @@ reset();
 createServer(async (req, res) => {
 	const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
 	const route = `${req.method} ${url.pathname}`;
+	if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/models/') || url.pathname.startsWith('/sparkmoe/')) {
+		if (!['GET /api/events', 'GET /api/application', 'POST /api/application', 'GET /api/ui-preferences', 'POST /api/ui-preferences', 'GET /api/status'].includes(route) && !url.pathname.startsWith('/api/test/') || route === 'POST /api/test/browse') {
+			const body = req.method === 'GET' ? {} : await readBody(req);
+			const answer = await models.handle(req.method, url, body);
+			if (answer) return send(res, answer[0], answer[1]);
+		}
+	}
 	switch (route) {
 		case 'GET /api/events':
 			return openStream(req, res);
@@ -153,7 +164,8 @@ createServer(async (req, res) => {
 			return send(res, 200, { ok: true });
 		case 'POST /api/restart':
 			if (busy) return send(res, 409, { error: 'Wait for active requests to finish before restarting the server.' });
-			live.status = { ...live.status, phase: 'starting', server_ready: false };
+			// A restart applies the saved model server settings.
+			live.status = { ...live.status, phase: 'starting', server_ready: false, pending: false };
 			publish('status');
 			setTimeout(() => {
 				live.status = { ...live.status, phase: 'ready', server_ready: true };

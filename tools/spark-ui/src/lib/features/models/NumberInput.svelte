@@ -1,0 +1,58 @@
+<script lang="ts">
+	import TextField from '$lib/design-system/components/TextField.svelte';
+	import { useI18n } from '$lib/state/ui-scope';
+
+	interface Props {
+		value: number;
+		min: number;
+		max: number;
+		// The value that means "automatic": the box shows it empty, with the word as a placeholder.
+		auto?: number;
+		// Decimals are allowed (for a probability); otherwise whole numbers only.
+		decimal?: boolean;
+		label?: string;
+		labelledby?: string;
+		describedby?: string;
+		disabled?: boolean;
+		wide?: boolean;
+		onCommit: (value: number) => void;
+	}
+
+	let { value, min, max, auto, decimal = false, label, labelledby, describedby, disabled = false, wide = false, onCommit }: Props = $props();
+	const i18n = useI18n();
+	let text = $state('');
+
+	$effect(() => {
+		text = auto !== undefined && value === auto ? '' : String(value);
+	});
+
+	// Saves on Enter or when the box loses focus. A value outside the range goes back to the saved one.
+	function commit() {
+		const trimmed = text.trim();
+		if (trimmed === '' && auto !== undefined) {
+			if (value !== auto) onCommit(auto);
+			return;
+		}
+		const parsed = Number(trimmed);
+		const valid = trimmed !== '' && Number.isFinite(parsed) && (decimal || Number.isInteger(parsed)) && parsed >= min && parsed <= max;
+		if (!valid) {
+			text = auto !== undefined && value === auto ? '' : String(value);
+			return;
+		}
+		if (parsed !== value) onCommit(parsed);
+	}
+</script>
+
+<TextField
+	variant="num"
+	class={wide ? 'wide' : undefined}
+	inputmode={decimal ? 'decimal' : 'numeric'}
+	placeholder={auto !== undefined ? i18n.t('page.auto') : undefined}
+	aria-label={label}
+	aria-labelledby={labelledby}
+	aria-describedby={describedby}
+	{disabled}
+	bind:value={text}
+	onchange={commit}
+	onkeydown={(event) => event.key === 'Enter' && commit()}
+/>

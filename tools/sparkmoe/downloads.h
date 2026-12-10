@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 #pragma once
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <string>
 #include <nlohmann/json.hpp>
 
 namespace sparkmoe {
 void https_download(const std::string & url, const std::function<void(const char *, size_t)> & consume);
+
+// The SHA-256 of a file as lowercase hex. progress gets the bytes read so far; it returns false to stop,
+// and then the result is empty.
+std::string file_sha256(const std::filesystem::path & path, const std::function<bool(uint64_t)> & progress = {});
+
+// The quantization name in a GGUF file name, such as Q4_K_M or UD-IQ4_NL, or an empty string.
+std::string quant_label(const std::string & filename);
+
+// Encrypts a secret for the current Windows user (DPAPI), and decrypts it.
+std::string protect_secret(const std::string & value);
+std::string unprotect_secret(const std::string & value);
 
 class downloads {
 public:

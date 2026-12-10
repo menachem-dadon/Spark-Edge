@@ -1,6 +1,7 @@
 <script lang="ts">
 	import 'virtual:spark-tokens.css';
 	import '$lib/design-system/styles/base.css';
+	import '$lib/design-system/styles/screens.css';
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -57,7 +58,10 @@
 	const t = (key: MessageKey, params: Params = {}) => translate(prefs.locale, key, params);
 
 	const current = $derived(areaOfRoute(page.route.id));
-	const crumb = $derived(page.route.id === '/gallery' ? t('screen.gallery') : current ? t(area(current).title) : undefined);
+	const crumb = $derived.by(() => {
+		const base = page.route.id === '/gallery' ? t('screen.gallery') : current ? t(area(current).title) : undefined;
+		return base && shell.detail ? `${base} · ${shell.detail}` : base;
+	});
 	const managerPort = $derived(live.status?.manager_port ?? ((typeof location !== 'undefined' && Number(location.port)) || 18080));
 	const apiUrl = $derived(`http://127.0.0.1:${managerPort}/v1`);
 
@@ -85,6 +89,17 @@
 		}
 	}
 
+	async function reloadModel(id: string) {
+		const name = live.library?.models.find((model) => model.id === id)?.display_name ?? id;
+		try {
+			await api.unloadModel(id);
+			await api.loadModel(id);
+			toaster.show(t('model.loadStarted', { model: name }));
+		} catch (error) {
+			toaster.show(errorText(describeError(error, prefs.locale)), { tone: 'error' });
+		}
+	}
+
 	function downloadDiagnostics() {
 		const link = document.createElement('a');
 		link.href = diagnosticsUrl;
@@ -105,6 +120,7 @@
 			copyApiUrl: () => void copyApiUrl(),
 			downloadDiagnostics,
 			restartServer: () => void restartServer(),
+			reloadModel: (id) => void reloadModel(id),
 			soon: (label, wave) => toaster.show(t('cmd.soonToast', { name: label, wave }))
 		})
 	);

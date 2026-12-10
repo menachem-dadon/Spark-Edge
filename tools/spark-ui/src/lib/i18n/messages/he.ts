@@ -1,14 +1,19 @@
 // Hebrew is the source language. Every key here must exist in en.ts too (the type check enforces it).
 // Each area of the app keeps its messages in a file of its own (he-<area>.ts), spread in here.
 import { heShell } from './he-shell';
+import { heModels } from './he-models';
+import { heSettings } from './he-settings';
 
 export const he = {
 	...heShell,
+	...heModels,
+	...heSettings,
 	'common.close': 'סגירה',
 	'common.cancel': 'ביטול',
 	'common.undo': 'ביטול',
 	'common.next': 'הבא',
 	'common.back': 'הקודם',
+	'common.save': 'שמירה',
 
 	'level.basic': 'רגיל',
 	'level.advanced': 'מתקדם',

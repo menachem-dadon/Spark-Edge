@@ -14,6 +14,8 @@ model_files model_directory_snapshot(const std::filesystem::path & path);
 bool is_draft_model(const library_json & model);
 library_json discover_models(const std::filesystem::path & path);
 library_json inspect_model(const std::filesystem::path & path);
+// The chat template stored in a GGUF file, or an empty string.
+std::string model_chat_template(const std::filesystem::path & path);
 std::string model_slug(const std::string & name);
 void atomic_write(const std::filesystem::path & path, const std::string & content, bool backup = true);
 }

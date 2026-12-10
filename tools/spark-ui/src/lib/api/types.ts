@@ -15,6 +15,7 @@ export interface ManagerStatus {
 	last_error: string;
 	configuration_warning: string;
 	power?: { on_battery: boolean; saving_on_battery: boolean; saving: boolean };
+	config?: RouterConfig;
 }
 
 export type LoadStage = 'text_model' | 'spec_model' | 'mmproj_model';
@@ -36,25 +37,39 @@ export interface RuntimeModel {
 
 export interface ModelMetadata {
 	architecture?: string | null;
+	name?: string | null;
 	expert_count?: number | null;
 	expert_used_count?: number | null;
 	context_length?: number | null;
+	block_count?: number | null;
 	expert_bytes?: number;
 	resident_bytes?: number;
 	streamed_bytes?: number;
+	// Weights counted from the tensors: all of them, the experts, and the ones each token uses.
+	params?: number;
+	expert_params?: number;
+	active_params?: number;
+	has_chat_template?: boolean;
 	supports_tools?: boolean | null;
 	supports_reasoning?: boolean | null;
+	supports_mtp?: boolean;
 }
 
 export interface LibraryModel {
 	id: string;
 	display_name: string;
 	path: string;
+	files?: string[];
 	size_bytes: number;
 	favorite: boolean;
 	available: boolean;
 	missing: boolean;
 	draft_only: boolean;
+	// The vision projector next to the model, when there is one.
+	mmproj?: string;
+	mtp_model?: string;
+	// When a request last used the model in this session (Unix milliseconds), 0 when not yet.
+	last_used?: number;
 	error?: string;
 	metadata?: ModelMetadata;
 }
@@ -65,17 +80,27 @@ export interface LibraryState {
 	catalog_revision: number;
 }
 
-export type DownloadStatus = 'queued' | 'downloading' | 'paused' | 'failed' | 'completed';
+export type DownloadStatus = 'queued' | 'downloading' | 'verifying' | 'paused' | 'failed' | 'completed';
+
+// The SHA-256 check after a download: passed, failed, skipped (turned off) or unavailable (Hugging Face lists no hash).
+export type DownloadVerify = '' | 'passed' | 'failed' | 'skipped' | 'unavailable';
 
 export interface DownloadJob {
 	id: string;
 	url: string;
 	filename: string;
+	quant?: string;
 	status: DownloadStatus;
 	downloaded_bytes: number;
 	total_bytes: number;
+	verified_bytes?: number;
+	bytes_per_second?: number;
+	verify?: DownloadVerify;
 	error: string;
 	path: string;
+	// Unix seconds.
+	created_at?: number;
+	completed_at?: number | null;
 }
 
 export interface DownloadsState {
@@ -124,3 +149,171 @@ export interface ApplicationSettings {
 }
 
 export type ApplicationPatch = Partial<Omit<ApplicationSettings, 'revision'>> & { revision: number };
+
+// GET /api/model-profile: the saved settings of one model, and the plan the manager works out for them.
+export type PagingMode = 'auto' | 'explicit' | 'os' | 'off';
+export type ReasoningLevel = 'default' | 'off' | 'low' | 'medium' | 'high' | 'max';
+
+export interface ModelProfile {
+	context_mode: 'auto' | 'manual';
+	memory_mode: 'auto' | 'manual';
+	gpu_layers: number;
+	gpu_expert_cache_mib: number;
+	worker_engine: string;
+	mode: PagingMode;
+	cache: number;
+	ple_cache_mib: number;
+	slots: number;
+	io_threads: number;
+	io_mode: 'buffered' | 'direct';
+	cache_policy: 'hybrid' | 'lru';
+	overlap: 'on' | 'off';
+	prefetch: 'off' | 'temporal';
+	dense_residency: 'auto' | 'mmap' | 'resident' | 'locked';
+	paged_layers: number;
+	inference_threads: number;
+	cpu_repack: 'auto' | 'on' | 'off';
+	ctx_size: number;
+	batch_size: number;
+	ubatch_size: number;
+	parallel: number;
+	ctx_checkpoints: number;
+	cache_ram_mib: number;
+	cache_reuse: number;
+	cache_type_k: string;
+	cache_type_v: string;
+	context_shift: boolean;
+	reasoning: ReasoningLevel;
+	speculative_types: string;
+	mtp_enabled: boolean;
+	mtp_model: string;
+	chat_template_file: string;
+	mtp_cache_mib: number;
+	mtp_draft_tokens: number;
+	mtp_min_tokens: number;
+	mtp_p_min: number;
+	mtp_threads: number;
+	mtp_backend_sampling: boolean;
+	ngram_options: Record<string, number>;
+	vision: boolean;
+	image_max_tokens: number;
+}
+
+export interface ModelRecommendation {
+	ctx_size: number;
+	cache_mib: number;
+	resident_mib: number;
+	expert_mib: number;
+	expert_floor_mib?: number;
+	estimated_kv_mib: number;
+	compute_mib?: number;
+	memory_budget_mib: number;
+	fits_in_ram: boolean;
+	memory_fit: 'limited' | 'measured' | 'estimated';
+	memory_source?: 'measured' | 'estimated';
+	reason?: string;
+	supports_reasoning: boolean | null;
+	supports_mtp: boolean;
+	supports_vision: boolean;
+	projector_mib: number;
+	total_ram_mib?: number;
+	available_ram_mib?: number;
+	agent_ready?: boolean;
+}
+
+export interface ModelProfileState {
+	model: string;
+	is_override: boolean;
+	profile: ModelProfile;
+	revision: number;
+	recommendation: ModelRecommendation;
+	applied_profile: ModelProfile | null;
+	// The saved settings differ from the ones the loaded model runs with.
+	pending: boolean;
+}
+
+export interface DownloadSettings {
+	verify: boolean;
+	huggingface: boolean;
+	directory: string;
+	default_directory: string;
+	custom_directory: boolean;
+	account: { connected: boolean; name: string };
+}
+
+export interface SearchModel {
+	id: string;
+	downloads: number;
+	likes: number;
+	pipeline_tag: string;
+	tags: string[];
+}
+
+export interface CatalogFile {
+	name: string;
+	url: string;
+	size_bytes: number;
+	parts: number;
+	quant: string;
+	sha256: string;
+}
+
+export interface Catalog {
+	repo: string;
+	revision: string;
+	files: CatalogFile[];
+	projectors: { name: string; url: string; size_bytes: number }[];
+	model_card_url: string;
+	gated: boolean;
+	downloads: number;
+	likes: number;
+	pipeline_tag: string;
+	architecture: string;
+	params: number | null;
+	context_length: number | null;
+	supports_tools: boolean | null;
+	supports_vision: boolean;
+	moe: boolean;
+	active_params: number | null;
+}
+
+export interface ModelFolder {
+	path: string;
+	primary: boolean;
+	exists: boolean;
+	models: number;
+	size_bytes: number;
+}
+
+export interface StorageUsage {
+	models_bytes: number;
+	models: number;
+	prompt_cache_bytes: number;
+	prompt_cache_entries: number;
+	// Conversations are stored by the manager from wave UI-4.
+	conversations_bytes: number | null;
+	drive: { path: string; capacity_bytes: number; free_bytes: number } | null;
+}
+
+export interface ModelTemplate {
+	source: 'model' | 'file';
+	path: string;
+	template: string;
+}
+
+export interface RouterConfig {
+	model_directory: string;
+	extra_model_directories: string[];
+	port: number;
+	models_max: number;
+	models_autoload: boolean;
+	background_model: string;
+	prompt_disk_cache: boolean;
+	prompt_disk_cache_gib: number;
+}
+
+export interface BrowseResult {
+	cancelled: boolean;
+	path?: string;
+	directory?: string;
+}

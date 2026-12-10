@@ -1,5 +1,7 @@
 <script lang="ts">
-	import PlaceholderPage from '$lib/features/shell/PlaceholderPage.svelte';
+	import { page } from '$app/state';
+	import SettingsScreen from '$lib/features/settings/SettingsScreen.svelte';
+	import { panelOf } from '$lib/features/settings/panels';
 </script>
 
-<PlaceholderPage heading="screen.settings" sub="screen.settingsSub" wave="UI-7" />
+<SettingsScreen panel={panelOf(page.params.panel)} />
