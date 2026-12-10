@@ -63,7 +63,7 @@
 	}
 </script>
 
-<div class="page">
+<div class="gallery">
 	<header>
 		<h1 class="page-title">{i18n.t('gallery.title')}</h1>
 		<p class="page-sub">{i18n.t('gallery.sub')}</p>
@@ -106,7 +106,7 @@
 </div>
 
 <style>
-	.page { max-width: 1240px; padding: 28px 32px 56px; }
+	.gallery { max-width: 1240px; padding: 28px 32px 56px; }
 	.page-title { font: 600 var(--fs-title)/1.25 var(--font-display); margin: 0; }
 	.page-sub { color: var(--text-2); margin: 6px 0 0; line-height: 1.6; }
 	.toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 22px 0 6px; }

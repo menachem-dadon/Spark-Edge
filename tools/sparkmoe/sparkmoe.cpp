@@ -9,6 +9,7 @@
 #include "connections.h"
 #include "downloads.h"
 #include "engine-packages.h"
+#include "event-hub.h"
 #include "memory-measure.h"
 #include "ui.h"
 #include <nlohmann/json.hpp>
@@ -17,6 +18,7 @@
 #include <atomic>
 #include <chrono>
 #include <cctype>
+#include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -181,6 +183,10 @@ struct app_state {
     std::function<void()> open_main_ui;
     std::function<void()> open_next_ui;
     std::function<void *()> native_window;
+    // Ends the live event streams. Set by run_manager and called before every stop of the HTTP server.
+    std::function<void()> stop_events;
+    // UI preferences of the new UI (/api/ui-preferences): theme, detail level, chat and display settings.
+    json ui = json::object();
     std::filesystem::path data_directory;
     std::filesystem::path config_path;
     std::filesystem::path preset_path;
@@ -853,6 +859,7 @@ void save_config_locked(app_state & state) {
         {"library", state.library},
         {"removed_paths", state.removed_paths},
         {"application", state.application},
+        {"ui", state.ui},
     };
     sparkmoe::atomic_write(state.config_path, root.dump(2) + '\n');
 }
@@ -920,6 +927,8 @@ void load_config(app_state & state) {
     state.overrides = std::move(profiles);
     state.library = root.value("library", json::array());
     state.application.update(root.value("application", json::object()));
+    const json saved_ui = root.value("ui", json::object());
+    state.ui = saved_ui.is_object() ? saved_ui : json::object();
     state.background_mode = state.application.value("background_mode", false);
     state.hebrew = state.application.value("locale", "he") == std::string("he");
     state.keepalive_seconds = state.application.value("keepalive_seconds", 30);
@@ -1790,6 +1799,12 @@ constexpr UINT tray_command_stop = 1003;
 constexpr UINT tray_command_exit = 1004;
 constexpr UINT tray_command_next = 1005;
 
+// An open event stream keeps a server thread busy, so the streams end first.
+void stop_http_server(app_state & state, httplib::Server & server) {
+    if (state.stop_events) state.stop_events();
+    server.stop();
+}
+
 class notification_area {
 public:
     notification_area(app_state & state, httplib::Server & server) : state_(state), server_(server) {
@@ -1934,7 +1949,7 @@ private:
             std::lock_guard<std::mutex> lock(state_.mutex);
             stop_router_locked(state_);
         }
-        server_.stop();
+        stop_http_server(state_, server_);
         DestroyWindow(window_);
     }
 
@@ -2015,7 +2030,7 @@ private:
                 return TRUE;
             case WM_ENDSESSION:
                 if (wparam) {
-                    server_.stop();
+                    stop_http_server(state_, server_);
                 }
                 return 0;
             case WM_CLOSE:
@@ -2526,6 +2541,142 @@ json public_models(app_state & state, bool detailed) {
     return {{"object", "list"}, {"data", result}, {"models", result}, {"status_stale", stale}};
 }
 
+// Totals of one loaded model at one moment, so the event publisher can turn them into rates.
+struct engine_sample {
+    int64_t at_ms = 0;
+    double tokens = 0;              // llamacpp:tokens_predicted_total
+    double token_seconds = 0;       // llamacpp:tokens_predicted_seconds_total
+    double prompt_tokens = 0;       // llamacpp:prompt_tokens_total
+    double prompt_seconds = 0;      // llamacpp:prompt_seconds_total
+    double bytes_read = 0;          // expert bytes read from the drive
+    double tokens_per_second = 0;   // the last generation speed seen
+    double prompt_per_second = 0;   // the last prompt reading speed seen
+};
+
+// Reads the unlabeled llamacpp:* values of a Prometheus text page.
+std::map<std::string, double> engine_counters(const std::string & text) {
+    std::map<std::string, double> values;
+    std::istringstream lines(text);
+    std::string line;
+    while (std::getline(lines, line)) {
+        if (line.rfind("llamacpp:", 0) != 0) continue;
+        const auto space = line.find(' ');
+        if (space == std::string::npos || line.find('{') < space) continue;
+        try { values[line.substr(9, space - 9)] = std::stod(line.substr(space + 1)); } catch (...) {}
+    }
+    return values;
+}
+
+json system_memory_json() {
+#if defined(_WIN32)
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    if (GlobalMemoryStatusEx(&memory)) {
+        // Steps of 64 MiB, so small changes do not send an event every second.
+        constexpr uint64_t step = 64ULL << 20;
+        return {{"total_bytes", memory.ullTotalPhys}, {"available_bytes", memory.ullAvailPhys / step * step}};
+    }
+#endif
+    return {{"total_bytes", 0}, {"available_bytes", 0}};
+}
+
+// Live numbers of every loaded model. autoload=0 makes sure that asking never loads a model.
+json live_metrics(int port, const json & runtime, std::map<std::string, engine_sample> & samples) {
+    std::map<std::string, engine_sample> next;
+    json models = json::object();
+    httplib::Client client("127.0.0.1", port);
+    client.set_connection_timeout(0, 250000);
+    client.set_read_timeout(1);
+    const int64_t now = now_ms();
+    for (const auto & row : runtime.is_array() ? runtime : json::array()) {
+        const auto id = row.value("id", std::string());
+        if (id.empty() || model_status(runtime, id) != "loaded") continue;
+        const auto query = "?model=" + httplib::encode_query_component(id) + "&autoload=0";
+        engine_sample sample;
+        sample.at_ms = now;
+        double processing = 0;
+        bool have_engine = false;
+        if (const auto result = client.Get("/metrics" + query); result && result->status == 200) {
+            const auto counters = engine_counters(result->body);
+            const auto value = [&](const char * name) {
+                const auto found = counters.find(name);
+                return found == counters.end() ? 0.0 : found->second;
+            };
+            sample.tokens = value("tokens_predicted_total");
+            sample.token_seconds = value("tokens_predicted_seconds_total");
+            sample.prompt_tokens = value("prompt_tokens_total");
+            sample.prompt_seconds = value("prompt_seconds_total");
+            processing = value("requests_processing");
+            have_engine = true;
+        }
+        json paging = nullptr;
+        if (const auto result = client.Get("/sparkmoe/v1/paging" + query); result && result->status == 200) {
+            const auto body = json::parse(result->body, nullptr, false);
+            if (body.is_object()) {
+                sample.bytes_read = body.value("bytes_read", 0.0);
+                paging = {
+                    {"enabled", body.value("enabled", false)},
+                    {"process_rss_bytes", body.value("process_rss_bytes", uint64_t(0))},
+                    {"cache_hit_rate", std::round(body.value("cache_hit_rate", 0.0) * 1000.0) / 1000.0},
+                    {"cache_committed_bytes", body.value("cache_committed_bytes", uint64_t(0))},
+                    {"cache_limit_bytes", body.value("cache_limit_bytes", uint64_t(0))},
+                    {"resident_experts", body.value("resident_experts", uint64_t(0))},
+                    {"bytes_read", body.value("bytes_read", uint64_t(0))},
+                };
+            }
+        }
+        double drive_bytes_per_second = 0;
+        const auto previous = samples.find(id);
+        // A gap of more than 3 seconds means nobody watched, so it gives no honest rate.
+        if (previous != samples.end() && now - previous->second.at_ms > 0 && now - previous->second.at_ms <= 3000) {
+            const auto & last = previous->second;
+            sample.tokens_per_second = last.tokens_per_second;
+            sample.prompt_per_second = last.prompt_per_second;
+            if (sample.tokens > last.tokens && sample.token_seconds > last.token_seconds) sample.tokens_per_second = (sample.tokens - last.tokens) / (sample.token_seconds - last.token_seconds);
+            if (sample.prompt_tokens > last.prompt_tokens && sample.prompt_seconds > last.prompt_seconds) sample.prompt_per_second = (sample.prompt_tokens - last.prompt_tokens) / (sample.prompt_seconds - last.prompt_seconds);
+            if (sample.bytes_read > last.bytes_read) drive_bytes_per_second = (sample.bytes_read - last.bytes_read) * 1000.0 / static_cast<double>(now - last.at_ms);
+        } else if (previous != samples.end()) {
+            sample.tokens_per_second = previous->second.tokens_per_second;
+            sample.prompt_per_second = previous->second.prompt_per_second;
+        }
+        const auto round1 = [](double value) { return std::round(value * 10.0) / 10.0; };
+        models[id] = {
+            {"generating", processing > 0},
+            {"tokens_per_second", round1(sample.tokens_per_second)},
+            {"prompt_tokens_per_second", round1(sample.prompt_per_second)},
+            {"drive_bytes_per_second", std::llround(drive_bytes_per_second / 65536.0) * 65536},
+            {"engine", have_engine},
+            {"paging", paging},
+        };
+        next[id] = sample;
+    }
+    samples = std::move(next);
+    return {{"models", models}, {"memory", system_memory_json()}};
+}
+
+json ui_preferences_json_locked(const app_state & state) {
+    return {{"revision", state.revision}, {"values", state.ui}};
+}
+
+// Every topic of the live event stream, read once.
+void publish_live_state(app_state & state, sparkmoe::event_hub & events, sparkmoe::downloads & downloads, std::map<std::string, engine_sample> & samples) {
+    events.publish("status", status_json(state));
+    const json models = public_models(state, true);
+    events.publish("models", {{"data", models["data"]}, {"stale", models["status_stale"]}});
+    int port;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        port = state.applied_router.port;
+        events.publish("library", library_response_locked(state));
+        auto application = state.application;
+        application["revision"] = state.revision;
+        events.publish("application", application);
+        events.publish("ui", ui_preferences_json_locked(state));
+    }
+    events.publish("downloads", downloads.dispatch("list", json::object()));
+    events.publish("metrics", live_metrics(port, models["data"], samples));
+}
+
 int run_manager() {
     app_state state;
     if (const char * port = std::getenv("SPARKMOE_SERVER_PORT")) {
@@ -2589,8 +2740,15 @@ int run_manager() {
         append_log(state, std::string("Router start failed: ") + error.what());
     }
 
+    sparkmoe::event_hub events;
+    state.stop_events = [&]() { events.stop(); };
+    std::mutex publisher_mutex;
+    std::condition_variable publisher_wakeup;
+    bool publish_now = false;
+    bool stop_publisher = false;
     httplib::Server server;
-    server.new_task_queue = []() { return new httplib::ThreadPool(16); };
+    // Event streams and streamed answers each hold a thread for long, so the pool grows up to 64 threads.
+    server.new_task_queue = []() { return new httplib::ThreadPool(16, 64); };
     server.set_payload_max_length(64 * 1024 * 1024);
     auto authorize = [&](const httplib::Request & request, httplib::Response & response) {
         if (!origin_allowed(request, state)) {
@@ -3018,6 +3176,55 @@ int run_manager() {
             json_response(response, next);
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
+    server.Get("/api/events", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        if (!events.subscribe(response)) {
+            sparkmoe::send_api_error(response, sparkmoe::api_kind::openai, sparkmoe::spark_error(events.stopped() ? "SE-ENGINE-UNAVAILABLE" : "SE-BUSY-EVENTS"));
+            return;
+        }
+        // The new subscriber gets fresh values at once, not after the next tick.
+        {
+            std::lock_guard<std::mutex> lock(publisher_mutex);
+            publish_now = true;
+        }
+        publisher_wakeup.notify_one();
+    });
+    server.Get("/api/ui-preferences", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        std::lock_guard<std::mutex> lock(state.mutex);
+        json_response(response, ui_preferences_json_locked(state));
+    });
+    // Merges the given values: a key with null is removed, other keys are replaced. A revision, when given, must match.
+    server.Post("/api/ui-preferences", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto input = json::parse(request.body);
+            if (!input.is_object() || !input.contains("values") || !input["values"].is_object()) throw std::runtime_error("Send the preferences as an object named values.");
+            std::lock_guard<std::mutex> lock(state.mutex);
+            if (input.contains("revision") && input["revision"] != state.revision) { json_response(response, {{"error", "Settings changed in another window."}}, 409); return; }
+            auto next = state.ui;
+            for (const auto & field : input["values"].items()) {
+                const auto & key = field.key();
+                if (key.empty() || key.size() > 64 || !std::all_of(key.begin(), key.end(), [](unsigned char c) { return std::isalnum(c) || c == '.' || c == '_' || c == '-'; })) throw std::runtime_error("A preference name may use letters, digits, dots, dashes and underscores, at most 64 characters.");
+                const auto & value = field.value();
+                if (key == "theme" && !(value.is_null() || value == "light" || value == "dark" || value == "system")) throw std::runtime_error("Choose a light, dark or system theme.");
+                if (key == "level" && !(value.is_null() || value == "basic" || value == "advanced" || value == "developer")) throw std::runtime_error("Choose the basic, advanced or developer level.");
+                if (value.is_null()) next.erase(key);
+                else next[key] = value;
+            }
+            if (next.dump().size() > 256 * 1024) throw std::runtime_error("UI preferences are limited to 256 KB.");
+            const auto previous = state.ui;
+            state.ui = std::move(next);
+            ++state.revision;
+            try { save_config_locked(state); }
+            catch (...) {
+                state.ui = previous;
+                --state.revision;
+                throw;
+            }
+            json_response(response, ui_preferences_json_locked(state));
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
     server.Get("/api/model-profile", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
@@ -3116,7 +3323,7 @@ int run_manager() {
         if (!authorize(request, response)) return;
         append_log(state, "Spark Edge shutdown requested");
         json_response(response, {{"ok", true}});
-        server.stop();
+        stop_http_server(state, server);
     });
     server.Post("/api/open", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
@@ -3316,7 +3523,7 @@ int run_manager() {
         options.keep_in_background = [&]() { return state.background_mode.load(); };
         options.use_hebrew = [&]() { return state.hebrew.load(); };
         options.has_active_requests = [&]() { return state.active_requests.load() > 0; };
-        options.request_shutdown = [&]() { server.stop(); };
+        options.request_shutdown = [&]() { stop_http_server(state, server); };
         options.log = [&](const std::string & message) { append_log(state, message); };
         options.browser_fallback = [&]() { open_browser(manager_port(), initial_route); };
         desktop_ready = std::getenv("SPARKMOE_BROWSER_ONLY") == nullptr && desktop.start(std::move(options));
@@ -3367,7 +3574,38 @@ int run_manager() {
             wait.lock();
         }
     });
+    // Reads the live state once a second while a window listens on /api/events.
+    std::thread event_publisher([&]() {
+        std::map<std::string, engine_sample> samples;
+        std::string last_error;
+        std::unique_lock<std::mutex> wait(publisher_mutex);
+        while (true) {
+            publisher_wakeup.wait_for(wait, std::chrono::seconds(1), [&]() { return stop_publisher || publish_now; });
+            if (stop_publisher) break;
+            publish_now = false;
+            if (events.subscribers() == 0) {
+                samples.clear();
+                continue;
+            }
+            wait.unlock();
+            try {
+                publish_live_state(state, events, downloads, samples);
+                last_error.clear();
+            } catch (const std::exception & error) {
+                if (last_error != error.what()) append_log(state, std::string("Live events failed: ") + error.what());
+                last_error = error.what();
+            }
+            wait.lock();
+        }
+    });
     const bool ok = server.listen_after_bind();
+    events.stop();
+    {
+        std::lock_guard<std::mutex> lock(publisher_mutex);
+        stop_publisher = true;
+    }
+    publisher_wakeup.notify_one();
+    event_publisher.join();
     {
         std::lock_guard<std::mutex> lock(watcher_mutex);
         stop_watcher = true;

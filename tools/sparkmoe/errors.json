@@ -110,6 +110,14 @@
     "en": "The model is still unloading. Try again shortly.",
     "he": "המודל עדיין נפרק. נסו שוב בעוד רגע."
   },
+  "SE-BUSY-EVENTS": {
+    "http": 503,
+    "openai_type": "server_error",
+    "anthropic_type": "overloaded_error",
+    "retry_after": 5,
+    "en": "Too many Spark Edge windows are open. Close one and try again.",
+    "he": "יותר מדי חלונות של Spark Edge פתוחים. סגרו אחד מהם ונסו שוב."
+  },
   "SE-ENGINE-STARTING": {
     "http": 503,
     "anthropic_http": 529,

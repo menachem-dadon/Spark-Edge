@@ -2,4 +2,4 @@
 	import Gallery from '$lib/features/gallery/Gallery.svelte';
 </script>
 
-<Gallery />
+<div class="page"><Gallery /></div>

@@ -1,0 +1,129 @@
+// The commands of the palette (Ctrl+K). The list follows the approved prototype.
+// A command whose feature comes in a later wave stays in the list, marked "soon", and says so when chosen.
+import type { IconName } from '$lib/design-system/icons';
+import type { MessageKey, Params } from '$lib/i18n';
+import type { LibraryModel, RuntimeModel } from '$lib/api/types';
+import { levelAtLeast, type Level, type ThemeChoice } from '$lib/state/preferences.svelte';
+import { visibleAreas, type AreaId } from './areas';
+
+export type CommandGroup = 'actions' | 'conversations' | 'projects' | 'models' | 'settings' | 'goto';
+
+export const groupOrder: readonly CommandGroup[] = ['actions', 'conversations', 'projects', 'models', 'settings', 'goto'];
+
+export interface Command {
+	id: string;
+	group: CommandGroup;
+	icon: IconName;
+	label: string;
+	hint?: string;
+	// Shortcut shown at the end of the row, such as "Ctrl N".
+	keys?: string;
+	// The wave that builds the feature. Choosing the command then says when it comes.
+	soon?: string;
+	run: () => void;
+}
+
+export interface CommandContext {
+	t(key: MessageKey, params?: Params): string;
+	level: Level;
+	library: readonly LibraryModel[];
+	runtime: readonly RuntimeModel[];
+	// The OpenAI-compatible address of the local API.
+	apiUrl: string;
+	go(href: string): void;
+	setTheme(theme: ThemeChoice): void;
+	copyApiUrl(): void;
+	downloadDiagnostics(): void;
+	restartServer(): void;
+	soon(label: string, wave: string): void;
+}
+
+function statusHint(ctx: CommandContext, id: string): string {
+	const status = ctx.runtime.find((model) => model.id === id)?.status.value;
+	if (status === 'loaded' || status === 'sleeping') return ctx.t('cmd.modelLoaded');
+	if (status === 'loading') return ctx.t('cmd.modelLoading');
+	return ctx.t('cmd.modelOff');
+}
+
+export function buildCommands(ctx: CommandContext): Command[] {
+	const { t } = ctx;
+	const later = (id: string, group: CommandGroup, icon: IconName, label: MessageKey, wave: string, hint?: MessageKey): Command => ({
+		id,
+		group,
+		icon,
+		label: t(label),
+		hint: hint ? t(hint) : undefined,
+		soon: wave,
+		run: () => ctx.soon(t(label), wave)
+	});
+	const settings = (id: string, icon: IconName, label: MessageKey, panel: string, hint?: MessageKey): Command => ({
+		id: `settings.${id}`,
+		group: 'settings',
+		icon,
+		label: t(label),
+		hint: hint ? t(hint) : undefined,
+		run: () => ctx.go(`#/settings/${panel}`)
+	});
+	const commands: Command[] = [
+		{ id: 'new-chat', group: 'actions', icon: 'plus', label: t('cmd.newChat'), keys: 'Ctrl N', run: () => ctx.go('#/chat') },
+		{ id: 'connect-agent', group: 'actions', icon: 'link', label: t('cmd.connectAgent'), hint: t('cmd.connectAgentHint'), run: () => ctx.go('#/agents') },
+		{ id: 'add-mcp', group: 'actions', icon: 'plug', label: t('cmd.addMcp'), run: () => ctx.go('#/tools') },
+		{ id: 'copy-api', group: 'actions', icon: 'copy', label: t('cmd.copyApi'), hint: ctx.apiUrl, run: () => ctx.copyApiUrl() },
+		{ id: 'diagnostics', group: 'actions', icon: 'download', label: t('cmd.diagnostics'), run: () => ctx.downloadDiagnostics() },
+		{ id: 'restart-server', group: 'actions', icon: 'refresh', label: t('cmd.restartServer'), hint: t('cmd.restartServerHint'), run: () => ctx.restartServer() },
+		later('onboarding', 'actions', 'hex', 'cmd.onboarding', 'UI-7'),
+		later('compare', 'actions', 'columns', 'cmd.compare', 'UI-11', 'cmd.compareHint'),
+		later('prompts', 'actions', 'book', 'cmd.prompts', 'UI-11', 'cmd.promptsHint'),
+		later('export', 'actions', 'download', 'cmd.export', 'UI-11', 'cmd.exportHint'),
+		later('new-project', 'actions', 'folder', 'cmd.newProject', 'UI-11'),
+		later('bin', 'actions', 'trash', 'cmd.bin', 'UI-11')
+	];
+	const loaded = ctx.runtime.find((model) => model.status.value === 'loaded' && model.sparkmoe?.last_loaded) ?? ctx.runtime.find((model) => model.status.value === 'loaded');
+	if (loaded) {
+		const name = ctx.library.find((model) => model.id === loaded.id)?.display_name ?? loaded.id;
+		const label = t('cmd.reload', { model: name });
+		commands.push({ id: 'reload', group: 'actions', icon: 'power', label, soon: 'UI-3', run: () => ctx.soon(label, 'UI-3') });
+	}
+	commands.push(
+		{ id: 'theme-dark', group: 'actions', icon: 'moon', label: t('cmd.dark'), run: () => ctx.setTheme('dark') },
+		{ id: 'theme-light', group: 'actions', icon: 'sun', label: t('cmd.light'), run: () => ctx.setTheme('light') }
+	);
+	for (const model of ctx.library) {
+		if (!model.available || model.draft_only) continue;
+		commands.push({ id: `model.${model.id}`, group: 'models', icon: 'models', label: model.display_name, hint: statusHint(ctx, model.id), run: () => ctx.go(`#/models/${encodeURIComponent(model.id)}`) });
+	}
+	commands.push(
+		{ id: 'download', group: 'models', icon: 'download', label: t('cmd.download'), run: () => ctx.go('#/discover') },
+		settings('appearance', 'palette', 'cmd.appearance', 'appearance', 'cmd.appearanceHint'),
+		settings('level', 'gauge', 'cmd.level', 'general', 'cmd.levelHint'),
+		settings('chat', 'chat', 'cmd.chatSettings', 'chat', 'cmd.chatSettingsHint'),
+		settings('voice', 'mic', 'cmd.voice', 'voice', 'cmd.voiceHint'),
+		settings('storage', 'folder', 'cmd.storage', 'storage', 'cmd.storageHint'),
+		settings('engine', 'cpu', 'cmd.engine', 'engine'),
+		settings('privacy', 'shield', 'cmd.privacy', 'privacy', 'cmd.privacyHint'),
+		settings('keys', 'keyboard', 'cmd.keys', 'keys')
+	);
+	// "Go to" lists the areas of the rail with their Alt shortcut, except the first two that have their own commands.
+	const visible = visibleAreas(ctx.level);
+	const goto: { id: AreaId; icon: IconName; label: MessageKey }[] = [
+		{ id: 'agents', icon: 'agents', label: 'screen.agents' },
+		{ id: 'tools', icon: 'plug', label: 'screen.tools' },
+		{ id: 'server', icon: 'server', label: 'screen.server' },
+		{ id: 'activity', icon: 'activity', label: 'screen.activity' }
+	];
+	for (const item of goto) {
+		const index = visible.findIndex((area) => area.id === item.id);
+		if (index < 0) continue;
+		commands.push({ id: `goto.${item.id}`, group: 'goto', icon: item.icon, label: t(item.label), keys: `Alt ${index + 1}`, run: () => ctx.go(`#/${item.id}`) });
+	}
+	if (levelAtLeast(ctx.level, 'advanced')) commands.push({ id: 'goto.logs', group: 'goto', icon: 'file', label: t('cmd.logs'), run: () => ctx.go('#/activity/logs') });
+	if (levelAtLeast(ctx.level, 'developer')) commands.push({ id: 'goto.gallery', group: 'goto', icon: 'grid', label: t('screen.gallery'), run: () => ctx.go('#/gallery') });
+	return commands;
+}
+
+// Keeps the commands whose name, hint or group name has the text, in group order.
+export function filterCommands(commands: readonly Command[], query: string, groupLabel: (group: CommandGroup) => string): Command[] {
+	const needle = query.trim().toLocaleLowerCase();
+	const matches = needle ? commands.filter((command) => `${command.label} ${command.hint ?? ''} ${groupLabel(command.group)}`.toLocaleLowerCase().includes(needle)) : [...commands];
+	return groupOrder.flatMap((group) => matches.filter((command) => command.group === group));
+}

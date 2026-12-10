@@ -7,21 +7,43 @@ const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 export type Level = 'basic' | 'advanced' | 'developer';
 
-// Opens the gallery with the chosen display settings already stored, as a returning user would have them.
-export async function openGallery(page: Page, options: { level?: Level; theme?: 'light' | 'dark' | 'system'; locale?: 'he' | 'en' } = {}): Promise<void> {
+export interface OpenOptions {
+	level?: Level;
+	theme?: 'light' | 'dark' | 'system';
+	locale?: 'he' | 'en';
+	// Topics of the live state to set before the page opens, such as {status: {...}}.
+	live?: Record<string, unknown>;
+}
+
+// Opens a screen of the app with the chosen display settings already stored in the manager, as a returning user would have them.
+export async function openApp(page: Page, route: string, options: OpenOptions = {}): Promise<void> {
 	await page.request.post('/api/test/reset');
 	if (options.locale && options.locale !== 'he') await page.request.post('/api/application', { data: { locale: options.locale, revision: 1 } });
-	const stored = { theme: options.theme ?? 'light', level: options.level ?? 'basic', locale: options.locale ?? 'he' };
-	// Seed once per tab, so a reload keeps what the test chose in the page.
+	const values = { theme: options.theme ?? 'light', level: options.level ?? 'basic' };
+	await page.request.post('/api/ui-preferences', { data: { values } });
+	if (options.live) await page.request.post('/api/test/live', { data: options.live });
+	// The browser copy paints the first frame. Seed it once per tab, so a reload keeps what the test chose in the page.
 	await page.addInitScript((value) => {
 		if (sessionStorage.getItem('spark-ui.seeded')) return;
 		sessionStorage.setItem('spark-ui.seeded', '1');
 		localStorage.setItem('spark-ui.preferences', value);
-	}, JSON.stringify(stored));
-	await page.goto('/next/');
-	await expect(page).toHaveURL(/#\/gallery$/);
+	}, JSON.stringify({ ...values, locale: options.locale ?? 'he' }));
+	await page.goto(`/next/#/${route}`);
 	await expect(page.locator('h1')).toBeVisible();
+	// The live stream is open: the engine strip shows the state of Spark Edge.
+	await expect(page.locator('.engine-strip')).not.toHaveAttribute('data-state', 'offline');
+}
+
+// Opens the component gallery.
+export async function openGallery(page: Page, options: Omit<OpenOptions, 'live'> = {}): Promise<void> {
+	await openApp(page, 'gallery', options);
+	await expect(page).toHaveURL(/#\/gallery$/);
 	await page.waitForFunction(() => document.querySelectorAll('[data-frame]').length >= 44);
+}
+
+// Sets topics of the live state and pushes them to the open page.
+export async function pushLive(page: Page, topics: Record<string, unknown>): Promise<void> {
+	await page.request.post('/api/test/live', { data: topics });
 }
 
 export function frame(page: Page, section: string, id: 'light-he' | 'light-en' | 'dark-he' | 'dark-en') {

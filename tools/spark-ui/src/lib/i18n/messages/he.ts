@@ -1,5 +1,9 @@
 // Hebrew is the source language. Every key here must exist in en.ts too (the type check enforces it).
+// Each area of the app keeps its messages in a file of its own (he-<area>.ts), spread in here.
+import { heShell } from './he-shell';
+
 export const he = {
+	...heShell,
 	'common.close': 'סגירה',
 	'common.cancel': 'ביטול',
 	'common.undo': 'ביטול',

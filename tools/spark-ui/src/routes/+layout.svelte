@@ -2,13 +2,26 @@
 	import 'virtual:spark-tokens.css';
 	import '$lib/design-system/styles/base.css';
 	import type { Snippet } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { api, ApiError, diagnosticsUrl } from '$lib/api/client';
+	import { describeError, errorText } from '$lib/api/errors';
 	import SparkDefs from '$lib/design-system/components/SparkDefs.svelte';
 	import Titlebar from '$lib/design-system/components/Titlebar.svelte';
 	import ToastHost from '$lib/design-system/components/ToastHost.svelte';
 	import { provideToaster } from '$lib/design-system/toast.svelte';
-	import { localeInfo, translate } from '$lib/i18n';
+	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
+	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
+	import CommandTrigger from '$lib/features/shell/CommandTrigger.svelte';
+	import { buildCommands } from '$lib/features/shell/commands';
+	import ConnectionNotice from '$lib/features/shell/ConnectionNotice.svelte';
+	import EngineStrip from '$lib/features/shell/EngineStrip.svelte';
+	import NavRail from '$lib/features/shell/NavRail.svelte';
+	import { provideShell, ShellState } from '$lib/features/shell/shell.svelte';
+	import { localeInfo, translate, type MessageKey, type Params } from '$lib/i18n';
 	import { desktop } from '$lib/platform/desktop';
-	import { Preferences, providePreferences } from '$lib/state/preferences.svelte';
+	import { LiveState, provideLive } from '$lib/state/live.svelte';
+	import { Preferences, providePreferences, type ThemeChoice } from '$lib/state/preferences.svelte';
 	import { setUiScope } from '$lib/state/ui-scope';
 
 	let { children }: { children: Snippet } = $props();
@@ -22,6 +35,8 @@
 	}
 
 	const prefs = providePreferences(new Preferences(storage()));
+	const live = provideLive(new LiveState());
+	const shell = provideShell(new ShellState());
 	setUiScope({
 		get locale() {
 			return prefs.locale;
@@ -38,6 +53,98 @@
 		portal: undefined
 	});
 	const toaster = provideToaster();
+	// Svelte keeps the "?" of an optional arrow parameter in its output, so params has a default instead.
+	const t = (key: MessageKey, params: Params = {}) => translate(prefs.locale, key, params);
+
+	const current = $derived(areaOfRoute(page.route.id));
+	const crumb = $derived(page.route.id === '/gallery' ? t('screen.gallery') : current ? t(area(current).title) : undefined);
+	const managerPort = $derived(live.status?.manager_port ?? ((typeof location !== 'undefined' && Number(location.port)) || 18080));
+	const apiUrl = $derived(`http://127.0.0.1:${managerPort}/v1`);
+
+	async function setTheme(theme: ThemeChoice) {
+		if (!(await prefs.setTheme(theme))) toaster.show(t('cmd.themeSaveFailed'), { tone: 'error' });
+	}
+
+	async function copyApiUrl() {
+		try {
+			await navigator.clipboard.writeText(apiUrl);
+			toaster.show(t('cmd.apiCopied'));
+		} catch {
+			toaster.show(t('cmd.copyFailed', { url: apiUrl }), { tone: 'error' });
+		}
+	}
+
+	async function restartServer() {
+		try {
+			await api.restartServer();
+			toaster.show(t('cmd.restarted'));
+		} catch (error) {
+			// 409: the manager waits for running requests before it restarts.
+			const text = error instanceof ApiError && error.status === 409 ? t('cmd.restartBusy') : errorText(describeError(error, prefs.locale));
+			toaster.show(text, { tone: 'error' });
+		}
+	}
+
+	function downloadDiagnostics() {
+		const link = document.createElement('a');
+		link.href = diagnosticsUrl;
+		link.download = 'spark-edge-diagnostics.json';
+		link.click();
+		toaster.show(t('cmd.diagnosticsStarted'));
+	}
+
+	const commands = $derived(
+		buildCommands({
+			t,
+			level: prefs.level,
+			library: live.library?.models ?? [],
+			runtime: live.models,
+			apiUrl,
+			go: (href) => void goto(href),
+			setTheme: (theme) => void setTheme(theme),
+			copyApiUrl: () => void copyApiUrl(),
+			downloadDiagnostics,
+			restartServer: () => void restartServer(),
+			soon: (label, wave) => toaster.show(t('cmd.soonToast', { name: label, wave }))
+		})
+	);
+
+	// Shortcuts of the whole window. The chat adds its own (Ctrl+L, Esc) in its screen.
+	function keydown(event: KeyboardEvent) {
+		const key = event.key.toLowerCase();
+		const ctrl = event.ctrlKey || event.metaKey;
+		if (ctrl && !event.shiftKey && !event.altKey && key === 'k') {
+			event.preventDefault();
+			shell.togglePalette();
+			return;
+		}
+		if (shell.paletteOpen) return;
+		if (ctrl && !event.shiftKey && !event.altKey && key === 'n') {
+			event.preventDefault();
+			void goto('#/chat');
+			return;
+		}
+		// Ctrl+L goes to the message box of the chat, when the screen has one.
+		if (ctrl && !event.shiftKey && !event.altKey && key === 'l') {
+			const composer = document.querySelector<HTMLElement>('[data-composer]');
+			if (composer) {
+				event.preventDefault();
+				composer.focus();
+			}
+			return;
+		}
+		if (ctrl && !event.shiftKey && !event.altKey && event.key === ',') {
+			event.preventDefault();
+			void goto('#/settings');
+			return;
+		}
+		if (event.altKey && !ctrl && /^[1-7]$/.test(event.key)) {
+			const target = visibleAreas(prefs.level)[Number(event.key) - 1];
+			if (!target) return;
+			event.preventDefault();
+			void goto(target.href).then(() => document.querySelector<HTMLElement>(`.rail [data-area="${target.id}"]`)?.focus());
+		}
+	}
 
 	$effect(() => {
 		const root = document.documentElement;
@@ -49,24 +156,45 @@
 	});
 
 	$effect(() => {
-		const stop = prefs.watchSystemTheme(matchMedia('(prefers-color-scheme: dark)'));
+		const stopTheme = prefs.watchSystemTheme(matchMedia('(prefers-color-scheme: dark)'));
 		void prefs.connect();
+		const stopLive = live.start();
 		desktop.send('window:backdrop:mica');
-		return stop;
+		return () => {
+			stopTheme();
+			stopLive();
+		};
+	});
+
+	// Another window changed the language, the theme or the level: this window follows.
+	$effect(() => {
+		if (live.application) prefs.applyApplication(live.application);
+	});
+	$effect(() => {
+		if (live.ui) prefs.applyUi(live.ui);
 	});
 </script>
 
 <svelte:head><title>Spark Edge</title></svelte:head>
+<svelte:window onkeydown={keydown} />
 
 <SparkDefs />
-<div class="shell">
-	<Titlebar crumb={translate(prefs.locale, 'gallery.title')} />
-	<main class="content">{@render children()}</main>
+<div class="app">
+	<Titlebar {crumb}>
+		{#snippet center()}<CommandTrigger expanded={shell.paletteOpen} onclick={() => shell.togglePalette()} />{/snippet}
+	</Titlebar>
+	<NavRail {current} level={prefs.level} />
+	<main class="content">
+		{@render children()}
+		<ConnectionNotice />
+	</main>
+	<EngineStrip />
 </div>
+<CommandPalette bind:open={shell.paletteOpen} {commands} />
 <ToastHost {toaster} />
 
 <style>
-	.shell { display: grid; grid-template-rows: var(--title-h) minmax(0, 1fr); height: 100vh; background: var(--chrome); }
-	.shell :global(.titlebar) { background: var(--chrome); }
-	.content { overflow: auto; background: var(--layer); border-block-start: 1px solid var(--border); }
+	.app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: var(--title-h) minmax(0, 1fr) var(--strip-h); height: 100vh; min-width: 1000px; background: var(--chrome); }
+	.app :global(.titlebar) { grid-column: 1 / -1; background: var(--chrome); }
+	.content { grid-column: 2; grid-row: 2; position: relative; overflow: hidden; background: var(--layer); border-start-start-radius: var(--r-pane); border-block-start: 1px solid var(--border); border-inline-start: 1px solid var(--border); }
 </style>

@@ -1,0 +1,24 @@
+<script lang="ts">
+	import Icon from '$lib/design-system/components/Icon.svelte';
+	import { useI18n } from '$lib/state/ui-scope';
+
+	interface Props {
+		expanded: boolean;
+		onclick: () => void;
+	}
+
+	let { expanded, onclick }: Props = $props();
+	const i18n = useI18n();
+</script>
+
+<button type="button" class="cmd-trigger" aria-label={i18n.t('palette.openLabel')} aria-haspopup="dialog" aria-expanded={expanded} {onclick}>
+	<Icon name="search" />
+	<span>{i18n.t('palette.open')}</span>
+	<span class="kbds" aria-hidden="true"><kbd>Ctrl</kbd><kbd>K</kbd></span>
+</button>
+
+<style>
+	.cmd-trigger { width: 420px; height: 30px; display: flex; align-items: center; gap: 8px; padding-inline: 10px 6px; border-radius: 8px; background: color-mix(in srgb, var(--surface) 72%, transparent); border: 1px solid var(--border); color: var(--text-2); font-size: 13px; -webkit-app-region: no-drag; transition: background var(--m-fast) var(--ease); }
+	.cmd-trigger:hover { background: var(--surface); }
+	.kbds { margin-inline-start: auto; display: flex; gap: 3px; }
+</style>

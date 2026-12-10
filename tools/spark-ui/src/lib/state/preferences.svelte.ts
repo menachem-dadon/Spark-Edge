@@ -1,5 +1,6 @@
 import { getContext, setContext } from 'svelte';
 import { api, ApiError } from '$lib/api/client';
+import type { ApplicationSettings, UiPreferences } from '$lib/api/types';
 import { isLocale, type Locale } from '$lib/i18n';
 import { themes, type Theme } from '$lib/design-system/tokens';
 
@@ -17,7 +18,7 @@ export function levelAtLeast(current: Level, min: Level): boolean {
 	return levels.indexOf(current) >= levels.indexOf(min);
 }
 
-function isThemeChoice(value: unknown): value is ThemeChoice {
+export function isThemeChoice(value: unknown): value is ThemeChoice {
 	return value === 'system' || themes.includes(value as Theme);
 }
 
@@ -29,15 +30,20 @@ interface Stored {
 	locale?: unknown;
 }
 
-// Theme and level stay in this browser until the manager can store UI preferences.
-// The language is already a manager setting (/api/application), so it is read and written there.
+type UiKey = 'theme' | 'level';
+
+// The manager stores the theme and the level (/api/ui-preferences) and the language (/api/application).
+// This browser keeps a copy only to paint the first frame in the right theme, before the manager answers.
 export class Preferences {
 	theme = $state<ThemeChoice>('system');
 	level = $state<Level>('basic');
 	locale = $state<Locale>('he');
 	systemDark = $state(false);
 	readonly resolvedTheme: Theme = $derived(this.theme === 'system' ? (this.systemDark ? 'dark' : 'light') : this.theme);
-	#revision: number | null = null;
+	#appRevision: number | null = null;
+	#uiConnected = false;
+	// Values this window is saving. A live event with an older value must not undo them.
+	readonly #saving = new Map<UiKey, unknown>();
 	readonly #storage: Storage | undefined;
 
 	constructor(storage?: Storage) {
@@ -54,10 +60,10 @@ export class Preferences {
 	}
 
 	get connected(): boolean {
-		return this.#revision !== null;
+		return this.#appRevision !== null;
 	}
 
-	#save(): void {
+	#cache(): void {
 		try {
 			this.#storage?.setItem(STORAGE_KEY, JSON.stringify({ theme: this.theme, level: this.level, locale: this.locale }));
 		} catch {
@@ -65,45 +71,95 @@ export class Preferences {
 		}
 	}
 
-	setTheme(value: ThemeChoice): void {
-		this.theme = value;
-		this.#save();
-	}
-
-	setLevel(value: Level): void {
-		this.level = value;
-		this.#save();
-	}
-
-	// Reads the language from the manager. Without a manager (a development server) the stored choice stays.
-	async connect(): Promise<void> {
+	// Returns false when the manager did not save the value. The choice then applies to this window only.
+	async #saveUi(key: UiKey, value: unknown): Promise<boolean> {
+		this.#cache();
+		if (!this.#uiConnected) return true;
+		this.#saving.set(key, value);
 		try {
-			const application = await api.getApplication();
-			this.#revision = application.revision;
-			if (isLocale(application.locale)) {
-				this.locale = application.locale;
-				this.#save();
-			}
+			const saved = await api.setUiPreferences({ [key]: value });
+			if (this.#saving.get(key) === value) this.#saving.delete(key);
+			this.applyUi(saved);
+			return true;
 		} catch {
-			this.#revision = null;
+			if (this.#saving.get(key) === value) this.#saving.delete(key);
+			return false;
 		}
+	}
+
+	setTheme(value: ThemeChoice): Promise<boolean> {
+		this.theme = value;
+		return this.#saveUi('theme', value);
+	}
+
+	setLevel(value: Level): Promise<boolean> {
+		this.level = value;
+		return this.#saveUi('level', value);
+	}
+
+	// Reads the stored choices from the manager. Without a manager (a development server) the browser copy stays.
+	async connect(): Promise<void> {
+		const [application, ui] = await Promise.allSettled([api.getApplication(), api.getUiPreferences()]);
+		if (application.status === 'fulfilled') this.applyApplication(application.value);
+		else this.#appRevision = null;
+		if (ui.status === 'fulfilled') {
+			this.#uiConnected = true;
+			const values = ui.value.values;
+			// The first run after the update: this browser had the theme and level, the manager does not yet.
+			const missing: Partial<Record<UiKey, unknown>> = {};
+			if (!isThemeChoice(values.theme) && this.theme !== 'system') missing.theme = this.theme;
+			if (!isLevel(values.level) && this.level !== 'basic') missing.level = this.level;
+			this.applyUi(ui.value);
+			if (Object.keys(missing).length) {
+				try {
+					this.applyUi(await api.setUiPreferences(missing));
+				} catch {
+					// The browser copy still applies. The next start tries again.
+				}
+			}
+		}
+	}
+
+	// Applies the application settings from the manager, from an answer or a live event.
+	applyApplication(application: ApplicationSettings): void {
+		this.#appRevision = application.revision;
+		if (isLocale(application.locale) && application.locale !== this.locale) {
+			this.locale = application.locale;
+			this.#cache();
+		}
+	}
+
+	// Applies the UI preferences from the manager, from an answer or a live event of another window.
+	applyUi(ui: UiPreferences): void {
+		this.#uiConnected = true;
+		const { theme, level } = ui.values;
+		let changed = false;
+		if (isThemeChoice(theme) && !this.#saving.has('theme') && theme !== this.theme) {
+			this.theme = theme;
+			changed = true;
+		}
+		if (isLevel(level) && !this.#saving.has('level') && level !== this.level) {
+			this.level = level;
+			changed = true;
+		}
+		if (changed) this.#cache();
 	}
 
 	// Returns false when the manager did not save the language. The choice then applies to this window only.
 	async setLocale(value: Locale): Promise<boolean> {
 		this.locale = value;
-		this.#save();
-		if (this.#revision === null) return true;
+		this.#cache();
+		if (this.#appRevision === null) return true;
 		for (let attempt = 0; attempt < 2; attempt++) {
 			try {
-				const application = await api.setApplication({ locale: value, revision: this.#revision });
-				this.#revision = application.revision;
+				const application = await api.setApplication({ locale: value, revision: this.#appRevision });
+				this.#appRevision = application.revision;
 				return true;
 			} catch (error) {
 				// 409: another window changed the settings first. Read the new revision and try once more.
 				if (!(error instanceof ApiError) || error.status !== 409 || attempt > 0) return false;
 				try {
-					this.#revision = (await api.getApplication()).revision;
+					this.#appRevision = (await api.getApplication()).revision;
 				} catch {
 					return false;
 				}

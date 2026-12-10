@@ -1,4 +1,6 @@
-// Test server: serves the built UI under /next/, as the Spark Edge manager does, and a small stand-in for /api/application.
+// Test server: serves the built UI under /next/, as the Spark Edge manager does, and a stand-in for the manager API
+// the UI uses: application settings, UI preferences, status, and the live event stream (/api/events).
+// Routes under /api/test/ let a test set the state, push events, drop the stream or make the manager refuse it.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -8,39 +10,192 @@ const root = resolve(fileURLToPath(new URL('../../dist', import.meta.url)));
 const prototype = fileURLToPath(new URL('../../../../docs/ui-prototype/index.html', import.meta.url));
 const port = Number(process.env.SPARK_UI_TEST_PORT ?? 4179);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png' };
+const GB = 1024 ** 3;
 
-// The settings the test can change. POST /api/test/reset puts them back.
-let application = { revision: 1, locale: 'he' };
+// The live state a fresh manager sends: the model server is ready and no model is loaded.
+function freshLive() {
+	return {
+		status: { running: true, server_ready: true, phase: 'ready', port: 8080, manager_port: port, revision: 1, pending: false, active_requests: 0, engine: 'cpu', last_error: '', configuration_warning: '' },
+		models: {
+			data: [
+				{ id: 'qwen3-30b-a3b', status: { value: 'unloaded' } },
+				{ id: 'gemma-3-12b', status: { value: 'unloaded' } }
+			],
+			stale: false
+		},
+		library: {
+			models: [
+				{ id: 'qwen3-30b-a3b', display_name: 'Qwen3 30B A3B', path: 'C:/Models/Qwen3-30B-A3B-Q4_K_M.gguf', size_bytes: 18.6 * GB, favorite: true, available: true, missing: false, draft_only: false, metadata: { architecture: 'qwen3moe', expert_count: 128, expert_used_count: 8, resident_bytes: 1.6 * GB, expert_bytes: 17 * GB } },
+				{ id: 'gemma-3-12b', display_name: 'Gemma 3 12B', path: 'C:/Models/gemma-3-12b-it-Q4_K_M.gguf', size_bytes: 7.3 * GB, favorite: false, available: true, missing: false, draft_only: false, metadata: { architecture: 'gemma3' } },
+				{ id: 'qwen3-0.6b', display_name: 'Qwen3 0.6B', path: 'C:/Models/Qwen3-0.6B-Q8_0.gguf', size_bytes: 0.6 * GB, favorite: false, available: true, missing: false, draft_only: true, metadata: {} }
+			],
+			revision: 1,
+			catalog_revision: 1
+		},
+		downloads: { jobs: [], directory: 'C:/Models' },
+		metrics: { models: {}, memory: { total_bytes: 16 * GB, available_bytes: 9.6 * GB } }
+	};
+}
 
-function send(res, status, body, type = 'application/json') {
-	res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+let application;
+let ui;
+let live;
+// While true, /api/events answers 503, as a manager with too many windows open does.
+let refuseEvents = false;
+// While true, the model server has running requests, so a restart is refused with 409.
+let busy = false;
+let nextEventId = 1;
+const streams = new Set();
+
+function reset() {
+	application = { revision: 1, locale: 'he' };
+	ui = { revision: 1, values: {} };
+	live = freshLive();
+	refuseEvents = false;
+	busy = false;
+	dropStreams();
+}
+
+function topics() {
+	return { ...live, application, ui };
+}
+
+function event(topic, value) {
+	return `id: ${nextEventId++}\nevent: ${topic}\ndata: ${JSON.stringify(value)}\n\n`;
+}
+
+function publish(topic) {
+	const text = event(topic, topics()[topic]);
+	for (const res of streams) res.write(text);
+}
+
+function dropStreams() {
+	for (const res of streams) res.end();
+	streams.clear();
+}
+
+function send(res, status, body, type = 'application/json', headers = {}) {
+	res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...headers });
 	res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
 async function readBody(req) {
 	const chunks = [];
 	for await (const chunk of req) chunks.push(chunk);
-	return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+	try {
+		return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+	} catch {
+		return null;
+	}
 }
+
+function openStream(req, res) {
+	if (refuseEvents) {
+		return send(res, 503, { error: { message: 'Too many Spark Edge windows are open.', type: 'unavailable_error', spark_edge_code: 'SE-BUSY-EVENTS' } }, 'application/json', { 'Retry-After': '5' });
+	}
+	res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+	res.write('retry: 2000\n\n');
+	for (const [topic, value] of Object.entries(topics())) res.write(event(topic, value));
+	streams.add(res);
+	req.on('close', () => streams.delete(res));
+}
+
+// The same rules as the manager: known theme and level values, null removes a value, a stale revision is refused.
+function saveUi(body) {
+	if (!body || typeof body.values !== 'object' || body.values === null || Array.isArray(body.values)) return [400, { error: 'Send {"values": {...}}.' }];
+	if (body.revision !== undefined && body.revision !== ui.revision) return [409, { error: 'The preferences changed in another window.' }];
+	const values = { ...ui.values };
+	for (const [key, value] of Object.entries(body.values)) {
+		if (!/^[A-Za-z0-9._-]{1,64}$/.test(key)) return [400, { error: `Bad key ${key}.` }];
+		if (key === 'theme' && value !== null && !['light', 'dark', 'system'].includes(value)) return [400, { error: 'Unknown theme.' }];
+		if (key === 'level' && value !== null && !['basic', 'advanced', 'developer'].includes(value)) return [400, { error: 'Unknown level.' }];
+		if (value === null) delete values[key];
+		else values[key] = value;
+	}
+	ui = { revision: ui.revision + 1, values };
+	publish('ui');
+	return [200, ui];
+}
+
+reset();
 
 createServer(async (req, res) => {
 	const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
-	if (url.pathname === '/api/application' && req.method === 'GET') return send(res, 200, application);
-	if (url.pathname === '/api/application' && req.method === 'POST') {
-		const patch = await readBody(req);
-		if (patch.revision !== application.revision) return send(res, 409, { error: 'The settings changed in another window.' });
-		if (patch.locale !== 'he' && patch.locale !== 'en') return send(res, 400, { error: 'Unknown locale.' });
-		application = { revision: application.revision + 1, locale: patch.locale };
-		return send(res, 200, application);
-	}
-	if (url.pathname === '/api/test/state') return send(res, 200, application);
-	if (url.pathname === '/api/test/bump' && req.method === 'POST') {
-		application = { ...application, revision: application.revision + 1 };
-		return send(res, 200, application);
-	}
-	if (url.pathname === '/api/test/reset' && req.method === 'POST') {
-		application = { revision: 1, locale: 'he' };
-		return send(res, 200, application);
+	const route = `${req.method} ${url.pathname}`;
+	switch (route) {
+		case 'GET /api/events':
+			return openStream(req, res);
+		case 'GET /api/application':
+			return send(res, 200, application);
+		case 'POST /api/application': {
+			const patch = await readBody(req);
+			if (patch?.revision !== application.revision) return send(res, 409, { error: 'The settings changed in another window.' });
+			if (patch.locale !== 'he' && patch.locale !== 'en') return send(res, 400, { error: 'Unknown locale.' });
+			application = { revision: application.revision + 1, locale: patch.locale };
+			publish('application');
+			return send(res, 200, application);
+		}
+		case 'GET /api/ui-preferences':
+			return send(res, 200, ui);
+		case 'POST /api/ui-preferences': {
+			const [status, body] = saveUi(await readBody(req));
+			return send(res, status, body);
+		}
+		case 'GET /api/status':
+			return send(res, 200, live.status);
+		case 'POST /api/start':
+			live.status = { ...live.status, phase: 'starting', running: true, server_ready: false };
+			publish('status');
+			setTimeout(() => {
+				live.status = { ...live.status, phase: 'ready', server_ready: true };
+				publish('status');
+			}, 400);
+			return send(res, 200, { ok: true });
+		case 'POST /api/restart':
+			if (busy) return send(res, 409, { error: 'Wait for active requests to finish before restarting the server.' });
+			live.status = { ...live.status, phase: 'starting', server_ready: false };
+			publish('status');
+			setTimeout(() => {
+				live.status = { ...live.status, phase: 'ready', server_ready: true };
+				publish('status');
+			}, 400);
+			return send(res, 200, { ok: true });
+		case 'GET /api/diagnostics':
+			return send(res, 200, { app: 'Spark Edge', test: true }, 'application/json', { 'Content-Disposition': 'attachment; filename="spark-edge-diagnostics.json"' });
+
+		// Test controls.
+		case 'GET /api/test/state':
+			return send(res, 200, { ...application, ui: ui.values, streams: streams.size });
+		case 'POST /api/test/bump':
+			application = { ...application, revision: application.revision + 1 };
+			return send(res, 200, application);
+		case 'POST /api/test/reset':
+			reset();
+			return send(res, 200, application);
+		case 'POST /api/test/live': {
+			// Replaces the given topics and pushes them to every open stream, as the manager does on a change.
+			const patch = (await readBody(req)) ?? {};
+			for (const [topic, value] of Object.entries(patch)) {
+				if (topic === 'ui') ui = value;
+				else if (topic === 'application') application = value;
+				else live[topic] = value;
+				publish(topic);
+			}
+			return send(res, 200, { ok: true });
+		}
+		case 'POST /api/test/busy': {
+			busy = ((await readBody(req)) ?? {}).busy !== false;
+			return send(res, 200, { busy });
+		}
+		case 'POST /api/test/drop':
+			dropStreams();
+			return send(res, 200, { ok: true });
+		case 'POST /api/test/refuse': {
+			const body = (await readBody(req)) ?? {};
+			refuseEvents = body.refuse !== false;
+			if (refuseEvents) dropStreams();
+			return send(res, 200, { refuse: refuseEvents });
+		}
 	}
 	// The approved prototype, for the style comparison tests.
 	if (url.pathname === '/prototype/') return send(res, 200, await readFile(prototype), types['.html']);

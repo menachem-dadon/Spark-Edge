@@ -1,6 +1,8 @@
 import type { Messages } from '../index';
+import { enShell } from './en-shell';
 
 export const en: Messages = {
+	...enShell,
 	'common.close': 'Close',
 	'common.cancel': 'Cancel',
 	'common.undo': 'Undo',

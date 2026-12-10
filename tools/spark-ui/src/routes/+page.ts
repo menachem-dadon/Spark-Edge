@@ -1,7 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 
-// Until the main screens exist, the start page is the component gallery.
+// The app opens on the chats. With the hash router, app paths live after the #.
 export function load(): never {
-	// With the hash router, app paths live after the #.
-	redirect(307, '#/gallery');
+	redirect(307, '#/chat');
 }

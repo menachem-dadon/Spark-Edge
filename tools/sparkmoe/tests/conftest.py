@@ -25,6 +25,15 @@ def pytest_addoption(parser):
 
 
 @pytest.fixture(scope="session")
+def bin_dir_option(request):
+    """The folder with the built programs, for tests that start a manager of their own."""
+    bin_dir = request.config.getoption("--bin-dir")
+    if not bin_dir:
+        raise pytest.UsageError("pass --bin-dir or set SPARK_EDGE_BIN_DIR")
+    return Path(bin_dir).resolve()
+
+
+@pytest.fixture(scope="session")
 def manager(request):
     bin_dir = request.config.getoption("--bin-dir")
     if not bin_dir:

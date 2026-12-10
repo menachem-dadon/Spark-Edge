@@ -1,7 +1,7 @@
 // Compares the computed style of each component with the approved prototype (docs/ui-prototype/index.html).
 // The prototype markup is added to the prototype page, so its own CSS styles it. The same values must come out in the gallery.
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { frame, openGallery } from './helpers';
+import { frame, openApp, openGallery } from './helpers';
 
 type Theme = 'light' | 'dark';
 
@@ -234,6 +234,131 @@ for (const theme of ['light', 'dark'] as Theme[]) {
 			}
 			await page.mouse.move(0, 0);
 			await prototype.mouse.move(0, 0);
+		}
+		expect(problems).toEqual([]);
+	});
+}
+
+// The app frame: the same elements in the prototype page and in the app, measured where they live.
+interface FrameCase {
+	name: string;
+	// The element in the prototype page, and the same element in the app.
+	theirs: string;
+	ours: string;
+	props: string[];
+	pseudo?: '::before';
+}
+
+const frameCases: FrameCase[] = [
+	{ name: 'app grid', theirs: '#app', ours: '.app', props: ['display', 'grid-template-columns', 'grid-template-rows', 'min-width'] },
+	{ name: 'title bar', theirs: '.titlebar', ours: '.titlebar', props: ['height', 'display', 'align-items'] },
+	{ name: 'search button', theirs: '#cmdOpen', ours: '.cmd-trigger', props: ['width', 'height', 'padding-inline-start', 'padding-inline-end', 'border-top-left-radius', 'border-top-width', 'border-top-color', 'background-color', 'color', 'font-size', 'gap'] },
+	{ name: 'rail', theirs: '.rail', ours: '.rail', props: ['width', 'display', 'flex-direction', 'align-items', 'row-gap', 'padding-top', 'padding-bottom'] },
+	{ name: 'rail item', theirs: '.nav-item:not([aria-current])', ours: '.nav-item:not([aria-current])', props: ['width', 'height', 'border-top-left-radius', 'color', 'background-color', 'font-size', 'font-weight', 'row-gap', 'text-decoration-line'] },
+	{ name: 'current rail item', theirs: '.nav-item[aria-current="page"]', ours: '.nav-item[aria-current="page"]', props: ['color', 'background-color', 'font-weight'] },
+	{ name: 'current rail item icon', theirs: '.nav-item[aria-current="page"] svg', ours: '.nav-item[aria-current="page"] svg', props: ['width', 'height', 'color'] },
+	{ name: 'current rail item mark', theirs: '.nav-item[aria-current="page"]', ours: '.nav-item[aria-current="page"]', pseudo: '::before', props: ['position', 'width', 'height', 'inset-inline-start', 'top', 'translate', 'border-top-left-radius', 'background-color'] },
+	{ name: 'content pane', theirs: '#content', ours: '.content', props: ['background-color', 'border-start-start-radius', 'border-top-width', 'border-top-color', 'border-inline-start-width', 'overflow-x'] },
+	{ name: 'engine strip', theirs: '#strip', ours: '.engine-strip', props: ['height', 'display', 'align-items', 'padding-inline-start', 'padding-inline-end', 'font-size', 'color'] },
+	{ name: 'engine strip item', theirs: '#strip .es-item + .es-item', ours: '.engine-strip .es-item + .es-item', props: ['height', 'padding-inline-start', 'padding-inline-end', 'column-gap', 'border-inline-start-width', 'border-inline-start-color', 'white-space'] },
+	{ name: 'engine strip value', theirs: '#strip .es-item b', ours: '.engine-strip .es-item b', props: ['color', 'font-weight'] },
+	{ name: 'engine strip link', theirs: '#strip .es-link', ours: '.engine-strip .es-link', props: ['height', 'padding-inline-start', 'border-top-left-radius', 'color', 'font-size', 'column-gap'] },
+	{ name: 'live dot', theirs: '#stripDot', ours: '.engine-strip .live-dot', props: ['width', 'height', 'border-top-left-radius', 'background-color', 'box-shadow'] }
+];
+
+const paletteCases: FrameCase[] = [
+	{ name: 'palette backdrop', theirs: '#palette', ours: '.overlay', props: ['background-color', 'padding-top', 'z-index', 'display', 'justify-content'] },
+	{ name: 'palette', theirs: '.palette', ours: '.palette', props: ['width', 'border-top-left-radius', 'border-top-color', 'background-color', 'box-shadow'] },
+	{ name: 'palette search', theirs: '.pal-input', ours: '.pal-input', props: ['padding-top', 'padding-inline-start', 'column-gap', 'border-bottom-width', 'border-bottom-color'] },
+	{ name: 'palette search field', theirs: '.pal-input input', ours: '.pal-input input', props: ['font-size', 'background-color', 'border-top-width'] },
+	{ name: 'palette list', theirs: '.pal-list', ours: '.pal-list', props: ['max-height', 'padding-top', 'padding-inline-start'] },
+	{ name: 'palette group', theirs: '.pal-group', ours: '.pal-group', props: ['font-size', 'font-weight', 'color', 'padding-top', 'padding-bottom', 'padding-inline-start'] },
+	{ name: 'palette row', theirs: '.pal-item[aria-selected="false"]', ours: '.pal-item[aria-selected="false"]', props: ['height', 'padding-inline-start', 'border-top-left-radius', 'font-size', 'column-gap', 'background-color', 'color'] },
+	{ name: 'chosen palette row', theirs: '.pal-item[aria-selected="true"]', ours: '.pal-item[aria-selected="true"]', props: ['background-color'] },
+	{ name: 'chosen palette row icon', theirs: '.pal-item[aria-selected="true"] svg', ours: '.pal-item[aria-selected="true"] svg', props: ['width', 'height', 'color'] },
+	{ name: 'palette hint', theirs: '.pal-item .hint', ours: '.pal-item .hint', props: ['font-size', 'color'] },
+	{ name: 'palette foot', theirs: '.pal-foot', ours: '.pal-foot', props: ['padding-top', 'padding-inline-start', 'column-gap', 'border-top-width', 'border-top-color', 'font-size', 'color'] }
+];
+
+async function readFrame(page: Page, selector: string, props: string[], pseudo?: string): Promise<Record<string, string>> {
+	return page.locator(selector).first().evaluate((el, { props, pseudo }) => {
+		const style = getComputedStyle(el, pseudo);
+		return Object.fromEntries(props.map((name) => [name, style.getPropertyValue(name).trim()]));
+	}, { props, pseudo });
+}
+
+function compareFrame(items: FrameCase[], theirs: Record<string, string>[], ours: Record<string, string>[]): string[] {
+	return items.flatMap((item, i) =>
+		item.props
+			.filter((name) => normalize(name, theirs[i]?.[name], 'rtl') !== normalize(name, ours[i]?.[name], 'rtl'))
+			.map((name) => `${item.name} ${name}: prototype "${theirs[i]?.[name]}", app "${ours[i]?.[name]}"`)
+	);
+}
+
+for (const theme of ['light', 'dark'] as Theme[]) {
+	test(`the app frame matches the prototype, ${theme} theme`, async ({ page, context }) => {
+		const prototype = await context.newPage();
+		await prototype.goto('/prototype/');
+		await prototype.evaluate((value) => {
+			document.documentElement.dataset.theme = value;
+			const style = document.createElement('style');
+			style.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; }';
+			document.head.append(style);
+			document.querySelectorAll<HTMLElement>('.onboard').forEach((el) => (el.hidden = true));
+		}, theme);
+		// The prototype shows the advanced level and a loaded model, so the app does too.
+		await openApp(page, 'chat', {
+			theme,
+			level: 'advanced',
+			live: {
+				models: { data: [{ id: 'qwen3-30b-a3b', status: { value: 'loaded' } }], stale: false },
+				metrics: { models: { 'qwen3-30b-a3b': { generating: false, tokens_per_second: 3.1, prompt_tokens_per_second: 0, drive_bytes_per_second: 182 * 1024 ** 2, engine: true, paging: null } }, memory: { total_bytes: 16 * 1024 ** 3, available_bytes: 4.8 * 1024 ** 3 } }
+			}
+		});
+		await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
+		await page.mouse.move(0, 0);
+		await prototype.mouse.move(0, 0);
+
+		const theirs = await Promise.all(frameCases.map((item) => readFrame(prototype, item.theirs, item.props, item.pseudo)));
+		const ours = await Promise.all(frameCases.map((item) => readFrame(page, item.ours, item.props, item.pseudo)));
+		const problems = compareFrame(frameCases, theirs, ours);
+
+		// The palette, open with its full list.
+		await prototype.locator('#cmdOpen').click();
+		await expect(prototype.locator('#palette')).toBeVisible();
+		await page.keyboard.press('Control+k');
+		await expect(page.locator('.palette')).toBeVisible();
+		await page.mouse.move(0, 0);
+		await prototype.mouse.move(0, 0);
+		const theirsPalette = await Promise.all(paletteCases.map((item) => readFrame(prototype, item.theirs, item.props, item.pseudo)));
+		const oursPalette = await Promise.all(paletteCases.map((item) => readFrame(page, item.ours, item.props, item.pseudo)));
+		problems.push(...compareFrame(paletteCases, theirsPalette, oursPalette));
+		expect(problems).toEqual([]);
+	});
+
+	test(`rail hover matches the prototype, ${theme} theme`, async ({ page, context }) => {
+		const prototype = await context.newPage();
+		await prototype.goto('/prototype/');
+		await prototype.evaluate((value) => {
+			document.documentElement.dataset.theme = value;
+			const style = document.createElement('style');
+			style.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; }';
+			document.head.append(style);
+			document.querySelectorAll<HTMLElement>('.onboard').forEach((el) => (el.hidden = true));
+		}, theme);
+		await openApp(page, 'chat', { theme });
+		await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
+		const problems: string[] = [];
+		for (const [name, theirsSel, oursSel] of [
+			['rail item hover', '.nav-item[data-go="models"]', '.nav-item[data-area="models"]'],
+			['search button hover', '#cmdOpen', '.cmd-trigger']
+		] as const) {
+			await prototype.locator(theirsSel).hover();
+			await page.locator(oursSel).hover();
+			const props = ['background-color', 'color'];
+			const theirs = await readFrame(prototype, theirsSel, props);
+			const ours = await readFrame(page, oursSel, props);
+			for (const prop of props) if (theirs[prop] !== ours[prop]) problems.push(`${name} ${prop}: prototype "${theirs[prop]}", app "${ours[prop]}"`);
 		}
 		expect(problems).toEqual([]);
 	});

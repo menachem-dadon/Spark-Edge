@@ -1,0 +1,371 @@
+// The app frame of wave UI-2: navigation rail, title bar, command palette, shortcuts, engine strip and connection states.
+import { expect, test, type Page } from '@playwright/test';
+import { axe, openApp, pushLive, type Level } from './helpers';
+
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+
+const rail = (page: Page) => page.getByRole('navigation', { name: 'ניווט ראשי' });
+const palette = (page: Page) => page.getByRole('dialog', { name: 'חיפוש ופקודות' });
+const strip = (page: Page) => page.locator('.engine-strip');
+
+async function managerState(page: Page): Promise<{ locale: string; ui: Record<string, unknown>; streams: number }> {
+	return (await page.request.get('/api/test/state')).json();
+}
+
+// The live state of a model that is loaded and pages experts from the drive.
+function loadedMoe(extra: { generating?: boolean; tokensPerSecond?: number } = {}) {
+	return {
+		models: {
+			data: [
+				{ id: 'qwen3-30b-a3b', status: { value: 'loaded' }, sparkmoe: { favorite: true, is_default: true, last_loaded: true } },
+				{ id: 'gemma-3-12b', status: { value: 'unloaded' } }
+			],
+			stale: false
+		},
+		metrics: {
+			models: {
+				'qwen3-30b-a3b': {
+					generating: extra.generating ?? false,
+					tokens_per_second: extra.tokensPerSecond ?? 3.1,
+					prompt_tokens_per_second: 40,
+					drive_bytes_per_second: 182 * MB,
+					engine: true,
+					paging: { enabled: true, process_rss_bytes: 8.2 * GB, cache_hit_rate: 0.8, cache_committed_bytes: 6 * GB, cache_limit_bytes: 6 * GB, resident_experts: 900, bytes_read: 1 }
+				}
+			},
+			memory: { total_bytes: 16 * GB, available_bytes: 4.8 * GB }
+		}
+	};
+}
+
+test.describe('navigation rail', () => {
+	test('shows the areas of the basic level and marks the current one', async ({ page }) => {
+		await openApp(page, 'chat');
+		const items = rail(page).getByRole('link');
+		await expect(items).toHaveText(['שיחות', 'מודלים', 'סוכנים', 'הגדרות']);
+		await expect(rail(page).getByRole('link', { name: 'שיחות' })).toHaveAttribute('aria-current', 'page');
+		await rail(page).getByRole('link', { name: 'מודלים' }).click();
+		await expect(page).toHaveURL(/#\/models$/);
+		await expect(page.locator('h1')).toHaveText('מודלים');
+		await expect(rail(page).getByRole('link', { name: 'מודלים' })).toHaveAttribute('aria-current', 'page');
+		await expect(rail(page).getByRole('link', { name: 'שיחות' })).not.toHaveAttribute('aria-current', 'page');
+		// The title bar names the screen.
+		await expect(page.locator('.titlebar .crumb')).toHaveText('מודלים');
+	});
+
+	test('adds tools, server and activity from the advanced level, live from another window', async ({ page }) => {
+		await openApp(page, 'chat');
+		await expect(rail(page).getByRole('link')).toHaveCount(4);
+		await pushLive(page, { ui: { revision: 9, values: { theme: 'light', level: 'advanced' } } });
+		await expect(rail(page).getByRole('link')).toHaveText(['שיחות', 'מודלים', 'סוכנים', 'כלים', 'שרת', 'פעילות', 'הגדרות']);
+	});
+
+	test('a screen inside an area marks that area', async ({ page }) => {
+		await openApp(page, 'discover');
+		await expect(rail(page).getByRole('link', { name: 'מודלים' })).toHaveAttribute('aria-current', 'page');
+		await page.goto('/next/#/settings/privacy');
+		await expect(rail(page).getByRole('link', { name: 'הגדרות' })).toHaveAttribute('aria-current', 'page');
+	});
+
+	test('a screen of a later wave says when it comes and links to the current interface', async ({ page }) => {
+		await openApp(page, 'agents');
+		await expect(page.locator('h1')).toHaveText('סוכנים');
+		await expect(page.getByText('המסך הזה נבנה בגל UI-6 של הממשק החדש.')).toBeVisible();
+		await expect(page.getByRole('link', { name: 'פתיחת הממשק הרגיל' })).toHaveAttribute('href', '/');
+	});
+
+	test('an unknown address shows a clear message', async ({ page }) => {
+		await page.request.post('/api/test/reset');
+		await page.goto('/next/#/no-such-screen');
+		await expect(page.getByRole('heading', { name: 'המסך לא נמצא' })).toBeVisible();
+		await page.getByRole('link', { name: 'חזרה לשיחות' }).click();
+		await expect(page).toHaveURL(/#\/chat$/);
+	});
+
+	test('the English interface runs left to right', async ({ page }) => {
+		await openApp(page, 'chat', { locale: 'en', level: 'advanced' });
+		await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+		await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link')).toHaveText(['Chats', 'Models', 'Agents', 'Tools', 'Server', 'Activity', 'Settings']);
+		await expect(page.getByRole('button', { name: 'Search and commands (Ctrl+K)' })).toBeVisible();
+	});
+});
+
+test.describe('keyboard shortcuts', () => {
+	test('Alt and a number open the area in that place of the rail and focus it', async ({ page }) => {
+		await openApp(page, 'chat', { level: 'advanced' });
+		await page.keyboard.press('Alt+5');
+		await expect(page).toHaveURL(/#\/server$/);
+		await expect(rail(page).getByRole('link', { name: 'שרת' })).toBeFocused();
+		await page.keyboard.press('Alt+2');
+		await expect(page).toHaveURL(/#\/models$/);
+	});
+
+	test('Alt numbers follow the rail of the basic level', async ({ page }) => {
+		await openApp(page, 'chat');
+		await page.keyboard.press('Alt+4');
+		await expect(page).toHaveURL(/#\/settings$/);
+		// The rail has four places, so Alt+5 does nothing.
+		await page.keyboard.press('Alt+5');
+		await expect(page).toHaveURL(/#\/settings$/);
+	});
+
+	test('Ctrl+N starts a chat and Ctrl+comma opens the settings', async ({ page }) => {
+		await openApp(page, 'models');
+		await page.keyboard.press('Control+Comma');
+		await expect(page).toHaveURL(/#\/settings$/);
+		await page.keyboard.press('Control+n');
+		await expect(page).toHaveURL(/#\/chat$/);
+	});
+});
+
+test.describe('command palette', () => {
+	test('Ctrl+K opens it with the search focused, and closes it again', async ({ page }) => {
+		await openApp(page, 'chat');
+		await page.keyboard.press('Control+k');
+		await expect(palette(page)).toBeVisible();
+		await expect(page.getByRole('combobox', { name: 'חיפוש ופקודות' })).toBeFocused();
+		await page.keyboard.press('Control+k');
+		await expect(palette(page)).toHaveCount(0);
+	});
+
+	test('the title bar button opens it, and Escape returns focus to the button', async ({ page }) => {
+		await openApp(page, 'chat');
+		const trigger = page.getByRole('button', { name: 'חיפוש ופקודות (Ctrl+K)' });
+		await trigger.click();
+		await expect(palette(page)).toBeVisible();
+		await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+		await page.keyboard.press('Escape');
+		await expect(palette(page)).toHaveCount(0);
+		await expect(trigger).toBeFocused();
+	});
+
+	test('arrows move the choice and Enter runs it', async ({ page }) => {
+		await openApp(page, 'chat');
+		await page.keyboard.press('Control+k');
+		const input = page.getByRole('combobox', { name: 'חיפוש ופקודות' });
+		const options = page.getByRole('option');
+		await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+		await page.keyboard.press('ArrowDown');
+		await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+		await expect(input).toHaveAttribute('aria-activedescendant', (await options.nth(1).getAttribute('id')) ?? '');
+		await page.keyboard.press('ArrowUp');
+		await page.keyboard.press('ArrowUp');
+		await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+		await input.fill('הוספת שרת');
+		await expect(options).toHaveCount(1);
+		await page.keyboard.press('Enter');
+		await expect(palette(page)).toHaveCount(0);
+		await expect(page).toHaveURL(/#\/tools$/);
+	});
+
+	test('Tab moves to the list, which answers the same keys', async ({ page }) => {
+		await openApp(page, 'chat');
+		await page.keyboard.press('Control+k');
+		await page.keyboard.press('Tab');
+		const list = page.getByRole('listbox', { name: 'תוצאות' });
+		await expect(list).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		const second = page.getByRole('option').nth(1);
+		await expect(second).toHaveAttribute('aria-selected', 'true');
+		await expect(list).toHaveAttribute('aria-activedescendant', (await second.getAttribute('id')) ?? '');
+		// The second command connects an agent.
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/#\/agents$/);
+	});
+
+	test('search finds commands by name and by hint, and says when nothing matches', async ({ page }) => {
+		await openApp(page, 'chat');
+		await page.keyboard.press('Control+k');
+		const input = page.getByRole('combobox', { name: 'חיפוש ופקודות' });
+		await input.fill('codex');
+		await expect(page.getByRole('option')).toHaveText([/חיבור סוכן/]);
+		await expect(page.getByText('תוצאה אחת')).toBeAttached();
+		await input.fill('zzzz');
+		await expect(page.getByRole('option')).toHaveCount(0);
+		await expect(page.getByText('לא נמצאו תוצאות')).toBeVisible();
+	});
+
+	test('the theme command saves the theme in Spark Edge', async ({ page }) => {
+		await openApp(page, 'chat');
+		await page.keyboard.press('Control+k');
+		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('כהה');
+		await page.keyboard.press('Enter');
+		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+		await expect.poll(async () => (await managerState(page)).ui.theme).toBe('dark');
+	});
+
+	test('restarts the model server, and explains when requests are still running', async ({ page }) => {
+		await openApp(page, 'chat');
+		await page.keyboard.press('Control+k');
+		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('הפעלה מחדש');
+		await page.keyboard.press('Enter');
+		await expect(page.locator('.toast')).toContainText('שרת המודלים מופעל מחדש.');
+		await page.request.post('/api/test/busy', { data: { busy: true } });
+		await page.keyboard.press('Control+k');
+		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('הפעלה מחדש');
+		await page.keyboard.press('Enter');
+		await expect(page.locator('.toast.error')).toContainText('יש עכשיו בקשות פעילות.');
+	});
+
+	test('a command of a later wave is marked and says when it comes', async ({ page }) => {
+		await openApp(page, 'chat');
+		await page.keyboard.press('Control+k');
+		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('השוואת');
+		await expect(page.getByRole('option')).toContainText('בקרוב');
+		await page.keyboard.press('Enter');
+		await expect(page.locator('.toast')).toContainText('"השוואת מודלים" יגיע בגל UI-11');
+	});
+
+	test('lists the models of the library with their state and opens one', async ({ page }) => {
+		await openApp(page, 'chat', { live: loadedMoe() });
+		await page.keyboard.press('Control+k');
+		const models = page.getByRole('group', { name: 'מודלים' }).getByRole('option');
+		await expect(models).toHaveText([/Qwen3 30B A3B.*טעון/, /Gemma 3 12B.*כבוי/, /הורדת מודל חדש/]);
+		// A draft model is not offered as a model to open.
+		await expect(page.getByRole('option', { name: /Qwen3 0\.6B/ })).toHaveCount(0);
+		await models.first().click();
+		await expect(page).toHaveURL(/#\/models\/qwen3-30b-a3b$/);
+	});
+
+	test('the go-to commands follow the level', async ({ page }) => {
+		await openApp(page, 'chat');
+		await page.keyboard.press('Control+k');
+		await expect(page.getByRole('group', { name: 'מעבר אל' }).getByRole('option')).toHaveText([/סוכנים.*Alt 3/]);
+		await page.keyboard.press('Escape');
+		await pushLive(page, { ui: { revision: 9, values: { theme: 'light', level: 'developer' } } });
+		await expect(rail(page).getByRole('link')).toHaveCount(7);
+		await page.keyboard.press('Control+k');
+		await expect(page.getByRole('group', { name: 'מעבר אל' }).getByRole('option')).toHaveText([/סוכנים.*Alt 3/, /כלים ו-MCP.*Alt 4/, /שרת ו-API.*Alt 5/, /פעילות.*Alt 6/, /יומנים/, /גלריית רכיבים/]);
+	});
+});
+
+test.describe('engine strip', () => {
+	test('shows that no model is loaded, and the memory of the computer at the advanced level', async ({ page }) => {
+		await openApp(page, 'chat', { level: 'advanced' });
+		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
+		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('אין מודל טעון');
+		await expect(strip(page).locator('[data-strip="memory"]')).toHaveText('זיכרון 6.4 מתוך 16GB');
+		await expect(strip(page).locator('[data-strip="speed"]')).toHaveCount(0);
+	});
+
+	test('shows the loaded model, how it runs, its speed and the drive reads', async ({ page }) => {
+		await openApp(page, 'chat', { level: 'advanced', live: loadedMoe() });
+		await expect(strip(page)).toHaveAttribute('data-state', 'loaded');
+		await expect(strip(page).locator('[data-strip="state"]')).toHaveText(/Qwen3 30B A3B\s*טעון/);
+		await expect(strip(page).locator('[data-strip="tier"]')).toHaveText('דרך SSD');
+		await expect(strip(page).locator('[data-strip="speed"]')).toHaveText('3.1 טוקנים/שנ׳');
+		await expect(strip(page).locator('[data-strip="drive"]')).toHaveText('182MB/s מהכונן');
+		await expect(strip(page).locator('[data-strip="memory"]')).toHaveText('זיכרון 11.2 מתוך 16GB');
+		await expect(strip(page).locator('.strip-spark')).toBeHidden();
+	});
+
+	test('the basic level hides the drive and memory numbers', async ({ page }) => {
+		await openApp(page, 'chat', { live: loadedMoe() });
+		await expect(strip(page).locator('[data-strip="speed"]')).toBeVisible();
+		await expect(strip(page).locator('[data-strip="drive"], [data-strip="memory"]')).toHaveCount(0);
+		await expect(strip(page).getByRole('link', { name: 'פעילות' })).toHaveCount(0);
+	});
+
+	test('the spark line runs while the model writes, faster when it writes faster', async ({ page }) => {
+		await openApp(page, 'chat', { live: loadedMoe() });
+		await pushLive(page, { metrics: loadedMoe({ generating: true, tokensPerSecond: 3 }).metrics });
+		await expect(strip(page)).toHaveAttribute('data-state', 'generating');
+		await expect(strip(page).locator('.strip-spark')).toBeVisible();
+		await expect(strip(page)).toHaveCSS('--spark-dur', '1.50s');
+		await pushLive(page, { metrics: loadedMoe({ generating: true, tokensPerSecond: 30 }).metrics });
+		await expect(strip(page)).toHaveCSS('--spark-dur', '0.60s');
+		await expect(strip(page).locator('[data-strip="state"]')).toContainText('מייצר');
+	});
+
+	test('shows the load progress', async ({ page }) => {
+		await openApp(page, 'chat');
+		await pushLive(page, { models: { data: [{ id: 'gemma-3-12b', status: { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0.42 } } }], stale: false } });
+		await expect(strip(page)).toHaveAttribute('data-state', 'loading');
+		await expect(strip(page).locator('[data-strip="state"]')).toHaveText(/Gemma 3 12B\s*נטען 42%/);
+	});
+
+	test('a stopped model server can be started from the strip', async ({ page }) => {
+		await openApp(page, 'chat', { live: { status: { running: false, server_ready: false, phase: 'stopped', port: 8080, manager_port: 4179, revision: 1, pending: false, active_requests: 0, engine: 'cpu', last_error: '', configuration_warning: '' } } });
+		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('שרת המודלים כבוי');
+		await strip(page).getByRole('button', { name: 'הפעלה' }).click();
+		await expect(page.locator('.toast')).toContainText('שרת המודלים מתחיל. זה לוקח כמה שניות.');
+		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
+	});
+});
+
+test.describe('connection to Spark Edge', () => {
+	test('a broken stream comes back by itself', async ({ page }) => {
+		await openApp(page, 'chat');
+		await page.request.post('/api/test/drop');
+		await expect(page.getByRole('status').filter({ hasText: 'מתחבר מחדש' })).toBeVisible();
+		// The manager sent "retry: 2000", so the browser connects again after two seconds.
+		await expect(page.getByRole('status').filter({ hasText: 'מתחבר מחדש' })).toHaveCount(0, { timeout: 10_000 });
+		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
+	});
+
+	test('when Spark Edge does not answer, the window says so and connects again on request', async ({ page }) => {
+		await openApp(page, 'chat');
+		await page.request.post('/api/test/refuse', { data: { refuse: true } });
+		const alert = page.getByRole('alert');
+		await expect(alert).toContainText('Spark Edge לא עונה', { timeout: 10_000 });
+		await expect(strip(page)).toHaveAttribute('data-state', 'offline');
+		expect(await axe(page)).toEqual([]);
+		await page.request.post('/api/test/refuse', { data: { refuse: false } });
+		await alert.getByRole('button', { name: 'ניסיון עכשיו' }).click();
+		await expect(alert).toHaveCount(0);
+		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
+	});
+
+	test('closing the window closes its stream', async ({ page, context }) => {
+		await openApp(page, 'chat');
+		await expect.poll(async () => (await managerState(page)).streams).toBe(1);
+		const second = await context.newPage();
+		await second.goto('/next/#/chat');
+		await expect.poll(async () => (await managerState(page)).streams).toBe(2);
+		await second.close();
+		await expect.poll(async () => (await managerState(page)).streams).toBe(1);
+	});
+});
+
+test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
+	const routes = ['chat', 'models', 'agents', 'tools', 'server', 'activity', 'settings'];
+	for (const theme of ['light', 'dark'] as const) {
+		test(`every area at the advanced level, ${theme} theme`, async ({ page }) => {
+			await openApp(page, 'chat', { level: 'advanced', theme, live: loadedMoe({ generating: true }) });
+			for (const route of routes) {
+				await page.goto(`/next/#/${route}`);
+				await expect(page.locator(`.rail [data-area="${route}"]`)).toHaveAttribute('aria-current', 'page');
+				const problems = await axe(page);
+				expect(problems, route).toEqual([]);
+			}
+		});
+
+		test(`the command palette, ${theme} theme`, async ({ page }) => {
+			await openApp(page, 'chat', { level: 'developer', theme, live: loadedMoe() });
+			await page.keyboard.press('Control+k');
+			await expect(palette(page)).toBeVisible();
+			expect(await axe(page)).toEqual([]);
+		});
+	}
+
+	for (const level of ['basic', 'developer'] as Level[]) {
+		test(`the shell at the ${level} level in English`, async ({ page }) => {
+			await openApp(page, 'models', { level, locale: 'en' });
+			expect(await axe(page)).toEqual([]);
+		});
+	}
+});
+
+test('shows no errors in the console', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+	page.on('pageerror', (error) => errors.push(error.message));
+	await openApp(page, 'chat', { level: 'advanced', live: loadedMoe() });
+	for (const route of ['models', 'agents', 'tools', 'server', 'activity', 'settings', 'gallery']) await page.goto(`/next/#/${route}`);
+	await page.keyboard.press('Control+k');
+	await page.keyboard.press('Escape');
+	expect(errors).toEqual([]);
+});

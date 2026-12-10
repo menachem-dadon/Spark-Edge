@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError, type ApplicationSettings } from '$lib/api/client';
+import type { UiPreferences } from '$lib/api/types';
 import { levelAtLeast, Preferences, STORAGE_KEY } from '$lib/state/preferences.svelte';
 
 const settings = (revision: number, locale: 'he' | 'en' = 'he'): ApplicationSettings => ({ revision, locale });
+const ui = (revision: number, values: Record<string, unknown> = {}): UiPreferences => ({ revision, values });
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -84,6 +86,92 @@ describe('preferences', () => {
 		await prefs.connect();
 		expect(await prefs.setLocale('en')).toBe(false);
 		expect(prefs.locale).toBe('en');
+	});
+
+	it('reads the theme and the level from the manager', async () => {
+		vi.spyOn(api, 'getApplication').mockResolvedValue(settings(1));
+		vi.spyOn(api, 'getUiPreferences').mockResolvedValue(ui(5, { theme: 'dark', level: 'advanced' }));
+		const set = vi.spyOn(api, 'setUiPreferences');
+		const prefs = new Preferences(localStorage);
+		await prefs.connect();
+		expect([prefs.theme, prefs.level]).toEqual(['dark', 'advanced']);
+		expect(set).not.toHaveBeenCalled();
+		// The browser copy paints the next start in the same theme.
+		expect(new Preferences(localStorage).theme).toBe('dark');
+	});
+
+	it('saves the theme and the level in the manager', async () => {
+		vi.spyOn(api, 'getApplication').mockResolvedValue(settings(1));
+		vi.spyOn(api, 'getUiPreferences').mockResolvedValue(ui(1));
+		const set = vi.spyOn(api, 'setUiPreferences').mockImplementation(async (values) => ui(2, values));
+		const prefs = new Preferences(localStorage);
+		await prefs.connect();
+		expect(await prefs.setTheme('light')).toBe(true);
+		expect(set).toHaveBeenLastCalledWith({ theme: 'light' });
+		expect(await prefs.setLevel('developer')).toBe(true);
+		expect(set).toHaveBeenLastCalledWith({ level: 'developer' });
+	});
+
+	it('moves the choices of this browser to the manager on the first start after the update', async () => {
+		localStorage.setItem(STORAGE_KEY, JSON.stringify({ theme: 'dark', level: 'advanced' }));
+		vi.spyOn(api, 'getApplication').mockResolvedValue(settings(1));
+		vi.spyOn(api, 'getUiPreferences').mockResolvedValue(ui(1, { other: 1 }));
+		const set = vi.spyOn(api, 'setUiPreferences').mockResolvedValue(ui(2, { other: 1, theme: 'dark', level: 'advanced' }));
+		const prefs = new Preferences(localStorage);
+		await prefs.connect();
+		expect(set).toHaveBeenCalledWith({ theme: 'dark', level: 'advanced' });
+		expect([prefs.theme, prefs.level]).toEqual(['dark', 'advanced']);
+	});
+
+	it('does not move default choices, and the manager wins when it has its own', async () => {
+		localStorage.setItem(STORAGE_KEY, JSON.stringify({ theme: 'dark', level: 'basic' }));
+		vi.spyOn(api, 'getApplication').mockResolvedValue(settings(1));
+		vi.spyOn(api, 'getUiPreferences').mockResolvedValue(ui(3, { theme: 'light' }));
+		const set = vi.spyOn(api, 'setUiPreferences');
+		const prefs = new Preferences(localStorage);
+		await prefs.connect();
+		expect(set).not.toHaveBeenCalled();
+		expect(prefs.theme).toBe('light');
+	});
+
+	it('follows another window, without undoing a choice it is still saving', async () => {
+		vi.spyOn(api, 'getApplication').mockResolvedValue(settings(1));
+		vi.spyOn(api, 'getUiPreferences').mockResolvedValue(ui(1));
+		let finish: (value: UiPreferences) => void = () => {};
+		vi.spyOn(api, 'setUiPreferences').mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+		const prefs = new Preferences(localStorage);
+		await prefs.connect();
+		const saving = prefs.setTheme('dark');
+		// An event from before the save arrives while it is on its way.
+		prefs.applyUi(ui(1, { theme: 'light', level: 'advanced' }));
+		expect([prefs.theme, prefs.level]).toEqual(['dark', 'advanced']);
+		finish(ui(2, { theme: 'dark', level: 'advanced' }));
+		expect(await saving).toBe(true);
+		prefs.applyUi(ui(3, { theme: 'system' }));
+		expect(prefs.theme).toBe('system');
+		// Unknown values from the manager are ignored.
+		prefs.applyUi(ui(4, { theme: 'blue', level: 'expert' }));
+		expect([prefs.theme, prefs.level]).toEqual(['system', 'advanced']);
+	});
+
+	it('reports a theme the manager did not save, and keeps it in this window', async () => {
+		vi.spyOn(api, 'getApplication').mockResolvedValue(settings(1));
+		vi.spyOn(api, 'getUiPreferences').mockResolvedValue(ui(1));
+		vi.spyOn(api, 'setUiPreferences').mockRejectedValue(new ApiError(500, 'disk full'));
+		const prefs = new Preferences(localStorage);
+		await prefs.connect();
+		expect(await prefs.setTheme('dark')).toBe(false);
+		expect(prefs.theme).toBe('dark');
+		// A later event may bring the stored value back, since the save failed.
+		prefs.applyUi(ui(1, { theme: 'light' }));
+		expect(prefs.theme).toBe('light');
+	});
+
+	it('follows the language that another window chose', () => {
+		const prefs = new Preferences(localStorage);
+		prefs.applyApplication(settings(9, 'en'));
+		expect(prefs.locale).toBe('en');
+		expect(prefs.connected).toBe(true);
 	});
 
 	it('orders the levels basic, advanced, developer', () => {

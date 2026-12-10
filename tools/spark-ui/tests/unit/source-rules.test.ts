@@ -42,7 +42,8 @@ function symmetricShorthand(line: string): boolean {
 }
 
 describe('all user text comes from the translation files', () => {
-	const allowed = new Set(['Spark Edge']);
+	// Key caps keep their Windows names in every language.
+	const allowed = new Set(['Spark Edge', 'Esc', 'Enter', 'Ctrl', 'Alt', 'Shift', 'Tab', 'Space']);
 
 	function markup(source: string): string {
 		return source

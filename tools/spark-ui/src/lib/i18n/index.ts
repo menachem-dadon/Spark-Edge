@@ -34,19 +34,45 @@ function pluralForm(locale: Locale, count: number): Intl.LDMLPluralRule {
 	return rules.select(count);
 }
 
-export function translate(locale: Locale, key: MessageKey, params?: Params): string {
+function template(locale: Locale, key: MessageKey, params?: Params): string {
 	const message = localeInfo[locale].messages[key];
-	let text: string;
-	if (typeof message === 'string') text = message;
-	else {
-		const count = Number(params?.count ?? 0);
-		text = message[pluralForm(locale, count)] ?? message.other;
-	}
+	if (typeof message === 'string') return message;
+	const count = Number(params?.count ?? 0);
+	return message[pluralForm(locale, count)] ?? message.other;
+}
+
+function formatParam(locale: Locale, value: string | number): string {
+	return typeof value === 'number' ? new Intl.NumberFormat(localeInfo[locale].tag).format(value) : value;
+}
+
+export function translate(locale: Locale, key: MessageKey, params?: Params): string {
+	const text = template(locale, key, params);
 	if (!params) return text;
-	const number = new Intl.NumberFormat(localeInfo[locale].tag);
 	return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
 		const value = params[name];
-		if (value === undefined) return whole;
-		return typeof value === 'number' ? number.format(value) : value;
+		return value === undefined ? whole : formatParam(locale, value);
 	});
+}
+
+export interface MessagePart {
+	text: string;
+	// The part came from a parameter, so the UI can stress it (for example a number in bold).
+	param?: string;
+}
+
+// The message split around its parameters, so a component can style each value in any word order.
+export function translateParts(locale: Locale, key: MessageKey, params: Params): MessagePart[] {
+	const parts: MessagePart[] = [];
+	const text = template(locale, key, params);
+	let last = 0;
+	for (const match of text.matchAll(/\{(\w+)\}/g)) {
+		const name = match[1] ?? '';
+		const value = params[name];
+		if (value === undefined) continue;
+		if (match.index > last) parts.push({ text: text.slice(last, match.index) });
+		parts.push({ text: formatParam(locale, value), param: name });
+		last = match.index + match[0].length;
+	}
+	if (last < text.length) parts.push({ text: text.slice(last) });
+	return parts;
 }

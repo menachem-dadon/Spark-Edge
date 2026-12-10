@@ -1,8 +1,12 @@
 import { getContext, setContext } from 'svelte';
 
+export type ToastTone = 'success' | 'error';
+
 export interface ToastItem {
 	id: number;
 	text: string;
+	// "error" draws the alert icon in the danger color.
+	tone: ToastTone;
 	undo?: () => void;
 }
 
@@ -17,9 +21,9 @@ export class Toaster {
 	#left = TOAST_MS;
 	#since = 0;
 
-	show(text: string, options: { undo?: () => void } = {}): void {
+	show(text: string, options: { undo?: () => void; tone?: ToastTone } = {}): void {
 		this.#clear();
-		this.current = { id: this.#next++, text, undo: options.undo };
+		this.current = { id: this.#next++, text, tone: options.tone ?? 'success', undo: options.undo };
 		this.#left = TOAST_MS;
 		this.#start();
 	}
