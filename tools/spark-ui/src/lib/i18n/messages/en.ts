@@ -3,12 +3,14 @@ import { enShell } from './en-shell';
 import { enModels } from './en-models';
 import { enSettings } from './en-settings';
 import { enChat } from './en-chat';
+import { enTools } from './en-tools';
 
 export const en: Messages = {
 	...enShell,
 	...enModels,
 	...enSettings,
 	...enChat,
+	...enTools,
 	'common.close': 'Close',
 	'common.cancel': 'Cancel',
 	'common.undo': 'Undo',

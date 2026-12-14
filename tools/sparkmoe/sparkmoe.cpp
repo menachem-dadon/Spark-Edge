@@ -8,6 +8,8 @@
 #include "desktop-window.h"
 #include "connections.h"
 #include "conversations.h"
+#include "mcp-hub.h"
+#include "tool-center.h"
 #include "downloads.h"
 #include "engine-packages.h"
 #include "event-hub.h"
@@ -2731,8 +2733,8 @@ json ui_preferences_json_locked(const app_state & state) {
     return {{"revision", state.revision}, {"values", state.ui}};
 }
 
-// Every topic of the live event stream, read once.
-void publish_live_state(app_state & state, sparkmoe::event_hub & events, sparkmoe::downloads & downloads, std::map<std::string, engine_sample> & samples) {
+// Every topic of the live event stream, read once. Returns the live numbers of the engine.
+json publish_live_state(app_state & state, sparkmoe::event_hub & events, sparkmoe::downloads & downloads, std::map<std::string, engine_sample> & samples) {
     events.publish("status", status_json(state));
     const json models = public_models(state, true);
     events.publish("models", {{"data", models["data"]}, {"stale", models["status_stale"]}});
@@ -2747,7 +2749,53 @@ void publish_live_state(app_state & state, sparkmoe::event_hub & events, sparkmo
         events.publish("ui", ui_preferences_json_locked(state));
     }
     events.publish("downloads", downloads.dispatch("list", json::object()));
-    events.publish("metrics", live_metrics(port, models["data"], samples));
+    const json metrics = live_metrics(port, models["data"], samples);
+    events.publish("metrics", metrics);
+    return metrics;
+}
+
+// The answer of the computer_status tool: short, and in units that a model reads well.
+json computer_status_for_model(app_state & state, const json & metrics) {
+    const auto gigabytes = [](double bytes) { return std::round(bytes / (1 << 30) * 10.0) / 10.0; };
+    const json memory = system_memory_json();
+    const json status = status_json(state);
+    const json library = public_models(state, true);
+    json models = json::array();
+    for (const auto & model : library["data"]) {
+        const std::string id = model.value("id", std::string());
+        json row = {{"name", id}, {"status", model_status(json::array({model}), id)}};
+        if (model.contains("size_bytes") && model["size_bytes"].is_number()) row["size_gb"] = gigabytes(model["size_bytes"].get<double>());
+        const json live = metrics.value("models", json::object()).value(id, json::object());
+        if (live.is_object() && !live.empty()) {
+            row["tokens_per_second_now"] = live.value("tokens_per_second", 0.0);
+            row["drive_read_mb_per_second_now"] = std::round(live.value("drive_bytes_per_second", 0.0) / 1000000.0);
+        }
+        models.push_back(std::move(row));
+    }
+    json result = {{"memory", {{"total_gb", gigabytes(memory["total_bytes"].get<double>())}, {"free_gb", gigabytes(memory["available_bytes"].get<double>())}}},
+        {"engine", {{"state", status["phase"]}, {"requests_now", status["active_requests"]}}}, {"models", models}};
+    std::filesystem::path where = state.data_directory;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        const auto folders = model_folders(state.router);
+        if (!folders.empty()) where = native_path(folders.front());
+    }
+    std::error_code error;
+    if (!std::filesystem::exists(where, error)) where = state.data_directory;
+    const auto space = std::filesystem::space(where, error);
+    if (!error) result["drive"] = {{"path", utf8_path(where.root_path())}, {"capacity_gb", gigabytes(static_cast<double>(space.capacity))}, {"free_gb", gigabytes(static_cast<double>(space.available))}};
+    return result;
+}
+
+std::filesystem::path home_directory() {
+#if defined(_WIN32)
+    wchar_t path[32768];
+    const DWORD size = GetEnvironmentVariableW(L"USERPROFILE", path, 32768);
+    return size && size < 32768 ? std::filesystem::path(std::wstring(path, size)) : std::filesystem::path();
+#else
+    const char * path = std::getenv("HOME");
+    return path ? path : "";
+#endif
 }
 
 int run_manager() {
@@ -2814,7 +2862,12 @@ int run_manager() {
     }
 
     sparkmoe::event_hub events;
-    state.stop_events = [&]() { events.stop(); };
+    // A tool or an MCP server may take minutes, so closing the manager ends their requests too.
+    std::atomic<bool> stopping_tools{false};
+    state.stop_events = [&]() {
+        stopping_tools = true;
+        events.stop();
+    };
     std::mutex publisher_mutex;
     std::condition_variable publisher_wakeup;
     bool publish_now = false;
@@ -3056,6 +3109,124 @@ int run_manager() {
             response.set_content(std::move(file.bytes), file.mime);
         } catch (const sparkmoe::conversation_error & error) {
             json_response(response, {{"error", error.what()}}, error.status);
+        }
+    });
+
+    // Tools for the model and the MCP servers behind them. They start programs on this computer, so only a page of the manager itself may
+    // use them, and not one that the engine port serves.
+    const auto authorize_tools = [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return false;
+        const std::string origin = request_origin(request), port = std::to_string(manager_port());
+        if (origin.empty() || origin == "http://127.0.0.1:" + port || origin == "http://localhost:" + port) return true;
+        json_response(response, {{"error", "request origin is not allowed"}}, 403);
+        return false;
+    };
+    const auto tool_preferences = [&]() {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        return state.ui.contains("tools") ? state.ui["tools"] : json::object();
+    };
+    const auto tool_log = [&](const std::string & text) { append_log(state, text); };
+    std::unique_ptr<sparkmoe::mcp_hub> mcp_servers;
+    sparkmoe::mcp_hub::options mcp_options;
+    mcp_options.data = state.data_directory;
+    mcp_options.home = home_directory();
+    mcp_options.changed = [&]() { if (mcp_servers) events.publish("mcp", mcp_servers->list()); };
+    mcp_options.log = tool_log;
+    mcp_options.timeout = [&]() { return std::chrono::seconds(sparkmoe::tool_settings::from(tool_preferences()).timeout_seconds); };
+    mcp_servers = std::make_unique<sparkmoe::mcp_hub>(std::move(mcp_options));
+    std::mutex metrics_mutex;
+    json latest_metrics = json::object();
+    sparkmoe::tool_center::options tool_options;
+    tool_options.settings = tool_preferences;
+    tool_options.computer = [&]() {
+        json metrics;
+        {
+            std::lock_guard<std::mutex> lock(metrics_mutex);
+            metrics = latest_metrics;
+        }
+        return computer_status_for_model(state, metrics);
+    };
+#if defined(_WIN32)
+    tool_options.engine = executable_directory() / L"llama-server.exe";
+#else
+    tool_options.engine = executable_directory() / "llama-server";
+#endif
+    tool_options.log = tool_log;
+    sparkmoe::tool_center tools(std::move(tool_options), *mcp_servers, conversations);
+    const auto tool_action = [&](const httplib::Request & request, httplib::Response & response, const std::function<json(const json &, const sparkmoe::mcp_client::cancel_check &)> & action) {
+        if (!authorize_tools(request, response)) return;
+        const sparkmoe::mcp_client::cancel_check cancelled = [&]() { return stopping_tools || request.is_connection_closed(); };
+        try {
+            json_response(response, action(request.method == "GET" || request.body.empty() ? json::object() : json::parse(request.body), cancelled));
+        } catch (const sparkmoe::tool_error & error) {
+            json_response(response, {{"error", error.what()}, {"reason", error.reason}}, error.status);
+        } catch (const sparkmoe::conversation_error & error) {
+            json_response(response, {{"error", error.what()}, {"reason", "attachment"}}, error.status);
+        } catch (const json::exception &) {
+            json_response(response, {{"error", "The request is not valid JSON."}, {"reason", "request"}}, 400);
+        } catch (const std::exception & error) {
+            json_response(response, {{"error", error.what()}, {"reason", "internal"}}, 500);
+        }
+    };
+    server.Get("/api/mcp", [&](const httplib::Request & request, httplib::Response & response) {
+        tool_action(request, response, [&](const json &, const auto &) {
+            mcp_servers->start();
+            return mcp_servers->list();
+        });
+    });
+    server.Post("/api/mcp/servers", [&](const httplib::Request & request, httplib::Response & response) {
+        tool_action(request, response, [&](const json & input, const auto &) { return mcp_servers->add(input); });
+    });
+    server.Post("/api/mcp/import", [&](const httplib::Request & request, httplib::Response & response) {
+        tool_action(request, response, [&](const json & input, const auto &) { return mcp_servers->import(input); });
+    });
+    server.Post("/api/mcp/test", [&](const httplib::Request & request, httplib::Response & response) {
+        tool_action(request, response, [&](const json & input, const auto & cancelled) { return mcp_servers->test(input, cancelled); });
+    });
+    server.Patch(R"(/api/mcp/servers/([0-9a-f]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        tool_action(request, response, [&](const json & input, const auto &) { return mcp_servers->update(request.matches[1], input); });
+    });
+    server.Delete(R"(/api/mcp/servers/([0-9a-f]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        tool_action(request, response, [&](const json &, const auto &) {
+            mcp_servers->remove(request.matches[1]);
+            return json{{"ok", true}};
+        });
+    });
+    server.Get(R"(/api/mcp/servers/([0-9a-f]+)/log)", [&](const httplib::Request & request, httplib::Response & response) {
+        tool_action(request, response, [&](const json &, const auto &) { return mcp_servers->connection_log(request.matches[1]); });
+    });
+    server.Post(R"(/api/mcp/servers/([0-9a-f]+)/(restore|refresh|resource|prompt|complete))", [&](const httplib::Request & request, httplib::Response & response) {
+        tool_action(request, response, [&](const json & input, const auto & cancelled) {
+            const std::string id = request.matches[1], what = request.matches[2];
+            if (what == "restore") return mcp_servers->restore(id);
+            if (what == "refresh") return mcp_servers->refresh(id);
+            if (what == "resource") return mcp_servers->read_resource(id, input.value("uri", std::string()), cancelled);
+            if (what == "prompt") return mcp_servers->get_prompt(id, input.value("name", std::string()), input.value("arguments", json::object()), cancelled);
+            return mcp_servers->complete(id, input);
+        });
+    });
+    server.Get("/api/tools", [&](const httplib::Request & request, httplib::Response & response) {
+        tool_action(request, response, [&](const json &, const auto &) { return tools.list(); });
+    });
+    server.Post("/api/tools/call", [&](const httplib::Request & request, httplib::Response & response) {
+        tool_action(request, response, [&](const json & input, const auto & cancelled) { return tools.call(input, cancelled); });
+    });
+    // The working folder, for "@" in the composer.
+    server.Get("/api/workspace/files", [&](const httplib::Request & request, httplib::Response & response) {
+        tool_action(request, response, [&](const json &, const auto &) { return tools.files(request.get_param_value("q")); });
+    });
+    server.Get("/api/workspace/file", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize_tools(request, response)) return;
+        try {
+            auto file = tools.read_file(request.get_param_value("path"));
+            response.set_header("Cache-Control", "no-store");
+            response.set_header("X-Content-Type-Options", "nosniff");
+            response.set_header("Content-Security-Policy", "default-src 'none'; sandbox");
+            response.set_content(std::move(file.bytes), file.mime);
+        } catch (const sparkmoe::tool_error & error) {
+            json_response(response, {{"error", error.what()}, {"reason", error.reason}}, error.status);
+        } catch (const std::exception & error) {
+            json_response(response, {{"error", error.what()}, {"reason", "internal"}}, 500);
         }
     });
 
@@ -3948,8 +4119,13 @@ int run_manager() {
             }
             wait.unlock();
             try {
-                publish_live_state(state, events, downloads, samples);
+                auto metrics = publish_live_state(state, events, downloads, samples);
+                {
+                    std::lock_guard<std::mutex> lock(metrics_mutex);
+                    latest_metrics = std::move(metrics);
+                }
                 events.publish("conversations", {{"revision", conversations.revision()}});
+                events.publish("mcp", mcp_servers->list());
                 last_error.clear();
             } catch (const std::exception & error) {
                 if (last_error != error.what()) append_log(state, std::string("Live events failed: ") + error.what());

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The closed box where code written by a model runs (src/lib/features/tools/sandbox.ts). The frame has no origin
+     ("sandbox allow-scripts"), and this policy leaves it without any network, file or page access. The code runs in a
+     worker, so code that never ends does not freeze the window: removing the frame ends the worker. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:">
+<title>Spark Edge sandbox</title>
+</head>
+<body>
+<script id="worker" type="text/plain">
+const logs = [];
+const show = (value) => {
+	if (typeof value === 'string') return value;
+	if (value instanceof Error) return value.stack || value.message;
+	if (typeof value === 'bigint' || typeof value === 'function' || value === undefined) return String(value);
+	if (value instanceof Map || value instanceof Set) return show([...value]);
+	try {
+		return JSON.stringify(value) ?? String(value);
+	} catch {
+		return String(value);
+	}
+};
+for (const [level, prefix] of [['log', ''], ['info', ''], ['debug', ''], ['warn', 'warn: '], ['error', 'error: ']]) {
+	console[level] = (...values) => void (logs.length < 2000 && logs.push(prefix + values.map(show).join(' ')));
+}
+// An exact answer, and the number behind it when there is one.
+const solveMath = ({ expression, equations, variables }) => {
+	const library = self.nerdamer;
+	if (Array.isArray(equations) && equations.length > 0) {
+		const solved = library.solveEquations(equations, Array.isArray(variables) && variables.length > 0 ? variables : undefined);
+		const rows = Array.isArray(solved) ? solved : [solved];
+		return rows.map((row) => (Array.isArray(row) ? `${row[0]} = ${row[1]}` : String(row))).join('\n') || 'No solution was found.';
+	}
+	const value = library(expression);
+	const exact = value.text('fractions');
+	const decimal = value.evaluate().text('decimals');
+	return decimal !== exact && /^[\d.,+\-*i\s[\]()]+$/.test(decimal) ? `${exact}\n= ${decimal}` : exact;
+};
+self.onmessage = async ({ data }) => {
+	const reply = { logs, result: null, error: null };
+	try {
+		if (data.math) {
+			reply.result = solveMath(data.math);
+		} else {
+			const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+			const value = await new AsyncFunction(data.code)();
+			if (value !== undefined) reply.result = show(value);
+		}
+	} catch (error) {
+		reply.error = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+	}
+	self.postMessage(reply);
+};
+</script>
+<script>
+addEventListener('message', (event) => {
+	if (event.source !== parent) return;
+	const respond = (reply) => parent.postMessage(reply, '*');
+	try {
+		// The library arrives as text, because this page cannot read files itself.
+		const source = (event.data.library || '') + '\n' + document.getElementById('worker').textContent;
+		const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+		worker.onmessage = (message) => respond(message.data);
+		worker.onerror = (error) => respond({ logs: [], result: null, error: String(error.message || 'The code could not start.') });
+		worker.postMessage({ code: event.data.code, math: event.data.math });
+	} catch (error) {
+		respond({ logs: [], result: null, error: String(error) });
+	}
+}, { once: true });
+</script>
+</body>
+</html>

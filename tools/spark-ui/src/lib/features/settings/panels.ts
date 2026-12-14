@@ -21,7 +21,7 @@ export const settingPanels: readonly SettingsTopic[] = [
 		keywords: ['storage.folders', 'storage.downloadFolder', 'storage.verify', 'storage.huggingface', 'storage.account', 'storage.diskCache', 'storage.diskCacheMax']
 	},
 	{ id: 'engine', label: 'settings.engine', keywords: [] },
-	{ id: 'privacy', label: 'settings.privacy', keywords: ['cmd.privacyHint'] },
+	{ id: 'privacy', label: 'settings.privacy', keywords: ['cmd.privacyHint', 'data.transfer', 'data.transferDesc'] },
 	{ id: 'keys', label: 'settings.keys', keywords: [] },
 	{ id: 'about', label: 'settings.about', keywords: [] }
 ];

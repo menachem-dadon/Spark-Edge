@@ -8,6 +8,8 @@ export interface ToastItem {
 	// "error" draws the alert icon in the danger color.
 	tone: ToastTone;
 	undo?: () => void;
+	// Another action, with its own text.
+	action?: { label: string; run: () => void };
 }
 
 // How long a toast stays, as in the approved design. The time stops while the pointer or focus is on it.
@@ -21,9 +23,9 @@ export class Toaster {
 	#left = TOAST_MS;
 	#since = 0;
 
-	show(text: string, options: { undo?: () => void; tone?: ToastTone } = {}): void {
+	show(text: string, options: { undo?: () => void; tone?: ToastTone; action?: { label: string; run: () => void } } = {}): void {
 		this.#clear();
-		this.current = { id: this.#next++, text, tone: options.tone ?? 'success', undo: options.undo };
+		this.current = { id: this.#next++, text, tone: options.tone ?? 'success', undo: options.undo, action: options.action };
 		this.#left = TOAST_MS;
 		this.#start();
 	}
@@ -37,6 +39,12 @@ export class Toaster {
 		const action = this.current?.undo;
 		this.dismiss();
 		action?.();
+	}
+
+	act(): void {
+		const action = this.current?.action;
+		this.dismiss();
+		action?.run();
 	}
 
 	pause(): void {

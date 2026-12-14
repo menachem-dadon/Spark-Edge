@@ -1,5 +1,6 @@
 // Builds the request to the engine (/v1/chat/completions) from the messages of a conversation, the same way the
 // old UI does, so answers stay the same: attachments become content parts, and only chosen settings are sent.
+import type { ToolDefinition } from '$lib/features/tools/types';
 import type { ChatSettings } from './settings';
 import type { Attachment, ChatMessage } from './types';
 
@@ -78,7 +79,33 @@ export interface RequestOptions {
 	vision: boolean;
 	// Asks the model to go on with the last answer instead of writing a new one.
 	continueLast?: boolean;
+	// The tools the model may call.
+	tools?: readonly ToolDefinition[];
+	// The model sees the tools and has to answer without them. They stay in the request, so the text the engine already read
+	// stays the same and is not read again.
+	answerNow?: boolean;
 }
+
+// The calls of a message as the engine wants them. A call without a result is left out, as some models refuse the whole
+// conversation because of it, and so are arguments that are not JSON (the result already says it).
+function callsOf(path: readonly ChatMessage[], index: number): unknown[] {
+	const answered = new Set<string>();
+	for (let at = index + 1; path[at]?.role === 'tool'; at++) answered.add(path[at]?.tool_call_id ?? '');
+	return (path[index]?.tool_calls ?? [])
+		.filter((call) => call.id !== undefined && answered.has(call.id))
+		.map((call) => ({ id: call.id, type: 'function', function: { name: call.function?.name ?? '', arguments: isObject(call.function?.arguments) ? call.function?.arguments : '{}' } }));
+}
+
+function isObject(text: string | undefined): boolean {
+	try {
+		const value: unknown = JSON.parse(text ?? '');
+		return typeof value === 'object' && value !== null && !Array.isArray(value);
+	} catch {
+		return false;
+	}
+}
+
+const NO_RESULT = '(no result)';
 
 // The sampling settings the request sends when they are set.
 const sampling = [
@@ -105,11 +132,16 @@ export async function buildRequest(path: readonly ChatMessage[], settings: ChatS
 	if (settings.systemPrompt.trim() && !path.some((message) => message.role === 'system')) {
 		messages.push({ role: 'system', content: settings.systemPrompt });
 	}
-	for (const message of path) {
-		if (message.role === 'assistant' && !message.content && !message.reasoning && !message.tool_calls?.length && message !== path[path.length - 1]) continue;
+	const sent = new Set<string>();
+	for (const [index, message] of path.entries()) {
+		const calls = message.role === 'assistant' ? callsOf(path, index) : [];
+		for (const call of calls) sent.add((call as { id: string }).id);
+		if (message.role === 'tool' && !sent.has(message.tool_call_id ?? '')) continue;
+		if (message.role === 'assistant' && !message.content && !message.reasoning && calls.length === 0 && index !== path.length - 1) continue;
 		const mapped: ApiMessage = { role: message.role, content: await contentOf(message, read, options.vision) };
+		if (message.role === 'tool' && !mapped.content.length) mapped.content = NO_RESULT;
 		if (message.reasoning && !settings.excludeReasoning) mapped.reasoning_content = message.reasoning;
-		if (message.tool_calls?.length) mapped.tool_calls = message.tool_calls;
+		if (calls.length) mapped.tool_calls = calls;
 		if (message.tool_call_id) mapped.tool_call_id = message.tool_call_id;
 		messages.push(mapped);
 	}
@@ -142,6 +174,11 @@ export async function buildRequest(path: readonly ChatMessage[], settings: ChatS
 	if (settings.samplers.trim()) body.samplers = settings.samplers.split(';').map((item) => item.trim()).filter(Boolean);
 	if (settings.backend_sampling) body.backend_sampling = true;
 	const custom = parseCustom(settings.customJson);
+	// The engine refuses tools together with a fixed answer format, so a format the user asked for wins.
+	if (options.tools?.length && !(custom && ('grammar' in custom || 'json_schema' in custom || 'response_format' in custom))) {
+		body.tools = options.tools;
+		if (options.answerNow) body.tool_choice = 'none';
+	}
 	if (custom) Object.assign(body, custom);
 	return body;
 }
@@ -150,7 +187,7 @@ export async function buildRequest(path: readonly ChatMessage[], settings: ChatS
 // (the "prepare the cache" setting). Nothing is written: n_predict is 0.
 export async function buildPreEncode(path: readonly ChatMessage[], settings: ChatSettings, options: RequestOptions, read: FileReader): Promise<Record<string, unknown>> {
 	const full = await buildRequest(path, settings, options, read);
-	return { messages: full.messages, model: options.model, n_predict: 0, stream: false };
+	return { messages: full.messages, ...(full.tools ? { tools: full.tools } : {}), model: options.model, n_predict: 0, stream: false };
 }
 
 // The extra request fields, or null when the text is empty or not a JSON object.

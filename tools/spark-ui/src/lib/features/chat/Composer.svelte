@@ -7,6 +7,10 @@
 	import Menu from '$lib/design-system/components/Menu.svelte';
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import ResourceSheet from '$lib/features/tools/ResourceSheet.svelte';
+	import { promptContent } from '$lib/features/tools/resources';
+	import { useTools } from '$lib/features/tools/tools.svelte';
+	import type { WorkspaceFile, WorkspaceFiles } from '$lib/features/tools/types';
 	import type { MessageKey } from '$lib/i18n';
 	import { useI18n } from '$lib/state/ui-scope';
 	import AttachmentChip from './AttachmentChip.svelte';
@@ -14,10 +18,15 @@
 	import { pasteAsFile, prepareFile, type Capability, type FileProblem } from './files';
 	import GenStatus from './GenStatus.svelte';
 	import LiveMarkdown from './LiveMarkdown.svelte';
+	import PromptSheet from './PromptSheet.svelte';
 	import type { ChatSettings, ReasoningChoice } from './settings';
+	import { findPrompts, replaceTrigger, triggerAt, type ServerPrompt, type Trigger } from './suggest';
+	import SuggestMenu, { type Suggestion } from './SuggestMenu.svelte';
+	import ToolsPopover from './ToolsPopover.svelte';
 	import type { Attachment } from './types';
 
-	// The message box (3.12 to 3.18): text, attached files, the thinking depth, and send or stop.
+	// The message box (3.12 to 3.18, 15.2, 15.3): text, attached files, files of the working folder after "@", prompts of MCP
+	// servers after "/", the thinking depth, the tools, and send or stop.
 	interface Props {
 		settings: ChatSettings;
 		can: Capability;
@@ -26,28 +35,196 @@
 
 	let { settings, can, contextSize }: Props = $props();
 	const chat = useChat();
+	const tools = useTools();
 	const i18n = useI18n();
 	const toast = useToast();
+	const uid = $props.id();
+	const MENU_ITEMS = 5;
 	let text = $state('');
 	let files = $state<Attachment[]>([]);
 	let preparing = $state(0);
 	let field = $state<HTMLTextAreaElement | null>(null);
 	let picker = $state<HTMLInputElement | null>(null);
 	let pasted = 0;
+	// The menu above the box: what opened it, the chosen row, and the files that were found.
+	let trigger = $state<Trigger | null>(null);
+	let selected = $state(0);
+	let found = $state<WorkspaceFiles | null>(null);
+	let searchError = $state('');
+	let searching: AbortController | null = null;
+	let filling = $state<ServerPrompt | null>(null);
+	let resources = $state(false);
 
 	const conversationId = $derived(chat.current?.id);
 	const running = $derived(conversationId ? chat.running[conversationId] : undefined);
-	const last = $derived(chat.path.at(-1));
+	// The message being written, or the last one with numbers.
+	const last = $derived(chat.path.findLast((message) => message.role === 'assistant' && (running !== undefined || message.timings !== undefined)));
 	const reasoningText: Record<ReasoningChoice, MessageKey> = { model: 'chat.reasonModel', off: 'chat.reasonOff', low: 'chat.reasonLow', medium: 'chat.reasonMedium', high: 'chat.reasonHigh', max: 'chat.reasonMax' };
 	const reasoningHint: Record<ReasoningChoice, MessageKey> = { model: 'chat.reasonModelHint', off: 'chat.reasonOffHint', low: 'chat.reasonLowHint', medium: 'chat.reasonMediumHint', high: 'chat.reasonHighHint', max: 'chat.reasonMaxHint' };
 	const choices: ReasoningChoice[] = ['model', 'off', 'low', 'medium', 'high', 'max'];
 	const problemText: Record<FileProblem, MessageKey> = { empty: 'chat.fileEmpty', unreadable: 'chat.fileUnreadable', vision: 'chat.fileVision', audio: 'chat.fileAudio', tooLarge: 'chat.fileTooLarge' };
+	const prompts = $derived(trigger?.kind === 'prompt' ? findPrompts(tools.servers, trigger.query).slice(0, MENU_ITEMS) : []);
+	const matches = $derived(trigger?.kind === 'file' ? (found?.files ?? []).slice(0, MENU_ITEMS) : []);
+	const menu = $derived.by(() => {
+		if (trigger?.kind === 'prompt') {
+			const items: Suggestion[] = prompts.map(({ server, prompt }) => ({ id: `${server.id} ${prompt.name}`, name: prompt.title || prompt.name, tag: `/${prompt.name}`, keys: true, detail: prompt.description || server.name }));
+			const empty = trigger.query ? i18n.t('slash.none', { query: trigger.query }) : i18n.t('slash.empty');
+			return { title: i18n.t('slash.title'), items, empty, footer: { icon: 'book' as const, text: i18n.t('slash.library') } };
+		}
+		if (trigger?.kind === 'file') {
+			const folder = found?.folder ?? null;
+			const items: Suggestion[] = matches.map((file) => ({ id: file.path, name: file.name, tag: i18n.t(file.folder ? 'mention.folder' : 'mention.file'), detail: fullPath(file) }));
+			const empty = searchError ? i18n.t('mention.failed', { error: searchError }) : !found ? i18n.t('mention.searching') : folder ? i18n.t('mention.none', { query: trigger.query }) : i18n.t('mention.noFolder');
+			return { title: i18n.t('mention.title'), items, empty, footer: { icon: 'folder' as const, text: i18n.t(found && !folder ? 'mention.choose' : 'mention.change') } };
+		}
+		return null;
+	});
 	const canSend = $derived((text.trim().length > 0 || files.length > 0) && preparing === 0);
 
 	function grow() {
 		if (!field) return;
 		field.style.height = 'auto';
 		field.style.height = `${Math.min(200, field.scrollHeight)}px`;
+	}
+
+	// Files that another screen sends here, such as a resource of an MCP server.
+	$effect(() => {
+		if (!chat.incoming.length) return;
+		const list = chat.incoming;
+		chat.incoming = [];
+		void addFiles(list);
+	});
+
+	function fullPath(file: WorkspaceFile): string {
+		const folder = (found?.folder ?? '').replace(/[\\/]+$/, '');
+		const separator = folder.includes('\\') ? '\\' : '/';
+		return `${folder}${separator}${file.path.replaceAll('/', separator)}`;
+	}
+
+	function closeMenu() {
+		trigger = null;
+		searching?.abort();
+	}
+
+	// Opens the menu while the words after "/" or "@" are typed, and closes it after them.
+	function suggest() {
+		const next = triggerAt(text, field?.selectionStart ?? text.length);
+		if (!next) {
+			closeMenu();
+			return;
+		}
+		const same = trigger?.kind === next.kind;
+		if (!same || trigger?.query !== next.query) selected = 0;
+		trigger = next;
+		if (next.kind === 'file') void search(next.query);
+		else if (!same && !tools.servers.length) tools.connect().catch(() => undefined);
+	}
+
+	async function search(query: string) {
+		searching?.abort();
+		const controller = new AbortController();
+		searching = controller;
+		try {
+			const result = await api.findWorkspaceFiles(query, controller.signal);
+			if (controller.signal.aborted) return;
+			found = result;
+			searchError = '';
+		} catch (reason) {
+			if (!controller.signal.aborted) searchError = reason instanceof Error ? reason.message : String(reason);
+		}
+	}
+
+	function put(value: string) {
+		if (!trigger) return;
+		const next = replaceTrigger(text, trigger, value);
+		text = next.text;
+		queueMicrotask(() => {
+			grow();
+			field?.focus();
+			field?.setSelectionRange(next.caret, next.caret);
+		});
+	}
+
+	function choose(index: number) {
+		const opened = trigger;
+		if (opened?.kind === 'file') {
+			const file = matches[index];
+			if (file) {
+				put(`@${tools.settings.folder.full_path ? fullPath(file) : file.path}`);
+				void attachWorkspace(file);
+			} else {
+				void goto('#/tools/builtin');
+			}
+		} else if (opened) {
+			const item = prompts[index];
+			if (!item) {
+				text = '';
+				soon('chat.prompts', 'UI-11');
+			} else if (item.prompt.arguments?.length) {
+				filling = item;
+			} else {
+				void insertPrompt(item, {});
+			}
+		}
+		closeMenu();
+	}
+
+	// The words stay in the message, and the file itself goes with it: its text, or the list of what a folder holds.
+	async function attachWorkspace(file: WorkspaceFile) {
+		preparing += 1;
+		try {
+			if (file.folder) {
+				const inside = (await api.findWorkspaceFiles(`${file.path}/`)).files.map((item) => item.path);
+				await addFiles([new File([inside.join('\n') || '(empty)'], i18n.t('mention.listing', { name: file.name }), { type: 'text/plain' })]);
+			} else {
+				const blob = await api.readWorkspaceFile(file.path);
+				await addFiles([new File([blob], file.path, { type: blob.type === 'application/octet-stream' ? '' : blob.type })]);
+			}
+		} catch (reason) {
+			toast.show(i18n.t('chat.fileFailed', { name: file.name, error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
+		} finally {
+			preparing -= 1;
+		}
+	}
+
+	async function insertPrompt(chosen: ServerPrompt, values: Record<string, string>) {
+		filling = null;
+		try {
+			const { messages } = await api.getMcpPrompt(chosen.server.id, chosen.prompt.name, values);
+			const content = promptContent(messages, chosen.prompt.name);
+			fill(content.text);
+			if (content.files.length) void addFiles(content.files);
+		} catch (reason) {
+			toast.show(i18n.t('slash.failed', { error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
+		}
+	}
+
+	// "@" from the attach menu, as if it was typed.
+	function mention() {
+		const at = field?.selectionStart ?? text.length;
+		const before = text.slice(0, at);
+		const sign = !before || /\s$/.test(before) ? '@' : ' @';
+		text = before + sign + text.slice(at);
+		setTimeout(() => {
+			field?.focus();
+			field?.setSelectionRange(at + sign.length, at + sign.length);
+			grow();
+			suggest();
+		});
+	}
+
+	// The keys of the menu, before the keys of the box.
+	function menuKey(event: KeyboardEvent): boolean {
+		if (!menu || event.isComposing) return false;
+		const count = menu.items.length + 1;
+		if (event.key === 'ArrowDown') selected = (selected + 1) % count;
+		else if (event.key === 'ArrowUp') selected = (selected - 1 + count) % count;
+		else if (event.key === 'Enter' || event.key === 'Tab') choose(selected);
+		else if (event.key === 'Escape') closeMenu();
+		else return false;
+		event.preventDefault();
+		event.stopPropagation();
+		return true;
 	}
 
 	// Files from the picker, a paste or a drop. Each one is checked, read and stored before it shows.
@@ -81,6 +258,7 @@
 		const extra = files;
 		text = '';
 		files = [];
+		closeMenu();
 		queueMicrotask(grow);
 		const id = await chat.send(message, extra);
 		if (!id) {
@@ -94,6 +272,7 @@
 	}
 
 	function key(event: KeyboardEvent) {
+		if (menuKey(event)) return;
 		// Esc in the message box stops the answer that is being written.
 		if (event.key === 'Escape' && running) {
 			event.preventDefault();
@@ -146,8 +325,9 @@
 
 <div class="composer-wrap">
 	<div class="composer-inner">
-		<GenStatus {running} model={chat.model} {contextSize} last={last?.role === 'assistant' ? last : undefined} />
+		<GenStatus {running} model={chat.model} {contextSize} {last} />
 		<div class="composer">
+			{#if menu}<SuggestMenu id="{uid}-menu" title={menu.title} items={menu.items} footer={menu.footer} empty={menu.empty} {selected} onChoose={choose} />{/if}
 			{#if files.length || preparing}
 				<div class="files" role="list" aria-label={i18n.t('chat.attachments')}>
 					{#each files as file, index (index)}
@@ -157,15 +337,15 @@
 				</div>
 			{/if}
 			<div class="box">
-				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={text} rows="1" placeholder={i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer oninput={grow} onkeydown={key} onpaste={paste}></textarea>
+				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={text} rows="1" placeholder={i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
 				{#if settings.liveMarkdown}<LiveMarkdown {field} {text} />{/if}
 			</div>
 			<div class="composer-row">
 				<Menu label={i18n.t('chat.attach')}>
 					{#snippet trigger({ props })}<IconButton {...props} icon="clip" label={i18n.t('chat.attach')} />{/snippet}
 					<MenuItem icon="clip" onSelect={() => picker?.click()}>{i18n.t('chat.attachFile')}</MenuItem>
-					<MenuItem icon="folder" hint={i18n.t('chat.soon')} onSelect={() => soon('chat.attachMention', 'UI-5')}>{i18n.t('chat.attachMention')}</MenuItem>
-					<LevelGate min="advanced"><MenuItem icon="plug" hint={i18n.t('chat.soon')} onSelect={() => soon('chat.attachMcp', 'UI-5')}>{i18n.t('chat.attachMcp')}</MenuItem></LevelGate>
+					<MenuItem icon="folder" hint="@" onSelect={mention}>{i18n.t('chat.attachMention')}</MenuItem>
+					<LevelGate min="advanced"><MenuItem icon="plug" onSelect={() => (resources = true)}>{i18n.t('chat.attachMcp')}</MenuItem></LevelGate>
 				</Menu>
 				<input bind:this={picker} type="file" multiple hidden onchange={picked} />
 				<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} onclick={() => soon('chat.prompts', 'UI-11')} />
@@ -175,7 +355,7 @@
 						<MenuItem icon={choice === settings.reasoning ? 'check' : 'brain'} hint={i18n.t(reasoningHint[choice])} onSelect={() => void chat.setConversationSettings({ reasoning: choice })}>{i18n.t(reasoningText[choice])}</MenuItem>
 					{/each}
 				</Menu>
-				<LevelGate min="advanced"><button class="chip" onclick={() => soon('chat.tools', 'UI-5')}><Icon name="tool" />{i18n.t('chat.tools')}<span class="soon">{i18n.t('chat.soon')}</span></button></LevelGate>
+				<LevelGate min="advanced"><ToolsPopover {can} /></LevelGate>
 				<span class="spacer"></span>
 				<IconButton icon="mic" label={i18n.t('chat.mic')} title={i18n.t('chat.mic')} onclick={() => soon('chat.mic', 'UI-11')} />
 				<button class={['send-btn', running && 'stop']} aria-label={running ? i18n.t('chat.stop') : i18n.t('chat.send')} onclick={() => void send()}><Icon name={running ? 'stop' : 'up'} /></button>
@@ -184,11 +364,13 @@
 		<div class="composer-hint"><Icon name="lock" />{i18n.t('chat.hint')}</div>
 	</div>
 </div>
+<PromptSheet chosen={filling} onClose={() => (filling = null)} onInsert={(chosen, values) => void insertPrompt(chosen, values)} />
+<ResourceSheet open={resources} onOpenChange={(value) => (resources = value)} />
 
 <style>
 	.composer-wrap { flex: none; padding: 6px 24px 14px; }
 	.composer-inner { max-width: var(--read-w); margin: 0 auto; }
-	.composer { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-composer); box-shadow: 0 2px 12px rgba(32, 41, 67, .06); padding: 10px 10px 8px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.composer { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-composer); box-shadow: 0 2px 12px rgba(32, 41, 67, .06); padding: 10px 10px 8px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
 	.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 	.composer textarea { display: block; width: 100%; min-height: 30px; max-height: 200px; resize: none; border: 0; outline: 0; background: transparent; padding: 4px 10px; font-size: 15px; line-height: 1.6; }
 	.box { position: relative; }
@@ -201,7 +383,6 @@
 	.chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding-inline: 10px; border-radius: 999px; font-size: 12.5px; color: var(--text-2); border: 1px solid var(--border); transition: background var(--m-fast), color var(--m-fast); }
 	.chip:hover { background: var(--fill); color: var(--text); }
 	.chip :global(svg.i) { width: 15px; height: 15px; }
-	.soon { font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border-radius: 999px; padding: 0 6px; }
 	.spacer { flex: 1; }
 	.send-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
 	.send-btn:hover { background: var(--action-hover); }

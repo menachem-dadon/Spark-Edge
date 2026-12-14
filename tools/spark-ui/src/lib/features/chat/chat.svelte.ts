@@ -1,18 +1,27 @@
 // The chat of the new UI: the list of conversations, the open conversation, and the answers being written.
 // Conversations live on the manager; this store keeps the open ones, saves every change with its revision,
-// and comes back to an answer that was still being written when the window reloaded.
+// and comes back to an answer that was still being written when the window reloaded. An answer can use tools: the model asks
+// for them, the results go back to it, and it goes on writing (tool-run.ts runs one call).
 import { getContext, setContext } from 'svelte';
 import { api, ApiError, attachmentUrl } from '$lib/api/client';
+import { canAlwaysAllow, toolsFor } from '$lib/features/tools/catalog';
+import { sourcesOff } from '$lib/features/tools/settings';
+import type { ToolsStore } from '$lib/features/tools/tools.svelte';
 import type { LiveState } from '$lib/state/live.svelte';
 import * as engine from './engine';
 import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles, readOldDatabase } from './import';
 import { buildPreEncode, buildRequest } from './request';
 import { chatDefaults, effectiveSettings, importOldSettings, readSettings, type ChatSettings } from './settings';
 import { mergeToolCalls, readChat, readSse, textChunks, type StreamEvent } from './stream';
+import { argumentsOf, filesOf, infoOf, isOpen, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from './tool-run';
+import { titlePrompt, writeTitle } from './title';
 import { appendMessage, leafOf, newId, pathTo, switchVersion, titleFrom } from './tree';
-import type { Attachment, ChatMessage, Conversation, ConversationSummary } from './types';
+import type { Attachment, CallState, ChatMessage, Conversation, ConversationSummary } from './types';
 
-export type Phase = 'waiting' | 'reading' | 'thinking' | 'writing';
+// "tools": a tool runs. "approval": a tool waits for the user. "limit": the answer used tools as many times as the setting allows.
+export type Phase = 'waiting' | 'reading' | 'thinking' | 'writing' | 'tools' | 'approval' | 'limit';
+
+export type Decision = 'yes' | 'always' | 'no';
 
 export interface Running {
 	message: string;
@@ -29,7 +38,19 @@ export interface Running {
 	// The paging counter of the model when the answer started, to tell how much this answer read from the drive.
 	driveStart: number | null;
 	resumed: boolean;
+	// The tool that runs now, or waits for the user.
+	tool: string;
+	// How many times this answer used tools, for the card that asks whether to go on.
+	rounds: number;
+	// Another window writes this answer, and this one only shows it.
+	watching: boolean;
 }
+
+// What an answer does next: ask the model, read again an answer the engine already writes, or go on with its tools.
+type Step = { kind: 'write'; message: string; continueLast: boolean } | { kind: 'replay'; message: string; stream: string; kept: number; started: number } | { kind: 'tools'; message: string };
+
+// Something to tell the user that does not stop the work.
+export type Notice = { kind: 'otherWindow' } | { kind: 'approval'; conversation: string; name: string } | { kind: 'alwaysFailed'; error: string };
 
 export interface ChatError {
 	kind: 'engine' | 'unavailable' | 'save' | 'import';
@@ -53,6 +74,9 @@ export interface Draft {
 	model: string;
 	settings: Record<string, unknown>;
 }
+
+// Tools that waited longer than this when the window closed are not started by themselves in the next one.
+const RESUME_TOOLS_MS = 10 * 60_000;
 
 const SAVE_KEYS = ['name', 'created_at', 'updated_at', 'pinned', 'model', 'settings', 'current', 'messages'] as const;
 
@@ -86,9 +110,17 @@ export class ChatStore {
 	inspectorOpen = $state(true);
 	viewer = $state<Viewer | null>(null);
 	listError = $state<string | null>(null);
+	notice = $state<Notice | null>(null);
+	// Files that another screen sends to the message box, such as a resource of an MCP server.
+	incoming = $state<File[]>([]);
 	readonly #cache = new Map<string, Conversation>();
 	readonly #saving = new Map<string, Promise<void>>();
 	readonly #files = new Map<string, Promise<string>>();
+	// The conversations this window writes to, and the cards that wait for the user.
+	readonly #claims = new Set<string>();
+	readonly #waiting = new Map<string, () => void>();
+	readonly #limits = new Map<string, (decision: 'more' | 'answer') => void>();
+	readonly #removed = new Set<string>();
 	#preEncode: AbortController | null = null;
 	#listRevision = -1;
 	#started = false;
@@ -97,6 +129,7 @@ export class ChatStore {
 
 	constructor(
 		readonly live: LiveState,
+		readonly tools: ToolsStore,
 		readonly storage: Storage | undefined = globalThis.localStorage
 	) {}
 
@@ -179,6 +212,11 @@ export class ChatStore {
 		await this.importOld();
 	}
 
+	// A window that opened on another screen goes on with the answers that were writing before it.
+	async startPending(): Promise<void> {
+		if (engine.pendingAnswers(this.storage).length > 0) await this.start();
+	}
+
 	// Reads the list again when the live revision moved past the one this window read.
 	async sync(): Promise<void> {
 		if (this.live.conversations !== this.#listRevision) await this.refresh();
@@ -227,7 +265,7 @@ export class ChatStore {
 		const content = text.trim();
 		if (!content && extra.length === 0) return null;
 		let conversation = this.current;
-		if (conversation && this.isRunning(conversation.id)) return null;
+		if (conversation && this.#busy(conversation.id)) return null;
 		const model = this.model;
 		if (!model) {
 			this.error = { kind: 'unavailable', message: '' };
@@ -250,6 +288,8 @@ export class ChatStore {
 				return null;
 			}
 		}
+		const release = await this.#claim(conversation.id);
+		if (!release) return null;
 		const user: ChatMessage = { id: newId(), parent: conversation.current, children: [], role: 'user', content, created_at: Date.now() };
 		if (extra.length) user.extra = extra;
 		const answer: ChatMessage = { id: newId(), parent: user.id, children: [], role: 'assistant', content: '', model, created_at: Date.now() };
@@ -258,7 +298,7 @@ export class ChatStore {
 		if (!conversation.name) conversation.name = titleFrom(content || extra[0]?.name || '');
 		conversation.model = model;
 		void this.save(conversation);
-		void this.#write(conversation, answer.id, false);
+		void this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release);
 		void this.refresh().catch(() => undefined);
 		return conversation.id;
 	}
@@ -267,13 +307,26 @@ export class ChatStore {
 	async regenerate(messageId: string): Promise<void> {
 		const conversation = this.current;
 		const old = conversation?.messages.find((item) => item.id === messageId);
-		if (!conversation || !old || old.role !== 'assistant' || this.isRunning(conversation.id)) return;
+		if (!conversation || !old || old.role !== 'assistant' || this.#busy(conversation.id)) return;
+		const release = await this.#claim(conversation.id);
+		if (!release) return;
 		const model = this.model;
 		const answer: ChatMessage = { id: newId(), parent: old.parent, children: [], role: 'assistant', content: '', model, created_at: Date.now() };
 		conversation.messages = appendMessage(conversation.messages, answer);
 		conversation.current = answer.id;
 		void this.save(conversation);
-		await this.#write(conversation, answer.id, false);
+		await this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release);
+	}
+
+	// Asks again after an error. The part of an answer that came after tools is written again in its place, so the tools do not
+	// run twice; an answer without tools gets a new version.
+	async retry(messageId: string): Promise<void> {
+		const conversation = this.current;
+		const failed = conversation?.messages.find((item) => item.id === messageId);
+		if (!conversation || !failed || this.#busy(conversation.id)) return;
+		if (conversation.messages.find((item) => item.id === failed.parent)?.role !== 'tool') return this.regenerate(messageId);
+		const release = await this.#claim(conversation.id);
+		if (release) await this.#answer(conversation, { kind: 'write', message: messageId, continueLast: false }, release);
 	}
 
 	// Edits a message. send: a new version of the message is sent and answered (a branch); otherwise the
@@ -281,12 +334,14 @@ export class ChatStore {
 	async edit(messageId: string, text: string, send: boolean): Promise<void> {
 		const conversation = this.current;
 		const old = conversation?.messages.find((item) => item.id === messageId);
-		if (!conversation || !old || this.isRunning(conversation.id)) return;
+		if (!conversation || !old || this.#busy(conversation.id)) return;
 		if (!send || old.role !== 'user') {
 			old.content = text;
 			void this.save(conversation);
 			return;
 		}
+		const release = await this.#claim(conversation.id);
+		if (!release) return;
 		const model = this.model;
 		const user: ChatMessage = { id: newId(), parent: old.parent, children: [], role: 'user', content: text.trim(), created_at: Date.now() };
 		if (old.extra?.length) user.extra = $state.snapshot(old.extra);
@@ -294,15 +349,69 @@ export class ChatStore {
 		conversation.messages = appendMessage(appendMessage(conversation.messages, user), answer);
 		conversation.current = answer.id;
 		void this.save(conversation);
-		await this.#write(conversation, answer.id, false);
+		await this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release);
 	}
 
-	// Asks the model to go on with an answer that stopped in the middle (3.10).
+	// Asks the model to go on with an answer that stopped in the middle (3.10): in its text, or at its tools.
 	async continueAnswer(messageId: string): Promise<void> {
 		const conversation = this.current;
+		const path = this.path;
+		const at = path.findIndex((item) => item.id === messageId);
+		const message = path[at];
+		if (!conversation || !message || message.role === 'user' || this.#busy(conversation.id)) return;
+		const asked = path.slice(0, at + 1).findLast((item) => item.role === 'assistant');
+		if (!asked) return;
+		const release = await this.#claim(conversation.id);
+		if (!release) return;
+		const atTools = message.role === 'tool' || (message.finish === 'tool_calls' && Boolean(message.tool_calls?.length));
+		if (atTools) {
+			this.#afterClosing(conversation, asked.id);
+			await this.#answer(conversation, { kind: 'tools', message: asked.id }, release);
+			return;
+		}
+		// Nothing was written yet, so there is nothing to go on from.
+		const empty = !asked.content && !asked.reasoning;
+		await this.#answer(conversation, { kind: 'write', message: asked.id, continueLast: !empty }, release);
+	}
+
+	// The answer of the user about one tool that waits for an approval.
+	async decide(messageId: string, decision: Decision): Promise<void> {
+		const conversation = [...this.#cache.values()].find((item) => this.isRunning(item.id) && item.messages.some((message) => message.id === messageId));
 		const message = conversation?.messages.find((item) => item.id === messageId);
-		if (!conversation || !message || message.role !== 'assistant' || this.isRunning(conversation.id)) return;
-		await this.#write(conversation, messageId, true);
+		const info = message?.tool;
+		if (!conversation || !message || info?.state !== 'approval') return;
+		if (decision === 'no') {
+			this.#settle(message, 'denied', notRun.denied);
+			this.#wake(message.id);
+			return;
+		}
+		this.#approve(message);
+		if (decision !== 'always') return;
+		for (const other of conversation.messages) if (other.tool?.state === 'approval' && other.tool.name === info.name) this.#approve(other);
+		const entry = this.tools.all.find((item) => item.name === info.name);
+		try {
+			if (entry) await this.tools.allowAlways(entry);
+		} catch (reason) {
+			this.notice = { kind: 'alwaysFailed', error: reason instanceof Error ? reason.message : String(reason) };
+		}
+	}
+
+	#approve(message: ChatMessage): void {
+		if (!message.tool) return;
+		message.tool.approved = true;
+		message.tool.state = 'queued';
+		this.#wake(message.id);
+	}
+
+	// "Always" shows only when it would change something.
+	canAllowAlways(name: string): boolean {
+		const entry = this.tools.all.find((item) => item.name === name);
+		return Boolean(entry && (entry.source === 'mcp' || entry.source === 'window') && canAlwaysAllow(entry.kind, this.tools.settings.behavior.approve_changes));
+	}
+
+	// After the limit of tool rounds: more rounds, or an answer without more tools.
+	decideLimit(decision: 'more' | 'answer', id = this.current?.id): void {
+		if (id) this.#limits.get(id)?.(decision);
 	}
 
 	showVersion(messageId: string, step: -1 | 1): void {
@@ -388,9 +497,15 @@ export class ChatStore {
 
 	// To the recycle bin. The toast that follows can bring it back with restore.
 	async remove(id: string): Promise<void> {
+		this.#removed.add(id);
 		this.stop(id);
 		await this.#saving.get(id);
-		await api.deleteConversation(id);
+		try {
+			await api.deleteConversation(id);
+		} catch (reason) {
+			this.#removed.delete(id);
+			throw reason;
+		}
 		this.#cache.delete(id);
 		this.tabs = this.tabs.filter((item) => item !== id);
 		if (this.current?.id === id) this.current = null;
@@ -399,6 +514,7 @@ export class ChatStore {
 
 	async restore(id: string): Promise<void> {
 		await api.restoreConversation(id);
+		this.#removed.delete(id);
 		await this.refresh();
 	}
 
@@ -416,6 +532,8 @@ export class ChatStore {
 	}
 
 	async #saveNow(conversation: Conversation): Promise<void> {
+		// An answer that stopped because its conversation went to the recycle bin does not save into it.
+		if (this.#removed.has(conversation.id)) return;
 		try {
 			const saved = await api.saveConversation(conversation.id, payload(conversation), conversation.revision);
 			conversation.revision = saved.revision;
@@ -478,36 +596,333 @@ export class ChatStore {
 		return this.live.metrics?.models[model]?.paging?.bytes_read ?? null;
 	}
 
-	// Writes an answer: sends the request and applies the stream to the message as it arrives.
-	async #write(conversation: Conversation, messageId: string, continueLast: boolean): Promise<void> {
-		const message = conversation.messages.find((item) => item.id === messageId);
-		if (!message) return;
+	// Only one window at a time writes to a conversation, so a tool never runs twice and no text is lost. The lock ends with
+	// the window. null: another window has it.
+	async #claim(id: string): Promise<(() => void) | null> {
+		const release = await this.#lock(id);
+		if (!release) this.notice = { kind: 'otherWindow' };
+		return release;
+	}
+
+	#busy(id: string): boolean {
+		return this.isRunning(id) || this.#claims.has(id);
+	}
+
+	async #lock(id: string): Promise<(() => void) | null> {
+		if (this.#claims.has(id)) return null;
+		this.#claims.add(id);
+		const open = () => void this.#claims.delete(id);
+		const locks = globalThis.navigator?.locks as LockManager | undefined;
+		if (!locks) return open;
+		return new Promise((resolve) => {
+			locks
+				.request(`spark-ui.answer.${id}`, { ifAvailable: true }, (lock) => {
+					if (!lock) {
+						open();
+						resolve(null);
+						return undefined;
+					}
+					return new Promise<void>((unlock) => {
+						resolve(() => {
+							open();
+							unlock();
+						});
+					});
+				})
+				.catch(() => resolve(open));
+		});
+	}
+
+	#begin(id: string, values: Pick<Running, 'message' | 'model'> & Partial<Running>): Running {
+		const running: Running = { phase: 'waiting', progress: 0, done: 0, total: 0, tokens: 0, started: Date.now(), controller: new AbortController(), driveStart: null, resumed: false, tool: '', rounds: 0, watching: false, ...values };
+		this.running = { ...this.running, [id]: running };
+		// The kept object, so every change to it shows.
+		return this.running[id] ?? running;
+	}
+
+	#wake(key: string): void {
+		const wake = this.#waiting.get(key);
+		this.#waiting.delete(key);
+		wake?.();
+	}
+
+	// Until the user answers a card, or stops the answer.
+	#wait(key: string, signal: AbortSignal): Promise<void> {
+		if (signal.aborted) return Promise.resolve();
+		return new Promise((resolve) => {
+			const stop = () => this.#wake(key);
+			this.#waiting.set(key, () => {
+				signal.removeEventListener('abort', stop);
+				resolve();
+			});
+			signal.addEventListener('abort', stop, { once: true });
+		});
+	}
+
+	// Whether the chat template of a model has tools. null: not known.
+	supportsTools(model: string): boolean | null {
+		return this.live.library?.models.find((item) => item.id === model)?.metadata?.supports_tools ?? null;
+	}
+
+	// What the model may use in this answer. Without tools in its template it gets none.
+	async #kit(conversation: Conversation, model: string, signal: AbortSignal): Promise<ToolKit> {
+		const props = await engine.modelProps(model);
+		const files = filesOf(pathTo(conversation.messages, conversation.current));
+		const kit: ToolKit = { entries: [], definitions: [], files, math: this.tools.settings.builtin.math, vision: this.#vision(model, props), audio: props?.audio ?? false, maxText: longestResult(props?.contextSize ?? 0) };
+		const supported = this.supportsTools(model);
+		if (supported !== true) return kit;
+		try {
+			const managed = await this.tools.ready(signal);
+			kit.entries = toolsFor(managed, this.tools.settings, { supported, off: sourcesOff(conversation.settings), files: files.length > 0, vision: kit.vision, audio: kit.audio });
+			// Plain copies, so the engine gets the same text in every round.
+			kit.definitions = kit.entries.map((entry) => $state.snapshot(entry.definition));
+		} catch {
+			// The manager did not answer about tools. The model still answers, without them.
+		}
+		return kit;
+	}
+
+	// One answer from its first request to its end: while the model asks for tools, they run and it goes on.
+	async #answer(conversation: Conversation, first: Step, release: () => void): Promise<void> {
+		const find = (id: string) => conversation.messages.find((item) => item.id === id);
+		const start = find(first.message);
+		if (!start) {
+			release();
+			return;
+		}
 		this.#preEncode?.abort();
-		const model = message.model || this.model;
+		const model = start.model || this.model;
+		const running = this.#begin(conversation.id, { message: first.message, model, ...(first.kind === 'replay' ? { resumed: true, started: first.started } : {}) });
+		const { signal } = running.controller;
 		const settings = effectiveSettings(this.defaults, conversation.settings);
-		const controller = new AbortController();
-		const running: Running = { message: messageId, model, phase: 'waiting', progress: 0, done: 0, total: 0, tokens: 0, started: Date.now(), controller, driveStart: this.#driveBytes(model), resumed: false };
-		this.running = { ...this.running, [conversation.id]: running };
+		let kit: ToolKit | null = null;
+		let allowed = this.tools.settings.behavior.max_rounds;
+		let answerNow = false;
+		let step = first;
+		try {
+			for (;;) {
+				running.message = step.message;
+				if (step.kind === 'replay') await this.#replay(conversation, running, step);
+				if (step.kind === 'write') {
+					kit ??= await this.#kit(conversation, model, signal);
+					await this.#request(conversation, running, step, settings, kit, answerNow);
+				}
+				const message = find(step.message);
+				if (!message || (step.kind !== 'tools' && (message.finish !== 'tool_calls' || !message.tool_calls?.length))) break;
+				if (answerNow) {
+					// The model asked for a tool although it was told to answer.
+					delete message.tool_calls;
+					message.finish = 'stop';
+					break;
+				}
+				kit ??= await this.#kit(conversation, model, signal);
+				// The first answer loads the model, and only then its size is known.
+				kit.maxText = longestResult((await engine.modelProps(model))?.contextSize ?? 0);
+				this.#plan(conversation, step.message, kit);
+				running.rounds += 1;
+				if (running.rounds > allowed) {
+					if ((await this.#limit(conversation, running)) === 'more') allowed += this.tools.settings.behavior.max_rounds;
+					else answerNow = true;
+				}
+				if (!(await this.#runTools(conversation, step.message, running, kit, answerNow))) break;
+				const next: ChatMessage = { id: newId(), parent: conversation.current, children: [], role: 'assistant', content: '', model, created_at: Date.now() };
+				conversation.messages = appendMessage(conversation.messages, next);
+				conversation.current = next.id;
+				void this.save(conversation);
+				step = { kind: 'write', message: next.id, continueLast: false };
+			}
+			if (settings.preEncode && find(running.message)?.finish === 'stop') void this.#readAhead(conversation, model, kit ?? (await this.#kit(conversation, model, signal)));
+		} finally {
+			this.#finish(conversation);
+			release();
+		}
+		void this.#title(conversation);
+	}
+
+	// After the first answer, the helper model writes a title instead of the first line (4.14).
+	async #title(conversation: Conversation): Promise<void> {
+		const { titleMode, titleTemplate } = this.defaults;
+		const path = pathTo(conversation.messages, conversation.current);
+		const asked = path.filter((message) => message.role === 'user');
+		const first = asked[0];
+		const answer = path.findLast((message) => message.role === 'assistant');
+		const before = conversation.name;
+		if (titleMode !== 'helper' || !this.live.status?.config?.background_model || asked.length !== 1 || !first || !answer?.content || answer.finish === 'error') return;
+		// A name that the user wrote stays.
+		if (before !== titleFrom(first.content || first.extra?.[0]?.name || '')) return;
+		try {
+			const title = await writeTitle(titlePrompt(titleTemplate, first.content, answer.content));
+			if (title && conversation.name === before && !this.#removed.has(conversation.id)) await this.rename(conversation.id, title);
+		} catch {
+			// The first line stays.
+		}
+	}
+
+	// One question to the model: sends the request and applies the stream to the message as it arrives.
+	async #request(conversation: Conversation, running: Running, step: Extract<Step, { kind: 'write' }>, settings: ChatSettings, kit: ToolKit, answerNow: boolean): Promise<void> {
+		const message = conversation.messages.find((item) => item.id === step.message);
+		if (!message) return;
+		const { model } = running;
+		const { signal } = running.controller;
+		Object.assign(running, { phase: 'waiting', progress: 0, done: 0, total: 0, tokens: 0, started: Date.now(), driveStart: this.#driveBytes(model), resumed: false });
 		message.finish = null;
 		delete message.error;
-		if (!continueLast) {
+		// Calls that were cut in the middle: the model writes them again.
+		delete message.tool_calls;
+		if (!step.continueLast) {
 			message.content = '';
 			delete message.reasoning;
 		}
-		engine.rememberAnswer({ conversation: conversation.id, message: messageId, model, started: running.started, kept: continueLast ? message.content.length : 0 }, this.storage);
+		const base = message.content;
+		engine.rememberAnswer({ conversation: conversation.id, message: message.id, model, started: running.started, kept: base.length }, this.storage);
 		try {
-			const path = pathTo(conversation.messages, continueLast ? messageId : message.parent);
+			signal.throwIfAborted();
+			const path = pathTo(conversation.messages, step.continueLast ? message.id : message.parent);
 			const props = await engine.modelProps(model);
-			const body = await buildRequest(path, settings, { model, vision: this.#vision(model, props), continueLast }, this.readFile);
-			const stream = await engine.startAnswer(body, conversation.id, controller.signal);
-			await this.#apply(conversation, message, stream, controller.signal, continueLast ? message.content : '');
-			if (settings.preEncode && message.finish === 'stop') void this.#readAhead(conversation, model);
+			const body = await buildRequest(path, settings, { model, vision: this.#vision(model, props), continueLast: step.continueLast, tools: kit.definitions, answerNow }, this.readFile);
+			const stream = await engine.startAnswer(body, conversation.id, signal);
+			await this.#apply(conversation, message, stream, signal, base);
 		} catch (reason) {
-			if (!controller.signal.aborted) await this.#stillHere();
-			this.#failed(message, reason, controller.signal.aborted);
-		} finally {
-			this.#finish(conversation, running);
+			if (!signal.aborted) await this.#stillHere();
+			this.#failed(message, reason, signal.aborted);
 		}
+		this.#measure(message, running);
+	}
+
+	// Reads again an answer that the engine still has, after the window reloaded.
+	async #replay(conversation: Conversation, running: Running, step: Extract<Step, { kind: 'replay' }>): Promise<void> {
+		const message = conversation.messages.find((item) => item.id === step.message);
+		if (!message) return;
+		const { signal } = running.controller;
+		try {
+			const stream = await engine.replayStream(step.stream, signal);
+			if (!stream) {
+				message.finish ??= 'aborted';
+				return;
+			}
+			message.finish = null;
+			delete message.tool_calls;
+			if (step.kept === 0) {
+				delete message.reasoning;
+				delete message.first_token_ms;
+			}
+			await this.#apply(conversation, message, stream, signal, message.content.slice(0, step.kept));
+		} catch (reason) {
+			if (!signal.aborted) await this.#stillHere();
+			this.#failed(message, reason, signal.aborted);
+		}
+	}
+
+	// Adds a message for the result of every call, so the cards show at once and the conversation keeps what was asked.
+	#plan(conversation: Conversation, asked: string, kit: ToolKit): void {
+		const message = conversation.messages.find((item) => item.id === asked);
+		if (!message || resultsAfter(pathTo(conversation.messages, conversation.current), asked).length > 0) return;
+		message.tool_calls = withIds(message.tool_calls ?? [], newId);
+		let parent = asked;
+		for (const call of $state.snapshot(message.tool_calls)) {
+			const name = call.function?.name ?? '';
+			const entry = kit.entries.find((item) => item.name === name);
+			const result: ChatMessage = { id: newId(), parent, children: [], role: 'tool', content: '', tool_call_id: call.id, created_at: Date.now(), tool: infoOf(name, entry) };
+			conversation.messages = appendMessage(conversation.messages, result);
+			parent = result.id;
+		}
+		conversation.current = parent;
+	}
+
+	#settle(message: ChatMessage, state: CallState, text: string): void {
+		message.content = text;
+		if (message.tool) message.tool.state = state;
+	}
+
+	// The answer is at its tools from now on, for a window that opens after this one closes.
+	#atTools(conversation: Conversation, running: Running): void {
+		engine.rememberAnswer({ conversation: conversation.id, message: running.message, model: running.model, started: Date.now(), tools: true }, this.storage);
+	}
+
+	#tellWaiting(conversation: Conversation): void {
+		this.notice = { kind: 'approval', conversation: conversation.id, name: conversation.name };
+	}
+
+	// Asks the user whether a long chain of tools goes on.
+	async #limit(conversation: Conversation, running: Running): Promise<'more' | 'answer'> {
+		const key = `limit:${conversation.id}`;
+		let result: 'more' | 'answer' = 'answer';
+		this.#limits.set(conversation.id, (decision) => {
+			result = decision;
+			this.#wake(key);
+		});
+		running.phase = 'limit';
+		this.#atTools(conversation, running);
+		void this.save(conversation);
+		this.#tellWaiting(conversation);
+		await this.#wait(key, running.controller.signal);
+		this.#limits.delete(conversation.id);
+		return result;
+	}
+
+	// Runs the tools one message asked for, in order. skip: none of them runs, and the model answers with what it has.
+	// false: the answer ends here.
+	async #runTools(conversation: Conversation, asked: string, running: Running, kit: ToolKit, skip: boolean): Promise<boolean> {
+		const { signal } = running.controller;
+		const calls = conversation.messages.find((item) => item.id === asked)?.tool_calls ?? [];
+		const results = resultsAfter(pathTo(conversation.messages, conversation.current), asked);
+		// A tool of this answer, with the permission it has now.
+		const entryOf = (name: string) => {
+			const offered = kit.entries.find((entry) => entry.name === name);
+			return offered && (this.tools.all.find((entry) => entry.name === name) ?? offered);
+		};
+		running.phase = 'tools';
+		this.#atTools(conversation, running);
+		for (const message of results) {
+			if (!message.tool || !isOpen(message.tool.state)) continue;
+			const entry = entryOf(message.tool.name);
+			if (skip) this.#settle(message, 'stopped', signal.aborted ? notRun.stopped : notRun.limit);
+			else message.tool.state = entry?.permission === 'ask' && !message.tool.approved ? 'approval' : 'queued';
+		}
+		void this.save(conversation);
+		for (const message of results) {
+			const info = message.tool;
+			if (!info || !isOpen(info.state)) continue;
+			const values = argumentsOf(calls.find((call) => call.id === message.tool_call_id));
+			while (isOpen(info.state)) {
+				if (signal.aborted) {
+					this.#settle(message, 'stopped', notRun.stopped);
+					break;
+				}
+				running.tool = info.name;
+				if (info.state === 'approval') {
+					running.phase = 'approval';
+					this.#tellWaiting(conversation);
+					await this.#wait(message.id, signal);
+					continue;
+				}
+				running.phase = 'tools';
+				const entry = entryOf(info.name);
+				if (entry?.permission === 'block') {
+					this.#settle(message, 'blocked', notRun.blocked);
+					break;
+				}
+				info.state = 'running';
+				// A tool that changes something is written down before it starts, so a window that closes never runs it twice.
+				const saved = this.save(conversation);
+				if (entry && entry.kind !== 'read') await saved;
+				const outcome = await runCall(entry, info.name, values, { conversation: conversation.id, approved: info.approved === true, kit, signal });
+				// A window that closes writes nothing more: the one that opens next goes on from here.
+				if (!signal.aborted) await this.#stillHere();
+				if (outcome.state === 'approval') {
+					info.approved = false;
+					info.state = 'approval';
+					continue;
+				}
+				if (outcome.extra) message.extra = outcome.extra;
+				if (outcome.milliseconds !== undefined) info.milliseconds = outcome.milliseconds;
+				this.#settle(message, outcome.state, outcome.text);
+			}
+			void this.save(conversation);
+		}
+		running.tool = '';
+		// Custom tools are only shown, so an answer that used nothing else ends here.
+		return !signal.aborted && (results.length === 0 || results.some((message) => message.tool?.state !== 'custom'));
 	}
 
 	async #apply(conversation: Conversation, message: ChatMessage, stream: ReadableStream<Uint8Array>, signal: AbortSignal, base: string): Promise<void> {
@@ -591,93 +1006,96 @@ export class ChatStore {
 		this.error = { kind: unavailable ? 'unavailable' : 'engine', message: message.error, code, model: message.model };
 	}
 
-	#finish(conversation: Conversation, running: Running): void {
-		const message = conversation.messages.find((item) => item.id === running.message);
+	// How much of the model the answer read from the drive, in the numbers of the message.
+	#measure(message: ChatMessage, running: Running): void {
 		const end = this.#driveBytes(running.model);
-		if (message && running.driveStart !== null && end !== null && end >= running.driveStart) {
-			const hit = this.live.metrics?.models[running.model]?.paging?.cache_hit_rate;
-			message.timings = { ...(message.timings ?? {}), drive_bytes: end - running.driveStart, ...(hit === undefined ? {} : { expert_hit_rate: hit }) };
-		}
-		const { [conversation.id]: _, ...rest } = this.running;
-		this.running = rest;
+		if (running.driveStart === null || end === null || end < running.driveStart) return;
+		const hit = this.live.metrics?.models[running.model]?.paging?.cache_hit_rate;
+		message.timings = { ...(message.timings ?? {}), drive_bytes: end - running.driveStart, ...(hit === undefined ? {} : { expert_hit_rate: hit }) };
+	}
+
+	#finish(conversation: Conversation): void {
+		this.#end(conversation.id);
 		engine.forgetAnswer(conversation.id, this.storage);
 		void this.save(conversation);
 	}
 
-	async #readAhead(conversation: Conversation, model: string): Promise<void> {
+	#end(id: string): void {
+		const { [id]: _, ...rest } = this.running;
+		this.running = rest;
+	}
+
+	async #readAhead(conversation: Conversation, model: string, kit: ToolKit): Promise<void> {
 		const controller = new AbortController();
 		this.#preEncode = controller;
 		const settings = effectiveSettings(this.defaults, conversation.settings);
-		const props = await engine.modelProps(model);
-		const body = await buildPreEncode(pathTo(conversation.messages, conversation.current), settings, { model, vision: this.#vision(model, props) }, this.readFile);
+		const body = await buildPreEncode(pathTo(conversation.messages, conversation.current), settings, { model, vision: kit.vision, tools: kit.definitions }, this.readFile);
 		await engine.preEncode(body, controller.signal);
 	}
 
-	// After a reload: answers this window started and did not see end are read again from the engine (3.4).
+	// After a reload: answers that were not finished are read again from the engine, or go on with their tools (3.4).
 	async resume(): Promise<void> {
 		if (this.#resumed) return;
 		this.#resumed = true;
 		const pending = engine.pendingAnswers(this.storage);
 		if (pending.length === 0) return;
-		const sessions = await engine.lookupStreams(pending.map((item) => item.conversation));
+		const sessions = await engine.lookupStreams(pending.filter((item) => !item.tools).map((item) => item.conversation));
 		for (const answer of pending) {
-			const session = sessions.find((item) => item.conversation_id === answer.conversation || item.conversation_id.startsWith(answer.conversation + '::'));
-			if (!session) {
-				void this.#lostAnswer(answer);
-				continue;
-			}
-			void this.#resumeOne(answer, session.conversation_id);
+			const session = answer.tools ? undefined : sessions.find((item) => item.conversation_id === answer.conversation || item.conversation_id.startsWith(answer.conversation + '::'));
+			void this.#resumeOne(answer, session?.conversation_id ?? null);
 		}
 	}
 
-	// The engine no longer has the answer (it restarted, or too much time passed). What was saved stays, marked as stopped.
-	async #lostAnswer(answer: engine.PendingAnswer): Promise<void> {
-		engine.forgetAnswer(answer.conversation, this.storage);
-		try {
-			const conversation = this.#cache.get(answer.conversation) ?? (await this.#reload(answer.conversation));
-			const message = conversation.messages.find((item) => item.id === answer.message);
-			if (!message || message.finish) return;
-			message.finish = 'aborted';
-			await this.save(conversation);
-		} catch {
-			// The conversation is gone too.
+	async #resumeOne(answer: engine.PendingAnswer, stream: string | null): Promise<void> {
+		const release = await this.#lock(answer.conversation);
+		if (!release) {
+			// Another window writes this answer. Its text shows here too, and that window saves it.
+			if (stream) await this.#watch(answer, stream);
+			return;
 		}
-	}
-
-	async #resumeOne(answer: engine.PendingAnswer, streamId: string): Promise<void> {
 		let conversation: Conversation;
 		try {
 			conversation = this.#cache.get(answer.conversation) ?? (await this.#reload(answer.conversation));
 		} catch {
+			// The conversation is gone.
 			engine.forgetAnswer(answer.conversation, this.storage);
+			release();
 			return;
 		}
 		const message = conversation.messages.find((item) => item.id === answer.message);
-		if (!message) {
-			engine.forgetAnswer(answer.conversation, this.storage);
-			return;
+		if (message && stream) return this.#answer(conversation, { kind: 'replay', message: message.id, stream, kept: answer.kept ?? 0, started: answer.started }, release);
+		const fresh = Date.now() - answer.started < RESUME_TOOLS_MS;
+		if (message && answer.tools && this.#afterClosing(conversation, message.id) && fresh) return this.#answer(conversation, { kind: 'tools', message: message.id }, release);
+		// The engine no longer has the answer (it restarted, or too much time passed). What was saved stays, marked as stopped.
+		engine.forgetAnswer(answer.conversation, this.storage);
+		if (message) {
+			message.finish ??= 'aborted';
+			await this.save(conversation);
 		}
-		const controller = new AbortController();
-		const running: Running = { message: message.id, model: answer.model, phase: 'waiting', progress: 0, done: 0, total: 0, tokens: 0, started: answer.started, controller, driveStart: null, resumed: true };
-		this.running = { ...this.running, [conversation.id]: running };
+		release();
+	}
+
+	// The window closed while tools ran. A tool that was running is never started again, as it may have done its work.
+	// false: the conversation moved on to another answer.
+	#afterClosing(conversation: Conversation, asked: string): boolean {
+		const path = pathTo(conversation.messages, conversation.current);
+		const results = resultsAfter(path, asked);
+		for (const message of results) if (message.tool?.state === 'running') this.#settle(message, 'unknown', notRun.unknown);
+		return path.at(-1)?.id === (results.at(-1)?.id ?? asked);
+	}
+
+	async #watch(answer: engine.PendingAnswer, stream: string): Promise<void> {
 		try {
-			const stream = await engine.replayStream(streamId, controller.signal);
-			if (!stream) {
-				message.finish ??= 'aborted';
-				return;
-			}
-			const kept = answer.kept ?? 0;
-			message.finish = null;
-			if (kept === 0) {
-				delete message.reasoning;
-				delete message.first_token_ms;
-			}
-			await this.#apply(conversation, message, stream, controller.signal, message.content.slice(0, kept));
-		} catch (reason) {
-			if (!controller.signal.aborted) await this.#stillHere();
-			this.#failed(message, reason, controller.signal.aborted);
-		} finally {
-			this.#finish(conversation, running);
+			const conversation = this.#cache.get(answer.conversation) ?? (await this.#reload(answer.conversation));
+			if (this.isRunning(conversation.id) || !conversation.messages.some((item) => item.id === answer.message)) return;
+			const running = this.#begin(conversation.id, { message: answer.message, model: answer.model, started: answer.started, resumed: true, watching: true });
+			await this.#replay(conversation, running, { kind: 'replay', message: answer.message, stream, kept: answer.kept ?? 0, started: answer.started });
+			this.#end(conversation.id);
+			// The other window saved the answer, perhaps with more after it.
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			await this.refresh();
+		} catch {
+			// The list reads the conversation again when the other window saves it.
 		}
 	}
 

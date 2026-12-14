@@ -1,4 +1,5 @@
 import { getContext, setContext } from 'svelte';
+import type { McpServer, McpState } from '$lib/features/tools/types';
 import type { ApplicationSettings, DownloadsState, LibraryState, LiveMetrics, ManagerStatus, RuntimeModel, UiPreferences } from '$lib/api/types';
 
 // connecting: the first connection. open: events arrive. reconnecting: the stream broke and comes back by itself.
@@ -45,6 +46,8 @@ export class LiveState {
 	ui = $state<UiPreferences | null>(null);
 	// Grows when any window changes a conversation, so the list knows to read it again.
 	conversations = $state(0);
+	// The MCP servers with their state and their tools. null until the manager sent them.
+	mcp = $state<McpServer[] | null>(null);
 	// True once every topic arrived at least once.
 	readonly ready = $derived(this.status !== null && this.library !== null && this.metrics !== null);
 
@@ -118,6 +121,11 @@ export class LiveState {
 				if (typeof revision === 'number') this.conversations = revision;
 				break;
 			}
+			case 'mcp': {
+				const servers = (value as Partial<McpState>).servers;
+				if (Array.isArray(servers)) this.mcp = servers;
+				break;
+			}
 		}
 	}
 
@@ -148,7 +156,7 @@ export class LiveState {
 				}, delay);
 			}
 		};
-		for (const topic of ['status', 'models', 'library', 'downloads', 'metrics', 'application', 'ui', 'conversations']) {
+		for (const topic of ['status', 'models', 'library', 'downloads', 'metrics', 'application', 'ui', 'conversations', 'mcp']) {
 			stream.addEventListener(topic, (event) => {
 				if (this.#stream !== stream) return;
 				try {

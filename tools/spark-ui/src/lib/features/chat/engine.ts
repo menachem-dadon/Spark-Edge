@@ -113,6 +113,8 @@ export interface PendingAnswer {
 	started: number;
 	// How much of the message was there before a "Continue": the engine replays only what came after it.
 	kept?: number;
+	// The answer is at its tools: the message asked for them, and the engine is not writing.
+	tools?: boolean;
 }
 
 export function pendingAnswers(storage: Storage | undefined = globalThis.localStorage): PendingAnswer[] {

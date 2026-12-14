@@ -28,7 +28,7 @@ export function createChat({ publish }) {
 		revision = 1;
 		sessions = new Map();
 		requests = [];
-		script = { reply: 'שלום! זו תשובה לדוגמה.', reasoning: '', delayMs: 15, chunk: 4, error: null, status: 200, firstDelayMs: 0, nCtx: 32768 };
+		script = { reply: 'שלום! זו תשובה לדוגמה.', reasoning: '', delayMs: 15, chunk: 4, error: null, status: 200, firstDelayMs: 0, nCtx: 32768, turns: [], title: '' };
 	}
 
 	function changed() {
@@ -131,11 +131,20 @@ export function createChat({ publish }) {
 		res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
 		const completion = 'chatcmpl-' + id();
 		const model = body.model || 'qwen3-30b-a3b';
+		// The next answer of a script with several turns: its own text, thinking and tool calls ([{name, arguments}]).
+		const turn = script.turns[0] ?? {};
+		script.turns = script.turns.slice(1);
 		const pieces = [];
-		const reasoning = body.chat_template_kwargs?.enable_thinking === false ? '' : script.reasoning;
+		const reasoning = body.chat_template_kwargs?.enable_thinking === false ? '' : (turn.reasoning ?? script.reasoning);
 		for (let at = 0; at < reasoning.length; at += script.chunk) pieces.push({ reasoning_content: reasoning.slice(at, at + script.chunk) });
-		const reply = body.continue_final_message ? ' והמשך.' : script.reply;
+		const reply = body.continue_final_message ? ' והמשך.' : (turn.reply ?? (turn.calls ? '' : script.reply));
 		for (let at = 0; at < reply.length; at += script.chunk) pieces.push({ content: reply.slice(at, at + script.chunk) });
+		for (const [at, call] of (turn.calls ?? []).entries()) {
+			const text = typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments ?? {});
+			const half = Math.ceil(text.length / 2);
+			pieces.push({ tool_calls: [{ index: at, id: `call_${id().slice(0, 8)}`, type: 'function', function: { name: call.name, arguments: text.slice(0, half) } }] });
+			pieces.push({ tool_calls: [{ index: at, function: { arguments: text.slice(half) } }] });
+		}
 		const prompt = JSON.stringify(body.messages ?? []).length;
 		write(sse({ id: completion, model, object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant' } }], prompt_progress: { total: prompt, cache: 0, processed: prompt, time_ms: 120 } }));
 		let index = 0;
@@ -160,7 +169,7 @@ export function createChat({ publish }) {
 				return setTimeout(step, script.delayMs);
 			}
 			const predicted = Math.ceil(reply.length / 4);
-			write(sse({ id: completion, model, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], timings: { cache_n: 12, prompt_n: Math.ceil(prompt / 4), prompt_ms: 120, prompt_per_second: 120, predicted_n: predicted, predicted_ms: predicted * 80, predicted_per_second: 12.5 } }));
+			write(sse({ id: completion, model, choices: [{ index: 0, delta: {}, finish_reason: turn.calls ? 'tool_calls' : 'stop' }], timings: { cache_n: 12, prompt_n: Math.ceil(prompt / 4), prompt_ms: 120, prompt_per_second: 120, predicted_n: predicted, predicted_ms: predicted * 80, predicted_per_second: 12.5 } }));
 			write('data: [DONE]\n\n');
 			finish();
 		};
@@ -258,6 +267,11 @@ export function createChat({ publish }) {
 		if (route === 'POST /v1/chat/completions') {
 			if (script.status !== 200) return [script.status, { error: { message: script.error ?? 'The model is not available.', spark_edge_code: 'SE-MODEL-UNAVAILABLE' } }];
 			const conversation = (req.headers['x-conversation-id'] ?? '').toString();
+			// Reading ahead, and the title from the helper model.
+			if (body.stream === false) {
+				requests.push({ body, conversation, background: req.headers['x-spark-priority'] === 'background' });
+				return [200, { choices: [{ index: 0, message: { role: 'assistant', content: script.title }, finish_reason: 'stop' }] }];
+			}
 			stream(res, body, conversation);
 			return 'sent';
 		}

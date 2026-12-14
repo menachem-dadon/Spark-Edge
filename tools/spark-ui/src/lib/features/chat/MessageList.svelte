@@ -7,6 +7,7 @@
 	import { useChat } from './chat.svelte';
 	import type { ChatSettings } from './settings';
 	import { siblingsOf } from './tree';
+	import { turnsOf } from './turns';
 	import UserMessage from './UserMessage.svelte';
 
 	// The messages of the open conversation, from the first to the current version of the last one.
@@ -26,7 +27,8 @@
 	const path = $derived(chat.path);
 	const running = $derived(conversation ? chat.running[conversation.id] : undefined);
 	const busy = $derived(running !== undefined);
-	const lastAnswer = $derived(path.findLast((message) => message.role === 'assistant')?.id);
+	const turns = $derived(turnsOf(path));
+	const lastAnswer = $derived(turns.findLast((turn) => turn.kind === 'answer'));
 	const growth = $derived(path.reduce((size, message) => size + message.content.length + (message.reasoning?.length ?? 0), path.length * 1000));
 
 	function onScroll() {
@@ -66,11 +68,11 @@
 				<div class="system"><span class="sys-title"><Icon name="settings" />{i18n.t('chat.systemShown')}</span><p>{settings.systemPrompt}</p></div>
 			{/if}
 			{#if conversation}
-				{#each path as message (message.id)}
-					{#if message.role === 'user'}
-						<UserMessage {message} versions={siblingsOf(conversation.messages, message.id)} {settings} {busy} />
-					{:else if message.role === 'assistant'}
-						<AssistantMessage {message} versions={siblingsOf(conversation.messages, message.id)} {settings} {running} last={message.id === lastAnswer} {busy} />
+				{#each turns as turn (turn.kind === 'user' ? turn.message.id : turn.id)}
+					{#if turn.kind === 'user'}
+						<UserMessage message={turn.message} versions={siblingsOf(conversation.messages, turn.message.id)} {settings} {busy} />
+					{:else}
+						<AssistantMessage answer={turn} versions={siblingsOf(conversation.messages, turn.id)} {settings} {running} last={turn === lastAnswer} {busy} />
 					{/if}
 				{/each}
 			{/if}

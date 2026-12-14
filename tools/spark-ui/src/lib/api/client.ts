@@ -19,6 +19,19 @@ import type {
 	UiPreferences
 } from './types';
 import type { Conversation, ConversationList, ConversationSummary, StoredAttachment } from '$lib/features/chat/types';
+import type {
+	McpContent,
+	McpImportResult,
+	McpLogLine,
+	McpPromptMessage,
+	McpServer,
+	McpServerInput,
+	McpState,
+	McpTestResult,
+	ToolList,
+	ToolResult,
+	WorkspaceFiles
+} from '$lib/features/tools/types';
 
 export type { ApplicationPatch, ApplicationSettings } from './types';
 
@@ -27,7 +40,9 @@ export class ApiError extends Error {
 		readonly status: number,
 		message: string,
 		// The Spark Edge error code from errors.json, such as SE-BUSY-EVENTS, when the manager sent one.
-		readonly code?: string
+		readonly code?: string,
+		// Why the manager refused a request about tools, such as "outside" or "timeout" (tool_error in mcp-hub.h).
+		readonly reason?: string
 	) {
 		super(message);
 		this.name = 'ApiError';
@@ -38,7 +53,8 @@ export class ApiError extends Error {
 export function errorFromBody(status: number, body: unknown, fallback: string): ApiError {
 	if (body && typeof body === 'object' && 'error' in body) {
 		const error = (body as { error: unknown }).error;
-		if (typeof error === 'string') return new ApiError(status, error);
+		const reason = (body as { reason?: unknown }).reason;
+		if (typeof error === 'string') return new ApiError(status, error, undefined, typeof reason === 'string' ? reason : undefined);
 		if (error && typeof error === 'object') {
 			const detail = error as { message?: unknown; spark_edge_code?: unknown };
 			return new ApiError(status, typeof detail.message === 'string' ? detail.message : fallback, typeof detail.spark_edge_code === 'string' ? detail.spark_edge_code : undefined);
@@ -61,6 +77,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
 const remove = <T>(path: string) => request<T>(path, { method: 'DELETE' });
 const query = (values: Record<string, string | number>) => new URLSearchParams(Object.entries(values).map(([key, value]) => [key, String(value)])).toString();
+
+const mcp = (id: string) => '/api/mcp/servers/' + encodeURIComponent(id);
 
 export type LibraryPatch = { id: string } & Partial<Pick<LibraryModel, 'display_name' | 'favorite' | 'path'>>;
 
@@ -135,6 +153,35 @@ export const api = {
 		const body: unknown = await response.json().catch(() => null);
 		if (!response.ok) throw errorFromBody(response.status, body, response.statusText);
 		return body as StoredAttachment;
+	},
+
+	// MCP servers. The first call connects the servers that are on. Values of headers and variables are sent and never returned.
+	getMcp: () => request<McpState>('/api/mcp'),
+	addMcpServer: (server: McpServerInput) => post<McpServer>('/api/mcp/servers', server),
+	updateMcpServer: (id: string, patch: McpServerInput) => request<McpServer>(mcp(id), { method: 'PATCH', body: JSON.stringify(patch) }),
+	removeMcpServer: (id: string) => remove<{ ok: boolean }>(mcp(id)),
+	restoreMcpServer: (id: string) => post<McpServer>(mcp(id) + '/restore'),
+	refreshMcpServer: (id: string) => post<McpServer>(mcp(id) + '/refresh'),
+	getMcpLog: (id: string) => request<{ lines: McpLogLine[] }>(mcp(id) + '/log'),
+	importMcpServers: (file: unknown) => post<McpImportResult>('/api/mcp/import', file),
+	testMcpServer: (server: McpServerInput, signal?: AbortSignal) => request<McpTestResult>('/api/mcp/test', { method: 'POST', body: JSON.stringify(server), signal }),
+	readMcpResource: (id: string, uri: string) => post<{ contents: McpContent[] }>(mcp(id) + '/resource', { uri }),
+	getMcpPrompt: (id: string, name: string, values: Record<string, string>) => post<{ description?: string; messages: McpPromptMessage[] }>(mcp(id) + '/prompt', { name, arguments: values }),
+	// Suggestions for a value of a prompt or of a resource template.
+	completeMcp: (id: string, ref: { type: 'ref/prompt'; name: string } | { type: 'ref/resource'; uri: string }, argument: { name: string; value: string }) =>
+		post<{ completion?: { values?: string[] } }>(mcp(id) + '/complete', { ref, argument }),
+
+	// The tools the manager runs for a model. approved says that the user allowed this call.
+	getTools: () => request<ToolList>('/api/tools'),
+	callTool: (call: { name: string; arguments: Record<string, unknown>; conversation: string; approved: boolean }, signal?: AbortSignal) =>
+		request<ToolResult>('/api/tools/call', { method: 'POST', body: JSON.stringify(call), signal }),
+
+	// The working folder, for "@" in the message box.
+	findWorkspaceFiles: (q: string, signal?: AbortSignal) => request<WorkspaceFiles>('/api/workspace/files?' + query({ q }), { signal }),
+	async readWorkspaceFile(path: string): Promise<Blob> {
+		const response = await fetch('/api/workspace/file?' + query({ path }));
+		if (!response.ok) throw errorFromBody(response.status, await response.json().catch(() => null), response.statusText);
+		return response.blob();
 	}
 };
 

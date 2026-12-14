@@ -7,6 +7,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import AppearancePanel from '$lib/features/chat/AppearancePanel.svelte';
 	import ChatSettingsPanel from '$lib/features/chat/ChatSettingsPanel.svelte';
+	import PrivacyPanel from './PrivacyPanel.svelte';
 	import StoragePanel from './StoragePanel.svelte';
 	import { settingPanels, type SettingsPanel } from './panels';
 
@@ -56,6 +57,8 @@
 			<ChatSettingsPanel />
 		{:else if current?.id === 'appearance'}
 			<AppearancePanel />
+		{:else if current?.id === 'privacy'}
+			<PrivacyPanel />
 		{:else if current}
 			<div class="spanel-inner" data-placeholder="UI-7">
 				<h2>{i18n.t(current.label)}</h2>

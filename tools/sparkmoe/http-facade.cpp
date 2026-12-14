@@ -62,6 +62,10 @@ bool serve_next_ui(const httplib::Request & request, httplib::Response & respons
     response.set_header("Cache-Control", immutable ? "public, max-age=31536000, immutable" : "no-cache");
     response.set_header("ETag", asset->etag);
     if (name == "index.html") response.set_header("X-Frame-Options", "DENY");
+    // The closed box for code that a model wrote: no origin, no network and no files, also when someone opens its address directly.
+    if (name == "sandbox.html") {
+        response.set_header("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; frame-ancestors 'self'");
+    }
     if (request.get_header_value("If-None-Match") == asset->etag) { response.status = 304; return true; }
     response.set_content(reinterpret_cast<const char *>(asset->data), asset->size, asset->type);
     return true;

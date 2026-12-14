@@ -4,12 +4,14 @@ import { heShell } from './he-shell';
 import { heModels } from './he-models';
 import { heSettings } from './he-settings';
 import { heChat } from './he-chat';
+import { heTools } from './he-tools';
 
 export const he = {
 	...heShell,
 	...heModels,
 	...heSettings,
 	...heChat,
+	...heTools,
 	'common.close': 'סגירה',
 	'common.cancel': 'ביטול',
 	'common.undo': 'ביטול',

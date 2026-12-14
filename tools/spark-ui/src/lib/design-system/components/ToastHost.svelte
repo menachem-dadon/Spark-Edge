@@ -19,6 +19,7 @@
 			<div class={['toast', toaster.current.tone === 'error' && 'error']}>
 				<Icon name={toaster.current.tone === 'error' ? 'alert' : 'check'} /><span>{toaster.current.text}</span>
 				{#if toaster.current.undo}<LinkButton onclick={() => toaster.undo()}>{i18n.t('common.undo')}</LinkButton>{/if}
+				{#if toaster.current.action}<LinkButton onclick={() => toaster.act()}>{toaster.current.action.label}</LinkButton>{/if}
 			</div>
 		{/key}
 	{/if}

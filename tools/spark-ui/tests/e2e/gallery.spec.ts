@@ -108,6 +108,8 @@ test.describe('keyboard', () => {
 		const area = frame(page, 'menus', 'light-he');
 		await area.getByRole('button', { name: 'פעולות על השיחה' }).focus();
 		await page.keyboard.press('Enter');
+		// The menu takes the keys from the next frame on, and this page is slow to draw.
+		await expect(page.getByRole('menuitem', { name: 'שינוי שם' })).toBeFocused();
 		await page.keyboard.press('ArrowDown');
 		await page.keyboard.press('Enter');
 		await expect(area.getByText('נבחר: הצמדה')).toBeVisible();

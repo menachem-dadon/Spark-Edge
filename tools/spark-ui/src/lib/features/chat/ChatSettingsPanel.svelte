@@ -6,21 +6,25 @@
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import Switch from '$lib/design-system/components/Switch.svelte';
+	import TextArea from '$lib/design-system/components/TextArea.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { describeError, errorText } from '$lib/api/errors';
 	import NumberInput from '$lib/features/models/NumberInput.svelte';
 	import { formatNumber } from '$lib/format';
 	import type { MessageKey } from '$lib/i18n';
+	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import OptionalNumber from './OptionalNumber.svelte';
 	import { parseCustom } from './request';
 	import { defaultSamplers, engineDefaults, type ChatSettings, type ReasoningChoice, type StatsMode } from './settings';
+	import { TITLE_TEMPLATE } from './title';
 
 	// Settings > Chat (4.1 to 4.7): the defaults of every new chat. A value equal to the default is not stored,
 	// and an empty number means the engine decides (its value shows faded in the box).
 	const chat = useChat();
+	const live = useLive();
 	const i18n = useI18n();
 	const toast = useToast();
 	const s = $derived(chat.defaults);
@@ -30,6 +34,7 @@
 	let samplers = $state('');
 	let custom = $state('');
 	let customBad = $state(false);
+	let template = $state('');
 	let temperature = $state(0.8);
 	let topP = $state(0.95);
 
@@ -37,6 +42,7 @@
 		system = s.systemPrompt;
 		samplers = s.samplers;
 		custom = s.customJson;
+		template = s.titleTemplate;
 		temperature = s.temperature ?? engineDefaults.temperature;
 		topP = s.top_p ?? engineDefaults.top_p;
 	});
@@ -80,15 +86,6 @@
 	];
 	const fixed = (value: number, digits = 2) => formatNumber(i18n.locale, value, digits);
 	const engine = (key: keyof typeof engineDefaults) => String(engineDefaults[key]);
-
-	function titleMode(value: ChatSettings['titleMode']) {
-		if (value === 'helper') {
-			// The helper model comes with the tools (UI-5). The choice goes back to the first line.
-			toast.show(i18n.t('cmd.soonToast', { name: i18n.t('cs.titleHelper'), wave: 'UI-5' }));
-			return;
-		}
-		void save({ titleMode: value });
-	}
 </script>
 
 {#snippet toggle(key: 'backend_sampling' | 'pdfAsImage' | 'liveMarkdown' | 'copyTextAsPlain' | 'showThinking' | 'statsOnAll' | 'autoScroll' | 'fullHeight' | 'userMarkdown' | 'continueButton' | 'thinkingMarkdown' | 'showSystem' | 'rawOutput' | 'preEncode' | 'excludeReasoning' | 'rawSwitch', ids: { controlId: string; titleId: string; descId: string | undefined })}
@@ -255,10 +252,18 @@
 
 	<SettingGroup title={i18n.t('cs.titles')}>
 		<SettingRow icon="chat" title={i18n.t('cs.titleMode')} description={i18n.t('cs.titleModeDesc')}>
+			{#snippet extra()}{#if s.titleMode === 'helper' && live.status?.config && !live.status.config.background_model}<span class="warn-text">{i18n.t('cs.titleNoHelper')}</span>{/if}{/snippet}
 			{#snippet control(ids)}
-				<Segmented options={titleOptions} value={s.titleMode} labelledby={ids.titleId} describedby={ids.descId} onchange={titleMode} />
+				<Segmented options={titleOptions} value={s.titleMode} labelledby={ids.titleId} describedby={ids.descId} onchange={(value) => void save({ titleMode: value })} />
 			{/snippet}
 		</SettingRow>
+		{#if s.titleMode === 'helper'}
+			<SettingRow icon="edit" layout="stack" min="developer" title={i18n.t('cs.titleTemplate')} description={i18n.t('cs.titleTemplateDesc')}>
+				{#snippet control(ids)}
+					<TextArea mono id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} spellcheck={false} placeholder={TITLE_TEMPLATE} bind:value={template} onchange={() => void save({ titleTemplate: template.trim() })} />
+				{/snippet}
+			</SettingRow>
+		{/if}
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('cs.developer')} min="developer">
@@ -294,6 +299,7 @@
 	.field.bad { border-color: var(--danger); }
 	.bad-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12.5px; color: var(--danger); }
 	.bad-note :global(svg.i) { width: 14px; height: 14px; }
+	.warn-text { color: var(--warning); }
 	.soon-note { margin: 12px 16px; }
 	.spanel-inner :global(.range-wrap) { min-width: 220px; }
 </style>

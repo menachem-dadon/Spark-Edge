@@ -49,6 +49,16 @@ def test_next_bundle_is_cached_and_revalidates(manager):
     assert again.status == 304
 
 
+def test_next_sandbox_is_closed(manager):
+    # Code that a model wrote runs in this page, so the page has no origin and no network, however it is opened.
+    policy = get(manager, "/next/sandbox.html").headers["Content-Security-Policy"]
+    assert "sandbox allow-scripts;" in policy
+    assert "allow-same-origin" not in policy
+    assert "default-src 'none'" in policy
+    assert "connect-src" not in policy
+    assert get(manager, "/next/nerdamer.js").status == 200
+
+
 def test_next_unknown_file_is_not_found(manager):
     for path in ("/next/missing.js", "/next/%2e%2e/index.html", "/next/../api/application", "/next/_app/../../index.html"):
         response = get(manager, path)

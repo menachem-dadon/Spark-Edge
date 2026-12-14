@@ -1,4 +1,5 @@
 // The shape of conversations as the manager keeps them (/api/conversations).
+import type { ToolKind, ToolSource } from '$lib/features/tools/types';
 import type { Timings, ToolCallDelta } from './stream';
 
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
@@ -21,6 +22,25 @@ export interface Attachment {
 
 export type FinishReason = 'stop' | 'length' | 'aborted' | 'error' | 'tool_calls';
 
+// queued, approval and running: the call did not end yet. approval: the user has to allow it.
+// stopped: the user stopped the answer. unknown: the window closed while the tool ran, so nobody saw how it ended.
+// custom: a custom tool, which is only shown.
+export type CallState = 'queued' | 'approval' | 'running' | 'done' | 'error' | 'denied' | 'blocked' | 'stopped' | 'unknown' | 'custom';
+
+// What the UI keeps about one call, in the message that carries its result. The text for the model is the message content.
+export interface ToolCallInfo {
+	name: string;
+	state: CallState;
+	source?: ToolSource;
+	title?: string;
+	server_name?: string;
+	kind?: ToolKind;
+	row_param?: string;
+	// The user allowed this call.
+	approved?: boolean;
+	milliseconds?: number;
+}
+
 export interface ChatMessage {
 	id: string;
 	parent: string | null;
@@ -40,6 +60,7 @@ export interface ChatMessage {
 	first_token_ms?: number;
 	tool_calls?: ToolCallDelta[];
 	tool_call_id?: string;
+	tool?: ToolCallInfo;
 }
 
 export interface Conversation {

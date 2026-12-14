@@ -476,6 +476,8 @@ test.describe('settings of the conversation and of the chat', () => {
 		expect(await axe(page), 'formatted message box').toEqual([]);
 		await page.keyboard.press('Enter');
 		await expect(userMessages(page)).toContainText('כותרת');
+		// The message shows at once, and the question goes to the engine only after the list of tools is here.
+		await expect(answers(page)).toContainText('שלום!');
 		const { requests } = await state(page);
 		expect(JSON.stringify(requests.at(-1)?.body)).toContain('# כותרת\\n- דבר **חשוב**');
 	});
@@ -501,8 +503,6 @@ test.describe('settings of the conversation and of the chat', () => {
 		await openChat(page, { level: 'advanced' });
 		await page.getByRole('button', { name: 'ספריית הנחיות' }).first().click();
 		await expect(toast(page)).toContainText('UI-11');
-		await page.getByRole('button', { name: /כלים/ }).click();
-		await expect(toast(page)).toContainText('UI-5');
 		await page.getByRole('button', { name: 'הקלטת קול' }).click();
 		await expect(toast(page)).toContainText('UI-11');
 	});

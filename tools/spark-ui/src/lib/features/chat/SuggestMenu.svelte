@@ -1,0 +1,80 @@
+<script lang="ts" module>
+	import type { IconName } from '$lib/design-system/icons';
+
+	export interface Suggestion {
+		id: string;
+		name: string;
+		// The short text at the end of the first line: a kind, or the words that call it.
+		tag: string;
+		keys?: boolean;
+		detail: string;
+	}
+
+	// The row at the end that opens the place these come from.
+	export interface SuggestFooter {
+		icon: IconName;
+		text: string;
+	}
+</script>
+
+<script lang="ts">
+	import Icon from '$lib/design-system/components/Icon.svelte';
+	import { useI18n } from '$lib/state/ui-scope';
+
+	// The list that opens above the message box after "/" or "@" (15.2). The focus stays in the box, which holds the keys.
+	interface Props {
+		id: string;
+		title: string;
+		items: Suggestion[];
+		footer: SuggestFooter;
+		// Shown instead of the rows when there are none.
+		empty: string;
+		selected: number;
+		onChoose: (index: number) => void;
+	}
+
+	let { id, title, items, footer, empty, selected, onChoose }: Props = $props();
+	const i18n = useI18n();
+	let list = $state<HTMLElement | null>(null);
+
+	$effect(() => {
+		list?.children[selected]?.scrollIntoView({ block: 'nearest' });
+	});
+
+	// Before the box loses the focus.
+	function choose(event: MouseEvent, index: number) {
+		event.preventDefault();
+		onChoose(index);
+	}
+</script>
+
+<div class="slash">
+	<div class="slash-head"><span>{title}</span><span>{i18n.t('slash.keys')}</span></div>
+	{#if items.length === 0}<div class="slash-none" role="status">{empty}</div>{/if}
+	<div role="listbox" {id} aria-label={title} bind:this={list}>
+		{#each items as item, index (item.id)}
+			<!-- svelte-ignore a11y_interactive_supports_focus -->
+			<div class="slash-item" id="{id}-{index}" role="option" aria-selected={selected === index} onmousedown={(event) => choose(event, index)}>
+				<span class="nm"><bdi>{item.name}</bdi></span>
+				{#if item.keys}<kbd>{item.tag}</kbd>{:else}<span class="tag">{item.tag}</span>{/if}
+				<span class="pv"><bdi>{item.detail}</bdi></span>
+			</div>
+		{/each}
+		<!-- svelte-ignore a11y_interactive_supports_focus -->
+		<div class="slash-item lib" id="{id}-{items.length}" role="option" aria-selected={selected === items.length} onmousedown={(event) => choose(event, items.length)}><Icon name={footer.icon} /><span>{footer.text}</span></div>
+	</div>
+</div>
+
+<style>
+	.slash { position: absolute; bottom: calc(100% + 8px); inset-inline: 0; z-index: 20; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); animation: fade var(--m-menu) var(--ease); }
+	.slash-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 6px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+	.slash-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: start; cursor: pointer; }
+	.slash-item[aria-selected="true"], .slash-item:hover { background: var(--fill); }
+	.nm { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.pv { grid-column: 1 / -1; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.pv:empty { display: none; }
+	.slash-item.lib { grid-template-columns: auto minmax(0, 1fr); color: var(--accent); font-weight: 600; font-size: 13px; }
+	.slash-item.lib :global(svg.i) { width: 16px; height: 16px; }
+	.slash-none { padding: 10px; font-size: 13px; color: var(--text-2); }
+	kbd { direction: ltr; }
+</style>

@@ -45,6 +45,8 @@ export interface ChatSettings {
 	thinkingMarkdown: boolean;
 	showSystem: boolean;
 	titleMode: 'first-line' | 'helper';
+	// What the helper model is asked for. Empty uses the text of the program.
+	titleTemplate: string;
 	rawOutput: boolean;
 	preEncode: boolean;
 	excludeReasoning: boolean;
@@ -116,6 +118,7 @@ export const chatDefaults: ChatSettings = {
 	thinkingMarkdown: false,
 	showSystem: false,
 	titleMode: 'first-line',
+	titleTemplate: '',
 	rawOutput: false,
 	preEncode: false,
 	excludeReasoning: false,
@@ -222,6 +225,9 @@ const oldNames: Record<string, keyof ChatSettings> = {
 	conversationTabs: 'tabs'
 };
 
+// How the title request of the old UI starts when nobody changed it.
+const OLD_TITLE_PROMPT = 'Based on the following interaction, generate a short, concise title';
+
 // The old settings that differ from ours, ready to save. Values the old UI stored as text become numbers.
 export function importOldSettings(old: Record<string, unknown>): Partial<ChatSettings> {
 	const result: Record<string, unknown> = {};
@@ -237,5 +243,7 @@ export function importOldSettings(old: Record<string, unknown>): Partial<ChatSet
 	if (old.showMessageStats === false) result.stats = 'hidden';
 	if (old.disableAutoScroll === true) result.autoScroll = false;
 	if (old.titleGenerationUseLLM === true) result.titleMode = 'helper';
+	const template = old.titleGenerationPrompt;
+	if (typeof template === 'string' && template.trim() && !template.startsWith(OLD_TITLE_PROMPT)) result.titleTemplate = template;
 	return result as Partial<ChatSettings>;
 }

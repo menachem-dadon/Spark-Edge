@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 #include "downloads.h"
+#include "secrets.h"
 #include "model-library.h"
 #include "download.h"
 extern "C" {
@@ -213,35 +214,6 @@ std::string quant_label(const std::string & filename) {
     }
     std::transform(found.begin(), found.end(), found.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
     return found;
-}
-
-std::string protect_secret(const std::string & value) {
-#if defined(_WIN32)
-    DATA_BLOB input{static_cast<DWORD>(value.size()), reinterpret_cast<BYTE *>(const_cast<char *>(value.data()))};
-    DATA_BLOB output{};
-    if (!CryptProtectData(&input, L"Spark Edge", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output)) throw std::runtime_error("Cannot protect the token for this Windows user.");
-    std::string result(reinterpret_cast<const char *>(output.pbData), output.cbData);
-    LocalFree(output.pbData);
-    return result;
-#else
-    (void) value;
-    throw std::runtime_error("Saving a Hugging Face token needs the Windows desktop build.");
-#endif
-}
-
-std::string unprotect_secret(const std::string & value) {
-#if defined(_WIN32)
-    DATA_BLOB input{static_cast<DWORD>(value.size()), reinterpret_cast<BYTE *>(const_cast<char *>(value.data()))};
-    DATA_BLOB output{};
-    if (!CryptUnprotectData(&input, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output)) throw std::runtime_error("Cannot read the saved token. Connect the account again.");
-    std::string result(reinterpret_cast<const char *>(output.pbData), output.cbData);
-    SecureZeroMemory(output.pbData, output.cbData);
-    LocalFree(output.pbData);
-    return result;
-#else
-    (void) value;
-    throw std::runtime_error("Saving a Hugging Face token needs the Windows desktop build.");
-#endif
 }
 
 void https_download(const std::string & url, const std::function<void(const char *, size_t)> & consume) {

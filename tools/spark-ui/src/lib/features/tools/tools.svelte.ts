@@ -1,0 +1,154 @@
+// The tools of Spark Edge for the whole window: the MCP servers with their live state, the choices of the Tools screen, and
+// the list of tools the manager runs now.
+import { getContext, setContext } from 'svelte';
+import { api } from '$lib/api/client';
+import type { LiveState } from '$lib/state/live.svelte';
+import { allTools } from './catalog';
+import { patchToolSettings, readToolSettings, type ToolPatch, type ToolSettings } from './settings';
+import type { McpImportResult, McpServer, McpServerInput, Permission, ToolEntry, ToolList } from './types';
+
+const CONNECT_WAIT_MS = 6000;
+
+export class ToolsStore {
+	list = $state<ToolList | null>(null);
+	error = $state<string | null>(null);
+	#saving: Promise<void> = Promise.resolve();
+	#reading: Promise<ToolList> | null = null;
+	#next: Promise<ToolList> | null = null;
+
+	constructor(readonly live: LiveState) {}
+
+	get settings(): ToolSettings {
+		return readToolSettings(this.live.ui?.values.tools);
+	}
+
+	get servers(): McpServer[] {
+		return this.live.mcp ?? [];
+	}
+
+	// Every tool that is on, with the ones that run in this window.
+	get all(): ToolEntry[] {
+		return allTools(this.list?.tools ?? [], this.settings);
+	}
+
+	// Reads the servers, and connects the ones that are on.
+	async connect(): Promise<void> {
+		this.live.apply('mcp', await api.getMcp());
+	}
+
+	// Reads the tools again. A call that comes while one is on its way waits for it and reads once more, as something may have
+	// changed since it started.
+	refresh(): Promise<ToolList> {
+		if (this.#reading) {
+			this.#next ??= this.#reading
+				.catch(() => undefined)
+				.then(() => {
+					this.#next = null;
+					return this.refresh();
+				});
+			return this.#next;
+		}
+		this.#reading = this.#read().finally(() => (this.#reading = null));
+		return this.#reading;
+	}
+
+	async #read(): Promise<ToolList> {
+		try {
+			this.list = await api.getTools();
+			this.error = null;
+			return this.list;
+		} catch (reason) {
+			this.error = reason instanceof Error ? reason.message : String(reason);
+			throw reason;
+		}
+	}
+
+	// The tools for an answer that starts now. A server that just started to connect gets a moment, so the first answer after
+	// the program opens has its tools.
+	async ready(signal?: AbortSignal): Promise<ToolEntry[]> {
+		let list = await this.refresh();
+		const busy = () => this.settings.behavior.mcp && this.servers.some((server) => server.enabled && server.status === 'connecting' && Date.now() - (server.attempted ?? 0) < CONNECT_WAIT_MS);
+		if (busy()) {
+			while (busy() && !signal?.aborted) await new Promise((resolve) => setTimeout(resolve, 150));
+			list = await this.refresh();
+		}
+		return list.tools;
+	}
+
+	// Saves one change after the other, so two quick clicks do not undo each other.
+	save(patch: ToolPatch): Promise<void> {
+		const next = this.#saving.then(async () => {
+			this.live.apply('ui', await api.setUiPreferences({ tools: patchToolSettings(this.live.ui?.values.tools, patch) }));
+			await this.#changed();
+		});
+		this.#saving = next.catch(() => undefined);
+		return next;
+	}
+
+	// The tools follow a change, once somebody asked for them. A failure shows at the next use.
+	async #changed(): Promise<void> {
+		if (this.list) await this.refresh().catch(() => undefined);
+	}
+
+	#put(server: McpServer): void {
+		const known = this.servers.some((item) => item.id === server.id);
+		this.live.apply('mcp', { servers: known ? this.servers.map((item) => (item.id === server.id ? server : item)) : [...this.servers, server] });
+	}
+
+	async add(input: McpServerInput): Promise<McpServer> {
+		const server = await api.addMcpServer(input);
+		this.#put(server);
+		return server;
+	}
+
+	async update(id: string, patch: McpServerInput): Promise<McpServer> {
+		const server = await api.updateMcpServer(id, patch);
+		this.#put(server);
+		await this.#changed();
+		return server;
+	}
+
+	async remove(id: string): Promise<void> {
+		await api.removeMcpServer(id);
+		this.live.apply('mcp', { servers: this.servers.filter((item) => item.id !== id) });
+	}
+
+	async restore(id: string): Promise<void> {
+		this.#put(await api.restoreMcpServer(id));
+	}
+
+	async reconnect(id: string): Promise<McpServer> {
+		const server = await api.refreshMcpServer(id);
+		this.#put(server);
+		return server;
+	}
+
+	async import(file: unknown): Promise<McpImportResult> {
+		const result = await api.importMcpServers(file);
+		await this.connect();
+		return result;
+	}
+
+	setPermission(server: string, tool: string, permission: Permission): Promise<McpServer> {
+		return this.update(server, { permissions: { [tool]: permission } });
+	}
+
+	// The user allowed this tool for good, from a card in the chat.
+	async allowAlways(entry: ToolEntry): Promise<void> {
+		if (entry.source === 'mcp' && entry.server) await this.setPermission(entry.server, entry.tool, 'always');
+		else if (entry.name === 'run_javascript') await this.save({ builtin: { javascript: 'always' } });
+	}
+}
+
+const KEY = Symbol('tools');
+
+export function setTools(store: ToolsStore): ToolsStore {
+	setContext(KEY, store);
+	return store;
+}
+
+export function useTools(): ToolsStore {
+	const store = getContext<ToolsStore | undefined>(KEY);
+	if (!store) throw new Error('useTools needs the root layout above it.');
+	return store;
+}

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { runtimeStatus, speedOf } from '$lib/features/models/model-info';
+	import { callLabel } from '$lib/features/tools/messages';
+	import { useTools } from '$lib/features/tools/tools.svelte';
 	import { formatNumber } from '$lib/format';
 	import { translateParts, type MessageKey, type Params } from '$lib/i18n';
 	import { loadFraction } from '$lib/state/engine';
@@ -10,7 +12,7 @@
 	import type { ChatMessage } from './types';
 
 	// The honest line above the message box (3.29): what the engine does now (loading the model, reading the
-	// message, thinking, writing) and, between answers, how much of the context the conversation takes.
+	// message, thinking, writing, running a tool) and, between answers, how much of the context the conversation takes.
 	interface Props {
 		running: Running | undefined;
 		model: string;
@@ -20,6 +22,7 @@
 
 	let { running, model, contextSize, last }: Props = $props();
 	const live = useLive();
+	const tools = useTools();
 	const i18n = useI18n();
 
 	// A clock for the thinking time.
@@ -41,9 +44,15 @@
 	});
 	const thinkingSeconds = $derived(running && last?.thinking_ms !== undefined ? Math.max(0, Math.round(last.thinking_ms / 1000)) : running ? Math.max(0, Math.round((now - running.started) / 1000)) : 0);
 
-	type View = { icon: 'file' | 'models' | 'dot' | 'none'; key: MessageKey; params: Params; progress?: number; warn?: boolean; phase: MessageKey };
+	type View = { icon: 'file' | 'models' | 'shield' | 'dot' | 'none'; key: MessageKey; params: Params; progress?: number; warn?: boolean; phase: MessageKey };
 	const view = $derived.by((): View | null => {
 		if (running) {
+			if (running.phase === 'approval') return { icon: 'shield', key: 'chat.statusApproval', params: {}, phase: 'chat.statusApproval' };
+			if (running.phase === 'limit') return { icon: 'shield', key: 'chat.statusLimit', params: {}, phase: 'chat.statusLimit' };
+			if (running.phase === 'tools') {
+				const entry = tools.all.find((item) => item.name === running.tool);
+				return { icon: 'dot', key: 'chat.statusTools', params: { name: callLabel(entry ?? { name: running.tool }, false, i18n.t) }, phase: 'chat.statusTools' };
+			}
 			if (loading && running.phase === 'waiting') {
 				const percent = Math.round(loadFraction(runtime?.status.progress) * 100);
 				return { icon: 'models', key: 'chat.statusLoading', params: { model: name, percent }, progress: percent / 100, phase: 'chat.phaseLoading' };
@@ -67,7 +76,7 @@
 		return null;
 	});
 	// Screen readers hear the phase when it changes, not every number in it.
-	const spoken = $derived(view && running ? i18n.t(view.phase) : '');
+	const spoken = $derived(view && running ? i18n.t(view.phase, view.phase === view.key ? view.params : {}) : '');
 </script>
 
 <div class="gen-status">

@@ -7,12 +7,14 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createChat } from './chat-server.mjs';
 import { createModels } from './models-server.mjs';
+import { createTools } from './tools-server.mjs';
 
 const root = resolve(fileURLToPath(new URL('../../dist', import.meta.url)));
 const prototype = fileURLToPath(new URL('../../../../docs/ui-prototype/index.html', import.meta.url));
 const port = Number(process.env.SPARK_UI_TEST_PORT ?? 4179);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.mjs': 'text/javascript', '.png': 'image/png' };
 const GB = 1024 ** 3;
+const SANDBOX_POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; frame-ancestors 'self'";
 
 // The live state a fresh manager sends: the model server is ready and no model is loaded.
 function freshLive() {
@@ -27,7 +29,7 @@ function freshLive() {
 		},
 		library: {
 			models: [
-				{ id: 'qwen3-30b-a3b', display_name: 'Qwen3 30B A3B', path: 'C:/Models/Qwen3-30B-A3B-Q4_K_M.gguf', size_bytes: 18.6 * GB, favorite: true, available: true, missing: false, draft_only: false, metadata: { architecture: 'qwen3moe', expert_count: 128, expert_used_count: 8, resident_bytes: 1.6 * GB, expert_bytes: 17 * GB } },
+				{ id: 'qwen3-30b-a3b', display_name: 'Qwen3 30B A3B', path: 'C:/Models/Qwen3-30B-A3B-Q4_K_M.gguf', size_bytes: 18.6 * GB, favorite: true, available: true, missing: false, draft_only: false, metadata: { architecture: 'qwen3moe', expert_count: 128, expert_used_count: 8, resident_bytes: 1.6 * GB, expert_bytes: 17 * GB, supports_tools: true } },
 				{ id: 'gemma-3-12b', display_name: 'Gemma 3 12B', path: 'C:/Models/gemma-3-12b-it-Q4_K_M.gguf', size_bytes: 7.3 * GB, favorite: false, available: true, missing: false, draft_only: false, metadata: { architecture: 'gemma3' } },
 				{ id: 'qwen3-0.6b', display_name: 'Qwen3 0.6B', path: 'C:/Models/Qwen3-0.6B-Q8_0.gguf', size_bytes: 0.6 * GB, favorite: false, available: true, missing: false, draft_only: true, metadata: {} }
 			],
@@ -58,12 +60,24 @@ const chat = createChat({
 	}
 });
 
+// The MCP servers and the tools a model can use, with the settings of the Tools screen from the UI preferences.
+let mcp = { servers: [] };
+const tools = createTools({
+	ui: () => ui,
+	publish: (value) => {
+		mcp = value;
+		publish('mcp');
+	}
+});
+
 function reset() {
 	application = { revision: 1, locale: 'he' };
 	ui = { revision: 1, values: {} };
 	live = freshLive();
 	models.reset();
 	chat.reset();
+	tools.reset();
+	mcp = tools.state();
 	conversations = { revision: chat.revision() };
 	live.status.config = models.config();
 	refuseEvents = false;
@@ -72,7 +86,7 @@ function reset() {
 }
 
 function topics() {
-	return { ...live, application, ui, conversations };
+	return { ...live, application, ui, conversations, mcp };
 }
 
 function event(topic, value) {
@@ -146,6 +160,11 @@ createServer(async (req, res) => {
 	if (/^\/(api\/conversations|api\/attachments|api\/test\/chat|v1\/|props$)/.test(url.pathname)) {
 		const body = req.method === 'GET' || req.method === 'DELETE' ? {} : route === 'POST /api/attachments' ? await readRaw(req) : await readBody(req);
 		const answer = await chat.handle(req.method, url, body, req, res);
+		if (answer === 'sent') return;
+		if (answer) return send(res, answer[0], answer[1]);
+	}
+	if (/^\/api\/(mcp|tools|workspace|test\/tools)(\/|$)/.test(url.pathname)) {
+		const answer = await tools.handle(req.method, url, req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req), req, res);
 		if (answer === 'sent') return;
 		if (answer) return send(res, answer[0], answer[1]);
 	}
@@ -242,8 +261,10 @@ createServer(async (req, res) => {
 	const relative = decodeURIComponent(url.pathname.slice('/next/'.length)) || 'index.html';
 	const file = normalize(join(root, relative));
 	if (!file.startsWith(root + sep)) return send(res, 403, 'Forbidden', 'text/plain');
+	// The page that runs the code of a model is closed by its header, as in the manager (http-facade.cpp).
+	const closed = relative === 'sandbox.html' ? { 'Content-Security-Policy': SANDBOX_POLICY } : {};
 	try {
-		return send(res, 200, await readFile(file), types[extname(file)] ?? 'application/octet-stream');
+		return send(res, 200, await readFile(file), types[extname(file)] ?? 'application/octet-stream', closed);
 	} catch {
 		return send(res, 200, await readFile(join(root, 'index.html')), types['.html']);
 	}

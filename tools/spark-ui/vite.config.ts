@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { svelteTesting } from '@testing-library/svelte/vite';
+import { build } from 'esbuild';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { tokensToCss } from './src/lib/design-system/tokens';
@@ -34,6 +35,36 @@ function sparkErrors(): Plugin {
 	};
 }
 
+// The symbolic math library for the code box (nerdamer, MIT, with big-integer and decimal.js). Its source, with the license,
+// is in tools/ui/src/lib/vendors. It becomes one file, nerdamer.js, that loads only when a tool needs it.
+function sparkMath(): Plugin {
+	const vendors = fileURLToPath(new URL('../ui/src/lib/vendors', import.meta.url));
+	let bundle: Promise<string> | undefined;
+	const text = () =>
+		(bundle ??= build({
+			alias: { 'big-integer': `${vendors}/big-integer/BigInteger.js`, 'decimal.js': `${vendors}/decimal.js/decimal.js` },
+			bundle: true,
+			entryPoints: [`${vendors}/nerdamer-prime/all.js`],
+			format: 'iife',
+			globalName: 'nerdamer',
+			logLevel: 'silent',
+			minify: true,
+			write: false
+		}).then((result) => result.outputFiles[0]?.text ?? ''));
+	return {
+		name: 'spark-math',
+		async generateBundle() {
+			if (this.environment.name === 'client') this.emitFile({ type: 'asset', fileName: 'nerdamer.js', source: await text() });
+		},
+		configureServer(server) {
+			server.middlewares.use('/next/nerdamer.js', (_request, response) => {
+				response.setHeader('Content-Type', 'text/javascript');
+				void text().then((source) => response.end(source));
+			});
+		}
+	};
+}
+
 // The manager listens on 127.0.0.1:18080. In development the API goes through the dev server.
 const manager = process.env.SPARK_MANAGER_ORIGIN ?? 'http://127.0.0.1:18080';
 
@@ -44,7 +75,7 @@ export default defineConfig({
 		minify: true,
 		target: 'es2022'
 	},
-	plugins: [sparkTokens(), sparkErrors(), sveltekit(), svelteTesting()],
+	plugins: [sparkTokens(), sparkErrors(), sparkMath(), sveltekit(), svelteTesting()],
 	server: {
 		proxy: {
 			'/api': manager

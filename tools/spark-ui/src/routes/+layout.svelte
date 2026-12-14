@@ -2,7 +2,7 @@
 	import 'virtual:spark-tokens.css';
 	import '$lib/design-system/styles/base.css';
 	import '$lib/design-system/styles/screens.css';
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, ApiError, diagnosticsUrl } from '$lib/api/client';
@@ -20,6 +20,7 @@
 	import EngineStrip from '$lib/features/shell/EngineStrip.svelte';
 	import NavRail from '$lib/features/shell/NavRail.svelte';
 	import { provideShell, ShellState } from '$lib/features/shell/shell.svelte';
+	import { setTools, ToolsStore } from '$lib/features/tools/tools.svelte';
 	import { localeInfo, translate, type MessageKey, type Params } from '$lib/i18n';
 	import { desktop } from '$lib/platform/desktop';
 	import { LiveState, provideLive } from '$lib/state/live.svelte';
@@ -55,8 +56,9 @@
 		portal: undefined
 	});
 	const toaster = provideToaster();
+	const tools = setTools(new ToolsStore(live));
 	// The conversations live for the whole window, so an answer keeps writing while another screen is open.
-	const chat = setChat(new ChatStore(live, storage()));
+	const chat = setChat(new ChatStore(live, tools, storage()));
 	// Svelte keeps the "?" of an optional arrow parameter in its output, so params has a default instead.
 	const t = (key: MessageKey, params: Params = {}) => translate(prefs.locale, key, params);
 
@@ -191,7 +193,21 @@
 		if (live.application) prefs.applyApplication(live.application);
 	});
 	$effect(() => {
-		if (live.ui) prefs.applyUi(live.ui);
+		if (!live.ui) return;
+		prefs.applyUi(live.ui);
+		void untrack(() => chat.startPending());
+	});
+	// What the chat has to say while another screen, or another conversation, is open.
+	$effect(() => {
+		const notice = chat.notice;
+		if (!notice) return;
+		chat.notice = null;
+		if (notice.kind === 'otherWindow') toaster.show(t('call.otherWindow'), { tone: 'error' });
+		else if (notice.kind === 'alwaysFailed') toaster.show(t('call.alwaysFailed', { error: notice.error }), { tone: 'error' });
+		else if (current !== 'chat' || chat.current?.id !== notice.conversation) {
+			const { conversation, name } = notice;
+			toaster.show(t('call.needsApproval', { name: name || t('chat.untitled') }), { action: { label: t('call.toConversation'), run: () => void goto(`#/chat/${conversation}`) } });
+		}
 	});
 	// Another window changed a conversation: the list (and the palette) follows.
 	$effect(() => {

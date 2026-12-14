@@ -38,7 +38,7 @@
 
 	function retry() {
 		close();
-		if (last) void chat.regenerate(last.id);
+		if (last) void chat.retry(last.id);
 	}
 
 	async function choose() {

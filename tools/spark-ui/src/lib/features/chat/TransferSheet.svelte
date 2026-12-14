@@ -1,0 +1,154 @@
+<script lang="ts">
+	import { onDestroy, untrack } from 'svelte';
+	import Button from '$lib/design-system/components/Button.svelte';
+	import Icon from '$lib/design-system/components/Icon.svelte';
+	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import TextField from '$lib/design-system/components/TextField.svelte';
+	import { useToast } from '$lib/design-system/toast.svelte';
+	import { useI18n } from '$lib/state/ui-scope';
+	import { useChat } from './chat.svelte';
+	import { exportConversations, importConversations, type TransferItem, type TransferResult } from './transfer';
+
+	// Chooses which conversations go into a file, or come from one (3.30).
+	interface Props {
+		// null: closed. An empty list of items is for the export, which shows the conversations of the list.
+		mode: { kind: 'export' } | { kind: 'import'; items: TransferItem[] } | null;
+		onClose: () => void;
+	}
+
+	let { mode, onClose }: Props = $props();
+	const chat = useChat();
+	const i18n = useI18n();
+	const toast = useToast();
+	let query = $state('');
+	let chosen = $state<Set<string>>(new Set());
+	let progress = $state<{ done: number; total: number } | null>(null);
+	let controller: AbortController | null = null;
+
+	interface Row {
+		key: string;
+		name: string;
+		messages: number;
+		at: number;
+		exists: boolean;
+	}
+	const rows = $derived.by((): Row[] => {
+		if (mode?.kind === 'import') {
+			return mode.items.map(({ conversation }, index) => ({
+				key: String(index),
+				name: conversation.name,
+				messages: conversation.messages.filter((message) => message.role === 'user' || message.role === 'assistant').length,
+				at: conversation.updated_at,
+				exists: chat.list.some((item) => item.id === conversation.id)
+			}));
+		}
+		return chat.list.map((item) => ({ key: item.id, name: item.name, messages: item.messages, at: item.updated_at, exists: false }));
+	});
+	const shown = $derived(rows.filter((row) => row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
+	const all = $derived(shown.length > 0 && shown.every((row) => chosen.has(row.key)));
+	const some = $derived(!all && shown.some((row) => chosen.has(row.key)));
+	const date = $derived(new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium' }));
+
+	// Every conversation is chosen when the sheet opens.
+	$effect.pre(() => {
+		void mode;
+		untrack(() => {
+			query = '';
+			progress = null;
+			chosen = new Set(mode ? rowKeys() : []);
+		});
+	});
+
+	function rowKeys(): string[] {
+		return mode?.kind === 'import' ? mode.items.map((_, index) => String(index)) : chat.list.map((item) => item.id);
+	}
+
+	function toggle(keys: readonly string[], on: boolean) {
+		const next = new Set(chosen);
+		for (const key of keys) if (on) next.add(key);
+			else next.delete(key);
+		chosen = next;
+	}
+
+	function close() {
+		controller?.abort();
+		controller = null;
+		onClose();
+	}
+	onDestroy(() => controller?.abort());
+
+	function report(main: string, result: TransferResult) {
+		const parts = [result.done ? main : ''];
+		if (result.failed) parts.push(i18n.t(mode?.kind === 'import' ? 'data.importFailedSome' : 'data.exportFailedSome', { count: result.failed }));
+		if (result.missing) parts.push(i18n.t('data.missingFiles', { count: result.missing }));
+		toast.show(parts.filter(Boolean).join(' '), result.failed ? { tone: 'error' } : {});
+	}
+
+	async function start() {
+		if (!mode || chosen.size === 0) return;
+		const { signal } = (controller = new AbortController());
+		const onProgress = (done: number, total: number) => (progress = { done, total });
+		const keys = rows.filter((row) => chosen.has(row.key)).map((row) => row.key);
+		try {
+			if (mode.kind === 'import') {
+				const { items } = mode;
+				const taken = new Set(chat.list.map((item) => item.id));
+				const result = await importConversations(keys.map((key) => items[Number(key)]).filter((item) => item !== undefined), taken, onProgress, signal);
+				await chat.refresh();
+				report(i18n.t('data.imported', { count: result.done }), result);
+			} else {
+				const result = await exportConversations(keys, onProgress, signal);
+				const name = `spark-edge-conversations-${new Date().toISOString().slice(0, 10)}.jsonl`;
+				if (result.done) download(result.blob, name);
+				report(i18n.t('data.exported', { count: result.done, file: name }), result);
+			}
+			onClose();
+		} catch (reason) {
+			if (!signal.aborted) toast.show(i18n.t(mode?.kind === 'import' ? 'data.importStopped' : 'data.exportFailed', { error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
+		} finally {
+			progress = null;
+		}
+	}
+
+	function download(blob: Blob, name: string) {
+		const link = document.createElement('a');
+		link.href = URL.createObjectURL(blob);
+		link.download = name;
+		link.click();
+		// The browser reads the address after the click.
+		setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+	}
+</script>
+
+<Sheet open={mode !== null} title={i18n.t(mode?.kind === 'import' ? 'data.importTitle' : 'data.exportTitle')} onOpenChange={(open) => !open && close()}>
+	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name={mode?.kind === 'import' ? 'upload' : 'download'} /></span>{/snippet}
+	{#if rows.length === 0}
+		<p class="muted">{i18n.t('data.none')}</p>
+	{:else}
+		{#if rows.length > 8}<TextField search placeholder={i18n.t('data.filter')} aria-label={i18n.t('data.filter')} bind:value={query} />{/if}
+		<label class="check every"><input type="checkbox" checked={all} indeterminate={some} disabled={progress !== null} onchange={(event) => toggle(shown.map((row) => row.key), event.currentTarget.checked)} /><span><b>{i18n.t('data.all')}</b> <span class="muted" role="status">{i18n.t('data.selected', { count: chosen.size })}</span></span></label>
+		<div class="list" role="group" aria-label={i18n.t('data.choose')}>
+			{#each shown as row (row.key)}
+				<label class="check"><input type="checkbox" checked={chosen.has(row.key)} disabled={progress !== null} onchange={(event) => toggle([row.key], event.currentTarget.checked)} /><span class="text"><bdi class="name">{row.name || i18n.t('chat.untitled')}</bdi><span class="muted">{[date.format(row.at), i18n.t('data.messages', { count: row.messages }), row.exists ? i18n.t('data.exists') : ''].filter(Boolean).join(' \u00b7 ')}</span></span></label>
+			{/each}
+		</div>
+	{/if}
+	{#if progress}<p class="working" role="status"><span class="gen-dot" aria-hidden="true"></span>{i18n.t(mode?.kind === 'import' ? 'data.importing' : 'data.exporting', progress)}</p>{/if}
+	{#snippet footer()}
+		<span class="grow"></span>
+		<Button variant="ghost" onclick={close}>{i18n.t('common.cancel')}</Button>
+		<Button variant="primary" disabled={chosen.size === 0 || progress !== null} onclick={() => void start()}>{i18n.t(mode?.kind === 'import' ? 'data.import' : 'data.export')}</Button>
+	{/snippet}
+</Sheet>
+
+<style>
+	.every { padding: 4px 14px; }
+	.list { display: grid; border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
+	.list .check { padding: 10px 14px; }
+	.list .check + .check { border-top: 1px solid var(--border); }
+	.list .check:hover { background: var(--fill-hover); }
+	.text { display: grid; gap: 2px; min-width: 0; }
+	.name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.text .muted { font-size: 12px; }
+	.working { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; }
+</style>
