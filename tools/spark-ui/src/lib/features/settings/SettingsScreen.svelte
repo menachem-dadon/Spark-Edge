@@ -5,6 +5,8 @@
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import type { MessageKey } from '$lib/i18n';
 	import { useI18n } from '$lib/state/ui-scope';
+	import AppearancePanel from '$lib/features/chat/AppearancePanel.svelte';
+	import ChatSettingsPanel from '$lib/features/chat/ChatSettingsPanel.svelte';
 	import StoragePanel from './StoragePanel.svelte';
 	import { settingPanels, type SettingsPanel } from './panels';
 
@@ -50,6 +52,10 @@
 	<div class="spanel" role="region" aria-label={i18n.t('settings.content')}>
 		{#if current?.id === 'storage'}
 			<StoragePanel />
+		{:else if current?.id === 'chat'}
+			<ChatSettingsPanel />
+		{:else if current?.id === 'appearance'}
+			<AppearancePanel />
 		{:else if current}
 			<div class="spanel-inner" data-placeholder="UI-7">
 				<h2>{i18n.t(current.label)}</h2>

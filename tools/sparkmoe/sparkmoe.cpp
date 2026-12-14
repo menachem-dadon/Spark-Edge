@@ -7,6 +7,7 @@
 #include "api-errors.h"
 #include "desktop-window.h"
 #include "connections.h"
+#include "conversations.h"
 #include "downloads.h"
 #include "engine-packages.h"
 #include "event-hub.h"
@@ -2983,6 +2984,80 @@ int run_manager() {
     // The account token goes in, but never comes back out.
     server.Post("/api/downloads/account", [&](const auto & request, auto & response) { download_action("connect", request, response); });
     server.Delete("/api/downloads/account", [&](const auto & request, auto & response) { download_action("disconnect", request, response); });
+    // Conversations of the new UI (decision H3): kept by the manager so every window sees the same ones.
+    sparkmoe::conversation_store conversations(state.data_directory);
+    auto conversation_action = [&](httplib::Response & response, const std::function<json()> & action, bool changes) {
+        try {
+            const auto result = action();
+            if (changes) events.publish("conversations", {{"revision", conversations.revision()}});
+            json_response(response, result);
+        } catch (const sparkmoe::conversation_error & error) {
+            json_response(response, {{"error", error.what()}}, error.status);
+        } catch (const json::exception &) {
+            json_response(response, {{"error", "Send the conversation as JSON."}}, 400);
+        } catch (const std::exception & error) {
+            json_response(response, {{"error", error.what()}}, 500);
+        }
+    };
+    const auto revision_of = [](const json & input) {
+        if (!input.contains("revision") || !input["revision"].is_number_integer()) throw sparkmoe::conversation_error(400, "Send the revision you read.");
+        return input["revision"].get<int64_t>();
+    };
+    server.Get("/api/conversations", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() { return conversations.list(request.get_param_value("q"), request.get_param_value("trash") == "1"); }, false);
+    });
+    server.Post("/api/conversations", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() { return conversations.create(json::parse(request.body)); }, true);
+    });
+    server.Get(R"(/api/conversations/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() { return conversations.get(request.matches[1]); }, false);
+    });
+    server.Put(R"(/api/conversations/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() {
+            const auto input = json::parse(request.body);
+            return conversations.save(request.matches[1], input, revision_of(input));
+        }, true);
+    });
+    server.Patch(R"(/api/conversations/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() {
+            const auto input = json::parse(request.body);
+            return conversations.update(request.matches[1], input, revision_of(input));
+        }, true);
+    });
+    server.Delete(R"(/api/conversations/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() {
+            conversations.remove(request.matches[1], request.get_param_value("permanent") == "1");
+            return json{{"ok", true}};
+        }, true);
+    });
+    server.Post(R"(/api/conversations/([A-Za-z0-9_-]+)/restore)", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() { return conversations.restore(request.matches[1]); }, true);
+    });
+    // A file attached to a message: the raw bytes, with the name in X-File-Name (percent-encoded UTF-8).
+    server.Post("/api/attachments", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() {
+            return conversations.add_attachment(httplib::decode_uri_component(request.get_header_value("X-File-Name")), request.get_header_value("Content-Type"), request.body);
+        }, false);
+    });
+    server.Get(R"(/api/attachments/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            auto file = conversations.read_attachment(request.matches[1]);
+            response.set_header("Cache-Control", "private, max-age=31536000, immutable");
+            response.set_header("X-Content-Type-Options", "nosniff");
+            response.set_content(std::move(file.bytes), file.mime);
+        } catch (const sparkmoe::conversation_error & error) {
+            json_response(response, {{"error", error.what()}}, error.status);
+        }
+    });
 
     server.Get("/api/model-folders", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
@@ -3127,7 +3202,7 @@ int run_manager() {
             const auto space = std::filesystem::space(where, error);
             const json drive = error ? json(nullptr) : json{{"path", utf8_path(where.root_path())}, {"capacity_bytes", space.capacity}, {"free_bytes", space.available}};
             json_response(response, {{"models_bytes", models}, {"models", count}, {"prompt_cache_bytes", cache["used_mib"].get<uint64_t>() << 20},
-                {"prompt_cache_entries", cache["entries"]}, {"conversations_bytes", nullptr}, {"drive", drive}});
+                {"prompt_cache_entries", cache["entries"]}, {"conversations_bytes", conversations.bytes()}, {"drive", drive}});
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 500); }
     });
     server.Get("/api/model-template", [&](const httplib::Request & request, httplib::Response & response) {
@@ -3874,6 +3949,7 @@ int run_manager() {
             wait.unlock();
             try {
                 publish_live_state(state, events, downloads, samples);
+                events.publish("conversations", {{"revision", conversations.revision()}});
                 last_error.clear();
             } catch (const std::exception & error) {
                 if (last_error != error.what()) append_log(state, std::string("Live events failed: ") + error.what());

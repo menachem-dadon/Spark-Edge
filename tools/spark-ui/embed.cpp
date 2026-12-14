@@ -30,11 +30,15 @@ static const char * mime_from_ext(const std::string & name) {
     if (e == "html")  return "text/html; charset=utf-8";
     if (e == "css")   return "text/css; charset=utf-8";
     if (e == "js")    return "text/javascript; charset=utf-8";
+    // The PDF reader runs its worker from an .mjs file, which must be served as JavaScript.
+    if (e == "mjs")   return "text/javascript; charset=utf-8";
     if (e == "json")  return "application/json";
     if (e == "svg")   return "image/svg+xml";
     if (e == "png")   return "image/png";
     if (e == "ico")   return "image/x-icon";
     if (e == "woff2") return "font/woff2";
+    if (e == "woff")  return "font/woff";
+    if (e == "ttf")   return "font/ttf";
     if (e == "txt")   return "text/plain; charset=utf-8";
     return "application/octet-stream";
 }

@@ -1,0 +1,406 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright (c) 2026 SparkMoE contributors.
+#include "conversations.h"
+
+#include "model-library.h"
+
+#include <algorithm>
+#include <chrono>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <random>
+#include <set>
+#include <sstream>
+#include <vector>
+
+namespace sparkmoe {
+namespace {
+using json = nlohmann::ordered_json;
+namespace fs = std::filesystem;
+
+int64_t now_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+// Ids become file names, so only letters, digits, "-" and "_" are allowed.
+bool valid_id(const std::string & id) {
+    if (id.empty() || id.size() > 64) return false;
+    return std::all_of(id.begin(), id.end(), [](unsigned char c) { return std::isalnum(c) || c == '-' || c == '_'; });
+}
+
+std::string new_id() {
+    static std::mutex mutex;
+    static std::mt19937_64 generator{std::random_device{}()};
+    std::lock_guard<std::mutex> lock(mutex);
+    std::ostringstream text;
+    text << std::hex;
+    for (int i = 0; i < 2; ++i) {
+        const uint64_t value = generator();
+        for (int shift = 60; shift >= 0; shift -= 4) text << ((value >> shift) & 0xF);
+    }
+    return text.str();
+}
+
+std::string read_file(const fs::path & path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) throw conversation_error(404, "The conversation was not found.");
+    std::ostringstream content;
+    content << input.rdbuf();
+    return content.str();
+}
+
+std::string lower_ascii(std::string text) {
+    for (auto & c : text) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return text;
+}
+
+bool continuation_byte(char c) {
+    return (static_cast<unsigned char>(c) & 0xC0) == 0x80;
+}
+
+// A short piece of text around a match, cut on whole UTF-8 characters, on one line.
+std::string snippet(const std::string & text, size_t at, size_t length) {
+    size_t start = at > 40 ? at - 40 : 0;
+    while (start > 0 && continuation_byte(text[start])) --start;
+    size_t end = std::min(text.size(), at + length + 80);
+    while (end < text.size() && continuation_byte(text[end])) ++end;
+    std::string result = text.substr(start, end - start);
+    std::replace_if(result.begin(), result.end(), [](char c) { return c == '\n' || c == '\r' || c == '\t'; }, ' ');
+    return (start > 0 ? "..." : "") + result + (end < text.size() ? "..." : "");
+}
+
+const std::set<std::string> roles = {"system", "user", "assistant", "tool"};
+
+// Checks a conversation sent by a window: the known fields with the right types, ids that can be trusted,
+// and links between messages that point at messages of this conversation.
+json clean(const json & input) {
+    if (!input.is_object()) throw conversation_error(400, "Send the conversation as a JSON object.");
+    json result = json::object();
+    const auto name = input.value("name", std::string());
+    if (name.size() > 1000) throw conversation_error(400, "The conversation name is too long.");
+    result["name"] = name;
+    result["pinned"] = input.value("pinned", false);
+    result["model"] = input.contains("model") && input["model"].is_string() ? input["model"].get<std::string>() : std::string();
+    result["settings"] = input.contains("settings") && input["settings"].is_object() ? input["settings"] : json::object();
+    if (input.contains("forked_from") && input["forked_from"].is_string()) result["forked_from"] = input["forked_from"];
+
+    const json messages = input.contains("messages") ? input["messages"] : json::array();
+    if (!messages.is_array()) throw conversation_error(400, "messages must be a list.");
+    std::set<std::string> ids;
+    for (const auto & message : messages) {
+        if (!message.is_object()) throw conversation_error(400, "Each message must be a JSON object.");
+        const auto id = message.value("id", std::string());
+        if (!valid_id(id) || !ids.insert(id).second) throw conversation_error(400, "Each message needs its own id.");
+        if (!roles.count(message.value("role", std::string()))) throw conversation_error(400, "Unknown message role.");
+        if (!message.contains("content") || !message["content"].is_string()) throw conversation_error(400, "Each message needs content text.");
+        if (message.contains("parent") && !message["parent"].is_null() && !message["parent"].is_string()) throw conversation_error(400, "parent must be a message id or null.");
+        if (message.contains("children") && !message["children"].is_array()) throw conversation_error(400, "children must be a list of message ids.");
+        if (message.contains("extra") && !message["extra"].is_array()) throw conversation_error(400, "extra must be a list.");
+    }
+    for (const auto & message : messages) {
+        if (message.contains("parent") && message["parent"].is_string() && !ids.count(message["parent"].get<std::string>())) {
+            throw conversation_error(400, "A message points at a parent that is not in the conversation.");
+        }
+        for (const auto & child : message.value("children", json::array())) {
+            if (!child.is_string() || !ids.count(child.get<std::string>())) throw conversation_error(400, "A message points at a child that is not in the conversation.");
+        }
+    }
+    result["messages"] = messages;
+    const json current = input.contains("current") ? input["current"] : json(nullptr);
+    if (!current.is_null() && (!current.is_string() || !ids.count(current.get<std::string>()))) {
+        throw conversation_error(400, "current must be a message of the conversation or null.");
+    }
+    result["current"] = current;
+    return result;
+}
+
+// The attachment ids that the messages of a conversation use.
+std::set<std::string> attachments_of(const json & conversation) {
+    std::set<std::string> result;
+    for (const auto & message : conversation.value("messages", json::array())) {
+        for (const auto & item : message.value("extra", json::array())) {
+            if (item.is_object() && item.contains("attachment") && item["attachment"].is_string()) result.insert(item["attachment"].get<std::string>());
+        }
+    }
+    return result;
+}
+}
+
+struct conversation_store::impl {
+    fs::path live;
+    fs::path trash;
+    fs::path files;
+    mutable std::mutex mutex;
+    int64_t revision = 1;
+    // Summaries of the conversations, kept in memory so the list does not read every file.
+    std::map<std::string, json> summaries;
+    std::map<std::string, json> trashed;
+
+    static json summary(const std::string & id, const json & conversation) {
+        json result = {
+            {"id", id},
+            {"name", conversation.value("name", std::string())},
+            {"created_at", conversation.value("created_at", int64_t{0})},
+            {"updated_at", conversation.value("updated_at", int64_t{0})},
+            {"pinned", conversation.value("pinned", false)},
+            {"model", conversation.value("model", std::string())},
+            {"messages", conversation.value("messages", json::array()).size()},
+            {"revision", conversation.value("revision", int64_t{1})},
+        };
+        if (conversation.contains("deleted_at")) result["deleted_at"] = conversation["deleted_at"];
+        return result;
+    }
+
+    fs::path file(const std::string & id, bool in_trash) const {
+        if (!valid_id(id)) throw conversation_error(400, "Bad conversation id.");
+        return (in_trash ? trash : live) / (id + ".json");
+    }
+
+    json load(const std::string & id, bool in_trash) const {
+        const auto path = file(id, in_trash);
+        if (!fs::exists(path)) throw conversation_error(404, "The conversation was not found.");
+        try {
+            return json::parse(read_file(path));
+        } catch (const json::exception &) {
+            throw conversation_error(500, "The conversation file is damaged.");
+        }
+    }
+
+    void write(const std::string & id, const json & conversation, bool in_trash) {
+        const auto text = conversation.dump();
+        if (text.size() > max_conversation_bytes) throw conversation_error(413, "The conversation is too large to save.");
+        atomic_write(file(id, in_trash), text, false);
+        (in_trash ? trashed : summaries)[id] = summary(id, conversation);
+        ++revision;
+    }
+
+    // Deletes the attached files that no other conversation, live or in the recycle bin, still uses.
+    void drop_unused_attachments(const std::set<std::string> & candidates, const std::string & except) {
+        if (candidates.empty()) return;
+        std::set<std::string> used;
+        for (const auto * folder : {&live, &trash}) {
+            for (const auto & entry : fs::directory_iterator(*folder)) {
+                if (entry.path().extension() != ".json" || entry.path().stem().string() == except) continue;
+                try {
+                    const auto ids = attachments_of(json::parse(read_file(entry.path())));
+                    used.insert(ids.begin(), ids.end());
+                } catch (const std::exception &) {
+                    // A damaged file keeps nothing alive.
+                }
+            }
+        }
+        for (const auto & id : candidates) {
+            if (used.count(id) || !valid_id(id)) continue;
+            std::error_code ignored;
+            fs::remove(files / id, ignored);
+            fs::remove(files / (id + ".json"), ignored);
+        }
+    }
+};
+
+conversation_store::conversation_store(const fs::path & data) : state(std::make_unique<impl>()) {
+    state->live = data / "conversations";
+    state->trash = state->live / "trash";
+    state->files = data / "attachments";
+    fs::create_directories(state->trash);
+    fs::create_directories(state->files);
+    const int64_t expired = now_ms() - trash_days * 24 * 60 * 60 * 1000;
+    for (const bool in_trash : {false, true}) {
+        for (const auto & entry : fs::directory_iterator(in_trash ? state->trash : state->live)) {
+            const auto id = entry.path().stem().string();
+            if (!entry.is_regular_file() || entry.path().extension() != ".json" || !valid_id(id)) continue;
+            try {
+                const auto conversation = json::parse(read_file(entry.path()));
+                if (in_trash && conversation.value("deleted_at", int64_t{0}) < expired) {
+                    const auto unused = attachments_of(conversation);
+                    std::error_code ignored;
+                    fs::remove(entry.path(), ignored);
+                    state->drop_unused_attachments(unused, id);
+                    continue;
+                }
+                (in_trash ? state->trashed : state->summaries)[id] = impl::summary(id, conversation);
+            } catch (const std::exception &) {
+                // A damaged file stays on the drive for the user, but is not listed.
+            }
+        }
+    }
+}
+
+conversation_store::~conversation_store() = default;
+
+json conversation_store::list(const std::string & query, bool trash) const {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    const auto & source = trash ? state->trashed : state->summaries;
+    std::vector<json> items;
+    const auto needle = lower_ascii(query);
+    for (const auto & [id, summary] : source) {
+        if (needle.empty()) {
+            items.push_back(summary);
+            continue;
+        }
+        json item = summary;
+        const auto name = summary.value("name", std::string());
+        const auto in_name = lower_ascii(name).find(needle);
+        if (in_name != std::string::npos) {
+            item["match"] = "name";
+            items.push_back(item);
+            continue;
+        }
+        try {
+            const auto conversation = state->load(id, trash);
+            for (const auto & message : conversation.value("messages", json::array())) {
+                const auto text = message.value("content", std::string());
+                const auto at = lower_ascii(text).find(needle);
+                if (at == std::string::npos) continue;
+                item["match"] = "message";
+                item["message"] = message.value("id", std::string());
+                item["snippet"] = snippet(text, at, needle.size());
+                items.push_back(item);
+                break;
+            }
+        } catch (const std::exception &) {
+        }
+    }
+    const char * key = trash ? "deleted_at" : "updated_at";
+    std::stable_sort(items.begin(), items.end(), [key](const json & a, const json & b) { return a.value(key, int64_t{0}) > b.value(key, int64_t{0}); });
+    json result = json::array();
+    for (auto & item : items) result.push_back(std::move(item));
+    return {{"conversations", result}, {"revision", state->revision}};
+}
+
+json conversation_store::get(const std::string & id) const {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    auto conversation = state->load(id, false);
+    conversation["id"] = id;
+    return conversation;
+}
+
+json conversation_store::create(const json & input) {
+    auto conversation = clean(input);
+    std::lock_guard<std::mutex> lock(state->mutex);
+    std::string id = input.contains("id") && input["id"].is_string() ? input["id"].get<std::string>() : new_id();
+    if (!valid_id(id)) throw conversation_error(400, "Bad conversation id.");
+    if (state->summaries.count(id) || state->trashed.count(id)) throw conversation_error(409, "A conversation with this id already exists.");
+    const int64_t now = now_ms();
+    const auto time = [&input, now](const char * name) -> int64_t {
+        if (input.contains(name) && input[name].is_number_integer() && input[name].get<int64_t>() > 0) return input[name].get<int64_t>();
+        return now;
+    };
+    json stored = {{"id", id}};
+    stored.update(conversation);
+    stored["created_at"] = time("created_at");
+    stored["updated_at"] = time("updated_at");
+    stored["revision"] = 1;
+    state->write(id, stored, false);
+    return stored;
+}
+
+json conversation_store::save(const std::string & id, const json & input, int64_t revision) {
+    auto conversation = clean(input);
+    std::lock_guard<std::mutex> lock(state->mutex);
+    const auto current = state->load(id, false);
+    if (current.value("revision", int64_t{1}) != revision) throw conversation_error(409, "The conversation changed in another window. Reload it before saving.");
+    json stored = {{"id", id}};
+    stored.update(conversation);
+    stored["created_at"] = current.value("created_at", now_ms());
+    stored["updated_at"] = now_ms();
+    stored["revision"] = revision + 1;
+    state->write(id, stored, false);
+    return stored;
+}
+
+json conversation_store::update(const std::string & id, const json & changes, int64_t revision) {
+    if (!changes.is_object()) throw conversation_error(400, "Send the changes as a JSON object.");
+    std::lock_guard<std::mutex> lock(state->mutex);
+    auto stored = state->load(id, false);
+    if (stored.value("revision", int64_t{1}) != revision) throw conversation_error(409, "The conversation changed in another window. Reload it before saving.");
+    if (changes.contains("name")) {
+        if (!changes["name"].is_string() || changes["name"].get<std::string>().size() > 1000) throw conversation_error(400, "The conversation name is too long.");
+        stored["name"] = changes["name"];
+    }
+    if (changes.contains("pinned")) {
+        if (!changes["pinned"].is_boolean()) throw conversation_error(400, "pinned must be true or false.");
+        stored["pinned"] = changes["pinned"];
+    }
+    stored["revision"] = revision + 1;
+    state->write(id, stored, false);
+    return impl::summary(id, stored);
+}
+
+void conversation_store::remove(const std::string & id, bool permanent) {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    if (state->summaries.count(id)) {
+        auto stored = state->load(id, false);
+        stored["deleted_at"] = now_ms();
+        state->write(id, stored, true);
+        std::error_code ignored;
+        fs::remove(state->file(id, false), ignored);
+        state->summaries.erase(id);
+        if (!permanent) return;
+    }
+    if (!state->trashed.count(id)) throw conversation_error(404, "The conversation was not found.");
+    const auto unused = attachments_of(state->load(id, true));
+    std::error_code ignored;
+    fs::remove(state->file(id, true), ignored);
+    state->trashed.erase(id);
+    state->drop_unused_attachments(unused, id);
+    ++state->revision;
+}
+
+json conversation_store::restore(const std::string & id) {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    if (!state->trashed.count(id)) throw conversation_error(404, "The conversation is not in the recycle bin.");
+    auto stored = state->load(id, true);
+    stored.erase("deleted_at");
+    stored["revision"] = stored.value("revision", int64_t{1}) + 1;
+    state->write(id, stored, false);
+    std::error_code ignored;
+    fs::remove(state->file(id, true), ignored);
+    state->trashed.erase(id);
+    return impl::summary(id, stored);
+}
+
+json conversation_store::add_attachment(const std::string & name, const std::string & mime, const std::string & bytes) {
+    if (bytes.empty()) throw conversation_error(400, "The file is empty.");
+    if (bytes.size() > max_attachment_bytes) throw conversation_error(413, "The file is too large to attach.");
+    if (name.empty() || name.size() > 255) throw conversation_error(400, "The file needs a name of up to 255 characters.");
+    const auto id = new_id();
+    json meta = {{"id", id}, {"name", name}, {"mime", mime.empty() ? "application/octet-stream" : mime}, {"size", bytes.size()}, {"created_at", now_ms()}};
+    std::lock_guard<std::mutex> lock(state->mutex);
+    atomic_write(state->files / id, bytes, false);
+    atomic_write(state->files / (id + ".json"), meta.dump(), false);
+    return meta;
+}
+
+conversation_store::attachment conversation_store::read_attachment(const std::string & id) const {
+    if (!valid_id(id)) throw conversation_error(400, "Bad file id.");
+    std::lock_guard<std::mutex> lock(state->mutex);
+    const auto meta_path = state->files / (id + ".json");
+    if (!fs::exists(meta_path) || !fs::exists(state->files / id)) throw conversation_error(404, "The file was not found.");
+    const auto meta = json::parse(read_file(meta_path));
+    return {meta.value("name", id), meta.value("mime", std::string("application/octet-stream")), read_file(state->files / id)};
+}
+
+int64_t conversation_store::revision() const {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    return state->revision;
+}
+
+uint64_t conversation_store::bytes() const {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    uint64_t total = 0;
+    for (const auto & folder : {state->live, state->trash, state->files}) {
+        std::error_code error;
+        for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+            std::error_code size_error;
+            if (!it->is_regular_file(size_error)) continue;
+            const auto size = it->file_size(size_error);
+            if (!size_error) total += size;
+        }
+    }
+    return total;
+}
+}

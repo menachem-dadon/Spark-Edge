@@ -170,7 +170,7 @@
 				<div class="meter"><i style:width="{share(storage?.prompt_cache_bytes ?? 0)}%"></i></div>
 			</div>
 			<div>
-				<div class="range-row"><span>{i18n.t('storage.conversations')}</span><output>{storage?.conversations_bytes == null ? i18n.t('storage.conversationsSoon') : formatBytes(i18n.locale, storage.conversations_bytes)}</output></div>
+				<div class="range-row"><span>{i18n.t('storage.conversations')}</span><output>{storage?.conversations_bytes == null ? '-' : formatBytes(i18n.locale, storage.conversations_bytes)}</output></div>
 				<div class="meter"><i style:width="{share(storage?.conversations_bytes ?? 0)}%"></i></div>
 			</div>
 		</div>

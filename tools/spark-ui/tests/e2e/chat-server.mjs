@@ -1,0 +1,300 @@
+// Test stand-in for the conversation routes of the manager (/api/conversations, /api/attachments) and the chat
+// routes of the engine (/v1/chat/completions with streaming, resume through /v1/stream and /v1/streams/lookup,
+// stop with DELETE /v1/stream, and /props). POST /api/test/chat sets how the next answers behave.
+import { randomBytes } from 'node:crypto';
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function id() {
+	return randomBytes(16).toString('hex');
+}
+
+const roles = new Set(['system', 'user', 'assistant', 'tool']);
+
+export function createChat({ publish }) {
+	let conversations;
+	let trash;
+	let files;
+	let revision;
+	let script;
+	// Streams by conversation id: the bytes sent so far, whether they ended, and who is reading.
+	let sessions;
+	let requests;
+
+	function reset() {
+		conversations = new Map();
+		trash = new Map();
+		files = new Map();
+		revision = 1;
+		sessions = new Map();
+		requests = [];
+		script = { reply: 'שלום! זו תשובה לדוגמה.', reasoning: '', delayMs: 15, chunk: 4, error: null, status: 200, firstDelayMs: 0, nCtx: 32768 };
+	}
+
+	function changed() {
+		revision += 1;
+		publish('conversations', { revision });
+	}
+
+	function summary(conversation) {
+		const result = {
+			id: conversation.id,
+			name: conversation.name,
+			created_at: conversation.created_at,
+			updated_at: conversation.updated_at,
+			pinned: conversation.pinned,
+			model: conversation.model,
+			messages: conversation.messages.length,
+			revision: conversation.revision
+		};
+		if (conversation.deleted_at) result.deleted_at = conversation.deleted_at;
+		return result;
+	}
+
+	// The same checks as the manager store: known roles, ids that can be file names, and links inside the conversation.
+	function clean(input) {
+		if (!input || typeof input !== 'object' || Array.isArray(input)) return [400, 'Send the conversation as a JSON object.'];
+		const messages = Array.isArray(input.messages) ? input.messages : [];
+		const ids = new Set();
+		for (const message of messages) {
+			if (!/^[A-Za-z0-9_-]{1,64}$/.test(message?.id ?? '') || ids.has(message.id)) return [400, 'Each message needs its own id.'];
+			if (!roles.has(message.role)) return [400, 'Unknown message role.'];
+			if (typeof message.content !== 'string') return [400, 'Each message needs content text.'];
+			ids.add(message.id);
+		}
+		for (const message of messages) {
+			if (message.parent && !ids.has(message.parent)) return [400, 'A message points at a parent that is not in the conversation.'];
+			for (const child of message.children ?? []) if (!ids.has(child)) return [400, 'A message points at a child that is not in the conversation.'];
+		}
+		if (input.current !== null && input.current !== undefined && !ids.has(input.current)) return [400, 'current must be a message of the conversation or null.'];
+		return [
+			200,
+			{
+				name: typeof input.name === 'string' ? input.name : '',
+				pinned: input.pinned === true,
+				model: typeof input.model === 'string' ? input.model : '',
+				settings: input.settings && typeof input.settings === 'object' ? input.settings : {},
+				current: input.current ?? null,
+				messages
+			}
+		];
+	}
+
+	function list(query, inTrash) {
+		const source = [...(inTrash ? trash : conversations).values()];
+		const needle = query.toLowerCase();
+		const items = [];
+		for (const conversation of source) {
+			if (!needle) {
+				items.push(summary(conversation));
+				continue;
+			}
+			if (conversation.name.toLowerCase().includes(needle)) {
+				items.push({ ...summary(conversation), match: 'name' });
+				continue;
+			}
+			const message = conversation.messages.find((item) => item.content.toLowerCase().includes(needle));
+			if (message) {
+				const at = message.content.toLowerCase().indexOf(needle);
+				items.push({ ...summary(conversation), match: 'message', message: message.id, snippet: message.content.slice(Math.max(0, at - 40), at + needle.length + 80) });
+			}
+		}
+		const key = inTrash ? 'deleted_at' : 'updated_at';
+		items.sort((a, b) => b[key] - a[key]);
+		return { conversations: items, revision };
+	}
+
+	function sse(value) {
+		return `data: ${JSON.stringify(value)}\n\n`;
+	}
+
+	// Writes one answer as the engine streams it: the thinking, then the text in small pieces, then the timings.
+	function stream(res, body, conversationId) {
+		requests.push({ body, conversation: conversationId });
+		const session = conversationId ? { bytes: '', done: false, readers: new Set(), started_at: Date.now(), cancelled: false } : null;
+		if (session) sessions.set(conversationId, session);
+		const write = (text) => {
+			if (session) {
+				session.bytes += text;
+				for (const reader of session.readers) reader.write(text);
+			}
+			if (!res.writableEnded && !res.destroyed) res.write(text);
+		};
+		const finish = () => {
+			if (session) {
+				session.done = true;
+				for (const reader of session.readers) reader.end();
+				session.readers.clear();
+			}
+			if (!res.writableEnded) res.end();
+		};
+		res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+		const completion = 'chatcmpl-' + id();
+		const model = body.model || 'qwen3-30b-a3b';
+		const pieces = [];
+		const reasoning = body.chat_template_kwargs?.enable_thinking === false ? '' : script.reasoning;
+		for (let at = 0; at < reasoning.length; at += script.chunk) pieces.push({ reasoning_content: reasoning.slice(at, at + script.chunk) });
+		const reply = body.continue_final_message ? ' והמשך.' : script.reply;
+		for (let at = 0; at < reply.length; at += script.chunk) pieces.push({ content: reply.slice(at, at + script.chunk) });
+		const prompt = JSON.stringify(body.messages ?? []).length;
+		write(sse({ id: completion, model, object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant' } }], prompt_progress: { total: prompt, cache: 0, processed: prompt, time_ms: 120 } }));
+		let index = 0;
+		let stopped = false;
+		const stop = () => {
+			stopped = true;
+		};
+		res.on('close', () => {
+			// A closed window does not stop the engine: the answer goes on into the session, as llama-server does.
+			if (!session) stop();
+		});
+		if (session) session.stop = stop;
+		const step = () => {
+			if (stopped || session?.cancelled) return finish();
+			if (script.error && index === Math.floor(pieces.length / 2)) {
+				write(`event: error\ndata: ${JSON.stringify({ error: { message: script.error, spark_edge_code: 'SE-ENGINE-ERROR' } })}\n\n`);
+				return finish();
+			}
+			if (index < pieces.length) {
+				write(sse({ id: completion, model, object: 'chat.completion.chunk', choices: [{ index: 0, delta: pieces[index] }] }));
+				index += 1;
+				return setTimeout(step, script.delayMs);
+			}
+			const predicted = Math.ceil(reply.length / 4);
+			write(sse({ id: completion, model, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], timings: { cache_n: 12, prompt_n: Math.ceil(prompt / 4), prompt_ms: 120, prompt_per_second: 120, predicted_n: predicted, predicted_ms: predicted * 80, predicted_per_second: 12.5 } }));
+			write('data: [DONE]\n\n');
+			finish();
+		};
+		setTimeout(step, script.firstDelayMs);
+	}
+
+	async function handle(method, url, body, req, res) {
+		const parts = url.pathname.split('/').filter(Boolean);
+		const route = `${method} ${url.pathname}`;
+		if (route === 'POST /api/test/chat') {
+			const { forget, ...rest } = body ?? {};
+			// As if the engine restarted: the answers it was writing are gone.
+			if (forget) {
+				for (const session of sessions.values()) session.cancelled = true;
+				sessions.clear();
+			}
+			script = { ...script, ...rest };
+			return [200, script];
+		}
+		if (route === 'GET /api/test/chat') return [200, { requests, conversations: [...conversations.values()], trash: [...trash.values()], files: files.size }];
+		if (route === 'GET /api/conversations') return [200, list(url.searchParams.get('q') ?? '', url.searchParams.get('trash') === '1')];
+		if (route === 'POST /api/conversations') {
+			const [status, conversation] = clean(body);
+			if (status !== 200) return [status, { error: conversation }];
+			const key = typeof body.id === 'string' ? body.id : id();
+			if (conversations.has(key) || trash.has(key)) return [409, { error: 'A conversation with this id already exists.' }];
+			const now = Date.now();
+			const stored = { id: key, ...conversation, created_at: body.created_at || now, updated_at: body.updated_at || now, revision: 1 };
+			conversations.set(key, stored);
+			changed();
+			return [200, stored];
+		}
+		if (parts[0] === 'api' && parts[1] === 'conversations' && parts[2]) {
+			const key = parts[2];
+			if (parts[3] === 'restore' && method === 'POST') {
+				const stored = trash.get(key);
+				if (!stored) return [404, { error: 'The conversation is not in the recycle bin.' }];
+				trash.delete(key);
+				delete stored.deleted_at;
+				stored.revision += 1;
+				conversations.set(key, stored);
+				changed();
+				return [200, summary(stored)];
+			}
+			if (method === 'DELETE') {
+				const live = conversations.get(key);
+				if (live) {
+					conversations.delete(key);
+					trash.set(key, { ...live, deleted_at: Date.now() });
+					changed();
+					if (url.searchParams.get('permanent') !== '1') return [200, { ok: true }];
+				}
+				if (!trash.has(key)) return [404, { error: 'The conversation was not found.' }];
+				trash.delete(key);
+				changed();
+				return [200, { ok: true }];
+			}
+			const stored = conversations.get(key);
+			if (!stored) return [404, { error: 'The conversation was not found.' }];
+			if (method === 'GET') return [200, stored];
+			if (method === 'PUT') {
+				if (body?.revision !== stored.revision) return [409, { error: 'The conversation changed in another window. Reload it before saving.' }];
+				const [status, conversation] = clean(body);
+				if (status !== 200) return [status, { error: conversation }];
+				const next = { ...stored, ...conversation, id: key, updated_at: Date.now(), revision: stored.revision + 1 };
+				conversations.set(key, next);
+				changed();
+				return [200, next];
+			}
+			if (method === 'PATCH') {
+				if (body?.revision !== stored.revision) return [409, { error: 'The conversation changed in another window. Reload it before saving.' }];
+				if ('name' in body) stored.name = String(body.name);
+				if ('pinned' in body) stored.pinned = body.pinned === true;
+				stored.revision += 1;
+				changed();
+				return [200, summary(stored)];
+			}
+		}
+		if (route === 'POST /api/attachments') {
+			const bytes = body;
+			if (!Buffer.isBuffer(bytes) || bytes.length === 0) return [400, { error: 'The file is empty.' }];
+			const key = id();
+			const name = decodeURIComponent(req.headers['x-file-name'] ?? 'file');
+			const meta = { id: key, name, mime: req.headers['content-type'] ?? 'application/octet-stream', size: bytes.length, created_at: Date.now() };
+			files.set(key, { meta, bytes });
+			return [200, meta];
+		}
+		if (method === 'GET' && parts[0] === 'api' && parts[1] === 'attachments' && parts[2]) {
+			const file = files.get(parts[2]);
+			if (!file) return [404, { error: 'The file was not found.' }];
+			res.writeHead(200, { 'Content-Type': file.meta.mime, 'Cache-Control': 'no-store' });
+			res.end(file.bytes);
+			return 'sent';
+		}
+		if (route === 'POST /v1/chat/completions') {
+			if (script.status !== 200) return [script.status, { error: { message: script.error ?? 'The model is not available.', spark_edge_code: 'SE-MODEL-UNAVAILABLE' } }];
+			const conversation = (req.headers['x-conversation-id'] ?? '').toString();
+			stream(res, body, conversation);
+			return 'sent';
+		}
+		if (route === 'POST /v1/chat/completions/control') return [200, { success: true }];
+		if (route === 'POST /v1/streams/lookup') {
+			const ids = Array.isArray(body?.conversation_ids) ? body.conversation_ids : [];
+			const found = [];
+			for (const [key, session] of sessions) {
+				if (ids.some((wanted) => key === wanted || key.startsWith(wanted + '::'))) {
+					found.push({ conversation_id: key, is_done: session.done, total_bytes: session.bytes.length, started_at: session.started_at, completed_at: session.done ? Date.now() : 0 });
+				}
+			}
+			return [200, found];
+		}
+		if (url.pathname === '/v1/stream') {
+			const key = url.searchParams.get('conv_id') ?? '';
+			const session = sessions.get(key);
+			if (!session) return [404, { error: { message: 'Stream not found or expired' } }];
+			if (method === 'DELETE') {
+				session.cancelled = true;
+				session.stop?.();
+				return [200, { success: true }];
+			}
+			const from = Number(url.searchParams.get('from') ?? 0);
+			res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+			res.write(session.bytes.slice(from));
+			if (session.done) res.end();
+			else {
+				session.readers.add(res);
+				res.on('close', () => session.readers.delete(res));
+			}
+			return 'sent';
+		}
+		if (route === 'GET /props') return [200, { default_generation_settings: { n_ctx: script.nCtx }, modalities: { vision: true, audio: false } }];
+		return null;
+	}
+
+	reset();
+	return { reset, handle, revision: () => revision, expire: () => trash.forEach((item, key) => item.deleted_at < Date.now() - 30 * DAY && trash.delete(key)) };
+}

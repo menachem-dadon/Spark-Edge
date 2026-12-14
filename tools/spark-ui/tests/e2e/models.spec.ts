@@ -94,9 +94,10 @@ test.describe('library', () => {
 		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'טעינה' }).click();
 		await expect(toast(page)).toContainText('Gemma 3 12B נטען');
 		await expect(row(page, 'Gemma 3 12B').locator('.pill')).toHaveText('טעון');
-		// A loaded model offers a chat, which comes in wave UI-4.
+		// A loaded model offers a chat: a new conversation with this model.
 		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'שיחה' }).click();
-		await expect(toast(page)).toContainText('UI-4');
+		await expect(page).toHaveURL(/#\/chat$/);
+		await expect(page.locator('.chat-head .model-chip')).toContainText('Gemma 3 12B');
 	});
 
 	test('renames a model, and removes it with an undo', async ({ page }) => {
@@ -346,6 +347,9 @@ test.describe('settings: models and storage', () => {
 		await openApp(page, 'settings');
 		await expect(page.getByRole('link', { name: 'מראה' })).toHaveAttribute('aria-current', 'page');
 		await expect(page.locator('h2')).toHaveText('מראה');
+		// The layout of the chat works here already; the rest of this topic, and the topics of wave UI-7, say when they come.
+		await expect(page.locator('.spanel-inner .callout')).toContainText('UI-7');
+		await page.getByRole('link', { name: 'כללי' }).click();
 		await expect(page.getByText('נבנות בגל UI-7')).toBeVisible();
 		await page.getByRole('link', { name: 'מודלים ואחסון' }).click();
 		await expect(page).toHaveURL(/#\/settings\/storage$/);
@@ -367,7 +371,7 @@ test.describe('settings: models and storage', () => {
 		await expect(page.locator('.drive h3')).toHaveText('מקום בכונן C:');
 		await expect(page.locator('.drive')).toContainText('26.5GB');
 		await expect(page.locator('.drive')).toContainText('3.2GB');
-		await expect(page.locator('.drive')).toContainText('בגל UI-4');
+		await expect(page.locator('.drive')).toContainText('48MB');
 		await expect(page.locator('.drive')).toContainText('פנויים בכונן: 380GB מתוך 512GB.');
 		await expect(page.locator('.srow').filter({ hasText: 'C:/Models' }).first()).toContainText('3 מודלים · נסרקת אוטומטית');
 		// The account needs the advanced level.

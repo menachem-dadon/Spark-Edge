@@ -125,7 +125,7 @@ def test_storage_usage(storage):
     assert usage["models"] == len(available)
     assert usage["models_bytes"] == sum(model["size_bytes"] for model in available)
     assert usage["prompt_cache_bytes"] >= 0
-    assert usage["conversations_bytes"] is None
+    assert isinstance(usage["conversations_bytes"], int) and usage["conversations_bytes"] >= 0
     assert usage["drive"]["capacity_bytes"] >= usage["drive"]["free_bytes"] > 0
 
 

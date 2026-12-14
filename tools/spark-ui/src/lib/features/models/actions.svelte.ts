@@ -1,8 +1,10 @@
 // Actions on a library model that several screens share: they call the manager and tell the result in a toast.
+import { goto } from '$app/navigation';
 import { api } from '$lib/api/client';
 import type { LibraryModel, LibraryState } from '$lib/api/types';
 import { describeError, errorText } from '$lib/api/errors';
 import { useToast } from '$lib/design-system/toast.svelte';
+import { useChat } from '$lib/features/chat/chat.svelte';
 import { useLive } from '$lib/state/live.svelte';
 import { useI18n } from '$lib/state/ui-scope';
 
@@ -25,6 +27,7 @@ export function useModelActions(): ModelActions {
 	const toast = useToast();
 	const i18n = useI18n();
 	const live = useLive();
+	const chats = useChat();
 
 	const error = (reason: unknown) => toast.show(errorText(describeError(reason, i18n.locale)), { tone: 'error' });
 	// A library answer applies at once, so the screen does not wait for the next live event.
@@ -105,7 +108,10 @@ export function useModelActions(): ModelActions {
 				toast.show(i18n.t('model.located', { model: model.display_name }));
 			});
 		},
-		// Chats in the new UI come in wave UI-4. Until then the toast says where the model is available.
-		chat: (model) => toast.show(i18n.t('model.chatSoon', { model: model.display_name }))
+		// A new conversation with this model. Sending the first message loads it when it is off.
+		chat: (model) => {
+			chats.startNew(model.id);
+			void goto('#/chat');
+		}
 	};
 }

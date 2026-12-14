@@ -25,7 +25,6 @@ export const enSettings: { readonly [K in keyof typeof heSettings]: Message } = 
 	'storage.models': 'Models',
 	'storage.promptCache': 'Chat cache on the drive',
 	'storage.conversations': 'Chats and attachments',
-	'storage.conversationsSoon': 'In wave UI-4',
 	'storage.free': 'Free on the drive: {free} of {total}.',
 	'storage.folders': 'Model folders',
 	'storage.rescan': 'Scan again',

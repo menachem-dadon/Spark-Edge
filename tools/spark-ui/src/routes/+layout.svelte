@@ -11,6 +11,7 @@
 	import Titlebar from '$lib/design-system/components/Titlebar.svelte';
 	import ToastHost from '$lib/design-system/components/ToastHost.svelte';
 	import { provideToaster } from '$lib/design-system/toast.svelte';
+	import { ChatStore, setChat } from '$lib/features/chat/chat.svelte';
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
 	import CommandTrigger from '$lib/features/shell/CommandTrigger.svelte';
@@ -54,6 +55,8 @@
 		portal: undefined
 	});
 	const toaster = provideToaster();
+	// The conversations live for the whole window, so an answer keeps writing while another screen is open.
+	const chat = setChat(new ChatStore(live, storage()));
 	// Svelte keeps the "?" of an optional arrow parameter in its output, so params has a default instead.
 	const t = (key: MessageKey, params: Params = {}) => translate(prefs.locale, key, params);
 
@@ -114,6 +117,7 @@
 			level: prefs.level,
 			library: live.library?.models ?? [],
 			runtime: live.models,
+			conversations: chat.list,
 			apiUrl,
 			go: (href) => void goto(href),
 			setTheme: (theme) => void setTheme(theme),
@@ -137,7 +141,7 @@
 		if (shell.paletteOpen) return;
 		if (ctrl && !event.shiftKey && !event.altKey && key === 'n') {
 			event.preventDefault();
-			void goto('#/chat');
+			void goto('#/chat').then(() => document.querySelector<HTMLElement>('[data-composer]')?.focus());
 			return;
 		}
 		// Ctrl+L goes to the message box of the chat, when the screen has one.
@@ -188,6 +192,11 @@
 	});
 	$effect(() => {
 		if (live.ui) prefs.applyUi(live.ui);
+	});
+	// Another window changed a conversation: the list (and the palette) follows.
+	$effect(() => {
+		void live.conversations;
+		void chat.sync();
 	});
 </script>
 

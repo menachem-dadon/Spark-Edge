@@ -28,6 +28,8 @@ export interface CommandContext {
 	level: Level;
 	library: readonly LibraryModel[];
 	runtime: readonly RuntimeModel[];
+	// Recent conversations, newest first (pinned ones lead the list of the chat too).
+	conversations?: readonly { id: string; name: string; pinned?: boolean }[];
 	// The OpenAI-compatible address of the local API.
 	apiUrl: string;
 	go(href: string): void;
@@ -80,6 +82,11 @@ export function buildCommands(ctx: CommandContext): Command[] {
 		later('new-project', 'actions', 'folder', 'cmd.newProject', 'UI-11'),
 		later('bin', 'actions', 'trash', 'cmd.bin', 'UI-11')
 	];
+	// The palette offers the pinned conversations and the most recent ones; the chat list has the rest.
+	const recent = [...(ctx.conversations ?? [])].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))).slice(0, 8);
+	for (const conversation of recent) {
+		commands.push({ id: `conv.${conversation.id}`, group: 'conversations', icon: conversation.pinned ? 'pin' : 'chat', label: conversation.name || t('chat.untitled'), run: () => ctx.go(`#/chat/${conversation.id}`) });
+	}
 	const loaded = ctx.runtime.find((model) => model.status.value === 'loaded' && model.sparkmoe?.last_loaded) ?? ctx.runtime.find((model) => model.status.value === 'loaded');
 	if (loaded) {
 		const name = ctx.library.find((model) => model.id === loaded.id)?.display_name ?? loaded.id;

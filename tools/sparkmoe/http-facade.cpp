@@ -277,6 +277,13 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
         }
         const auto result = client->send(request);
         std::lock_guard<std::mutex> lock(raw->mutex);
+        if (result && !raw->headers_ready) {
+            // An answer without a body (204, such as the engine's answer to "stop this stream"):
+            // httplib does not call the response handler for it, so take the status from the result.
+            raw->head.status = result->status;
+            raw->head.headers = result->headers;
+            raw->headers_ready = true;
+        }
         raw->done = true;
         raw->failed = !result;
         raw->changed.notify_all();
@@ -311,6 +318,7 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
         }
         outgoing.status = state->head.status;
         for (const auto & header : state->head.headers) if (!hop_header(header.first)) outgoing.headers.insert(header);
+        if (state->head.status == 204 || state->head.status == 304) return;
     }
     const auto content_type = state->head.get_header_value("Content-Type", "application/octet-stream");
     const bool events = api && content_type.rfind("text/event-stream", 0) == 0;

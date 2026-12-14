@@ -18,6 +18,7 @@ import type {
 	StorageUsage,
 	UiPreferences
 } from './types';
+import type { Conversation, ConversationList, ConversationSummary, StoredAttachment } from '$lib/features/chat/types';
 
 export type { ApplicationPatch, ApplicationSettings } from './types';
 
@@ -115,8 +116,29 @@ export const api = {
 	getConfig: () => request<RouterConfig>('/api/config'),
 	// Model server settings take effect when the model server restarts; status.pending says one is waiting.
 	setConfig: (patch: Partial<RouterConfig>, revision: number) => post<{ ok: boolean; status: ManagerStatus }>('/api/config', { ...patch, revision }),
-	clearPromptCache: () => post<{ used_mib: number; entries: number }>('/api/prompt-disk-cache/clear')
+	clearPromptCache: () => post<{ used_mib: number; entries: number }>('/api/prompt-disk-cache/clear'),
+
+	// Conversations, kept by the manager so every window sees the same ones. A save needs the revision it read.
+	listConversations: (search = '', trash = false) => request<ConversationList>('/api/conversations' + (search || trash ? '?' + query({ ...(search ? { q: search } : {}), ...(trash ? { trash: 1 } : {}) }) : '')),
+	getConversation: (id: string) => request<Conversation>('/api/conversations/' + encodeURIComponent(id)),
+	createConversation: (conversation: Partial<Conversation>) => post<Conversation>('/api/conversations', conversation),
+	saveConversation: (id: string, conversation: Omit<Conversation, 'revision'>, revision: number) =>
+		request<Conversation>('/api/conversations/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ ...conversation, revision }) }),
+	updateConversation: (id: string, changes: Partial<Pick<Conversation, 'name' | 'pinned'>>, revision: number) =>
+		request<ConversationSummary>('/api/conversations/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ ...changes, revision }) }),
+	// To the recycle bin. permanent deletes one that is already there.
+	deleteConversation: (id: string, permanent = false) => remove<{ ok: boolean }>('/api/conversations/' + encodeURIComponent(id) + (permanent ? '?permanent=1' : '')),
+	restoreConversation: (id: string) => post<ConversationSummary>('/api/conversations/' + encodeURIComponent(id) + '/restore'),
+	// A file attached to a message: sent as it is, with its name in a header.
+	async uploadAttachment(file: Blob, name: string): Promise<StoredAttachment> {
+		const response = await fetch('/api/attachments', { method: 'POST', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) } });
+		const body: unknown = await response.json().catch(() => null);
+		if (!response.ok) throw errorFromBody(response.status, body, response.statusText);
+		return body as StoredAttachment;
+	}
 };
+
+export const attachmentUrl = (id: string) => '/api/attachments/' + encodeURIComponent(id);
 
 // The diagnostics bundle downloads as a file, so it is a link and not a fetch.
 export const diagnosticsUrl = '/api/diagnostics';

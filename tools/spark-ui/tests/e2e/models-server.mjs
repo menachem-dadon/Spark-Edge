@@ -269,7 +269,7 @@ export function createModels({ live, publish }) {
 				folders = folders.filter((folder) => folder.path !== param('path'));
 				return [200, { ok: true }];
 			case 'GET /api/storage':
-				return [200, { models_bytes: 26.5 * GB, models: 3, prompt_cache_bytes: promptCacheBytes, prompt_cache_entries: promptCacheBytes > 0 ? 12 : 0, conversations_bytes: null, drive: { path: 'C:\\', capacity_bytes: 512 * GB, free_bytes: 380 * GB } }];
+				return [200, { models_bytes: 26.5 * GB, models: 3, prompt_cache_bytes: promptCacheBytes, prompt_cache_entries: promptCacheBytes > 0 ? 12 : 0, conversations_bytes: 48 * 1024 * 1024, drive: { path: 'C:\\', capacity_bytes: 512 * GB, free_bytes: 380 * GB } }];
 			case 'GET /api/config':
 				return [200, config];
 			case 'POST /api/config': {

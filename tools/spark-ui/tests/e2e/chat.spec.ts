@@ -1,0 +1,563 @@
+// Wave UI-4: the chat (the list, the messages, the message box, the inspector), Settings > Chat and the layout row
+// of Appearance, against the test manager in server.mjs and the chat stand-in in chat-server.mjs.
+import { expect, test, type Page } from '@playwright/test';
+import { axe, openApp, type OpenOptions } from './helpers';
+
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+
+// Qwen3 is loaded and writing at 3.1 tokens a second; Gemma is off.
+function loaded() {
+	return {
+		models: { data: [{ id: 'qwen3-30b-a3b', status: { value: 'loaded' } }, { id: 'gemma-3-12b', status: { value: 'unloaded' } }], stale: false },
+		metrics: {
+			models: { 'qwen3-30b-a3b': { generating: false, tokens_per_second: 3.1, prompt_tokens_per_second: 40, drive_bytes_per_second: 182 * MB, engine: true, paging: { enabled: true, process_rss_bytes: 8.2 * GB, cache_hit_rate: 0.58, cache_committed_bytes: 2.3 * GB, cache_limit_bytes: 2.3 * GB, resident_experts: 900, bytes_read: 1 } } },
+			memory: { total_bytes: 16 * GB, available_bytes: 4.8 * GB }
+		}
+	};
+}
+
+const composer = (page: Page) => page.getByRole('textbox', { name: /^(הודעה|Message)$/ });
+const answers = (page: Page) => page.locator('.msg-ai');
+const userMessages = (page: Page) => page.locator('.msg-user');
+const toast = (page: Page) => page.locator('.toast');
+const sendButton = (page: Page) => page.locator('.send-btn');
+
+async function script(page: Page, value: Record<string, unknown>) {
+	await page.request.post('/api/test/chat', { data: value });
+}
+
+async function state(page: Page) {
+	return (await (await page.request.get('/api/test/chat')).json()) as {
+		requests: { body: { messages: { role: string; content: unknown }[]; model: string; stream: boolean; continue_final_message?: boolean; [key: string]: unknown } }[];
+		conversations: { id: string; name: string; messages: unknown[]; settings: Record<string, unknown> }[];
+		trash: unknown[];
+	};
+}
+
+async function openChat(page: Page, options: OpenOptions = {}, route = 'chat') {
+	await openApp(page, route, { live: loaded(), ...options });
+	await expect(composer(page)).toBeVisible();
+}
+
+async function send(page: Page, text: string) {
+	await composer(page).fill(text);
+	await composer(page).press('Enter');
+}
+
+// A conversation stored before the page opens, with one question and one answer.
+async function seed(page: Page, name: string, question = 'שאלה', answer = 'תשובה', extra: Record<string, unknown> = {}) {
+	const user = { id: `u${Math.random().toString(16).slice(2, 10)}`, parent: null, children: [] as string[], role: 'user', content: question, created_at: Date.now() };
+	const reply = { id: `a${Math.random().toString(16).slice(2, 10)}`, parent: user.id, children: [], role: 'assistant', content: answer, model: 'qwen3-30b-a3b', created_at: Date.now(), finish: 'stop', timings: { predicted_n: 20, predicted_per_second: 3.1, prompt_n: 30, cache_n: 10 } };
+	user.children.push(reply.id);
+	const response = await page.request.post('/api/conversations', { data: { name, model: 'qwen3-30b-a3b', settings: {}, messages: [user, reply], current: reply.id, ...extra } });
+	return ((await response.json()) as { id: string }).id;
+}
+
+test.describe('writing and answers', () => {
+	test('a new chat sends a message and shows the answer as it is written', async ({ page }) => {
+		await openChat(page);
+		await expect(page.getByRole('heading', { name: 'במה נעבוד היום?' })).toBeVisible();
+		await expect(page.locator('.new-chat')).toContainText('Qwen3 30B A3B');
+		// A suggestion fills the message box, it does not send.
+		await page.getByRole('button', { name: 'פונקציה ב-Python' }).click();
+		await expect(composer(page)).toHaveValue(/Python/);
+		await send(page, 'מה שלומך היום?');
+		await expect(page).toHaveURL(/#\/chat\/[0-9a-f]+$/);
+		await expect(userMessages(page)).toHaveText('מה שלומך היום?');
+		await expect(answers(page)).toContainText('שלום! זו תשובה לדוגמה.');
+		await expect(answers(page).locator('.engine-card')).toContainText('12.5 טוקנים/שנ׳');
+		await expect(page.locator('.conv[aria-current="true"]')).toContainText('מה שלומך היום?');
+		await expect(page.locator('.titlebar')).toContainText('מה שלומך היום?');
+		// The context meter shows between answers.
+		await expect(page.locator('.gen-status')).toContainText('מתוך 32.8K טוקנים של ההקשר');
+		const sent = await state(page);
+		expect(sent.requests[0]?.body.stream).toBe(true);
+		expect(sent.requests[0]?.body.model).toBe('qwen3-30b-a3b');
+		expect(sent.requests[0]?.body.messages.at(-1)).toEqual({ role: 'user', content: 'מה שלומך היום?' });
+		await expect.poll(async () => (await state(page)).conversations[0]?.messages.length).toBe(2);
+	});
+
+	test('stops an answer, and the continue button writes on from the same point', async ({ page }) => {
+		await openChat(page);
+		await script(page, { delayMs: 120, reply: 'תשובה ארוכה מאוד שנכתבת לאט לאט, מילה אחרי מילה, עד שעוצרים אותה.' });
+		await send(page, 'כתוב משהו ארוך');
+		await expect(page.locator('.msg-ai .caret')).toBeVisible();
+		await expect(page.locator('.gen-status')).toContainText('כותב');
+		await expect(sendButton(page)).toHaveAccessibleName('עצירה');
+		await sendButton(page).click();
+		await expect(answers(page).locator('.engine-card')).toContainText('נעצר');
+		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await script(page, { delayMs: 5 });
+		await answers(page).getByRole('button', { name: 'המשך' }).click();
+		await expect(answers(page)).toContainText('והמשך.');
+		const { requests } = await state(page);
+		expect(requests.at(-1)?.body.continue_final_message).toBe(true);
+	});
+
+	test('Esc in the message box stops the answer', async ({ page }) => {
+		await openChat(page);
+		await script(page, { delayMs: 150 });
+		await send(page, 'שאלה');
+		await expect(page.locator('.msg-ai .caret')).toBeVisible();
+		await composer(page).press('Escape');
+		await expect(answers(page).locator('.engine-card')).toContainText('נעצר');
+	});
+
+	test('a new answer is a version next to the old one', async ({ page }) => {
+		await openChat(page);
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('שלום! זו תשובה לדוגמה.');
+		await script(page, { reply: 'תשובה שנייה.' });
+		await answers(page).getByRole('button', { name: 'יצירה מחדש' }).click();
+		await expect(answers(page)).toContainText('תשובה שנייה.');
+		const versions = answers(page).getByRole('group', { name: 'גרסאות של ההודעה' });
+		await expect(versions).toContainText('2/2');
+		await versions.getByRole('button', { name: 'הגרסה הקודמת' }).click();
+		await expect(answers(page)).toContainText('שלום! זו תשובה לדוגמה.');
+		await expect(versions).toContainText('1/2');
+	});
+
+	test('editing a message: a new version, a save without sending, and a question before leaving', async ({ page }) => {
+		await openChat(page);
+		await send(page, 'שאלה ראשונה');
+		await expect(answers(page)).toContainText('שלום!');
+		await userMessages(page).hover();
+		await userMessages(page).getByRole('button', { name: 'עריכה' }).click();
+		const editor = page.getByRole('textbox', { name: 'עריכת ההודעה' });
+		await editor.fill('שאלה מתוקנת');
+		await editor.press('Escape');
+		await expect(page.getByText('לבטל את השינויים?')).toBeVisible();
+		await page.getByRole('button', { name: 'המשך עריכה' }).click();
+		await expect(editor).toHaveValue('שאלה מתוקנת');
+		await script(page, { reply: 'תשובה לשאלה המתוקנת.' });
+		await userMessages(page).getByRole('button', { name: 'שליחה', exact: true }).click();
+		await expect(userMessages(page)).toContainText('שאלה מתוקנת');
+		await expect(answers(page)).toContainText('תשובה לשאלה המתוקנת.');
+		await expect(userMessages(page).getByRole('group', { name: 'גרסאות של ההודעה' })).toContainText('2/2');
+		// Save without sending changes the message in place, with no new answer.
+		await userMessages(page).getByRole('button', { name: 'עריכה' }).click();
+		await editor.fill('שאלה מתוקנת שוב');
+		await page.getByRole('button', { name: 'שמירה בלי שליחה' }).click();
+		await expect(userMessages(page)).toContainText('שאלה מתוקנת שוב');
+		expect((await state(page)).requests).toHaveLength(2);
+	});
+
+	test('the thinking shows while it is written and folds when the answer starts', async ({ page }) => {
+		await openChat(page);
+		await script(page, { reasoning: 'צריך לחשוב על זה רגע לפני שעונים.', delayMs: 60 });
+		await send(page, 'שאלה קשה');
+		const think = answers(page).locator('.think');
+		await expect(think).toContainText('חושב...');
+		await expect(think).toHaveAttribute('aria-expanded', 'true');
+		await expect(answers(page)).toContainText('שלום! זו תשובה לדוגמה.');
+		await expect(think).toHaveAttribute('aria-expanded', 'false');
+		await expect(think).toContainText(/חשב/);
+		await think.click();
+		await expect(answers(page).locator('.think-body')).toContainText('צריך לחשוב על זה רגע');
+	});
+
+	test('an engine error keeps the text, tells what happened and offers a retry', async ({ page }) => {
+		await openChat(page);
+		await script(page, { error: 'out of memory while decoding' });
+		await send(page, 'שאלה');
+		const dialog = page.getByRole('dialog', { name: 'התשובה נעצרה בגלל שגיאה' });
+		await expect(dialog).toContainText('out of memory while decoding');
+		await expect(dialog).toContainText('Qwen3 30B A3B');
+		await script(page, { error: null });
+		await dialog.getByRole('button', { name: 'ניסיון חוזר' }).click();
+		await expect(answers(page)).toContainText('שלום! זו תשובה לדוגמה.');
+	});
+
+	test('a model that cannot answer says so, and offers to choose another', async ({ page }) => {
+		await openChat(page);
+		await script(page, { status: 404, error: 'model not found' });
+		await send(page, 'שאלה');
+		const dialog = page.getByRole('dialog', { name: 'המודל לא זמין' });
+		await expect(dialog).toContainText('Qwen3 30B A3B');
+		await dialog.getByRole('button', { name: 'בחירת מודל' }).click();
+		await expect(page.getByRole('dialog', { name: 'בחירת מודל לשיחה' })).toBeVisible();
+	});
+
+	test('choosing a model that is off loads it', async ({ page }) => {
+		await openChat(page);
+		await page.locator('.chat-head .model-chip').click();
+		const menu = page.getByRole('dialog', { name: 'בחירת מודל לשיחה' });
+		await menu.locator('[data-model="gemma-3-12b"]').click();
+		await expect(toast(page)).toContainText('Gemma 3 12B נטען');
+		await expect(page.locator('.chat-head .model-chip')).toContainText('Gemma 3 12B');
+	});
+
+	test('the answer that was writing comes back after the page reloads', async ({ page }) => {
+		await openChat(page);
+		await script(page, { delayMs: 90, reply: 'תשובה שממשיכה להיכתב גם כשהחלון נטען מחדש, עד הסוף.' });
+		await send(page, 'שאלה');
+		await expect(page.locator('.msg-ai .caret')).toBeVisible();
+		await page.reload();
+		await expect(answers(page)).toContainText('תשובה שממשיכה להיכתב גם כשהחלון נטען מחדש, עד הסוף.', { timeout: 20_000 });
+		await expect(answers(page).locator('.caret')).toHaveCount(0);
+		await expect(answers(page).locator('.engine-card')).toContainText('12.5 טוקנים/שנ׳');
+	});
+
+	test('an answer the engine no longer has is marked as stopped, and can be written again', async ({ page }) => {
+		await openChat(page);
+		await script(page, { delayMs: 200, reply: 'תשובה שלא תגיע לסוף, כי המנוע הופעל מחדש באמצע.' });
+		await send(page, 'שאלה');
+		await expect(page.locator('.msg-ai .caret')).toBeVisible();
+		await script(page, { forget: true });
+		await page.reload();
+		await expect(answers(page)).toContainText('נעצר');
+		await script(page, { reply: 'עכשיו עד הסוף.', delayMs: 5 });
+		await answers(page).getByRole('button', { name: 'יצירה מחדש' }).click();
+		await expect(answers(page)).toContainText('עכשיו עד הסוף.');
+	});
+});
+
+test.describe('files and code', () => {
+	test('attaches a text file and a picture, and sends them with the message', async ({ page }) => {
+		await openChat(page);
+		const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+		await page.locator('.composer input[type=file]').setInputFiles([
+			{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('the notes of the meeting') },
+			{ name: 'dot.png', mimeType: 'image/png', buffer: png }
+		]);
+		const files = page.getByRole('list', { name: 'קבצים מצורפים' });
+		await expect(files.getByRole('listitem')).toHaveCount(2);
+		await expect(files).toContainText('notes.txt');
+		await send(page, 'סכם');
+		await expect(answers(page)).toContainText('שלום!');
+		const last = (await state(page)).requests[0]?.body.messages.at(-1);
+		const parts = last?.content as { type: string; text?: string; image_url?: { url: string } }[];
+		expect(parts.some((part) => part.type === 'text' && part.text?.includes('the notes of the meeting'))).toBe(true);
+		expect(parts.some((part) => part.type === 'image_url' && part.image_url?.url.startsWith('data:image/png;base64,'))).toBe(true);
+		// A click on the picture opens it.
+		await userMessages(page).getByRole('button', { name: 'תצוגה של dot.png' }).click();
+		await expect(page.getByRole('dialog', { name: 'dot.png' }).getByRole('img', { name: 'dot.png' })).toBeVisible();
+	});
+
+	test('a long paste becomes a file', async ({ page }) => {
+		await openChat(page);
+		await composer(page).focus();
+		await composer(page).evaluate((element) => {
+			const data = new DataTransfer();
+			data.setData('text/plain', 'שורה ארוכה. '.repeat(300));
+			element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+		});
+		await expect(toast(page)).toContainText('הטקסט הארוך צורף כקובץ');
+		await expect(page.getByRole('list', { name: 'קבצים מצורפים' })).toContainText('טקסט מודבק 1.txt');
+		await expect(composer(page)).toHaveValue('');
+	});
+
+	test('a file the model cannot read is refused with the reason', async ({ page }) => {
+		await openChat(page);
+		await page.locator('.composer input[type=file]').setInputFiles({ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.from('') });
+		await expect(toast(page)).toContainText('הקובץ "empty.txt" ריק');
+	});
+
+	test('code blocks copy, HTML opens in a closed preview, and diagrams draw', async ({ page, context }) => {
+		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+		await openChat(page);
+		await script(page, { chunk: 40, reply: 'הנה דוגמה:\n\n```html\n<b>שלום</b>\n```\n\n```mermaid\ngraph TD\n  A[התחלה] --> B[סוף]\n```\n\nוסוף.' });
+		await send(page, 'דוגמה');
+		await expect(answers(page)).toContainText('וסוף.');
+		const block = answers(page).locator('.codeblock').first();
+		await expect(block).toContainText('html');
+		await block.getByRole('button', { name: 'העתקה' }).click();
+		await expect(toast(page)).toContainText('הקוד הועתק.');
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('<b>שלום</b>');
+		await block.getByRole('button', { name: 'תצוגה מקדימה' }).click();
+		const preview = page.getByRole('dialog', { name: 'תצוגה מקדימה' });
+		await expect(preview.locator('iframe')).toHaveAttribute('sandbox', '');
+		await expect(preview).toContainText('בלי סקריפטים');
+		await preview.getByRole('button', { name: 'סגירה' }).click();
+		await expect(answers(page).locator('.mermaid-block svg')).toBeVisible();
+		await answers(page).getByRole('button', { name: 'הגדלת התרשים' }).click();
+		await expect(page.getByRole('dialog', { name: 'תרשים' }).locator('svg').first()).toBeVisible();
+	});
+});
+
+test.describe('the list of conversations', () => {
+	test('renames, pins and moves to the recycle bin with an undo', async ({ page }) => {
+		await openApp(page, 'models', { live: loaded() });
+		await seed(page, 'תכנון זיכרון');
+		await seed(page, 'סיכום מסמך');
+		await page.goto('/next/#/chat');
+		const item = page.locator('.conv-row').filter({ hasText: 'סיכום מסמך' });
+		await expect(item).toBeVisible();
+		await item.hover();
+		await item.getByRole('button', { name: 'פעולות על "סיכום מסמך"' }).click();
+		await page.getByRole('menuitem', { name: 'שינוי שם' }).click();
+		const field = page.getByRole('textbox', { name: 'שם חדש לשיחה' });
+		await field.fill('סיכום המאמר');
+		await field.press('Enter');
+		await expect(page.locator('.conv-row').filter({ hasText: 'סיכום המאמר' })).toBeVisible();
+
+		const renamed = page.locator('.conv-row').filter({ hasText: 'סיכום המאמר' });
+		await renamed.hover();
+		await renamed.getByRole('button', { name: 'פעולות על "סיכום המאמר"' }).click();
+		await page.getByRole('menuitem', { name: 'הצמדה' }).click();
+		await expect(toast(page)).toContainText('השיחה הוצמדה');
+		await expect(page.locator('.conv-list')).toContainText('מוצמדות');
+
+		const other = page.locator('.conv-row').filter({ hasText: 'תכנון זיכרון' });
+		await other.click({ button: 'right' });
+		await page.getByRole('menuitem', { name: 'העברה לסל המחזור' }).click();
+		await expect(toast(page)).toContainText('השיחה הועברה לסל המחזור.');
+		await expect(page.locator('.conv-row').filter({ hasText: 'תכנון זיכרון' })).toHaveCount(0);
+		await toast(page).getByRole('button', { name: 'ביטול' }).click();
+		await expect(page.locator('.conv-row').filter({ hasText: 'תכנון זיכרון' })).toBeVisible();
+		expect((await state(page)).trash).toHaveLength(0);
+	});
+
+	test('searches titles and messages, and marks what it found', async ({ page }) => {
+		await openApp(page, 'models', { live: loaded() });
+		await seed(page, 'מתכון לעוגה', 'איך מכינים עוגת בננה?', 'מערבבים בננה, קמח וביצים.');
+		await seed(page, 'תכנון טיול', 'לאן לטייל בצפון?', 'לגליל העליון.');
+		await page.goto('/next/#/chat');
+		await expect(page.locator('.conv-row')).toHaveCount(2);
+		await page.getByRole('searchbox', { name: 'חיפוש בשיחות' }).or(page.getByRole('textbox', { name: 'חיפוש בשיחות' })).fill('בננה');
+		const results = page.getByRole('region', { name: 'תוצאות החיפוש' });
+		await expect(results).toContainText('שיחה אחת');
+		await expect(results.locator('mark').first()).toHaveText('בננה');
+		await page.getByRole('searchbox', { name: 'חיפוש בשיחות' }).or(page.getByRole('textbox', { name: 'חיפוש בשיחות' })).fill('מדבר');
+		await expect(results).toContainText('לא נמצאו שיחות עם "מדבר"');
+	});
+
+	test('the palette lists the conversations, and a conversation deleted elsewhere closes', async ({ page }) => {
+		await openApp(page, 'models', { live: loaded() });
+		const id = await seed(page, 'שיחה בלוח הפקודות');
+		await page.goto('/next/#/chat');
+		await expect(page.locator('.conv-row')).toHaveCount(1);
+		await page.keyboard.press('Control+k');
+		await page.getByRole('option', { name: /שיחה בלוח הפקודות/ }).click();
+		await expect(page).toHaveURL(new RegExp(`#/chat/${id}$`));
+		await expect(answers(page)).toContainText('תשובה');
+		// Another window moves it to the recycle bin: this window follows.
+		await page.request.delete(`/api/conversations/${id}`);
+		await expect(page.locator('.conv-row')).toHaveCount(0);
+		await expect(page.getByRole('heading', { name: 'במה נעבוד היום?' })).toBeVisible();
+	});
+
+	test('an address of a conversation that does not exist says so', async ({ page }) => {
+		await openChat(page, {}, 'chat/0123456789abcdef0123456789abcdef');
+		await expect(toast(page)).toContainText('השיחה הזו לא נמצאה');
+		await expect(page).toHaveURL(/#\/chat$/);
+	});
+
+	test('the conversations of the old UI move over once, and the old copy stays', async ({ page }) => {
+		await openApp(page, 'models', { live: loaded() });
+		await page.evaluate(async () => {
+			await new Promise<void>((resolve, reject) => {
+				const request = indexedDB.open('LlamaUi', 1);
+				request.onupgradeneeded = () => {
+					request.result.createObjectStore('conversations', { keyPath: 'id' });
+					request.result.createObjectStore('messages', { keyPath: 'id' });
+				};
+				request.onsuccess = () => {
+					const db = request.result;
+					const tx = db.transaction(['conversations', 'messages'], 'readwrite');
+					tx.objectStore('conversations').put({ id: 'old-1', name: 'שיחה מהממשק הקודם', lastModified: Date.now() - 1000, currNode: 'm2' });
+					tx.objectStore('messages').put({ id: 'root', convId: 'old-1', type: 'root', role: 'system', content: '', parent: null, children: ['m1'], timestamp: 1 });
+					tx.objectStore('messages').put({ id: 'm1', convId: 'old-1', type: 'text', role: 'user', content: 'שאלה ישנה', parent: 'root', children: ['m2'], timestamp: 2 });
+					tx.objectStore('messages').put({ id: 'm2', convId: 'old-1', type: 'text', role: 'assistant', content: 'תשובה ישנה', parent: 'm1', children: [], timestamp: 3, model: 'qwen3-30b-a3b' });
+					tx.oncomplete = () => {
+						db.close();
+						resolve();
+					};
+					tx.onerror = () => reject(tx.error);
+				};
+				request.onerror = () => reject(request.error);
+			});
+		});
+		await page.goto('/next/#/chat');
+		await expect(toast(page)).toContainText('שיחה אחת הועברה מהממשק הקודם');
+		await page.locator('.conv-row').filter({ hasText: 'שיחה מהממשק הקודם' }).click();
+		await expect(userMessages(page)).toHaveText('שאלה ישנה');
+		await expect(answers(page)).toContainText('תשובה ישנה');
+		// Opening the chat again does not import twice.
+		await page.reload();
+		await expect(page.locator('.conv-row')).toHaveCount(1);
+		const ui = (await (await page.request.get('/api/ui-preferences')).json()) as { values: { chatImport?: { conversations: number } } };
+		expect(ui.values.chatImport?.conversations).toBe(1);
+		expect(await page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === 'LlamaUi'))).toBe(true);
+	});
+});
+
+test.describe('settings of the conversation and of the chat', () => {
+	test('the inspector changes this conversation only', async ({ page }) => {
+		await openChat(page, { level: 'advanced' });
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('שלום!');
+		const inspector = page.getByRole('complementary', { name: 'הגדרות השיחה' });
+		await inspector.getByRole('textbox', { name: 'הנחיית מערכת' }).fill('עונים בקצרה.');
+		await inspector.getByRole('textbox', { name: 'הנחיית מערכת' }).blur();
+		await expect.poll(async () => (await state(page)).conversations[0]?.settings.systemPrompt).toBe('עונים בקצרה.');
+		await answers(page).getByRole('button', { name: 'יצירה מחדש' }).click();
+		await expect(answers(page).getByRole('group', { name: 'גרסאות של ההודעה' })).toContainText('2/2');
+		expect((await state(page)).requests.at(-1)?.body.messages[0]).toEqual({ role: 'system', content: 'עונים בקצרה.' });
+		await expect(inspector).toContainText('מהירות כתיבה');
+		await inspector.getByRole('button', { name: 'ברירת מחדל' }).click();
+		await expect(toast(page)).toContainText('חזרו לברירות המחדל');
+		await expect(inspector.getByRole('textbox', { name: 'הנחיית מערכת' })).toHaveValue('');
+		// The inspector closes and opens from the head of the chat.
+		await page.getByRole('button', { name: 'סגירת הלוח' }).click();
+		await expect(page.locator('.chat')).toHaveClass(/insp-closed/);
+		await page.locator('.chat-head').getByRole('button', { name: 'הגדרות השיחה' }).click();
+		await expect(page.locator('.chat')).not.toHaveClass(/insp-closed/);
+	});
+
+	test('the thinking depth is a choice of each conversation', async ({ page }) => {
+		await openChat(page);
+		await page.getByRole('button', { name: 'חשיבה: לפי המודל' }).click();
+		await page.getByRole('menuitem', { name: /^כבוי/ }).click();
+		await expect(page.getByRole('button', { name: 'חשיבה: כבוי' })).toBeVisible();
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('שלום!');
+		const body = (await state(page)).requests[0]?.body;
+		expect(body?.chat_template_kwargs).toMatchObject({ enable_thinking: false });
+	});
+
+	test('Settings > Chat saves the defaults, and the chat follows them', async ({ page }) => {
+		await openApp(page, 'settings/chat', { level: 'developer', live: loaded() });
+		await expect(page.getByRole('heading', { name: 'צ\'אט', level: 2 })).toBeVisible();
+		await page.getByRole('textbox', { name: 'הנחיית מערכת כברירת מחדל' }).fill('תמיד בעברית.');
+		await page.getByRole('textbox', { name: 'הנחיית מערכת כברירת מחדל' }).blur();
+		await expect(page.locator('.saved')).toContainText('נשמר');
+		await page.locator('.srow').filter({ hasText: 'שליחה במקש' }).getByRole('button', { name: 'Ctrl+Enter' }).click();
+		const json = page.locator('.srow').filter({ hasText: 'פרמטרים נוספים לכל בקשה' }).getByRole('textbox');
+		await json.fill('{ seed: 42 }');
+		await json.blur();
+		await expect(page.getByText('זה לא JSON תקין')).toBeVisible();
+		await json.fill('{ "seed": 42 }');
+		await json.blur();
+		await expect(page.getByText('זה לא JSON תקין')).toHaveCount(0);
+		await expect.poll(async () => ((await (await page.request.get('/api/ui-preferences')).json()) as { values: { chat?: Record<string, unknown> } }).values.chat).toMatchObject({ systemPrompt: 'תמיד בעברית.', sendKey: 'ctrl-enter', customJson: '{ "seed": 42 }' });
+
+		await page.goto('/next/#/chat');
+		await composer(page).fill('שורה ראשונה');
+		await composer(page).press('Enter');
+		expect((await state(page)).requests).toHaveLength(0);
+		await composer(page).press('Control+Enter');
+		await expect(answers(page)).toContainText('שלום!');
+		const body = (await state(page)).requests[0]?.body;
+		expect(body?.seed).toBe(42);
+		expect(body?.messages[0]).toEqual({ role: 'system', content: 'תמיד בעברית.' });
+	});
+
+	test('with formatting while writing, every line but the current one shows as it will look', async ({ page }) => {
+		await openChat(page, { level: 'advanced' });
+		await expect(page.locator('.composer .live')).toHaveCount(0);
+		await page.goto('/next/#/settings/chat');
+		await page.getByRole('switch', { name: 'עיצוב Markdown תוך כדי כתיבה' }).click();
+		await expect(page.locator('.saved')).toHaveText('נשמר');
+		await page.goto('/next/#/chat');
+		const box = composer(page);
+		await box.click();
+		await page.keyboard.type('# כותרת');
+		await page.keyboard.press('Shift+Enter');
+		await page.keyboard.type('- דבר **חשוב**');
+		const lines = page.locator('.composer .live .line');
+		await expect(lines).toHaveCount(2);
+		await expect(lines.nth(0).locator('.look.heading')).toHaveText('כותרת');
+		await expect(lines.nth(1)).toHaveClass(/writing/);
+		await page.keyboard.press('ArrowUp');
+		await expect(lines.nth(0)).toHaveClass(/writing/);
+		await expect(lines.nth(1).locator('.strong')).toHaveText('חשוב');
+		// Every line is in the same place as in the field under it, so the cursor is where the text is.
+		const heights = await page.evaluate(() => {
+			const field = document.querySelector<HTMLTextAreaElement>('[data-composer]');
+			const live = document.querySelector<HTMLElement>('.composer .live .lines');
+			return { field: field?.scrollHeight ?? 0, live: (live?.offsetHeight ?? 0) + 8 };
+		});
+		expect(Math.abs(heights.field - heights.live)).toBeLessThanOrEqual(2);
+		// Selecting everything shows everything as it was written.
+		await page.keyboard.press('Control+a');
+		await expect(page.locator('.composer .live .writing')).toHaveCount(2);
+		expect(await axe(page), 'formatted message box').toEqual([]);
+		await page.keyboard.press('Enter');
+		await expect(userMessages(page)).toContainText('כותרת');
+		const { requests } = await state(page);
+		expect(JSON.stringify(requests.at(-1)?.body)).toContain('# כותרת\\n- דבר **חשוב**');
+	});
+
+	test('tabs keep the open conversations above the chat', async ({ page }) => {
+		await openApp(page, 'settings/appearance', { level: 'advanced', live: loaded() });
+		const first = await seed(page, 'שיחה ראשונה');
+		const second = await seed(page, 'שיחה שנייה');
+		await page.getByRole('switch', { name: 'לשוניות לשיחות פתוחות' }).or(page.getByRole('checkbox', { name: 'לשוניות לשיחות פתוחות' })).check();
+		await page.goto(`/next/#/chat/${first}`);
+		await expect(answers(page)).toContainText('תשובה');
+		await page.locator('.conv-row').filter({ hasText: 'שיחה שנייה' }).locator('.conv').click();
+		await expect(page).toHaveURL(new RegExp(`#/chat/${second}$`));
+		const tabs = page.getByRole('navigation', { name: 'שיחות פתוחות' });
+		await expect(tabs.locator('.ctab')).toHaveCount(2);
+		await expect(tabs.locator('[aria-current="page"]')).toContainText('שיחה שנייה');
+		await tabs.getByRole('button', { name: 'סגירת הלשונית "שיחה שנייה"' }).click();
+		await expect(page).toHaveURL(new RegExp(`#/chat/${first}$`));
+		await expect(tabs.locator('.ctab')).toHaveCount(1);
+	});
+
+	test('features of later waves say when they come', async ({ page }) => {
+		await openChat(page, { level: 'advanced' });
+		await page.getByRole('button', { name: 'ספריית הנחיות' }).first().click();
+		await expect(toast(page)).toContainText('UI-11');
+		await page.getByRole('button', { name: /כלים/ }).click();
+		await expect(toast(page)).toContainText('UI-5');
+		await page.getByRole('button', { name: 'הקלטת קול' }).click();
+		await expect(toast(page)).toContainText('UI-11');
+	});
+});
+
+test.describe('detail levels of the chat', () => {
+	test('basic hides the advanced parameters, the tools chip and the engine details', async ({ page }) => {
+		await openChat(page, { level: 'basic' });
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('שלום!');
+		await expect(page.getByRole('slider', { name: 'Top P' })).toHaveCount(0);
+		await expect(page.locator('.composer .chip').filter({ hasText: 'כלים' })).toHaveCount(0);
+		await expect(answers(page).locator('.engine-card')).not.toContainText('עד המילה הראשונה');
+	});
+
+	test('advanced shows them', async ({ page }) => {
+		await openChat(page, { level: 'advanced' });
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('שלום!');
+		await expect(page.getByRole('slider', { name: 'Top P' })).toBeVisible();
+		await expect(page.locator('.composer .chip').filter({ hasText: 'כלים' })).toBeVisible();
+		await expect(answers(page).locator('.engine-card')).toContainText('עד המילה הראשונה');
+		await expect(answers(page).locator('.engine-card')).toContainText('מהמטמון');
+	});
+});
+
+test.describe('accessibility of the chat (axe, WCAG 2.2 AA)', () => {
+	for (const theme of ['light', 'dark'] as const) {
+		test(`the chat screens have no violations, ${theme} theme`, async ({ page }) => {
+			test.setTimeout(120_000);
+			await openChat(page, { theme, level: 'developer' });
+			expect(await axe(page), 'new chat').toEqual([]);
+			await script(page, { reasoning: 'חושב קצת.', reply: 'תשובה עם `קוד` ו**הדגשה**.\n\n```js\nconst a = 1;\n```' });
+			await send(page, 'שאלה');
+			await expect(answers(page)).toContainText('const a = 1;');
+			await answers(page).locator('.think').click();
+			expect(await axe(page), 'conversation').toEqual([]);
+			await page.locator('.chat-head .model-chip').click();
+			expect(await axe(page), 'model picker').toEqual([]);
+			await page.keyboard.press('Escape');
+			await page.goto('/next/#/settings/chat');
+			await expect(page.locator('[data-panel="chat"]')).toBeVisible();
+			expect(await axe(page), 'settings chat').toEqual([]);
+			await page.goto('/next/#/settings/appearance');
+			await expect(page.locator('[data-panel="appearance"]')).toBeVisible();
+			expect(await axe(page), 'settings appearance').toEqual([]);
+		});
+	}
+
+	test('the error dialog and the English chat have no violations', async ({ page }) => {
+		await openChat(page, { locale: 'en', level: 'advanced' });
+		await expect(page.getByRole('heading', { name: 'What shall we work on today?' })).toBeVisible();
+		await script(page, { error: 'out of memory' });
+		await send(page, 'Hello');
+		await expect(page.getByRole('dialog')).toBeVisible();
+		expect(await axe(page), 'error dialog').toEqual([]);
+	});
+});

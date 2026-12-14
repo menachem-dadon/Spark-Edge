@@ -67,7 +67,6 @@ export const heModels = {
 	'model.revealUnavailable': 'אי אפשר לפתוח את סייר הקבצים מכאן. הנתיב: {path}',
 	'model.located': 'הקובץ נמצא. {model} שוב זמין.',
 	'model.loadStarted': '{model} נטען. אפשר לעקוב בפס המנוע למטה.',
-	'model.chatSoon': 'השיחות בממשק החדש נבנות בגל UI-4. בינתיים {model} זמין בממשק הרגיל.',
 
 	'add.title': 'הוספת מודל מהמחשב',
 	'add.info': 'הקובץ לא מועתק. Spark Edge קורא אותו מהמקום שבו הוא נמצא, ולכן לא תופס מקום נוסף בכונן.',

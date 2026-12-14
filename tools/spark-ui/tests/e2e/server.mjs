@@ -5,12 +5,13 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createChat } from './chat-server.mjs';
 import { createModels } from './models-server.mjs';
 
 const root = resolve(fileURLToPath(new URL('../../dist', import.meta.url)));
 const prototype = fileURLToPath(new URL('../../../../docs/ui-prototype/index.html', import.meta.url));
 const port = Number(process.env.SPARK_UI_TEST_PORT ?? 4179);
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.mjs': 'text/javascript', '.png': 'image/png' };
 const GB = 1024 ** 3;
 
 // The live state a fresh manager sends: the model server is ready and no model is loaded.
@@ -48,12 +49,22 @@ let busy = false;
 let nextEventId = 1;
 const streams = new Set();
 const models = createModels({ live: () => live, publish: (topic) => publish(topic) });
+// The conversations of the manager and the chat routes of the engine. The live topic carries their revision.
+let conversations = { revision: 1 };
+const chat = createChat({
+	publish: (topic, value) => {
+		conversations = value;
+		publish(topic);
+	}
+});
 
 function reset() {
 	application = { revision: 1, locale: 'he' };
 	ui = { revision: 1, values: {} };
 	live = freshLive();
 	models.reset();
+	chat.reset();
+	conversations = { revision: chat.revision() };
 	live.status.config = models.config();
 	refuseEvents = false;
 	busy = false;
@@ -61,7 +72,7 @@ function reset() {
 }
 
 function topics() {
-	return { ...live, application, ui };
+	return { ...live, application, ui, conversations };
 }
 
 function event(topic, value) {
@@ -81,6 +92,12 @@ function dropStreams() {
 function send(res, status, body, type = 'application/json', headers = {}) {
 	res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...headers });
 	res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+}
+
+async function readRaw(req) {
+	const chunks = [];
+	for await (const chunk of req) chunks.push(chunk);
+	return Buffer.concat(chunks);
 }
 
 async function readBody(req) {
@@ -126,6 +143,12 @@ reset();
 createServer(async (req, res) => {
 	const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
 	const route = `${req.method} ${url.pathname}`;
+	if (/^\/(api\/conversations|api\/attachments|api\/test\/chat|v1\/|props$)/.test(url.pathname)) {
+		const body = req.method === 'GET' || req.method === 'DELETE' ? {} : route === 'POST /api/attachments' ? await readRaw(req) : await readBody(req);
+		const answer = await chat.handle(req.method, url, body, req, res);
+		if (answer === 'sent') return;
+		if (answer) return send(res, answer[0], answer[1]);
+	}
 	if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/models/') || url.pathname.startsWith('/sparkmoe/')) {
 		if (!['GET /api/events', 'GET /api/application', 'POST /api/application', 'GET /api/ui-preferences', 'POST /api/ui-preferences', 'GET /api/status'].includes(route) && !url.pathname.startsWith('/api/test/') || route === 'POST /api/test/browse') {
 			const body = req.method === 'GET' ? {} : await readBody(req);

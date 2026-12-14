@@ -22,7 +22,6 @@ export const heSettings = {
 	'storage.models': 'מודלים',
 	'storage.promptCache': 'מטמון שיחות בכונן',
 	'storage.conversations': 'שיחות וקבצים מצורפים',
-	'storage.conversationsSoon': 'בגל UI-4',
 	'storage.free': 'פנויים בכונן: {free} מתוך {total}.',
 	'storage.folders': 'תיקיות מודלים',
 	'storage.rescan': 'סריקה מחדש',

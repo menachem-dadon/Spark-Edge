@@ -43,6 +43,8 @@ export class LiveState {
 	metrics = $state<LiveMetrics | null>(null);
 	application = $state<ApplicationSettings | null>(null);
 	ui = $state<UiPreferences | null>(null);
+	// Grows when any window changes a conversation, so the list knows to read it again.
+	conversations = $state(0);
 	// True once every topic arrived at least once.
 	readonly ready = $derived(this.status !== null && this.library !== null && this.metrics !== null);
 
@@ -111,6 +113,11 @@ export class LiveState {
 			case 'ui':
 				this.ui = value as UiPreferences;
 				break;
+			case 'conversations': {
+				const revision = (value as { revision?: unknown }).revision;
+				if (typeof revision === 'number') this.conversations = revision;
+				break;
+			}
 		}
 	}
 
@@ -141,7 +148,7 @@ export class LiveState {
 				}, delay);
 			}
 		};
-		for (const topic of ['status', 'models', 'library', 'downloads', 'metrics', 'application', 'ui']) {
+		for (const topic of ['status', 'models', 'library', 'downloads', 'metrics', 'application', 'ui', 'conversations']) {
 			stream.addEventListener(topic, (event) => {
 				if (this.#stream !== stream) return;
 				try {

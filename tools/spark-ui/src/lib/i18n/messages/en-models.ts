@@ -70,7 +70,6 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'model.revealUnavailable': 'File Explorer cannot open from here. The path: {path}',
 	'model.located': 'The file was found. {model} is available again.',
 	'model.loadStarted': '{model} is loading. The engine strip below shows the progress.',
-	'model.chatSoon': 'Chats in the new UI come in wave UI-4. Until then {model} is available in the main UI.',
 
 	'add.title': 'Add a model from this computer',
 	'add.info': 'The file is not copied. Spark Edge reads it where it is, so it takes no more space on the drive.',
