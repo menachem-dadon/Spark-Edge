@@ -35,6 +35,10 @@ public:
     // Throws when there is no key.
     void set_network(bool enabled);
     std::optional<access_grant> check(const std::string & token);
+    // The keys with their SHA-256, for a settings export that the user asked to include keys in. Never the keys themselves.
+    nlohmann::ordered_json export_keys() const;
+    // Adds the keys of a settings export that are not here yet. Returns how many were added.
+    size_t import_keys(const nlohmann::ordered_json & rows);
     // The credential of a connector. It is made on first use and kept encrypted for this Windows user.
     std::string connector_token(const std::string & connector);
 

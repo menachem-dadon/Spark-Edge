@@ -108,6 +108,8 @@ export class ChatStore {
 	// Conversations in the recycle bin, for the count at the foot of the list.
 	trashCount = $state(0);
 	inspectorOpen = $state(true);
+	// The list of conversations at the side (2.4). Settings > Appearance decides whether it opens again with the chat screen.
+	listOpen = $state(true);
 	viewer = $state<Viewer | null>(null);
 	listError = $state<string | null>(null);
 	notice = $state<Notice | null>(null);
@@ -1146,6 +1148,12 @@ export class ChatStore {
 		} finally {
 			this.importing = false;
 		}
+	}
+
+	// Settings > Privacy: the import of the old UI once more. A conversation that came over before keeps its id, so it is not doubled.
+	async importOldAgain(): Promise<ImportResult | null> {
+		this.live.apply('ui', await api.setUiPreferences({ chatImport: null }));
+		return this.importOld();
 	}
 
 	#oldSettings(): Partial<ChatSettings> | null {

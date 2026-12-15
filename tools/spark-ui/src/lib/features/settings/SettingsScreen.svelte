@@ -1,15 +1,19 @@
 <script lang="ts">
 	import type { IconName } from '$lib/design-system/icons';
-	import Hive from '$lib/design-system/components/Hive.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import type { MessageKey } from '$lib/i18n';
 	import { useI18n } from '$lib/state/ui-scope';
 	import AppearancePanel from '$lib/features/chat/AppearancePanel.svelte';
 	import ChatSettingsPanel from '$lib/features/chat/ChatSettingsPanel.svelte';
+	import AboutPanel from './AboutPanel.svelte';
+	import EnginePanel from './EnginePanel.svelte';
+	import GeneralPanel from './GeneralPanel.svelte';
+	import KeysPanel from './KeysPanel.svelte';
 	import PrivacyPanel from './PrivacyPanel.svelte';
 	import StoragePanel from './StoragePanel.svelte';
 	import { settingPanels, type SettingsPanel } from './panels';
+	import VoicePanel from './VoicePanel.svelte';
 
 	interface Props {
 		panel: SettingsPanel;
@@ -50,8 +54,12 @@
 		{/each}
 		{#if shown.length === 0}<p class="muted none">{i18n.t('settings.noResults')}</p>{/if}
 	</nav>
-	<div class="spanel" role="region" aria-label={i18n.t('settings.content')}>
-		{#if current?.id === 'storage'}
+	<!-- tabindex: the keyboard can scroll a topic with no controls in it (Keyboard, Voice). -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div class="spanel" role="region" aria-label={i18n.t('settings.content')} tabindex="0">
+		{#if current?.id === 'general'}
+			<GeneralPanel />
+		{:else if current?.id === 'storage'}
 			<StoragePanel />
 		{:else if current?.id === 'chat'}
 			<ChatSettingsPanel />
@@ -59,15 +67,14 @@
 			<AppearancePanel />
 		{:else if current?.id === 'privacy'}
 			<PrivacyPanel />
-		{:else if current}
-			<div class="spanel-inner" data-placeholder="UI-7">
-				<h2>{i18n.t(current.label)}</h2>
-				<div class="page-sub">{i18n.t('settings.soonSub', { name: i18n.t(current.label) })}</div>
-				<div class="soon">
-					<Hive rings={2} size={9} gap={2} width={92} height={84} lit={0.4} />
-					<p>{i18n.t('placeholder.legacy')} <a href="/">{i18n.t('placeholder.openLegacy')}</a></p>
-				</div>
-			</div>
+		{:else if current?.id === 'voice'}
+			<VoicePanel />
+		{:else if current?.id === 'engine'}
+			<EnginePanel />
+		{:else if current?.id === 'keys'}
+			<KeysPanel />
+		{:else if current?.id === 'about'}
+			<AboutPanel />
 		{/if}
 	</div>
 </div>
@@ -86,9 +93,7 @@
 	.snav-item[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: 0; top: 50%; width: 3px; height: 16px; translate: 0 -50%; border-radius: 3px; background: var(--accent); }
 	.none { font-size: 13px; margin: 8px 12px; }
 	.spanel { overflow: auto; }
+	.spanel:focus-visible { outline-offset: -2px; border-radius: 0; }
 	.spanel :global(.spanel-inner) { max-width: 1000px; padding: 28px 32px 56px; }
 	.spanel :global(.spanel-inner > h2) { font: 600 var(--fs-heading)/1.3 var(--font-display); margin: 0 0 4px; }
-	.soon { margin-top: 40px; display: grid; justify-items: center; gap: 10px; text-align: center; }
-	.soon p { color: var(--text-2); max-width: 460px; margin: 0; line-height: 1.75; }
-	.soon a { color: var(--accent); font-weight: 600; }
 </style>

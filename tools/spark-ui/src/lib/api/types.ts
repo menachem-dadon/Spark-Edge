@@ -153,9 +153,117 @@ export interface ApplicationSettings {
 	default_model?: string;
 	last_loaded_model?: string;
 	keepalive_seconds?: number;
+	// "high" runs the engine above the normal priority of Windows.
+	process_priority?: 'normal' | 'high';
+	// MiB that the memory plan leaves to Windows. 0 is automatic: memory_reserve_auto_mib.
+	memory_reserve_mib?: number;
+	memory_reserve_auto_mib?: number;
+	backup_enabled?: boolean;
+	backup_directory?: string;
+	log_retention_days?: 3 | 7 | 30;
+	// Developer: the log also keeps what was written and answered. The diagnostics bundle leaves it out.
+	log_content?: boolean;
+	update_check?: boolean;
+	backup_status?: BackupStatus;
+	update_status?: UpdateStatus;
 }
 
-export type ApplicationPatch = Partial<Omit<ApplicationSettings, 'revision'>> & { revision: number };
+// What the daily backup of the conversations did last. Times are Unix milliseconds.
+export interface BackupStatus {
+	last_ms: number;
+	file: string;
+	error: string;
+	running: boolean;
+}
+
+// The last check for a new version of Spark Edge.
+export interface UpdateStatus {
+	checked_ms: number;
+	current: string;
+	latest: string;
+	available: boolean;
+	url: string;
+	error: string;
+}
+
+type ApplicationValues = Omit<ApplicationSettings, 'revision' | 'memory_reserve_auto_mib' | 'backup_status' | 'update_status'>;
+export type ApplicationPatch = Partial<ApplicationValues> & { revision: number };
+
+// GET /api/hardware: what Spark Edge found in the computer (L-04, first version).
+export interface HardwareGpu {
+	name: string;
+	vendor: 'nvidia' | 'amd' | 'intel' | 'qualcomm' | 'other';
+	dedicated_mib: number;
+	shared_mib: number;
+	integrated: boolean;
+}
+
+export interface DriveSpeed {
+	bytes_per_second: number;
+	measured_ms: number;
+	// A model file of the library, or a test file that was deleted after.
+	source: 'model' | 'test-file';
+	bytes: number;
+	elapsed_ms: number;
+}
+
+export interface Hardware {
+	cpu: { name: string; cores: number; threads: number; performance_cores: number; efficiency_cores: number; isa: string[] };
+	memory: { total_mib: number; available_mib: number };
+	gpus: HardwareGpu[];
+	os: { name: string; version: string; build: number };
+	drive: { root: string; kind: 'nvme' | 'ssd' | 'hdd' | 'unknown'; bus: string; model: string; total_bytes: number; free_bytes: number; folder: string; speed: DriveSpeed | null };
+	engine_backend: string;
+	gpu_in_use: boolean;
+}
+
+// GET /api/engines: the built-in engine, the installed packages and, after a check, the ones on GitHub.
+export interface EnginePackage {
+	id: string;
+	backend: string;
+	// The engine can run on this computer: CPU always, CUDA with NVIDIA, Vulkan with any graphics card.
+	fits: boolean;
+	bytes?: number;
+	release?: string;
+}
+
+export interface EnginesState {
+	installed: EnginePackage[];
+	available?: EnginePackage[];
+	checked_ms?: number;
+	// The engine that runs now. Empty is the built-in CPU engine.
+	active: string;
+	choice: 'auto' | 'manual';
+	// The engine that the automatic choice runs.
+	automatic: string;
+	bundled: { backend: 'cpu'; commit: string; variant: string };
+	application_version: string;
+}
+
+export interface AboutInfo {
+	version: string;
+	engine_commit: string;
+	variant: string;
+	licenses: string | null;
+}
+
+// POST /api/settings/import: what a settings file would change. Values of keys never come back.
+export interface SettingsChange {
+	group: 'application' | 'server' | 'models' | 'profiles' | 'ui' | 'downloads' | 'mcp' | 'keys';
+	key: string;
+	from: unknown;
+	to: unknown;
+}
+
+export interface SettingsPreview {
+	token: string;
+	name: string;
+	created: string;
+	changes: SettingsChange[];
+	skipped: { group: string; key: string; reason: string }[];
+	secrets: boolean;
+	restart: boolean;
+}
 
 // GET /api/model-profile: the saved settings of one model, and the plan the manager works out for them.
 export type PagingMode = 'auto' | 'explicit' | 'os' | 'off';

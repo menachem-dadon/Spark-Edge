@@ -45,6 +45,12 @@ public:
     };
     attachment read_attachment(const std::string & id) const;
 
+    // Writes the conversations that are not in the recycle bin, with their files, in the format of the export of the new UI,
+    // so the import of the UI reads it back. Returns how many conversations the file has.
+    size_t backup(const std::filesystem::path & file) const;
+    // Deletes every conversation, also in the recycle bin, and every attached file.
+    void remove_all();
+
     // Grows by one on every change, so a window can tell that its list is out of date.
     int64_t revision() const;
 

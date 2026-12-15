@@ -1,9 +1,12 @@
 <script lang="ts">
-	import type { RequestRow } from '$lib/api/types';
+	import { api } from '$lib/api/client';
+	import type { Hardware, RequestRow } from '$lib/api/types';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import { formatBytes, formatGigabytes, formatNumber } from '$lib/format';
 	import { isLoaded, runtimeStatus } from '$lib/features/models/model-info';
+	import { driveSpeed } from '$lib/features/settings/hardware';
+	import { day } from '$lib/time';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { cacheSavings, combined, focusOf, lastKnown, share, shares, writeSpeed } from './board';
@@ -25,6 +28,14 @@
 	const MINUTE = 12;
 
 	let chosen = $state('');
+	// The measured read speed of the model drive (Settings > Engine and hardware), to compare with what the model reads now.
+	let hardware = $state<Hardware | null>(null);
+	$effect(() => {
+		api.getMachine().then(
+			(value) => (hardware = value),
+			() => (hardware = null)
+		);
+	});
 
 	const nameOf = (id: string) => live.library?.models.find((model) => model.id === id)?.display_name ?? id;
 	const helper = $derived(live.status?.config?.background_model ?? '');
@@ -41,6 +52,16 @@
 	const streams = $derived(ids.some((id) => live.metrics?.models[id]?.paging?.enabled));
 	const hits = $derived(series ? share(series.hits, series.lookups, MINUTE) : null);
 	const drive = $derived(ids.reduce((total, id) => total + (live.metrics?.models[id]?.drive_bytes_per_second ?? 0), 0));
+	const measured = $derived(hardware?.drive.speed ?? null);
+	const driveText = $derived(
+		measured
+			? i18n.t('activity.driveVsMeasured', {
+					share: formatNumber(i18n.locale, Math.min(100, (drive / measured.bytes_per_second) * 100), 0),
+					speed: driveSpeed(i18n.locale, measured.bytes_per_second),
+					when: day(i18n.locale, i18n.t, measured.measured_ms)
+				})
+			: i18n.t('activity.driveText')
+	);
 	const memory = $derived(live.metrics?.memory);
 	const used = $derived(memory ? memory.total_bytes - memory.available_bytes : 0);
 	const usedPercent = $derived(memory && memory.total_bytes > 0 ? Math.round((used / memory.total_bytes) * 100) : 0);
@@ -66,7 +87,7 @@
 	{:else}
 		<Metric id="hits" icon="layers" label={i18n.t('activity.hits')} value={hits === null ? null : percent(hits)} unit="%" tight text={i18n.t('activity.hitsText')} spark={series ? lastKnown(shares(series.hits, series.lookups), MINUTE) : []} />
 	{/if}
-	<Metric id="drive" icon="drive" label={i18n.t('activity.drive')} value={loaded.length > 0 ? formatNumber(i18n.locale, drive / MB, 0) : null} unit="MB/s" text={i18n.t('activity.driveText')} spark={lastKnown(series?.drive ?? [], MINUTE)} />
+	<Metric id="drive" icon="drive" label={i18n.t('activity.drive')} value={loaded.length > 0 ? formatNumber(i18n.locale, drive / MB, 0) : null} unit="MB/s" text={driveText} spark={lastKnown(series?.drive ?? [], MINUTE)} />
 	<Metric
 		id="memory"
 		icon="cpu"

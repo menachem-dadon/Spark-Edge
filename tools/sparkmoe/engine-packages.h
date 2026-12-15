@@ -7,6 +7,10 @@
 #include <nlohmann/json.hpp>
 
 namespace sparkmoe {
+// The releases of Spark Edge on GitHub, newest first: [{tag, name, url, published}].
+// Pre-releases count only when prerelease is true. SPARKMOE_RELEASES_URL replaces the address, for tests.
+nlohmann::ordered_json app_releases(bool prerelease);
+
 class engine_packages {
 public:
     explicit engine_packages(std::filesystem::path root);

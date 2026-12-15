@@ -9,9 +9,11 @@
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import MenuSeparator from '$lib/design-system/components/MenuSeparator.svelte';
 	import { formatBytes, formatNumber } from '$lib/format';
+	import type { ModelNameOptions } from '$lib/state/appearance';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
-	import { capabilitiesOf, gib, initialOf, isLoaded, libraryFit, paramsOf, quantOf, speedOf, type Fit } from './model-info';
+	import { capabilitiesOf, gib, initialOf, isLoaded, libraryFit, paramsOf, speedOf, type Fit } from './model-info';
+	import { fileNameOf, nameTags } from './model-names';
 
 	interface Props {
 		model: LibraryModel;
@@ -21,18 +23,21 @@
 		// The background model that writes chat titles.
 		helper: boolean;
 		view: 'list' | 'grid';
+		// Settings > Appearance > Model names.
+		names: ModelNameOptions;
 		actions: ModelActions;
 		onRename: (model: LibraryModel) => void;
 	}
 
-	let { model, status, metrics, memoryBytes, helper, view, actions, onRename }: Props = $props();
+	let { model, status, metrics, memoryBytes, helper, view, names, actions, onRename }: Props = $props();
 	const i18n = useI18n();
 
 	const href = $derived(`#/models/${encodeURIComponent(model.id)}`);
 	const loaded = $derived(isLoaded(status));
 	const params = $derived(paramsOf(model));
 	const caps = $derived(capabilitiesOf(model));
-	const quant = $derived(quantOf(model.path));
+	const name = $derived(names.fullName ? fileNameOf(model.path) : model.display_name);
+	const tags = $derived(nameTags(model, name));
 	const fit = $derived(libraryFit(model, memoryBytes));
 	const speed = $derived(loaded ? speedOf(metrics) : undefined);
 	const fitText: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
@@ -45,20 +50,22 @@
 	<span class={['hex-tile', loaded && 'live']} aria-hidden="true">{initialOf(model.display_name)}</span>
 	<div class="who">
 		<div class="mname">
-			{#if model.missing}<bdi>{model.display_name}</bdi>{:else}<a class="row-link" {href}><bdi>{model.display_name}</bdi></a>{/if}
+			{#if model.missing}<bdi>{name}</bdi>{:else}<a class="row-link" {href}><bdi>{name}</bdi></a>{/if}
 			{#if helper}<LevelGate min="advanced"><span class="pill pill-helper">{i18n.t('model.helper')}</span></LevelGate>{/if}
 		</div>
 		<div class="mtags">
 			{#if params.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}
-			{#if quant}<span class="tag ltr">{quant}</span>{/if}
+			{#if names.quant && tags.quant}<span class="tag ltr">{tags.quant}</span>{/if}
+			{#if names.org && tags.org}<span class="tag ltr" title={i18n.t('model.org')}>{tags.org}</span>{/if}
+			{#if names.allTags}{#each tags.aliases as alias (alias)}<span class="tag ltr">{alias}</span>{/each}{/if}
 			<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
 		</div>
 	</div>
 	<div class="caps">
-		{#if caps.vision}<span class="cap" title={i18n.t('model.capVision')}><Icon name="eye" /><span class="sr-only">{i18n.t('model.capVision')}</span></span>{/if}
-		{#if caps.tools}<span class="cap" title={i18n.t('model.capTools')}><Icon name="tool" /><span class="sr-only">{i18n.t('model.capTools')}</span></span>{/if}
-		{#if caps.reasoning}<span class="cap" title={i18n.t('model.capReasoning')}><Icon name="brain" /><span class="sr-only">{i18n.t('model.capReasoning')}</span></span>{/if}
-		{#if caps.mtp}<LevelGate min="advanced"><span class="cap" title={i18n.t('model.capMtp')}><Icon name="bolt" /><span class="sr-only">{i18n.t('model.capMtp')}</span></span></LevelGate>{/if}
+		{#if names.capabilities && caps.vision}<span class="cap" title={i18n.t('model.capVision')}><Icon name="eye" /><span class="sr-only">{i18n.t('model.capVision')}</span></span>{/if}
+		{#if names.capabilities && caps.tools}<span class="cap" title={i18n.t('model.capTools')}><Icon name="tool" /><span class="sr-only">{i18n.t('model.capTools')}</span></span>{/if}
+		{#if names.capabilities && caps.reasoning}<span class="cap" title={i18n.t('model.capReasoning')}><Icon name="brain" /><span class="sr-only">{i18n.t('model.capReasoning')}</span></span>{/if}
+		{#if names.capabilities && caps.mtp}<LevelGate min="advanced"><span class="cap" title={i18n.t('model.capMtp')}><Icon name="bolt" /><span class="sr-only">{i18n.t('model.capMtp')}</span></span></LevelGate>{/if}
 	</div>
 	<div class="fit">
 		{#if model.missing}

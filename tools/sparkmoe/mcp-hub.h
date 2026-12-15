@@ -61,6 +61,9 @@ public:
     json restore(const std::string & id);
     // Adds the servers of an "mcpServers" file, turned off, so no program of the file runs before the user saw it.
     json import(const json & input);
+    // The servers in the "mcpServers" format of import(). The values of variables and headers are there only when values is true,
+    // for a settings export that the user asked to include secrets in. Otherwise their names come with empty values.
+    json export_servers(bool values) const;
     // Connects once without saving. With the id of a saved server, values left as null are taken from it.
     json test(const json & input, const mcp_client::cancel_check & cancelled = {});
     json refresh(const std::string & id);

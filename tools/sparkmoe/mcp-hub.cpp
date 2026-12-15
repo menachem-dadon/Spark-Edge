@@ -707,6 +707,42 @@ json mcp_hub::import(const json & input) {
     return {{"added", added}, {"skipped", skipped}};
 }
 
+json mcp_hub::export_servers(bool values) const {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    json servers = json::object();
+    const auto opened = [&](const json & sealed) {
+        json result = json::object();
+        if (!sealed.is_object()) return result;
+        if (!values) {
+            for (const auto & field : sealed.items()) result[field.key()] = "";
+            return result;
+        }
+        // A value made for another Windows user cannot be read here, so it goes out empty.
+        for (const auto & field : sealed.items()) {
+            try { result[field.key()] = open_secret(field.value().get<std::string>()); }
+            catch (const std::exception &) { result[field.key()] = ""; }
+        }
+        return result;
+    };
+    for (const auto & server : state->servers) {
+        const json & config = server->config;
+        json row = json::object();
+        if (config.value("kind", std::string()) == "http") {
+            row["url"] = config.value("url", std::string());
+            row["headers"] = opened(config.value("headers", json::object()));
+        } else {
+            const auto command = split_command(config.value("command", std::string()));
+            if (command.empty()) continue;
+            row["command"] = command[0];
+            row["args"] = json(std::vector<std::string>(command.begin() + 1, command.end()));
+            if (!config.value("directory", std::string()).empty()) row["cwd"] = config["directory"];
+            row["env"] = opened(config.value("environment", json::object()));
+        }
+        servers[config.value("name", std::string())] = row;
+    }
+    return {{"mcpServers", servers}};
+}
+
 json mcp_hub::test(const json & input, const mcp_client::cancel_check & cancelled) {
     json saved = nullptr;
     if (!text_or(input, "id").empty()) {

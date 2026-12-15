@@ -13,6 +13,8 @@ export interface OpenOptions {
 	locale?: 'he' | 'en';
 	// Topics of the live state to set before the page opens, such as {status: {...}}.
 	live?: Record<string, unknown>;
+	// "new": the first-run wizard never ran, so it opens by itself on an empty library. Else it is done, as for a returning user.
+	onboarding?: 'done' | 'new';
 }
 
 // Opens a screen of the app with the chosen display settings already stored in the manager, as a returning user would have them.
@@ -20,7 +22,7 @@ export async function openApp(page: Page, route: string, options: OpenOptions = 
 	await page.request.post('/api/test/reset');
 	if (options.locale && options.locale !== 'he') await page.request.post('/api/application', { data: { locale: options.locale, revision: 1 } });
 	const values = { theme: options.theme ?? 'light', level: options.level ?? 'basic' };
-	await page.request.post('/api/ui-preferences', { data: { values } });
+	await page.request.post('/api/ui-preferences', { data: { values: { ...values, onboarding: options.onboarding === 'new' ? null : 'done' } } });
 	if (options.live) await page.request.post('/api/test/live', { data: options.live });
 	// The browser copy paints the first frame. Seed it once per tab, so a reload keeps what the test chose in the page.
 	await page.addInitScript((value) => {

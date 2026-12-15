@@ -343,14 +343,14 @@ test.describe('model page', () => {
 });
 
 test.describe('settings: models and storage', () => {
-	test('the settings open on Appearance, and a later topic says when it comes', async ({ page }) => {
+	test('the settings open on Appearance, and every topic has its settings', async ({ page }) => {
 		await openApp(page, 'settings');
 		await expect(page.getByRole('link', { name: 'מראה' })).toHaveAttribute('aria-current', 'page');
 		await expect(page.locator('h2')).toHaveText('מראה');
-		// The layout of the chat works here already; the rest of this topic, and the topics of wave UI-7, say when they come.
-		await expect(page.locator('.spanel-inner .callout')).toContainText('UI-7');
+		await expect(page.getByText('גודל הטקסט בשיחה')).toBeVisible();
 		await page.getByRole('link', { name: 'כללי' }).click();
-		await expect(page.getByText('נבנות בגל UI-7')).toBeVisible();
+		await expect(page.locator('h2')).toHaveText('כללי');
+		await expect(page.getByText('רמת פירוט', { exact: true })).toBeVisible();
 		await page.getByRole('link', { name: 'מודלים ואחסון' }).click();
 		await expect(page).toHaveURL(/#\/settings\/storage$/);
 		await expect(page.getByRole('link', { name: 'מודלים ואחסון' })).toHaveAttribute('aria-current', 'page');

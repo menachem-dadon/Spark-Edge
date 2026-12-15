@@ -246,8 +246,21 @@
 		</SettingRow>
 	</SettingGroup>
 
+	<!-- Compaction comes in wave UI-11: the rows show the approved layout, and stay off until then. -->
 	<SettingGroup title={i18n.t('cs.long')}>
-		<div class="callout info soon-note"><Icon name="clock" /><div class="grow">{i18n.t('cs.longSoon')}</div></div>
+		<div class="callout info soon-note" data-soon="UI-11"><Icon name="clock" /><div class="grow">{i18n.t('cs.longSoon')}</div></div>
+		<SettingRow icon="layers" title={i18n.t('cs.compact')} description={i18n.t('cs.compactDesc')}>
+			{#snippet control(ids)}<Switch disabled checked aria-labelledby={ids.titleId} aria-describedby={ids.descId} />{/snippet}
+		</SettingRow>
+		<SettingRow icon="gauge" min="advanced" title={i18n.t('cs.compactAt')} description={i18n.t('cs.compactAtDesc')}>
+			{#snippet control(ids)}<TextField variant="num" disabled value="80" aria-labelledby={ids.titleId} aria-describedby={ids.descId} /><span class="muted">%</span>{/snippet}
+		</SettingRow>
+		<SettingRow icon="pin" min="developer" title={i18n.t('cs.compactKeep')} description={i18n.t('cs.compactKeepDesc')}>
+			{#snippet control(ids)}<TextField variant="num" disabled value="10" aria-labelledby={ids.titleId} aria-describedby={ids.descId} />{/snippet}
+		</SettingRow>
+		<SettingRow icon="code" min="developer" layout="stack" title={i18n.t('cs.compactPrompt')} description={i18n.t('cs.compactPromptDesc')}>
+			{#snippet control(ids)}<TextArea mono disabled aria-labelledby={ids.titleId} aria-describedby={ids.descId} placeholder={i18n.t('cs.compactPromptBuiltIn')} />{/snippet}
+		</SettingRow>
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('cs.titles')}>

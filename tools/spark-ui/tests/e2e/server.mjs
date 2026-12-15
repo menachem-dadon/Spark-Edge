@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createAgents } from './agents-server.mjs';
 import { createChat } from './chat-server.mjs';
 import { createModels } from './models-server.mjs';
+import { createSettings, freshApplication } from './settings-server.mjs';
 import { createTools } from './tools-server.mjs';
 
 const root = resolve(fileURLToPath(new URL('../../dist', import.meta.url)));
@@ -74,9 +75,21 @@ const tools = createTools({
 // Wave UI-6: the agent connections, the access keys, the list of requests and the logs.
 const agents = createAgents({ port, live: () => live, publish: (topic) => publish(topic), config: () => models.config() });
 
+// Wave UI-7: the application settings, the hardware, the engines, updates, the settings file and the reset.
+const settings = createSettings({
+	application: () => application,
+	setApplication: (value) => (application = value),
+	ui: () => ui,
+	setUi: (value) => (ui = value),
+	library: () => live.library?.models ?? [],
+	busy: () => busy,
+	publish: (topic) => publish(topic)
+});
+
 function reset() {
-	application = { revision: 1, locale: 'he' };
+	application = freshApplication();
 	ui = { revision: 1, values: {} };
+	settings.reset();
 	live = freshLive();
 	models.reset();
 	chat.reset();
@@ -162,6 +175,10 @@ reset();
 createServer(async (req, res) => {
 	const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
 	const route = `${req.method} ${url.pathname}`;
+	if (/^\/api\/(application|hardware|engines|updates|about|settings|test\/settings)(\/|$)/.test(url.pathname) && route !== 'GET /api/application') {
+		const answer = await settings.handle(req.method, url, req.method === 'GET' ? {} : ((await readBody(req)) ?? {}));
+		if (answer) return send(res, answer[0], answer[1]);
+	}
 	if (/^\/(api\/conversations|api\/attachments|api\/test\/chat|v1\/|props$)/.test(url.pathname)) {
 		const body = req.method === 'GET' || req.method === 'DELETE' ? {} : route === 'POST /api/attachments' ? await readRaw(req) : await readBody(req);
 		const answer = await chat.handle(req.method, url, body, req, res);
@@ -191,14 +208,6 @@ createServer(async (req, res) => {
 			return openStream(req, res);
 		case 'GET /api/application':
 			return send(res, 200, application);
-		case 'POST /api/application': {
-			const patch = await readBody(req);
-			if (patch?.revision !== application.revision) return send(res, 409, { error: 'The settings changed in another window.' });
-			if (patch.locale !== 'he' && patch.locale !== 'en') return send(res, 400, { error: 'Unknown locale.' });
-			application = { revision: application.revision + 1, locale: patch.locale };
-			publish('application');
-			return send(res, 200, application);
-		}
 		case 'GET /api/ui-preferences':
 			return send(res, 200, ui);
 		case 'POST /api/ui-preferences': {

@@ -138,6 +138,23 @@ export function createModels({ live, publish }) {
 		}
 	};
 
+	// The repositories the first-run wizard offers (src/lib/features/onboarding/picks.ts). Only the catalog route knows them,
+	// so the search results of the other tests stay the same.
+	function wizardCatalog(repo, stem, sizes, { moe = false, vision = false } = {}) {
+		const files = Object.entries(sizes).map(([quant, gb]) => ({ name: `${stem}-${quant}.gguf`, url: `https://huggingface.co/${repo}/resolve/main/${stem}-${quant}.gguf`, size_bytes: gb * GB, parts: 1, quant, sha256: '' }));
+		const projectors = vision ? [{ name: 'mmproj-F16.gguf', url: `https://huggingface.co/${repo}/resolve/main/mmproj-F16.gguf`, size_bytes: 854 * MB }] : [];
+		return { repo, revision: 'main', gated: false, downloads: 1000, likes: 10, pipeline_tag: vision ? 'image-text-to-text' : 'text-generation', architecture: '', params: 0, context_length: 32768, supports_tools: true, supports_vision: vision, moe, active_params: null, model_card_url: `https://huggingface.co/${repo}`, files, projectors };
+	}
+	const wizardCatalogs = Object.fromEntries(
+		[
+			wizardCatalog('unsloth/Qwen3-1.7B-GGUF', 'Qwen3-1.7B', { Q4_K_M: 1.1, Q8_0: 1.8 }),
+			wizardCatalog('unsloth/Qwen3-4B-Instruct-2507-GGUF', 'Qwen3-4B-Instruct-2507', { Q4_K_M: 2.5, Q8_0: 4.3 }),
+			wizardCatalog('unsloth/gemma-3-12b-it-GGUF', 'gemma-3-12b-it', { Q4_K_M: 7.3, Q8_0: 12.5 }, { vision: true }),
+			wizardCatalog('unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF', 'Qwen3-30B-A3B-Instruct-2507', { Q4_K_M: 18.6, Q8_0: 32.5 }, { moe: true }),
+			wizardCatalog('unsloth/gpt-oss-120b-GGUF', 'gpt-oss-120b', { Q4_K_M: 62.8 }, { moe: true })
+		].map((item) => [item.repo, item])
+	);
+
 	const off = () => ({ error: 'Hugging Face is turned off. Turn it on in Settings, Models and storage.' });
 
 	// Returns [status, body] for a models route, or undefined when the route is not one of them.
@@ -241,7 +258,7 @@ export function createModels({ live, publish }) {
 			}
 			case 'GET /api/downloads/catalog':
 				if (!downloadSettings.huggingface) return [400, off()];
-				return catalogs[param('repo')] ? [200, catalogs[param('repo')]] : [400, { error: 'The repository was not found.' }];
+				return catalogs[param('repo')] || wizardCatalogs[param('repo')] ? [200, catalogs[param('repo')] ?? wizardCatalogs[param('repo')]] : [400, { error: 'The repository was not found.' }];
 			case 'GET /api/downloads/settings':
 				return [200, downloadSettings];
 			case 'POST /api/downloads/settings':

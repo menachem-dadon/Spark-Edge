@@ -30,9 +30,6 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'notFound.body': 'This address does not lead to any Spark Edge screen.',
 	'notFound.back': 'Back to chats',
 
-	'placeholder.legacy': 'Until then, everything is available in the current Spark Edge interface.',
-	'placeholder.openLegacy': 'Open the current interface',
-
 	'palette.open': 'Search and commands',
 	'palette.openLabel': 'Search and commands (Ctrl+K)',
 	'palette.placeholder': 'What do you want to do? Search chats, models, settings and actions',

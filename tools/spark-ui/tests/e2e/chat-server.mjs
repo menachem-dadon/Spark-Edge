@@ -191,6 +191,15 @@ export function createChat({ publish }) {
 		}
 		if (route === 'GET /api/test/chat') return [200, { requests, conversations: [...conversations.values()], trash: [...trash.values()], files: files.size }];
 		if (route === 'GET /api/conversations') return [200, list(url.searchParams.get('q') ?? '', url.searchParams.get('trash') === '1')];
+		// Settings > Privacy and data: every conversation, its files and the recycle bin go away at once.
+		if (route === 'POST /api/conversations/delete-all') {
+			if (body?.confirm !== 'delete-all') return [400, { error: 'Send confirm: delete-all to delete every conversation.' }];
+			conversations.clear();
+			trash.clear();
+			files.clear();
+			changed();
+			return [200, { ok: true }];
+		}
 		if (route === 'POST /api/conversations') {
 			const [status, conversation] = clean(body);
 			if (status !== 200) return [status, { error: conversation }];

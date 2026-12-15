@@ -7,6 +7,8 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
 	import { initialOf, isLoaded, libraryFit, runtimeStatus, speedOf, type Fit } from '$lib/features/models/model-info';
+	import { fileNameOf, groupByFamily, nameTags } from '$lib/features/models/model-names';
+	import { readAppearance } from '$lib/state/appearance';
 	import { formatNumber } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -33,6 +35,15 @@
 		const models = (live.library?.models ?? []).filter((model) => !model.draft_only && (model.available || model.id === current));
 		const rank = (model: LibraryModel) => (isLoaded(runtimeStatus(live.models, model.id)) ? 0 : runtimeStatus(live.models, model.id) === 'loading' ? 1 : model.favorite ? 2 : 3);
 		return [...models].sort((a, b) => rank(a) - rank(b) || a.display_name.localeCompare(b.display_name));
+	});
+	const names = $derived(readAppearance(live.ui?.values.appearance).names);
+	const groups = $derived(names.family ? groupByFamily(choices) : [{ family: '', models: choices }]);
+	const nameOf = (model: LibraryModel) => (names.fullName ? fileNameOf(model.path) : model.display_name);
+	// On the button: the quantization, and MTP when the model guesses ahead (speculative decoding).
+	const chipTags = $derived.by(() => {
+		if (!entry || !names.quantOnPicker) return [];
+		const tags = nameTags(entry, nameOf(entry));
+		return [tags.quant, tags.speculative ? 'MTP' : ''].filter(Boolean);
 	});
 	const fitText: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
 	const fitClass: Record<Fit, string> = { ok: 'fit-ok', tight: 'fit-tight', ssd: 'fit-ssd', slow: 'fit-tight' };
@@ -64,18 +75,23 @@
 	{#snippet trigger({ props })}
 		<button {...props} class={['model-chip', large && 'lg']} title={i18n.t('chat.modelChip')}>
 			{#if current}<span class={['live-dot', isLoaded(status) ? '' : status === 'loading' ? 'busy' : 'off']}></span>{/if}
-			<bdi>{entry?.display_name ?? (current || i18n.t('chat.noModel'))}</bdi><Icon name="down" />
+			<bdi>{entry ? nameOf(entry) : current || i18n.t('chat.noModel')}</bdi>{#each chipTags as tag (tag)}<span class="chip-tag">{tag}</span>{/each}<Icon name="down" />
 		</button>
 	{/snippet}
 	{#if choices.length === 0}
 		<p class="none">{i18n.t('chat.noModels')}</p>
 	{/if}
-	{#each choices as model (model.id)}
+	{#each groups as group (group.family + group.models[0]?.id)}
+	{#if group.family && group.models.length > 1}<div class="family" aria-hidden="true"><bdi>{group.family}</bdi></div>{/if}
+	{#each group.models as model (model.id)}
 		{@const state = runtimeStatus(live.models, model.id)}
 		{@const fit = fitLabel(model)}
+		{@const tags = nameTags(model, nameOf(model))}
 		<button class="menu-item" aria-pressed={model.id === current} data-model={model.id} onclick={() => void choose(model)}>
 			<span class={['hex-tile', isLoaded(state) && 'live']} aria-hidden="true">{initialOf(model.display_name)}</span>
-			<span><span class="nm"><bdi>{model.display_name}</bdi></span><br /><span class={['fit-label', fit.css]}>{fit.text}</span></span>
+			<span
+				><span class="nm"><bdi>{nameOf(model)}</bdi></span>{#if names.quant && tags.quant}<span class="tag-in">{tags.quant}</span>{/if}{#if names.org && tags.org}<span class="tag-in">{tags.org}</span>{/if}<br /><span class={['fit-label', fit.css]}>{fit.text}</span></span
+			>
 			{#if model.missing}
 				<span class="pill pill-miss">{i18n.t('model.statusMissing')}</span>
 			{:else if isLoaded(state)}
@@ -86,6 +102,7 @@
 				<span class="pill pill-off">{i18n.t('model.statusOff')}</span>
 			{/if}
 		</button>
+	{/each}
 	{/each}
 	<button class="menu-act" onclick={() => toast.show(i18n.t('cmd.soonToast', { name: i18n.t('chat.compare'), wave: 'UI-11' }))}
 		><Icon name="columns" />{i18n.t('chat.compareFromMenu')}<span class="soon">{i18n.t('chat.soon')}</span></button
@@ -108,6 +125,9 @@
 	.menu-item .hex-tile { width: 28px; height: 31px; font-size: 12px; }
 	.menu-item .nm { font-weight: 600; font-size: 13.5px; }
 	.menu-item .fit-label { font-weight: 500; }
+	.tag-in, .chip-tag { margin-inline-start: 6px; font: 500 11px/1 var(--font-mono); color: var(--text-2); direction: ltr; }
+	.chip-tag { margin-inline-start: 0; flex: none; }
+	.family { margin: 6px 10px 2px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
 	.menu-act { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 9px; font-size: 13px; text-align: start; color: var(--text); }
 	.menu-act:hover, .menu-act:focus-visible { background: var(--fill-hover); }
 	.menu-act :global(svg.i) { width: 16px; height: 16px; color: var(--accent); }

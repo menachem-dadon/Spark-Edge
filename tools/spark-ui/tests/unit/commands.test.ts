@@ -22,6 +22,7 @@ function context(level: Level, extra: Partial<CommandContext> = {}): CommandCont
 		downloadDiagnostics: vi.fn(),
 		restartServer: vi.fn(),
 		reloadModel: vi.fn(),
+		openOnboarding: vi.fn(),
 		soon: vi.fn(),
 		...extra
 	};

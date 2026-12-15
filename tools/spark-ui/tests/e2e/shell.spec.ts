@@ -68,10 +68,10 @@ test.describe('navigation rail', () => {
 		await expect(rail(page).getByRole('link', { name: 'הגדרות' })).toHaveAttribute('aria-current', 'page');
 	});
 
-	test('a settings topic of a later wave says when it comes and links to the current interface', async ({ page }) => {
-		await openApp(page, 'settings/engine', { level: 'advanced' });
-		await expect(page.getByText(/נבנות בגל UI-7 של הממשק החדש/)).toBeVisible();
-		await expect(page.getByRole('link', { name: 'פתיחת הממשק הרגיל' })).toHaveAttribute('href', '/');
+	test('a settings topic of a later wave shows its settings off and says when they come', async ({ page }) => {
+		await openApp(page, 'settings/voice', { level: 'advanced' });
+		await expect(page.locator('[data-soon="UI-11"]')).toContainText('מגיעים בגל UI-11');
+		await expect(page.getByRole('switch', { name: 'הגברת דיבור שקט' })).toBeDisabled();
 	});
 
 	test('an unknown address shows a clear message', async ({ page }) => {
@@ -333,7 +333,8 @@ test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
 		test(`every area at the advanced level, ${theme} theme`, async ({ page }) => {
 			await openApp(page, 'chat', { level: 'advanced', theme, live: loadedMoe({ generating: true }) });
 			for (const route of routes) {
-				await page.goto(`/next/#/${route}`);
+				// A click, as a person moves: a new address typed in the test can reload the page while axe runs.
+				await page.locator(`.rail [data-area="${route}"]`).click();
 				await expect(page.locator(`.rail [data-area="${route}"]`)).toHaveAttribute('aria-current', 'page');
 				const problems = await axe(page);
 				expect(problems, route).toEqual([]);

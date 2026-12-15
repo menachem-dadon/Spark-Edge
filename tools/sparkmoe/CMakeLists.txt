@@ -19,7 +19,7 @@ target_include_directories(${TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/common)
 target_include_directories(${TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/vendor/cpp-httplib)
 target_include_directories(${TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/vendor)
 target_link_libraries(${TARGET} PRIVATE cpp-httplib llama-common llama-ui spark-ui vendor::hash)
-target_sources(${TARGET} PRIVATE model-library.cpp access-keys.cpp request-log.cpp zip-store.cpp http-facade.cpp event-hub.cpp api-errors.cpp desktop-window.cpp connections.cpp downloads.cpp engine-packages.cpp memory-measure.cpp conversations.cpp secrets.cpp child-process.cpp mcp-client.cpp mcp-hub.cpp tool-center.cpp)
+target_sources(${TARGET} PRIVATE model-library.cpp access-keys.cpp request-log.cpp zip-store.cpp http-facade.cpp event-hub.cpp api-errors.cpp desktop-window.cpp connections.cpp downloads.cpp engine-packages.cpp memory-measure.cpp conversations.cpp secrets.cpp child-process.cpp mcp-client.cpp mcp-hub.cpp tool-center.cpp hardware.cpp)
 
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/errors.json" SPARKMOE_ERRORS_JSON)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/errors.json")
@@ -117,7 +117,7 @@ if (WIN32 AND EXISTS ${SPARKMOE_ICON_FILE})
 endif()
 
 if (WIN32)
-    target_link_libraries(${TARGET} PRIVATE shell32 ole32 advapi32 winhttp crypt32 iphlpapi ws2_32)
+    target_link_libraries(${TARGET} PRIVATE shell32 ole32 advapi32 winhttp crypt32 iphlpapi ws2_32 dxgi)
 endif()
 
 if (LLAMA_TOOLS_INSTALL)

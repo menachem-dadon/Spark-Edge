@@ -117,6 +117,25 @@ json clean(const json & input) {
     return result;
 }
 
+std::string base64(const std::string & bytes) {
+    static const char digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string result;
+    result.reserve((bytes.size() + 2) / 3 * 4);
+    size_t i = 0;
+    for (; i + 2 < bytes.size(); i += 3) {
+        const uint32_t value = (uint8_t(bytes[i]) << 16) | (uint8_t(bytes[i + 1]) << 8) | uint8_t(bytes[i + 2]);
+        for (int shift = 18; shift >= 0; shift -= 6) result.push_back(digits[(value >> shift) & 63]);
+    }
+    if (i < bytes.size()) {
+        const uint32_t value = (uint8_t(bytes[i]) << 16) | (i + 1 < bytes.size() ? uint8_t(bytes[i + 1]) << 8 : 0);
+        result.push_back(digits[(value >> 18) & 63]);
+        result.push_back(digits[(value >> 12) & 63]);
+        result.push_back(i + 1 < bytes.size() ? digits[(value >> 6) & 63] : '=');
+        result.push_back('=');
+    }
+    return result;
+}
+
 // The attachment ids that the messages of a conversation use.
 std::set<std::string> attachments_of(const json & conversation) {
     std::set<std::string> result;
@@ -382,6 +401,68 @@ conversation_store::attachment conversation_store::read_attachment(const std::st
     if (!fs::exists(meta_path) || !fs::exists(state->files / id)) throw conversation_error(404, "The file was not found.");
     const auto meta = json::parse(read_file(meta_path));
     return {meta.value("name", id), meta.value("mime", std::string("application/octet-stream")), read_file(state->files / id)};
+}
+
+size_t conversation_store::backup(const fs::path & target) const {
+    std::vector<std::string> ids;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        for (const auto & item : state->summaries) ids.push_back(item.first);
+    }
+    std::ofstream output(target, std::ios::binary | std::ios::trunc);
+    if (!output) throw conversation_error(500, "The backup file cannot be written.");
+    const auto line = [&](const json & value) { output << value.dump(-1, ' ', false, json::error_handler_t::replace) << '\n'; };
+    line({{"type", "spark-edge-conversations"}, {"version", 1}});
+    std::set<std::string> written;
+    size_t count = 0;
+    for (const auto & id : ids) {
+        json conversation;
+        try {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            conversation = state->load(id, false);
+        } catch (const std::exception &) {
+            continue; // deleted since the list was read, or damaged
+        }
+        for (const auto & message : conversation.value("messages", json::array())) {
+            for (const auto & extra : message.value("extra", json::array())) {
+                if (!extra.is_object()) continue;
+                std::vector<std::string> files;
+                if (extra.contains("attachment") && extra["attachment"].is_string()) files.push_back(extra["attachment"].get<std::string>());
+                for (const auto & page : extra.value("pages", json::array())) if (page.is_string()) files.push_back(page.get<std::string>());
+                for (const auto & file : files) {
+                    if (!written.insert(file).second) continue;
+                    try {
+                        const auto stored = read_attachment(file);
+                        const auto name = extra.contains("name") && extra["name"].is_string() ? extra["name"].get<std::string>() : stored.name;
+                        line({{"type", "file"}, {"id", file}, {"name", name}, {"data", "data:" + stored.mime + ";base64," + base64(stored.bytes)}});
+                    } catch (const std::exception &) {
+                        // A missing file: the import counts it as missing.
+                    }
+                }
+            }
+        }
+        conversation.erase("revision");
+        conversation.erase("deleted_at");
+        line({{"type", "conversation"}, {"conversation", conversation}});
+        ++count;
+    }
+    output.flush();
+    if (!output) throw conversation_error(500, "Writing the backup failed. The drive may be full.");
+    return count;
+}
+
+void conversation_store::remove_all() {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    for (const auto & folder : {state->live, state->trash, state->files}) {
+        std::error_code error;
+        for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+            std::error_code ignored;
+            if (it->is_regular_file(ignored)) fs::remove(it->path(), ignored);
+        }
+    }
+    state->summaries.clear();
+    state->trashed.clear();
+    ++state->revision;
 }
 
 int64_t conversation_store::revision() const {

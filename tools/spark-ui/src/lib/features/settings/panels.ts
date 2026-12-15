@@ -11,19 +11,31 @@ export interface SettingsTopic {
 }
 
 export const settingPanels: readonly SettingsTopic[] = [
-	{ id: 'general', label: 'settings.general', keywords: ['cmd.level'] },
-	{ id: 'appearance', label: 'settings.appearance', keywords: ['cmd.appearanceHint'] },
+	{
+		id: 'general',
+		label: 'settings.general',
+		keywords: ['cmd.level', 'general.language', 'general.level', 'general.startup', 'general.background', 'general.defaultModel', 'general.battery', 'general.onboarding']
+	},
+	{
+		id: 'appearance',
+		label: 'settings.appearance',
+		keywords: ['cmd.appearanceHint', 'ap.themeRow', 'ap.mica', 'ap.scale', 'ap.width', 'ap.motion', 'ap.sidebar', 'ap.tabs', 'ap.names', 'ap.css']
+	},
 	{ id: 'chat', label: 'settings.chat', keywords: ['cmd.chatSettingsHint'] },
-	{ id: 'voice', label: 'settings.voice', keywords: ['cmd.voiceHint'] },
+	{ id: 'voice', label: 'settings.voice', keywords: ['cmd.voiceHint', 'voice.microphone', 'voice.model'] },
 	{
 		id: 'storage',
 		label: 'settings.storage',
 		keywords: ['storage.folders', 'storage.downloadFolder', 'storage.verify', 'storage.huggingface', 'storage.account', 'storage.diskCache', 'storage.diskCacheMax']
 	},
-	{ id: 'engine', label: 'settings.engine', keywords: [] },
-	{ id: 'privacy', label: 'settings.privacy', keywords: ['cmd.privacyHint', 'data.transfer', 'data.transferDesc'] },
-	{ id: 'keys', label: 'settings.keys', keywords: [] },
-	{ id: 'about', label: 'settings.about', keywords: [] }
+	{ id: 'engine', label: 'settings.engine', keywords: ['engine.hardware', 'engine.measure', 'engine.engines', 'engine.default', 'engine.version', 'engine.priority', 'engine.reserve'] },
+	{
+		id: 'privacy',
+		label: 'settings.privacy',
+		keywords: ['cmd.privacyHint', 'data.transfer', 'data.transferDesc', 'data.backup', 'data.bin', 'data.old', 'data.settingsTransfer', 'data.retention', 'data.logContent', 'data.updates', 'data.deleteAll', 'data.reset']
+	},
+	{ id: 'keys', label: 'settings.keys', keywords: ['keys.palette', 'keys.newChat', 'keys.regenerate', 'keys.copyLast'] },
+	{ id: 'about', label: 'settings.about', keywords: ['about.version', 'about.check', 'about.licenses'] }
 ];
 
 // The topic of a route, such as #/settings/storage. Without one, the screen opens on Appearance as in the prototype.

@@ -14,6 +14,7 @@
 #include "downloads.h"
 #include "engine-packages.h"
 #include "event-hub.h"
+#include "hardware.h"
 #include "memory-measure.h"
 #include "request-log.h"
 #include "ui.h"
@@ -39,6 +40,9 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <random>
+#include <regex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -194,6 +198,13 @@ struct model_profile {
 // Settings saved before this revision can hold old defaults (migrate_defaults lists them).
 constexpr int defaults_revision = 4;
 
+// The application settings of a new installation.
+json default_application() {
+    return {{"background_mode", false}, {"launch_at_login", false}, {"default_model", ""}, {"last_loaded_model", ""}, {"locale", "he"}, {"keepalive_seconds", 30},
+        {"power_saving_on_battery", false}, {"process_priority", "normal"}, {"memory_reserve_mib", 0}, {"backup_enabled", false}, {"backup_directory", ""},
+        {"log_retention_days", 7}, {"log_content", false}, {"update_check", true}};
+}
+
 struct app_state {
     std::mutex mutex;
     std::mutex log_mutex;
@@ -205,7 +216,17 @@ struct app_state {
     std::map<std::string, model_profile> applied_profiles;
     std::map<std::string, uint64_t> profile_revisions;
     json library = json::array();
-    json application = {{"background_mode", false}, {"launch_at_login", false}, {"default_model", ""}, {"last_loaded_model", ""}, {"locale", "he"}, {"keepalive_seconds", 30}, {"power_saving_on_battery", false}};
+    json application = default_application();
+    // What the background jobs did: the last backup and the last check for a new version. Saved, but not settings, so they do not change the revision.
+    json maintenance = {{"backup", {{"last_ms", 0}, {"file", ""}, {"error", ""}, {"running", false}}},
+        {"update", {{"checked_ms", 0}, {"current", SPARKMOE_VERSION}, {"latest", ""}, {"available", false}, {"url", ""}, {"error", ""}}}};
+    // The measured read speed of each drive, by its root such as "C:\\".
+    json drive_speeds = json::object();
+    std::mutex measure_mutex;
+    // A settings file that the user chose to import, until they apply it.
+    json pending_import;
+    std::string pending_import_token;
+    int64_t pending_import_ms = 0;
     std::unique_ptr<sparkmoe::memory_measurements> measurements;
     std::unordered_set<std::string> loaded_models;
     json last_model_status = json::array();
@@ -229,6 +250,8 @@ struct app_state {
     sparkmoe::activity_history activity;
     // Sends the live list of requests to the open windows. Set by run_manager.
     std::function<void()> requests_changed;
+    // Wakes the background jobs (backup, update check, old logs) after their settings changed. Set by run_manager.
+    std::function<void()> maintenance_wakeup;
     std::function<void()> open_ui;
     std::function<void()> open_main_ui;
     std::function<void()> open_next_ui;
@@ -969,6 +992,8 @@ void save_config_locked(app_state & state) {
         {"removed_paths", state.removed_paths},
         {"application", state.application},
         {"ui", state.ui},
+        {"maintenance", state.maintenance},
+        {"drive_speeds", state.drive_speeds},
     };
     sparkmoe::atomic_write(state.config_path, root.dump(2) + '\n');
 }
@@ -1039,6 +1064,14 @@ void load_config(app_state & state) {
     state.application.update(root.value("application", json::object()));
     const json saved_ui = root.value("ui", json::object());
     state.ui = saved_ui.is_object() ? saved_ui : json::object();
+    const json saved_maintenance = root.value("maintenance", json::object());
+    for (const char * key : {"backup", "update"}) {
+        if (saved_maintenance.contains(key) && saved_maintenance[key].is_object()) state.maintenance[key].update(saved_maintenance[key]);
+    }
+    state.maintenance["backup"]["running"] = false;
+    state.maintenance["update"]["current"] = SPARKMOE_VERSION;
+    const json saved_speeds = root.value("drive_speeds", json::object());
+    if (saved_speeds.is_object()) state.drive_speeds = saved_speeds;
     state.background_mode = state.application.value("background_mode", false);
     state.hebrew = state.application.value("locale", "he") == std::string("he");
     state.keepalive_seconds = state.application.value("keepalive_seconds", 30);
@@ -1092,13 +1125,20 @@ json recommendation_json() {
     };
 }
 
-void configure_initial_recommendation(app_state & state) {
+// The model defaults of a new installation on this computer.
+model_profile recommended_default_profile() {
     const json recommendation = recommendation_json();
-    state.default_profile.cache = recommendation["cache_mib"].get<int>();
-    state.default_profile.io_threads = recommendation["io_threads"].get<int>();
-    state.default_profile.ctx_size = recommendation["ctx_size"].get<int>();
-    state.default_profile.batch_size = recommendation["batch_size"].get<int>();
-    state.default_profile.ubatch_size = recommendation["ubatch_size"].get<int>();
+    model_profile profile;
+    profile.cache = recommendation["cache_mib"].get<int>();
+    profile.io_threads = recommendation["io_threads"].get<int>();
+    profile.ctx_size = recommendation["ctx_size"].get<int>();
+    profile.batch_size = recommendation["batch_size"].get<int>();
+    profile.ubatch_size = recommendation["ubatch_size"].get<int>();
+    return profile;
+}
+
+void configure_initial_recommendation(app_state & state) {
+    state.default_profile = recommended_default_profile();
 }
 
 // llama-fit-params of the bundled engine. Engine packages share its llama.cpp version, so its CPU measurement holds for them.
@@ -1162,6 +1202,16 @@ bool measure_next_model(app_state & state) {
 
 json model_recommendation(const app_state & state, const std::string & id, const model_profile & profile);
 
+// The memory that a model plan leaves to Windows and other programs. 0 in the settings: an eighth of the memory, at least 1 GB.
+uint64_t automatic_reserve_mib(uint64_t total_mib) {
+    return std::max<uint64_t>(1024, total_mib / 8);
+}
+
+uint64_t windows_reserve_mib(const json & application, uint64_t total_mib) {
+    const int64_t chosen = application.value("memory_reserve_mib", int64_t(0));
+    return chosen > 0 ? static_cast<uint64_t>(chosen) : automatic_reserve_mib(total_mib);
+}
+
 // The memory that the background model takes when it loads with its plan. Other plans keep it free while the background model is not loaded.
 uint64_t background_reserve_mib(const app_state & state, const std::string & id) {
     const auto & helper = state.router.background_model;
@@ -1201,7 +1251,7 @@ json model_recommendation(const app_state & state, const std::string & id, const
     };
     const uint64_t total = result["total_ram_mib"].get<uint64_t>();
     const uint64_t available = result["available_ram_mib"].get<uint64_t>();
-    const uint64_t reserve = std::max<uint64_t>(1024, total / 8);
+    const uint64_t reserve = windows_reserve_mib(state.application, total);
     const uint64_t background_reserve = background_reserve_mib(state, id);
     const uint64_t budget = available > reserve + background_reserve ? available - reserve - background_reserve : 0;
     // Background requests are short: the background model gets a small context and no prompt cache.
@@ -1713,8 +1763,11 @@ void apply_power_policy(app_state & state) {
     throttling.StateMask = saving ? PROCESS_POWER_THROTTLING_EXECUTION_SPEED : 0;
     SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling));
     std::vector<DWORD> processes;
+    // "high" is above normal and not the high class of Windows: the model then gets more processor time than other programs, and the mouse and the windows still respond.
+    DWORD priority = NORMAL_PRIORITY_CLASS;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
+        if (state.application.value("process_priority", std::string("normal")) == "high") priority = ABOVE_NORMAL_PRIORITY_CLASS;
         if (!state.job) return;
         // the router and every model process it starts stay in its job
         std::vector<char> buffer(sizeof(JOBOBJECT_BASIC_PROCESS_ID_LIST) + 255 * sizeof(ULONG_PTR));
@@ -1726,9 +1779,11 @@ void apply_power_policy(app_state & state) {
         for (DWORD i = 0; i < list->NumberOfProcessIdsInList; ++i) processes.push_back(static_cast<DWORD>(list->ProcessIdList[i]));
     }
     for (const DWORD id : processes) {
-        HANDLE process = OpenProcess(PROCESS_SET_INFORMATION, FALSE, id);
+        HANDLE process = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
         if (!process) continue;
         SetProcessInformation(process, ProcessPowerThrottling, &throttling, sizeof(throttling));
+        // A model process that the router started since the last call begins at the normal priority.
+        if (GetPriorityClass(process) != priority) SetPriorityClass(process, priority);
         CloseHandle(process);
     }
 }
@@ -1775,7 +1830,8 @@ json status_json(app_state & state) {
     };
 }
 
-json browse_models_directory(const std::string & initial_directory, bool file = false, void * owner_window = nullptr, bool template_file = false) {
+json browse_models_directory(const std::string & initial_directory, bool file = false, void * owner_window = nullptr, bool template_file = false, bool settings_file = false,
+        bool backup_folder = false) {
 #if defined(_WIN32)
     const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     const bool uninitialize = SUCCEEDED(initialized);
@@ -1788,11 +1844,13 @@ json browse_models_directory(const std::string & initial_directory, bool file = 
     if (SUCCEEDED(result)) result = dialog->GetOptions(&options);
     if (SUCCEEDED(result)) result = dialog->SetOptions(options | (file ? FOS_FILEMUSTEXIST : FOS_PICKFOLDERS) | FOS_FORCEFILESYSTEM |
         FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT);
-    if (SUCCEEDED(result)) result = dialog->SetTitle(template_file ? L"Choose a chat template" : file ? L"Add model" : L"Add model folder");
+    if (SUCCEEDED(result)) result = dialog->SetTitle(settings_file ? L"Choose a settings file" : template_file ? L"Choose a chat template" : file ? L"Add model" :
+        backup_folder ? L"Choose a folder for the backups" : L"Add model folder");
     if (SUCCEEDED(result)) result = dialog->SetOkButtonLabel(L"Select");
     const COMDLG_FILTERSPEC filters[] = {{L"GGUF models", L"*.gguf"}};
     const COMDLG_FILTERSPEC template_filters[] = {{L"Chat templates", L"*.jinja;*.jinja2;*.txt"}};
-    if (SUCCEEDED(result) && file) result = dialog->SetFileTypes(1, template_file ? template_filters : filters);
+    const COMDLG_FILTERSPEC settings_filters[] = {{L"Spark Edge settings", L"*.json"}};
+    if (SUCCEEDED(result) && file) result = dialog->SetFileTypes(1, settings_file ? settings_filters : template_file ? template_filters : filters);
     if (SUCCEEDED(result) && !initial_directory.empty()) {
         IShellItem * initial_item = nullptr;
         const HRESULT folder_result = SHCreateItemFromParsingName(
@@ -2948,6 +3006,17 @@ json live_metrics(int port, const json & runtime, std::map<std::string, engine_s
     return {{"models", models}, {"memory", system_memory_json()}};
 }
 
+// The application settings, with what the background jobs did and the automatic values, for a window.
+json application_json_locked(const app_state & state) {
+    json result = state.application;
+    for (const char * key : {"engine_id", "previous_engine_id", "engine_choice"}) result.erase(key);
+    result["revision"] = state.revision;
+    result["memory_reserve_auto_mib"] = automatic_reserve_mib(recommendation_json()["total_ram_mib"].get<uint64_t>());
+    result["backup_status"] = state.maintenance["backup"];
+    result["update_status"] = state.maintenance["update"];
+    return result;
+}
+
 json ui_preferences_json_locked(const app_state & state) {
     return {{"revision", state.revision}, {"values", state.ui}};
 }
@@ -2980,9 +3049,7 @@ json publish_live_state(app_state & state, sparkmoe::event_hub & events, sparkmo
         std::lock_guard<std::mutex> lock(state.mutex);
         port = state.applied_router.port;
         events.publish("library", library_response_locked(state));
-        auto application = state.application;
-        application["revision"] = state.revision;
-        events.publish("application", application);
+        events.publish("application", application_json_locked(state));
         events.publish("ui", ui_preferences_json_locked(state));
     }
     events.publish("downloads", downloads.dispatch("list", json::object()));
@@ -3145,10 +3212,40 @@ std::optional<uint64_t> drive_bytes_read(int port, const std::string & model) {
     return body.value("bytes_read", uint64_t(0));
 }
 
+// Lines that the "message content in the log" setting adds. They never leave the computer in a diagnostics bundle.
+constexpr const char * content_log_marker = "Spark Edge: Content of ";
+
+std::string without_content_lines(const std::string & text) {
+    std::string result;
+    std::istringstream input(text);
+    std::string line;
+    while (std::getline(input, line)) {
+        if (line.find(content_log_marker) == std::string::npos) result += line + '\n';
+    }
+    return result;
+}
+
+// A random token in hexadecimal, for a step that the window confirms later.
+std::string random_hex(size_t bytes) {
+    std::random_device device;
+    std::ostringstream output;
+    for (size_t i = 0; i < bytes; ++i) output << std::hex << std::setw(2) << std::setfill('0') << (device() & 0xff);
+    return output.str();
+}
+
+// Text for one log line: line breaks become spaces, and long text ends with a mark.
+std::string single_line(const std::string & text, size_t limit) {
+    std::string result = text.substr(0, limit);
+    for (auto & c : result) if (c == '\r' || c == '\n') c = ' ';
+    if (text.size() > limit) result += " [cut]";
+    return result;
+}
+
 // Keeps the row of a request in the request list up to date, and writes one line about it to the session log.
 class request_follower : public sparkmoe::proxy_observer {
 public:
-    request_follower(app_state & state, std::unique_ptr<sparkmoe::request_log::tracker> row, std::string model) : state_(state), row_(std::move(row)), model_(std::move(model)) {}
+    request_follower(app_state & state, std::unique_ptr<sparkmoe::request_log::tracker> row, std::string model, bool content = false) :
+        state_(state), row_(std::move(row)), model_(std::move(model)), content_(content) {}
 
     // The request leaves the queue of the manager and goes to the engine.
     void admitted(int port) {
@@ -3163,12 +3260,16 @@ public:
     }
 
     void head(int status, bool events) override { row_->head(status, events); }
-    void data(const char * bytes, size_t size) override { row_->data(bytes, size); }
+    void data(const char * bytes, size_t size) override {
+        row_->data(bytes, size);
+        if (content_ && answer_.size() < content_limit) answer_.append(bytes, std::min(size, content_limit - answer_.size()));
+    }
     void refused(const sparkmoe::spark_error & error) override { row_->refused(error.code); }
     void finish(bool completed, bool cancelled) override {
         if (port_) if (const auto bytes = drive_bytes_read(port_, model_)) row_->drive_end(*bytes);
         row_->finish(completed, cancelled);
         append_log(state_, row_->summary());
+        if (content_) append_log(state_, "Content of the answer of " + model_ + ": " + single_line(answer_, content_limit));
         state_.requests_changed();
     }
 
@@ -3176,6 +3277,10 @@ private:
     app_state & state_;
     const std::unique_ptr<sparkmoe::request_log::tracker> row_;
     const std::string model_;
+    // The setting "message content in the log" was on when the request came. The diagnostics bundle leaves these lines out.
+    const bool content_;
+    static constexpr size_t content_limit = 8000;
+    std::string answer_;
     int port_ = 0; // set on the transfer thread, as every other call
 };
 
@@ -3254,8 +3359,280 @@ std::string diagnostics_bundle(app_state & state, const json & metrics) {
     const auto clean = [&](const std::string & text) { return sparkmoe::hide_folder(text, home, "%USERPROFILE%"); };
     const auto text = [](const json & value) { return value.dump(2, ' ', false, json::error_handler_t::replace) + '\n'; };
     std::vector<std::pair<std::string, std::string>> files = {{"diagnostics.json", clean(text(report))}, {"requests.json", clean(text(requests))}};
-    for (const auto & path : logs) files.emplace_back("logs/" + utf8_path(path.filename()), clean(file_tail(path, 2 * 1024 * 1024)));
+    for (const auto & path : logs) files.emplace_back("logs/" + utf8_path(path.filename()), clean(without_content_lines(file_tail(path, 2 * 1024 * 1024))));
     return sparkmoe::zip_store(files);
+}
+
+// The folder whose drive holds the models: the folder of the largest model in the library, or the first model folder.
+std::filesystem::path models_drive_folder_locked(const app_state & state) {
+    uint64_t largest = 0;
+    std::filesystem::path folder;
+    for (const auto & model : state.library) {
+        if (!model.contains("path") || !model["path"].is_string() || !model.value("available", true)) continue;
+        const uint64_t size = model.value("size_bytes", uint64_t(0));
+        if (folder.empty() || size > largest) {
+            largest = size;
+            folder = native_path(model["path"].get<std::string>()).parent_path();
+        }
+    }
+    if (!folder.empty()) return folder;
+    const auto folders = model_folders(state.router);
+    return folders.empty() ? state.data_directory / "models" : native_path(folders.front());
+}
+
+// The model file to read for the drive test: the largest one on this drive, at least 256 MB.
+std::filesystem::path test_model_file_locked(const app_state & state, const std::string & root) {
+    uint64_t largest = 0;
+    std::filesystem::path chosen;
+    const auto prefix = lowercase(root);
+    for (const auto & model : state.library) {
+        if (!model.contains("path") || !model["path"].is_string() || !model_files_present(model)) continue;
+        const auto path = native_path(model["path"].get<std::string>());
+        std::error_code error;
+        const uint64_t size = std::filesystem::file_size(path, error);
+        if (error || size < 256ull * 1024 * 1024 || size <= largest) continue;
+        if (!prefix.empty() && lowercase(utf8_path(path)).rfind(prefix, 0) != 0) continue;
+        largest = size;
+        chosen = path;
+    }
+    return chosen;
+}
+
+// The backend of an engine package id such as "vulkan-<commit>". The built-in engine is "cpu".
+std::string engine_backend(const std::string & id) {
+    return id.empty() ? "cpu" : id.substr(0, id.find('-'));
+}
+
+// True when this computer has a graphics card that the engine can use. CPU engines always fit.
+bool engine_fits(const std::string & backend, const json & gpus) {
+    if (backend == "cpu") return true;
+    for (const auto & gpu : gpus) {
+        const auto vendor = gpu.value("vendor", std::string());
+        if (backend == "vulkan") return true;
+        if (backend == "cuda" && vendor == "nvidia") return true;
+        if (backend == "hip" && vendor == "amd" && !gpu.value("integrated", true)) return true;
+        if (backend == "sycl" && vendor == "intel") return true;
+    }
+    return false;
+}
+
+// The engine that the automatic choice runs: the newest installed package that fits this computer, or the built-in engine.
+std::string automatic_engine(const json & installed, const json & gpus) {
+    for (const auto & engine : installed) {
+        if (engine_fits(engine.value("backend", std::string()), gpus)) return engine.value("id", std::string());
+    }
+    return "";
+}
+
+// The CPU variant of the built-in engine, from the release manifest next to the program. Empty in a build from source.
+std::string bundled_variant() {
+    try {
+        std::ifstream input(executable_directory() / "release-manifest.json", std::ios::binary);
+        if (!input) return "";
+        return json::parse(input).value("variant", std::string());
+    } catch (const std::exception &) {
+        return "";
+    }
+}
+
+json hardware_json(app_state & state) {
+    std::filesystem::path folder;
+    std::string engine;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        folder = models_drive_folder_locked(state);
+        engine = state.engine_id;
+    }
+    json result = sparkmoe::detect_hardware(folder);
+    result["drive"]["folder"] = utf8_path(folder);
+    std::lock_guard<std::mutex> lock(state.mutex);
+    const auto root = result["drive"].value("root", std::string());
+    result["drive"]["speed"] = !root.empty() && state.drive_speeds.contains(root) ? state.drive_speeds[root] : json(nullptr);
+    result["engine_backend"] = engine_backend(engine);
+    result["gpu_in_use"] = engine_backend(engine) != "cpu";
+    return result;
+}
+
+// A second drive test while one runs.
+struct measure_busy : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+// Reads the model drive for two seconds, past the file cache, and keeps the speed. A drive without a large model gets a test file that is deleted after.
+json measure_drive(app_state & state) {
+    std::unique_lock<std::mutex> busy(state.measure_mutex, std::try_to_lock);
+    if (!busy.owns_lock()) throw measure_busy("A drive test is already running.");
+    std::filesystem::path folder;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        folder = models_drive_folder_locked(state);
+    }
+    const json drive = sparkmoe::detect_drive(folder);
+    const auto root = drive.value("root", std::string());
+    std::filesystem::path file;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        file = test_model_file_locked(state, root);
+    }
+    std::string source = "model";
+    std::filesystem::path temporary;
+    if (file.empty()) {
+        constexpr uint64_t test_bytes = 256ull * 1024 * 1024;
+        if (drive.value("free_bytes", uint64_t(0)) < test_bytes + 4ull * 1024 * 1024 * 1024) throw std::runtime_error("The model drive is too full for a drive test.");
+        std::error_code error;
+        std::filesystem::create_directories(folder, error);
+        temporary = folder / ".spark-edge-drive-test.tmp";
+        try {
+            sparkmoe::write_test_file(temporary, test_bytes);
+        } catch (...) {
+            std::filesystem::remove(temporary, error);
+            throw;
+        }
+        file = temporary;
+        source = "test-file";
+    }
+    sparkmoe::read_speed speed;
+    try {
+        speed = sparkmoe::measure_read_speed(file, std::chrono::milliseconds(2000), 4ull * 1024 * 1024 * 1024);
+    } catch (...) {
+        std::error_code error;
+        if (!temporary.empty()) std::filesystem::remove(temporary, error);
+        throw;
+    }
+    std::error_code error;
+    if (!temporary.empty()) std::filesystem::remove(temporary, error);
+    const json result = {{"bytes_per_second", std::llround(speed.bytes_per_second)}, {"measured_ms", now_ms()}, {"source", source},
+        {"bytes", speed.bytes}, {"elapsed_ms", speed.elapsed_ms}};
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        state.drive_speeds[root.empty() ? utf8_path(folder) : root] = result;
+        save_config_locked(state);
+    }
+    append_log(state, "Drive test: " + std::to_string(std::llround(speed.bytes_per_second / 1e6)) + " MB/s on " + root + " (" + source + ")");
+    return hardware_json(state);
+}
+
+// A version such as 0.6.0-alpha, from a tag such as v0.6.0-alpha. A version without a suffix is newer than the same version with one.
+std::optional<std::tuple<int, int, int, bool, std::string>> parse_version(const std::string & text) {
+    static const std::regex pattern(R"((\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?)");
+    std::smatch match;
+    if (!std::regex_search(text, match, pattern)) return std::nullopt;
+    return std::make_tuple(std::stoi(match[1]), std::stoi(match[2]), std::stoi(match[3]), !match[4].matched, match[4].str());
+}
+
+// Asks GitHub for the releases of Spark Edge, and keeps whether one is newer than this version. Sends nothing about the user.
+json check_for_update(app_state & state) {
+    const auto current = parse_version(SPARKMOE_VERSION);
+    json update = {{"checked_ms", now_ms()}, {"current", SPARKMOE_VERSION}, {"latest", ""}, {"available", false}, {"url", ""}, {"error", ""}};
+    try {
+        // A pre-release user also hears about newer pre-releases.
+        const bool prerelease = current && !std::get<3>(*current);
+        std::optional<std::tuple<int, int, int, bool, std::string>> best;
+        for (const auto & release : sparkmoe::app_releases(prerelease)) {
+            const auto version = parse_version(release.value("tag", std::string()));
+            if (!version || (best && *version <= *best)) continue;
+            best = version;
+            update["latest"] = release.value("tag", std::string());
+            update["url"] = release.value("url", std::string());
+        }
+        update["available"] = best && current && *best > *current;
+    } catch (const std::exception & error) {
+        update["error"] = error.what();
+    }
+    std::lock_guard<std::mutex> lock(state.mutex);
+    state.maintenance["update"] = update;
+    save_config_locked(state);
+    return update;
+}
+
+// Deletes session logs older than the chosen number of days. The running session stays.
+void remove_old_logs(app_state & state) {
+    int days;
+    std::string current;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        days = state.application.value("log_retention_days", 7);
+        current = state.log_session;
+    }
+    const auto limit = std::filesystem::file_time_type::clock::now() - std::chrono::hours(24 * std::max(1, days));
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(state.logs_directory, error), end; !error && it != end; it.increment(error)) {
+        const auto name = utf8_path(it->path().filename());
+        if (name == current || name.rfind("session-", 0) != 0 || lowercase(utf8_path(it->path().extension())) != ".log") continue;
+        std::error_code time_error;
+        const auto written = std::filesystem::last_write_time(it->path(), time_error);
+        if (!time_error && written < limit) std::filesystem::remove(it->path(), time_error);
+    }
+}
+
+// Writes a backup of the conversations to the chosen folder and keeps the newest seven.
+void run_backup(app_state & state, const sparkmoe::conversation_store & conversations) {
+    std::filesystem::path folder;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        folder = native_path(state.application.value("backup_directory", std::string()));
+        state.maintenance["backup"]["running"] = true;
+    }
+    json result = {{"last_ms", now_ms()}, {"file", ""}, {"error", ""}, {"running", false}};
+    try {
+        std::error_code error;
+        if (folder.empty() || !std::filesystem::is_directory(folder, error)) throw std::runtime_error("The backup folder does not exist.");
+        const auto name = "spark-edge-backup-" + timestamp_string(true) + ".jsonl";
+        const auto partial = folder / (name + ".partial");
+        try {
+            conversations.backup(partial);
+            std::filesystem::rename(partial, folder / name);
+        } catch (...) {
+            std::filesystem::remove(partial, error);
+            throw;
+        }
+        result["file"] = utf8_path(folder / name);
+        std::vector<std::filesystem::path> backups;
+        for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+            const auto file = utf8_path(it->path().filename());
+            if (file.rfind("spark-edge-backup-", 0) == 0 && lowercase(utf8_path(it->path().extension())) == ".jsonl") backups.push_back(it->path());
+        }
+        // The names hold the time, so the newest sort last.
+        std::sort(backups.begin(), backups.end());
+        for (size_t i = 0; i + 7 < backups.size(); ++i) std::filesystem::remove(backups[i], error);
+        append_log(state, "Conversations backed up to " + result["file"].get<std::string>());
+    } catch (const std::exception & error) {
+        result["error"] = error.what();
+        append_log(state, std::string("Conversation backup failed: ") + error.what());
+    }
+    std::lock_guard<std::mutex> lock(state.mutex);
+    // A failed backup keeps the file of the last good one, so the window can still show it.
+    if (!result["error"].get<std::string>().empty()) result["file"] = state.maintenance["backup"].value("file", std::string());
+    state.maintenance["backup"] = result;
+    save_config_locked(state);
+}
+
+// The folder of Downloads of the user, where the settings export goes. SPARKMOE_DOWNLOADS_DIR replaces it, for tests.
+std::filesystem::path downloads_folder() {
+    if (const char * custom = std::getenv("SPARKMOE_DOWNLOADS_DIR"); custom && *custom) return native_path(custom);
+#if defined(_WIN32)
+    PWSTR path = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &path)) && path) {
+        std::filesystem::path result(path);
+        CoTaskMemFree(path);
+        return result;
+    }
+    if (path) CoTaskMemFree(path);
+#endif
+    return home_directory() / "Downloads";
+}
+
+// A free name in a folder: name.json, then "name (2).json" and so on.
+std::filesystem::path free_file_name(const std::filesystem::path & folder, const std::string & stem, const std::string & extension) {
+    std::error_code error;
+    auto path = folder / (stem + extension);
+    for (int number = 2; std::filesystem::exists(path, error) && number < 1000; ++number) path = folder / (stem + " (" + std::to_string(number) + ")" + extension);
+    return path;
+}
+
+// UI preferences that belong to this computer and not to the settings of the user.
+bool local_ui_preference(const std::string & key) {
+    return key == "chatImport" || key == "onboarding";
 }
 
 int run_manager() {
@@ -3367,16 +3744,44 @@ int run_manager() {
     });
 #if defined(_WIN32)
     const sparkmoe::engine_packages engines(state.data_directory / "engines");
+    const auto engine_catalog_file = state.data_directory / "engines" / "catalog.json";
+    // The list of engines on GitHub is kept, so the window can show it without asking GitHub each time.
+    auto saved_engine_catalog = [&]() {
+        std::ifstream input(engine_catalog_file, std::ios::binary);
+        json catalog = input ? json::parse(input, nullptr, false) : json::object();
+        return catalog.is_object() && catalog.contains("available") && catalog["available"].is_array() ? catalog : json::object();
+    };
+    auto engines_json = [&](bool check) {
+        const json gpus = sparkmoe::detect_gpus();
+        json installed = engines.installed();
+        for (auto & engine : installed) engine["fits"] = engine_fits(engine.value("backend", std::string()), gpus);
+        json result = {{"installed", installed}, {"application_version", SPARKMOE_VERSION}, {"bundled_commit", SPARK_EDGE_UPSTREAM},
+            {"bundled", {{"backend", "cpu"}, {"commit", SPARK_EDGE_UPSTREAM}, {"variant", bundled_variant()}}}};
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            result["active"] = state.engine_id;
+            const auto choice = state.application.value("engine_choice", std::string());
+            result["choice"] = choice == "auto" || choice == "manual" ? choice : state.engine_id.empty() ? "auto" : "manual";
+        }
+        result["automatic"] = automatic_engine(installed, gpus);
+        json catalog = saved_engine_catalog();
+        if (check) {
+            catalog = {{"checked_ms", now_ms()}, {"available", engines.catalog()}};
+            std::error_code error;
+            std::filesystem::create_directories(engine_catalog_file.parent_path(), error);
+            sparkmoe::atomic_write(engine_catalog_file, catalog.dump(2) + '\n', false);
+        }
+        if (catalog.contains("available")) {
+            for (auto & engine : catalog["available"]) engine["fits"] = engine_fits(engine.value("backend", std::string()), gpus);
+            result["available"] = catalog["available"];
+            result["checked_ms"] = catalog.value("checked_ms", int64_t(0));
+        }
+        return result;
+    };
     server.Get("/api/engines", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
-            auto result = json{{"installed", engines.installed()}, {"application_version", SPARKMOE_VERSION}, {"bundled_commit", SPARK_EDGE_UPSTREAM}};
-            {
-                std::lock_guard<std::mutex> lock(state.mutex);
-                result["active"] = state.engine_id;
-            }
-            if (request.get_param_value("check") == "1") result["available"] = engines.catalog();
-            json_response(response, result);
+            json_response(response, engines_json(request.get_param_value("check") == "1"));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 502); }
     });
     server.Post("/api/engines/download", [&](const httplib::Request & request, httplib::Response & response) {
@@ -3391,10 +3796,22 @@ int run_manager() {
     server.Post("/api/engines/apply", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         std::lock_guard<std::mutex> operation(state.operation_mutex);
-        if (state.active_requests > 0) { json_response(response, {{"error", "Wait for active requests to finish before switching engines."}}, 409); return; }
+        if (state.active_requests > 0) { json_response(response, {{"error", "Wait for active requests to finish before switching engines."}, {"code", "requests-active"}}, 409); return; }
         try {
-            const auto id = json::parse(request.body).at("id").get<std::string>();
+            auto id = json::parse(request.body).at("id").get<std::string>();
+            // "auto" runs the newest installed engine that fits this computer, and keeps choosing it after the next download.
+            const std::string choice = id == "auto" ? "auto" : "manual";
+            if (choice == "auto") id = automatic_engine(engines.installed(), sparkmoe::detect_gpus());
             if (!id.empty()) engines.executable(id);
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                if (id == state.engine_id && process_running_locked(state)) {
+                    state.application["engine_choice"] = choice;
+                    save_config_locked(state);
+                    json_response(response, {{"active", id}, {"choice", choice}});
+                    return;
+                }
+            }
             std::string previous;
             std::string previous_successful;
             std::string last_model;
@@ -3444,6 +3861,7 @@ int run_manager() {
                 boot(id);
                 std::lock_guard<std::mutex> lock(state.mutex);
                 state.application["engine_id"] = id;
+                state.application["engine_choice"] = choice;
                 if (id != previous) state.application["previous_engine_id"] = previous;
                 save_config_locked(state);
             } catch (const std::exception & original) {
@@ -3468,10 +3886,10 @@ int run_manager() {
                     state.application["previous_engine_id"] = previous_successful;
                     save_config_locked(state);
                 }
-                json_response(response, {{"error", original.what()}, {"active", *recovery}, {"rolled_back", true}}, 409);
+                json_response(response, {{"error", original.what()}, {"code", "engine-rolled-back"}, {"active", *recovery}, {"rolled_back", true}}, 409);
                 return;
             }
-            json_response(response, {{"active", id}});
+            json_response(response, {{"active", id}, {"choice", choice}});
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
 #endif
@@ -3885,7 +4303,21 @@ int run_manager() {
                 for (const auto & existing : model_folders(state.router)) if (path_key(existing) == key) known = folder = true;
             }
             if (!known && path_key(downloads.dispatch("settings", json::object())["directory"].get<std::string>()) == key) known = folder = true;
-            for (const auto & own : {state.data_directory / "prompt-cache", state.logs_directory}) if (!known && path_key(utf8_path(own)) == key) known = folder = true;
+            for (const auto & own : {state.data_directory / "prompt-cache", state.logs_directory, executable_directory() / "licenses"}) if (!known && path_key(utf8_path(own)) == key) known = folder = true;
+            {
+                // The backups and the settings export are files that Spark Edge wrote, so it can show them too.
+                std::lock_guard<std::mutex> lock(state.mutex);
+                const auto backups = state.application.value("backup_directory", std::string());
+                if (!known && !backups.empty() && path_key(backups) == key) known = folder = true;
+                const auto backup = state.maintenance["backup"].value("file", std::string());
+                if (!known && !backup.empty() && path_key(backup) == key) known = true;
+            }
+            if (!known && !target.empty()) {
+                const auto file = native_path(target);
+                const auto name = lowercase(utf8_path(file.filename()));
+                if (path_key(utf8_path(file.parent_path())) == path_key(utf8_path(downloads_folder())) && name.rfind("spark-edge-settings", 0) == 0 &&
+                        name.size() > 5 && name.substr(name.size() - 5) == ".json") known = true;
+            }
             if (target.empty() || !known) throw std::runtime_error("Spark Edge can show only model files and model folders.");
             std::error_code error;
             if (!std::filesystem::exists(native_path(target), error)) throw std::runtime_error("The file or folder is no longer on the drive.");
@@ -3995,12 +4427,14 @@ int run_manager() {
     server.Post("/api/browse-model-directory", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
+            // "backup" chooses the folder of the daily backup of the conversations (Settings > Privacy).
+            const bool backup = !request.body.empty() && json::parse(request.body).value("purpose", std::string()) == "backup";
             std::string initial_directory;
             {
                 std::lock_guard<std::mutex> lock(state.mutex);
-                initial_directory = state.router.model_directory;
+                initial_directory = backup ? state.application.value("backup_directory", std::string()) : state.router.model_directory;
             }
-            json_response(response, browse_models_directory(initial_directory, false, state.native_window ? state.native_window() : nullptr));
+            json_response(response, browse_models_directory(initial_directory, false, state.native_window ? state.native_window() : nullptr, false, false, backup));
         } catch (const std::exception & error) {
             json_response(response, {{"error", error.what()}}, 500);
         }
@@ -4125,10 +4559,89 @@ int run_manager() {
     server.Get("/api/application", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         std::lock_guard<std::mutex> lock(state.mutex);
-        auto result = state.application;
-        result["revision"] = state.revision;
-        json_response(response, result);
+        json_response(response, application_json_locked(state));
     });
+    // Checks one application setting and puts it in next. Throws with a message for the user.
+    auto set_application_field = [&](json & next, const std::string & key, const json & value) {
+        if (key == "background_mode" || key == "launch_at_login" || key == "power_saving_on_battery" || key == "backup_enabled" || key == "log_content" ||
+                key == "update_check") next[key] = value.get<bool>();
+        else if (key == "process_priority") {
+            const auto priority = value.get<std::string>();
+            if (priority != "normal" && priority != "high") throw std::runtime_error("Choose a normal or high priority.");
+            next[key] = priority;
+        }
+        else if (key == "memory_reserve_mib") {
+            const uint64_t total = recommendation_json()["total_ram_mib"].get<uint64_t>();
+            if (!value.is_number_integer()) throw std::runtime_error("The memory for Windows is a whole number of MiB.");
+            const int64_t reserve = value.get<int64_t>();
+            // 0 is automatic. A model still needs at least 2 GB of the rest.
+            const int64_t most = total > 2048 ? static_cast<int64_t>(std::min<uint64_t>(total - 2048, 262144)) : 512;
+            if (reserve != 0 && (reserve < 512 || reserve > most)) throw std::runtime_error("Keep between 0.5 GB and " + std::to_string(most / 1024) + " GB for Windows.");
+            next[key] = reserve;
+        }
+        else if (key == "backup_directory") {
+            const auto directory = value.get<std::string>();
+            std::error_code error;
+            if (!directory.empty() && (!native_path(directory).is_absolute() || !std::filesystem::is_directory(native_path(directory), error))) throw std::runtime_error("The backup folder does not exist.");
+            next[key] = directory;
+        }
+        else if (key == "log_retention_days") {
+            if (!value.is_number_integer() || (value != 3 && value != 7 && value != 30)) throw std::runtime_error("Keep logs for 3, 7 or 30 days.");
+            next[key] = value;
+        }
+        else if (key == "locale") {
+            const auto locale = value.get<std::string>();
+            if (locale != "he" && locale != "en") throw std::runtime_error("Choose Hebrew or English.");
+            next[key] = locale;
+        }
+        else if (key == "default_model") {
+            const auto model = value.get<std::string>();
+            if (!model.empty() && std::none_of(state.library.begin(), state.library.end(), [&](const auto & row) { return row["id"] == model; })) throw std::runtime_error("Default model is not in the library.");
+            next[key] = model;
+        }
+        else if (key == "keepalive_seconds") {
+            if (!value.is_number_integer() || value.get<int>() < 0 || value.get<int>() > 600) throw std::runtime_error("Keep-alive must be 0 to 600 seconds.");
+            next[key] = value;
+        }
+        else throw std::runtime_error("Unknown application setting.");
+    };
+    // Turns the start with Windows on or off.
+    auto set_startup = [&](bool enabled) {
+#if defined(_WIN32)
+        HKEY key = nullptr;
+        if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) != ERROR_SUCCESS) throw std::runtime_error("Cannot update Windows startup settings.");
+        LSTATUS result = ERROR_SUCCESS;
+        if (enabled) {
+            const auto command = quote_windows_arg((executable_directory() / L"SparkMoE.exe").wstring());
+            result = RegSetValueExW(key, L"SparkMoE", 0, REG_SZ, reinterpret_cast<const BYTE *>(command.c_str()), static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
+        } else { result = RegDeleteValueW(key, L"SparkMoE"); if (result == ERROR_FILE_NOT_FOUND) result = ERROR_SUCCESS; }
+        RegCloseKey(key);
+        if (result != ERROR_SUCCESS) throw std::runtime_error("Cannot update Windows startup settings.");
+#else
+        if (enabled) throw std::runtime_error("Launch at sign-in is available on Windows.");
+#endif
+    };
+    // Saves the application settings in next. The caller holds the state lock.
+    auto commit_application_locked = [&](const json & next) {
+        if (next.value("backup_enabled", false) && next.value("backup_directory", std::string()).empty()) throw std::runtime_error("Choose a folder for the backups first.");
+        const auto previous = state.application;
+        const bool startup_changed = previous["launch_at_login"] != next["launch_at_login"];
+        if (startup_changed) set_startup(next.value("launch_at_login", false));
+        state.application = next;
+        ++state.revision;
+        try { save_config_locked(state); }
+        catch (...) {
+            state.application = previous;
+            --state.revision;
+            if (startup_changed) set_startup(previous.value("launch_at_login", false));
+            throw;
+        }
+        state.background_mode = next.value("background_mode", false);
+        state.hebrew = next.value("locale", "he") == std::string("he");
+        state.keepalive_seconds = next.value("keepalive_seconds", 30);
+        state.power_saving_on_battery = next.value("power_saving_on_battery", false);
+        if (state.maintenance_wakeup) state.maintenance_wakeup();
+    };
     server.Post("/api/application", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
@@ -4138,54 +4651,333 @@ int run_manager() {
             for (const auto & field : input.items()) {
                 if (field.key() == "revision") {
                     if (field.value() != state.revision) { json_response(response, {{"error", "Settings changed in another window."}}, 409); return; }
-                } else if (field.key() == "background_mode" || field.key() == "launch_at_login" || field.key() == "power_saving_on_battery") next[field.key()] = field.value().get<bool>();
-                else if (field.key() == "locale") {
-                    const auto locale = field.value().get<std::string>();
-                    if (locale != "he" && locale != "en") throw std::runtime_error("Choose Hebrew or English.");
-                    next[field.key()] = locale;
-                }
-                else if (field.key() == "default_model") next[field.key()] = field.value().get<std::string>();
-                else if (field.key() == "keepalive_seconds") {
-                    if (!field.value().is_number_integer() || field.value().get<int>() < 0 || field.value().get<int>() > 600) throw std::runtime_error("Keep-alive must be 0 to 600 seconds.");
-                    next[field.key()] = field.value();
-                }
-                else throw std::runtime_error("Unknown application setting.");
+                } else set_application_field(next, field.key(), field.value());
             }
-            const auto default_model = next.value("default_model", "");
-            if (!default_model.empty() && std::none_of(state.library.begin(), state.library.end(), [&](const auto & model) { return model["id"] == default_model; })) throw std::runtime_error("Default model is not in the library.");
-            const auto previous = state.application;
-            auto startup = [&](bool enabled) {
-#if defined(_WIN32)
-                HKEY key = nullptr;
-                if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) != ERROR_SUCCESS) throw std::runtime_error("Cannot update Windows startup settings.");
-                LSTATUS result = ERROR_SUCCESS;
-                if (enabled) {
-                    const auto command = quote_windows_arg((executable_directory() / L"SparkMoE.exe").wstring());
-                    result = RegSetValueExW(key, L"SparkMoE", 0, REG_SZ, reinterpret_cast<const BYTE *>(command.c_str()), static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
-                } else { result = RegDeleteValueW(key, L"SparkMoE"); if (result == ERROR_FILE_NOT_FOUND) result = ERROR_SUCCESS; }
-                RegCloseKey(key);
-                if (result != ERROR_SUCCESS) throw std::runtime_error("Cannot update Windows startup settings.");
-#else
-                if (enabled) throw std::runtime_error("Launch at sign-in is available on Windows.");
-#endif
-            };
-            const bool startup_changed = previous["launch_at_login"] != next["launch_at_login"];
-            if (startup_changed) startup(next.value("launch_at_login", false));
-            state.application = next;
-            ++state.revision;
-            try { save_config_locked(state); }
-            catch (...) {
-                state.application = previous;
-                --state.revision;
-                if (startup_changed) startup(previous.value("launch_at_login", false));
-                throw;
+            commit_application_locked(next);
+            json_response(response, application_json_locked(state));
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    server.Get("/api/hardware", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try { json_response(response, hardware_json(state)); }
+        catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 500); }
+    });
+    server.Post("/api/hardware/measure", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try { json_response(response, measure_drive(state)); }
+        catch (const measure_busy & error) { json_response(response, {{"error", error.what()}}, 409); }
+        catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    server.Post("/api/updates/check", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        const auto update = check_for_update(state);
+        json_response(response, update, update.value("error", std::string()).empty() ? 200 : 502);
+    });
+    server.Get("/api/about", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        std::error_code error;
+        const auto licenses = executable_directory() / "licenses";
+        json_response(response, {{"version", SPARKMOE_VERSION}, {"engine_commit", SPARK_EDGE_UPSTREAM}, {"variant", bundled_variant()},
+            {"licenses", std::filesystem::is_directory(licenses, error) ? json(utf8_path(licenses)) : json(nullptr)}});
+    });
+    server.Post("/api/conversations/delete-all", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto input = request.body.empty() ? json::object() : json::parse(request.body);
+            // The word in the request keeps a mistaken call from deleting everything.
+            if (input.value("confirm", std::string()) != "delete-all") throw std::runtime_error("Send confirm: delete-all to delete every conversation.");
+            conversations.remove_all();
+            append_log(state, "All conversations were deleted.");
+            events.publish("conversations", {{"revision", conversations.revision()}});
+            json_response(response, {{"ok", true}});
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+
+    // Settings that move to another computer or come back after a reinstall: no folders, ports, engines or other facts of this computer.
+    static const char * const portable_application[] = {"locale", "background_mode", "launch_at_login", "power_saving_on_battery", "keepalive_seconds",
+        "default_model", "process_priority", "memory_reserve_mib", "log_retention_days", "log_content", "update_check"};
+    static const char * const portable_server[] = {"models_max", "models_autoload", "prompt_disk_cache", "prompt_disk_cache_gib"};
+    auto settings_export = [&](bool secrets) {
+        json result = {{"type", "spark-edge-settings"}, {"version", 1}, {"app_version", SPARKMOE_VERSION}, {"created", timestamp_string(false)}};
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            json application = json::object();
+            for (const char * key : portable_application) if (state.application.contains(key)) application[key] = state.application[key];
+            result["application"] = application;
+            const json router = router_config_json(state.router);
+            json server_settings = json::object();
+            for (const char * key : portable_server) server_settings[key] = router[key];
+            result["server"] = server_settings;
+            json ui = json::object();
+            for (const auto & field : state.ui.items()) if (!local_ui_preference(field.key())) ui[field.key()] = field.value();
+            result["ui"] = ui;
+            json profiles = json::object();
+            for (const auto & [model, values] : state.overrides) profiles[model] = values;
+            result["models"] = {{"default_profile", profile_json(state.default_profile)}, {"profiles", profiles}};
+        }
+        const json saved_downloads = downloads.dispatch("settings", json::object());
+        result["downloads"] = {{"verify", saved_downloads.value("verify", true)}, {"huggingface", saved_downloads.value("huggingface", true)}};
+        result["mcp"] = mcp_servers->export_servers(secrets);
+        if (secrets) {
+            result["keys"] = {{"huggingface_token", downloads.dispatch("token", json::object()).value("token", std::string())},
+                {"access_keys", state.access->export_keys()}};
+        }
+        return result;
+    };
+    server.Post("/api/settings/export", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto input = request.body.empty() ? json::object() : json::parse(request.body);
+            const bool secrets = input.value("include_secrets", false);
+            // The manager writes the file itself, so keys and passwords never pass through the window.
+            const auto folder = downloads_folder();
+            std::error_code error;
+            std::filesystem::create_directories(folder, error);
+            const auto file = free_file_name(folder, "spark-edge-settings", ".json");
+            sparkmoe::atomic_write(file, settings_export(secrets).dump(2) + '\n', false);
+            append_log(state, std::string("Settings exported") + (secrets ? " with keys and passwords" : "") + " to " + utf8_path(file));
+            json_response(response, {{"path", utf8_path(file)}, {"name", utf8_path(file.filename())}, {"folder", utf8_path(folder)}});
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    // Reads a settings file and, with apply, puts its settings in place. Returns what changes: [{group, key, from, to}] and what was skipped.
+    // Values of keys and passwords never come back, only the fact that they change.
+    auto settings_import = [&](const json & file, bool apply) {
+        json changes = json::array(), skipped = json::array();
+        const auto change = [&](const std::string & group, const std::string & key, const json & from, const json & to) {
+            const bool simple = !from.is_structured() && !to.is_structured();
+            changes.push_back({{"group", group}, {"key", key}, {"from", simple ? from : json(nullptr)}, {"to", simple ? to : json(nullptr)}});
+        };
+        const auto skip = [&](const std::string & group, const std::string & key, const std::string & reason) {
+            skipped.push_back({{"group", group}, {"key", key}, {"reason", reason}});
+        };
+        bool restart = false;
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            // The settings of the application.
+            auto next = state.application;
+            // Each part is a copy, as items() of a temporary would point to freed memory.
+            const json imported_application = file.value("application", json::object());
+            for (const auto & field : imported_application.items()) {
+                if (std::find(std::begin(portable_application), std::end(portable_application), field.key()) == std::end(portable_application)) continue;
+                try {
+                    set_application_field(next, field.key(), field.value());
+                    if (next[field.key()] != state.application.value(field.key(), json(nullptr))) change("application", field.key(), state.application.value(field.key(), json(nullptr)), next[field.key()]);
+                } catch (const std::exception & error) { skip("application", field.key(), error.what()); }
             }
-            state.background_mode = next.value("background_mode", false);
-            state.hebrew = next.value("locale", "he") == std::string("he");
-            state.keepalive_seconds = next.value("keepalive_seconds", 30);
-            state.power_saving_on_battery = next.value("power_saving_on_battery", false);
-            next["revision"] = state.revision;
-            json_response(response, next);
+            if (apply && next != state.application) commit_application_locked(next);
+            // The settings of the model server, which apply after a restart.
+            json router = router_config_json(state.router);
+            const json saved_router = router;
+            const json imported_server = file.value("server", json::object());
+            for (const auto & field : imported_server.items()) {
+                if (std::find(std::begin(portable_server), std::end(portable_server), field.key()) == std::end(portable_server)) continue;
+                json trial = router;
+                trial[field.key()] = field.value();
+                try {
+                    validate_router_config(router_config_from_json(trial, state.router));
+                    router = trial;
+                    if (router[field.key()] != saved_router[field.key()]) change("server", field.key(), saved_router[field.key()], router[field.key()]);
+                } catch (const std::exception & error) { skip("server", field.key(), error.what()); }
+            }
+            // The defaults of the models, and the settings of models that are in this library.
+            model_profile default_profile = state.default_profile;
+            const json models = file.value("models", json::object());
+            if (models.contains("default_profile")) {
+                try {
+                    const auto imported = profile_from_json(models["default_profile"], state.default_profile);
+                    validate_profile(imported, false);
+                    const json before = profile_json(state.default_profile), after = profile_json(imported);
+                    for (const auto & field : after.items()) if (before.value(field.key(), json(nullptr)) != field.value()) change("models", field.key(), before.value(field.key(), json(nullptr)), field.value());
+                    default_profile = imported;
+                } catch (const std::exception & error) { skip("models", "default_profile", error.what()); }
+            }
+            std::map<std::string, json> overrides;
+            const json imported_profiles = models.value("profiles", json::object());
+            for (const auto & field : imported_profiles.items()) {
+                const bool present = std::any_of(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == field.key(); });
+                if (!present) { skip("profiles", field.key(), "The model is not in the library."); continue; }
+                try {
+                    if (!field.value().is_object()) throw std::runtime_error("Model settings must be an object.");
+                    validate_profile(profile_from_json(field.value(), default_profile), false);
+                    const auto saved = state.overrides.find(field.key());
+                    if (saved == state.overrides.end() || saved->second != field.value()) {
+                        overrides[field.key()] = field.value();
+                        change("profiles", field.key(), nullptr, nullptr);
+                    }
+                } catch (const std::exception & error) { skip("profiles", field.key(), error.what()); }
+            }
+            // The preferences of the windows. The window checks its own values when it reads them.
+            json ui = state.ui;
+            const json imported_ui = file.value("ui", json::object());
+            for (const auto & field : imported_ui.items()) {
+                const auto & key = field.key();
+                if (local_ui_preference(key) || key.empty() || key.size() > 64) continue;
+                if (state.ui.value(key, json(nullptr)) == field.value()) continue;
+                ui[key] = field.value();
+                change("ui", key, state.ui.value(key, json(nullptr)), field.value());
+            }
+            if (ui.dump().size() > 256 * 1024) { skip("ui", "", "UI preferences are limited to 256 KB."); ui = state.ui; }
+            if (apply) {
+                const auto previous_router = state.router;
+                const auto previous_default = state.default_profile;
+                const auto previous_overrides = state.overrides;
+                const auto previous_ui = state.ui;
+                state.router = router_config_from_json(router, state.router);
+                state.default_profile = default_profile;
+                for (const auto & [model, values] : overrides) {
+                    state.overrides[model] = values;
+                    ++state.profile_revisions[model];
+                }
+                state.ui = ui;
+                ++state.revision;
+                try { save_config_locked(state); }
+                catch (...) {
+                    state.router = previous_router;
+                    state.default_profile = previous_default;
+                    state.overrides = previous_overrides;
+                    state.ui = previous_ui;
+                    --state.revision;
+                    throw;
+                }
+                restart = router != saved_router;
+            }
+        }
+        // Downloads, MCP servers and keys keep their own files.
+        const json saved_downloads = downloads.dispatch("settings", json::object());
+        json download_changes = json::object();
+        for (const char * key : {"verify", "huggingface"}) {
+            const json value = file.value("downloads", json::object()).value(key, json(nullptr));
+            if (!value.is_boolean()) continue;
+            if (value != saved_downloads.value(key, json(nullptr))) {
+                change("downloads", key, saved_downloads.value(key, json(nullptr)), value);
+                download_changes[key] = value;
+            }
+        }
+        if (apply && !download_changes.empty()) downloads.dispatch("set-settings", download_changes);
+        const json servers = file.value("mcp", json::object()).value("mcpServers", json::object());
+        if (servers.is_object() && !servers.empty()) {
+            std::set<std::string> names;
+            for (const auto & server_row : mcp_servers->list().value("servers", json::array())) names.insert(server_row.value("name", std::string()));
+            for (const auto & field : servers.items()) {
+                if (names.count(field.key())) skip("mcp", field.key(), "A server with this name is already in the list.");
+                else change("mcp", field.key(), nullptr, nullptr);
+            }
+            if (apply) mcp_servers->import(file["mcp"]);
+        }
+        const json keys = file.value("keys", json::object());
+        const auto token = keys.value("huggingface_token", std::string());
+        if (!token.empty()) {
+            change("keys", "huggingface_token", nullptr, nullptr);
+            if (apply) {
+                try { downloads.dispatch("connect", {{"token", token}}); }
+                catch (const std::exception & error) { skip("keys", "huggingface_token", error.what()); }
+            }
+        }
+        if (keys.contains("access_keys") && keys["access_keys"].is_array() && !keys["access_keys"].empty()) {
+            std::set<std::string> known;
+            for (const auto & row : state.access->export_keys()) known.insert(row.value("sha256", std::string()));
+            size_t fresh = 0;
+            for (const auto & row : keys["access_keys"]) if (row.is_object() && !known.count(row.value("sha256", std::string()))) ++fresh;
+            if (fresh) change("keys", "access_keys", nullptr, fresh);
+            if (apply) state.access->import_keys(keys["access_keys"]);
+        }
+        return json{{"changes", changes}, {"skipped", skipped}, {"secrets", !keys.empty()}, {"restart", restart}};
+    };
+    server.Post("/api/settings/import", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto input = request.body.empty() ? json::object() : json::parse(request.body);
+            std::string path = input.value("path", std::string());
+            if (path.empty()) {
+                const auto chosen = browse_models_directory("", true, state.native_window ? state.native_window() : nullptr, false, true);
+                if (chosen.value("cancelled", false)) { json_response(response, {{"cancelled", true}}); return; }
+                path = chosen.value("path", std::string());
+            }
+            const auto file_path = native_path(path);
+            std::error_code error;
+            if (!file_path.is_absolute() || !std::filesystem::is_regular_file(file_path, error)) throw std::runtime_error("Choose a settings file.");
+            if (std::filesystem::file_size(file_path, error) > 4 * 1024 * 1024) throw std::runtime_error("This file is too large for a settings file.");
+            std::ifstream stream(file_path, std::ios::binary);
+            const auto file = json::parse(stream, nullptr, false);
+            if (!file.is_object() || file.value("type", std::string()) != "spark-edge-settings") throw std::runtime_error("This is not a Spark Edge settings file.");
+            if (!file.contains("version") || !file["version"].is_number_integer() || file["version"].get<int>() > 1) throw std::runtime_error("This settings file is from a newer Spark Edge. Update Spark Edge first.");
+            auto preview = settings_import(file, false);
+            std::lock_guard<std::mutex> lock(state.mutex);
+            state.pending_import = file;
+            state.pending_import_token = random_hex(16);
+            state.pending_import_ms = now_ms();
+            preview["token"] = state.pending_import_token;
+            preview["name"] = utf8_path(file_path.filename());
+            preview["created"] = file.value("created", std::string());
+            json_response(response, preview);
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    server.Post("/api/settings/import/apply", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto input = json::parse(request.body);
+            json file;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                const bool expired = now_ms() - state.pending_import_ms > 10 * 60 * 1000;
+                if (state.pending_import_token.empty() || input.value("token", std::string()) != state.pending_import_token || expired) {
+                    json_response(response, {{"error", "Choose the settings file again."}}, 409);
+                    return;
+                }
+                file = std::move(state.pending_import);
+                state.pending_import = nullptr;
+                state.pending_import_token.clear();
+            }
+            auto result = settings_import(file, true);
+            append_log(state, "Settings imported: " + std::to_string(result["changes"].size()) + " changes");
+            json_response(response, result);
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    // Back to the settings of a new installation. Conversations, models, folders, MCP servers, agents, keys and the Hugging Face account stay.
+    server.Post("/api/settings/reset", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto input = request.body.empty() ? json::object() : json::parse(request.body);
+            if (input.value("confirm", std::string()) != "reset") throw std::runtime_error("Send confirm: reset to reset the settings.");
+            bool restart;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                auto next = default_application();
+                for (const char * key : {"locale", "engine_id", "previous_engine_id", "engine_choice", "last_loaded_model"}) {
+                    if (state.application.contains(key)) next[key] = state.application[key];
+                }
+                commit_application_locked(next);
+                router_config router;
+                router.model_directory = state.router.model_directory;
+                router.extra_model_directories = state.router.extra_model_directories;
+                router.port = state.router.port;
+                router.manager_port = state.router.manager_port;
+                restart = router_config_json(router) != router_config_json(state.applied_router);
+                const auto previous_router = state.router;
+                const auto previous_default = state.default_profile;
+                const auto previous_overrides = state.overrides;
+                const auto previous_ui = state.ui;
+                json ui = json::object();
+                for (const auto & field : state.ui.items()) if (local_ui_preference(field.key())) ui[field.key()] = field.value();
+                state.router = router;
+                state.default_profile = recommended_default_profile();
+                for (const auto & entry : state.overrides) ++state.profile_revisions[entry.first];
+                state.overrides.clear();
+                state.ui = ui;
+                ++state.revision;
+                try { save_config_locked(state); }
+                catch (...) {
+                    state.router = previous_router;
+                    state.default_profile = previous_default;
+                    state.overrides = previous_overrides;
+                    state.ui = previous_ui;
+                    --state.revision;
+                    throw;
+                }
+            }
+            downloads.dispatch("set-settings", {{"verify", true}, {"huggingface", true}});
+            append_log(state, "All settings were reset.");
+            json_response(response, {{"ok", true}, {"restart", restart}});
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
     server.Get("/api/events", [&](const httplib::Request & request, httplib::Response & response) {
@@ -4544,7 +5336,13 @@ int run_manager() {
                 info.model = model;
                 info.conversation = request.get_header_value(background ? "X-Spark-Conversation" : "X-Conversation-Id").substr(0, 128);
                 info.stream = options.stream;
-                follower = std::make_shared<request_follower>(state, state.requests->start(std::move(info)), model);
+                bool content;
+                {
+                    std::lock_guard<std::mutex> lock(state.mutex);
+                    content = state.application.value("log_content", false);
+                }
+                if (content) append_log(state, "Content of the request to " + model + ": " + single_line(body.dump(), 8000));
+                follower = std::make_shared<request_follower>(state, state.requests->start(std::move(info)), model, content);
                 options.observer = follower;
                 state.requests_changed();
             }
@@ -4716,6 +5514,53 @@ int run_manager() {
         desktop_ready = std::getenv("SPARKMOE_BROWSER_ONLY") == nullptr && desktop.start(std::move(options));
         if (!desktop_ready) open_browser(manager_port(), initial_route);
     });
+    // Jobs of the day: the backup of the conversations, the check for a new version, and the deletion of old logs.
+    std::mutex maintenance_mutex;
+    std::condition_variable maintenance_signal;
+    bool maintenance_due = true;
+    bool stop_maintenance = false;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        state.maintenance_wakeup = [&]() {
+            {
+                std::lock_guard<std::mutex> lock(maintenance_mutex);
+                maintenance_due = true;
+            }
+            maintenance_signal.notify_one();
+        };
+    }
+    std::thread maintenance([&]() {
+        constexpr int64_t day_ms = 24 * 60 * 60 * 1000;
+        // Tests and offline builds turn the automatic check off. The button in the settings still works.
+        const bool automatic_updates = std::getenv("SPARKMOE_NO_UPDATE_CHECK") == nullptr;
+        const auto started = std::chrono::steady_clock::now();
+        std::unique_lock<std::mutex> wait(maintenance_mutex);
+        while (true) {
+            maintenance_signal.wait_for(wait, std::chrono::minutes(10), [&]() { return stop_maintenance || maintenance_due; });
+            if (stop_maintenance) break;
+            maintenance_due = false;
+            wait.unlock();
+            try {
+                remove_old_logs(state);
+                bool backup, update;
+                {
+                    std::lock_guard<std::mutex> lock(state.mutex);
+                    const auto now = now_ms();
+                    backup = state.application.value("backup_enabled", false) && !state.application.value("backup_directory", std::string()).empty() &&
+                        now - state.maintenance["backup"].value("last_ms", int64_t(0)) >= day_ms;
+                    // The first check waits a few minutes, so the start of the application stays quick.
+                    update = automatic_updates && state.application.value("update_check", true) &&
+                        now - state.maintenance["update"].value("checked_ms", int64_t(0)) >= day_ms &&
+                        std::chrono::steady_clock::now() - started >= std::chrono::minutes(2);
+                }
+                if (backup) run_backup(state, conversations);
+                if (update) check_for_update(state);
+            } catch (const std::exception & error) {
+                append_log(state, std::string("A daily job failed: ") + error.what());
+            }
+            wait.lock();
+        }
+    });
     std::mutex watcher_mutex;
     std::condition_variable watcher_wakeup;
     bool stop_watcher = false;
@@ -4845,6 +5690,16 @@ int run_manager() {
     }
     watcher_wakeup.notify_one();
     model_watcher.join();
+    {
+        std::lock_guard<std::mutex> lock(maintenance_mutex);
+        stop_maintenance = true;
+    }
+    maintenance_signal.notify_one();
+    maintenance.join();
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        state.maintenance_wakeup = nullptr;
+    }
     if (window_thread.joinable()) window_thread.join();
     desktop.stop();
 #if defined(_WIN32)

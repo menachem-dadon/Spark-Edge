@@ -12,6 +12,7 @@ extern "C" {
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdlib>
 #include <fstream>
 #include <regex>
 #include <stdexcept>
@@ -95,8 +96,13 @@ std::string read_https(const std::string & url, uint64_t limit) {
     return fetched;
 }
 
+std::string releases_url() {
+    const char * custom = std::getenv("SPARKMOE_RELEASES_URL");
+    return custom && *custom ? custom : release_api;
+}
+
 json available_packages() {
-    const auto releases = json::parse(read_https(release_api, 12 * 1024 * 1024));
+    const auto releases = json::parse(read_https(releases_url(), 12 * 1024 * 1024));
     auto result = json::array();
     std::unordered_set<std::string> seen;
     for (const auto & release : releases) {
@@ -145,13 +151,27 @@ json available_packages() {
             }
             if (!names.count("llama-server.exe")) throw std::runtime_error("The engine executable is missing.");
             result.push_back({{"id", id}, {"backend", id.substr(0, id.find('-'))}, {"bytes", total_bytes},
-                {"router_api", metadata.value("router_api", 1)}, {"files", files}});
+                {"router_api", metadata.value("router_api", 1)}, {"release", release.value("tag_name", std::string{})}, {"files", files}});
             seen.insert(id);
         }
     }
     return result;
 }
 
+}
+
+json app_releases(bool prerelease) {
+    const auto releases = json::parse(read_https(releases_url(), 12 * 1024 * 1024));
+    if (!releases.is_array()) throw std::runtime_error("The release list has an unknown format.");
+    auto result = json::array();
+    for (const auto & release : releases) {
+        if (!release.is_object() || release.value("draft", true) || (!prerelease && release.value("prerelease", false))) continue;
+        const auto url = release.value("html_url", std::string());
+        if (url.rfind("https://github.com/menachem-dadon/Spark-Edge/", 0) != 0) continue;
+        result.push_back({{"tag", release.value("tag_name", std::string())}, {"name", release.value("name", std::string())}, {"url", url},
+            {"published", release.value("published_at", std::string())}});
+    }
+    return result;
 }
 
 engine_packages::engine_packages(std::filesystem::path base) : root(std::move(base)) {}

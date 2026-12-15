@@ -15,6 +15,7 @@ export type WindowCommand =
 	| 'window:toggle-maximize'
 	| 'window:close'
 	| 'window:backdrop:mica'
+	| 'window:backdrop:none'
 	| 'window:theme:light'
 	| 'window:theme:dark';
 

@@ -37,6 +37,7 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'model.capTools': 'Tools',
 	'model.capReasoning': 'Reasoning',
 	'model.capMtp': 'MTP',
+	'model.org': 'The organization that published the file',
 	'model.helper': 'Helper model',
 	'model.fitOk': 'Fits easily',
 	'model.fitTight': 'Tight',

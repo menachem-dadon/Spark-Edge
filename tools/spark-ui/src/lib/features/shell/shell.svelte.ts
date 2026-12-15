@@ -5,6 +5,8 @@ export class ShellState {
 	paletteOpen = $state(false);
 	// A screen can add its item to the title bar, such as the model name on a model page.
 	detail = $state<string | undefined>(undefined);
+	// The first-run wizard (12.7): it opens by itself on a computer with no models, and again from Settings > General.
+	onboardingOpen = $state(false);
 
 	togglePalette(): void {
 		this.paletteOpen = !this.paletteOpen;

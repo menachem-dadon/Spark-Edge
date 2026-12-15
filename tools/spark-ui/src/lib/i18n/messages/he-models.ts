@@ -35,6 +35,7 @@ export const heModels = {
 	'model.capReasoning': 'חשיבה',
 	'model.capMtp': 'MTP',
 	'model.helper': 'מודל עזר',
+	'model.org': 'הארגון שפרסם את הקובץ',
 	'model.fitOk': 'נכנס בנוחות',
 	'model.fitTight': 'צפוף',
 	'model.fitSsd': 'דרך SSD',

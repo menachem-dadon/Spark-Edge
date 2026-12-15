@@ -5,6 +5,7 @@
 #include "secrets.h"
 #include "hash/hash.h"
 #include <algorithm>
+#include <cctype>
 #include <array>
 #include <chrono>
 #include <fstream>
@@ -106,6 +107,36 @@ json access_keys::list() const {
             {"last_used_ms", item.last_used_ms ? json(item.last_used_ms) : json(nullptr)}});
     }
     return {{"keys", rows}, {"network", network_enabled}};
+}
+
+json access_keys::export_keys() const {
+    std::lock_guard<std::mutex> lock(mutex);
+    json rows = json::array();
+    for (const auto & item : keys) rows.push_back({{"id", item.id}, {"name", item.name}, {"hint", item.hint}, {"sha256", item.hash}, {"created_ms", item.created_ms}});
+    return rows;
+}
+
+size_t access_keys::import_keys(const json & rows) {
+    if (!rows.is_array()) throw std::runtime_error("The keys of the settings file have an unknown format.");
+    std::lock_guard<std::mutex> lock(mutex);
+    size_t added = 0;
+    for (const auto & row : rows) {
+        if (!row.is_object() || keys.size() >= max_keys) continue;
+        key item;
+        item.id = row.value("id", std::string());
+        item.name = trim(row.value("name", std::string()));
+        item.hint = row.value("hint", std::string());
+        item.hash = row.value("sha256", std::string());
+        item.created_ms = row.value("created_ms", int64_t(0));
+        const bool hex = std::all_of(item.hash.begin(), item.hash.end(), [](unsigned char c) { return std::isdigit(c) || (c >= 'a' && c <= 'f'); });
+        if (item.id.empty() || item.id.size() > 64 || item.hash.size() != 64 || !hex || item.name.empty() || characters(item.name) > max_name) continue;
+        const bool exists = std::any_of(keys.begin(), keys.end(), [&](const key & other) { return other.id == item.id || other.hash == item.hash; });
+        if (exists) continue;
+        keys.push_back(std::move(item));
+        ++added;
+    }
+    if (added) save_locked();
+    return added;
 }
 
 json access_keys::create(const std::string & value) {

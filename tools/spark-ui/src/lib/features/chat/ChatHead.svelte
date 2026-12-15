@@ -19,6 +19,7 @@
 </script>
 
 <div class="chat-head">
+	<IconButton icon="sidebar" label={i18n.t('chat.listToggle')} pressed={chat.listOpen} onclick={() => (chat.listOpen = !chat.listOpen)} />
 	<h1 class="chat-title"><bdi>{title}</bdi></h1>
 	<ModelPicker />
 	<IconButton icon="columns" label={i18n.t('chat.compare')} title={i18n.t('chat.compare')} onclick={() => toast.show(i18n.t('cmd.soonToast', { name: i18n.t('chat.compare'), wave: 'UI-11' }))} />

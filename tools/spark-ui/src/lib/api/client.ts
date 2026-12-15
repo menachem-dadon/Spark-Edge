@@ -2,11 +2,14 @@
 import type {
 	AccessState,
 	ApplicationPatch,
+	AboutInfo,
 	ApplicationSettings,
 	BrowseResult,
 	Catalog,
 	DownloadSettings,
 	DownloadsState,
+	EnginesState,
+	Hardware,
 	LibraryModel,
 	LibraryState,
 	LogPart,
@@ -19,7 +22,9 @@ import type {
 	RequestRow,
 	RouterConfig,
 	SearchModel,
+	SettingsPreview,
 	StorageUsage,
+	UpdateStatus,
 	UiPreferences
 } from './types';
 import type { AgentList, ConnectionInput, ConnectionPreview, ConnectionTest, SavedConnection } from '$lib/features/agents/types';
@@ -140,7 +145,8 @@ export const api = {
 	updateLibrary: (patch: LibraryPatch) => request<LibraryState>('/api/library', { method: 'PATCH', body: JSON.stringify(patch) }),
 	removeFromLibrary: (id: string) => remove<LibraryState>('/api/library?' + query({ id })),
 	browseModelFile: (kind: 'model' | 'template' = 'model') => post<BrowseResult>('/api/browse-model-file', { kind }),
-	browseFolder: () => post<BrowseResult>('/api/browse-model-directory'),
+	// The folder dialog of Windows. "backup" titles it for the backups of the conversations and opens in their folder.
+	browseFolder: (purpose?: 'backup') => post<BrowseResult>('/api/browse-model-directory', purpose ? { purpose } : undefined),
 	reveal: (path: string) => post<{ ok: boolean; opened: boolean }>('/api/reveal', { path }),
 
 	// Settings of one model. Saving keeps them for the next load; applyModel loads the model again with them.
@@ -153,7 +159,26 @@ export const api = {
 	// Changes the expert cache of a loaded model before its next token, without loading it again.
 	resizeExpertCache: (model: string, cacheMib: number) => post<{ ok?: boolean }>('/sparkmoe/v1/paging/cache', { model, cache_mib: cacheMib }),
 	getModelTemplate: (model: string) => request<ModelTemplate>('/api/model-template?' + query({ model })),
-	getEngines: () => request<{ installed: { id: string; backend: string }[]; active: string }>('/api/engines'),
+	// check asks GitHub for the engines there. The answer is kept, so without check the last list comes back.
+	getEngines: (check = false) => request<EnginesState>(check ? '/api/engines?check=1' : '/api/engines'),
+	downloadEngine: (id: string) => post<{ installed: EnginesState['installed'] }>('/api/engines/download', { id }),
+	// "auto" runs the newest installed engine that fits the computer. The model server restarts, and goes back to a working engine on failure.
+	applyEngine: (id: string) => post<{ active: string; choice: EnginesState['choice'] }>('/api/engines/apply', { id }),
+
+	// What the computer has, and the read speed of the model drive, measured for two seconds past the file cache.
+	getMachine: () => request<Hardware>('/api/hardware'),
+	measureDrive: () => post<Hardware>('/api/hardware/measure'),
+	// Asks GitHub whether a newer Spark Edge is out. Nothing about the user is sent.
+	checkUpdates: () => post<UpdateStatus>('/api/updates/check'),
+	getAbout: () => request<AboutInfo>('/api/about'),
+
+	// Settings export goes to the Downloads folder: the manager writes it, so keys never pass through the window.
+	exportSettings: (includeSecrets: boolean) => post<{ path: string; name: string; folder: string }>('/api/settings/export', { include_secrets: includeSecrets }),
+	// Without a path the manager opens the file dialog of Windows. The answer lists what would change.
+	importSettings: (path?: string) => post<SettingsPreview | { cancelled: true }>('/api/settings/import', path ? { path } : {}),
+	applySettingsImport: (token: string) => post<Omit<SettingsPreview, 'token' | 'name' | 'created'>>('/api/settings/import/apply', { token }),
+	resetSettings: () => post<{ ok: boolean; restart: boolean }>('/api/settings/reset', { confirm: 'reset' }),
+	deleteAllConversations: () => post<{ ok: boolean }>('/api/conversations/delete-all', { confirm: 'delete-all' }),
 
 	// Downloads from Hugging Face.
 	getDownloads: () => request<DownloadsState>('/api/downloads'),

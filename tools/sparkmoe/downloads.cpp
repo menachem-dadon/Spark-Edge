@@ -558,6 +558,8 @@ json downloads::dispatch(const std::string & action, const json & input) {
     if (action == "connect") return state->connect(input.value("token", ""));
     std::lock_guard<std::mutex> lock(state->mutex);
     if (action == "settings") return state->settings_json();
+    // Only for a settings export that the user asked to include secrets in. No route of the manager sends this action.
+    if (action == "token") return {{"token", state->token}};
     if (action == "set-settings") {
         auto next = state->options;
         for (const auto & key : {"verify", "huggingface"}) {

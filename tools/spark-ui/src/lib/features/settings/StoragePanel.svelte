@@ -148,7 +148,7 @@
 		});
 </script>
 
-<div class="spanel-inner">
+<div class="spanel-inner" data-panel="storage">
 	<h2>{i18n.t('settings.storage')}</h2>
 	<div class="page-sub">{i18n.t('storage.sub')}</div>
 

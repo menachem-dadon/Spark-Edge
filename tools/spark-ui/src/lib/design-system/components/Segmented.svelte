@@ -10,10 +10,11 @@
 		labelledby?: string;
 		describedby?: string;
 		size?: 'md' | 'sm';
+		disabled?: boolean;
 		onchange?: (value: T) => void;
 	}
 
-	let { options, value = $bindable(), label, labelledby, describedby, size = 'md', onchange }: Props = $props();
+	let { options, value = $bindable(), label, labelledby, describedby, size = 'md', disabled = false, onchange }: Props = $props();
 
 	function choose(next: T) {
 		if (next === value) return;
@@ -24,7 +25,7 @@
 
 <div class={['seg', size === 'sm' && 'sm']} role="group" aria-label={label} aria-labelledby={labelledby} aria-describedby={describedby}>
 	{#each options as option (option.value)}
-		<button type="button" aria-pressed={option.value === value} onclick={() => choose(option.value)}>
+		<button type="button" aria-pressed={option.value === value} {disabled} onclick={() => choose(option.value)}>
 			{#if option.icon}<Icon name={option.icon} />{/if}{option.label}{#if option.count !== undefined}<span class="count">{option.count}</span>{/if}
 		</button>
 	{/each}
@@ -36,6 +37,8 @@
 	.seg button:hover { color: var(--text); }
 	.seg button[aria-pressed="true"] { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: var(--shadow-sm); }
 	.seg button .count { font-size: 11px; min-width: 18px; height: 18px; border-radius: 999px; background: var(--accent); color: var(--on-accent); display: inline-grid; place-items: center; padding-inline: 5px; }
+	.seg button:disabled { opacity: .55; cursor: not-allowed; }
+	.seg button:disabled:hover { color: var(--text-2); }
 	.seg.sm { padding: 2px; }
 	.seg.sm button { height: 26px; padding-inline: 10px; font-size: 12px; }
 </style>

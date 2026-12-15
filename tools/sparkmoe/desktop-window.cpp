@@ -297,6 +297,8 @@ struct desktop_window::implementation {
                         if (command == L"window:toggle-maximize") PostMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
                         if (command == L"window:close") PostMessageW(hwnd, WM_CLOSE, 0, 0);
                         if (command == L"window:backdrop:mica") backdrop(true);
+                        // Settings > Appearance turned Mica off: the page paints its own background.
+                        if (command == L"window:backdrop:none" && mica) backdrop(false);
                         if (command == L"window:theme:light" || command == L"window:theme:dark") {
                             page_theme = command == L"window:theme:dark" ? 1 : 0;
                             theme();

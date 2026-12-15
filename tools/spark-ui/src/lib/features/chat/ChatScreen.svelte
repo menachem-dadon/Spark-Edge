@@ -5,6 +5,7 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { runtimeStatus } from '$lib/features/models/model-info';
 	import { useShell } from '$lib/features/shell/shell.svelte';
+	import { readAppearance } from '$lib/state/appearance';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import ChatErrorDialog from './ChatErrorDialog.svelte';
@@ -17,6 +18,7 @@
 	import Inspector from './Inspector.svelte';
 	import MessageList from './MessageList.svelte';
 	import NewChat from './NewChat.svelte';
+	import { textOf, turnsOf } from './turns';
 	import ViewerSheet from './ViewerSheet.svelte';
 
 	// The chat screen (3.x): the list of conversations, the open conversation or a new one, and its settings.
@@ -41,6 +43,13 @@
 	const status = $derived(model ? runtimeStatus(live.models, model) : 'unloaded');
 	const entry = $derived(live.library?.models.find((item) => item.id === model));
 	const can = $derived({ vision: info?.vision ?? Boolean(entry?.mmproj), audio: info?.audio ?? false, video: info?.vision ?? false });
+
+	// "Always open" opens the list again each time the chat screen opens. Otherwise it waits for its button.
+	const pinned = $derived(readAppearance(live.ui?.values.appearance).sidebarPinned);
+	$effect(() => {
+		const open = pinned;
+		untrack(() => (chat.listOpen = open));
+	});
 
 	// The list, answers to resume and the import from the old UI, once the preferences (with the import flag) arrived.
 	$effect(() => {
@@ -108,6 +117,29 @@
 		else if (result.conversations > 0) toast.show(i18n.t('chat.imported', { count: result.conversations }));
 	});
 
+	// Shortcuts of the chat (Settings > Keyboard shortcuts). The key codes work with a Hebrew keyboard layout too.
+	function keydown(event: KeyboardEvent) {
+		if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+		if (!event.shiftKey && event.code === 'BracketRight') {
+			event.preventDefault();
+			chat.inspectorOpen = !chat.inspectorOpen;
+			return;
+		}
+		if (!event.shiftKey || (event.code !== 'KeyR' && event.code !== 'KeyC')) return;
+		const answer = turnsOf(chat.path).findLast((turn) => turn.kind === 'answer');
+		// Ctrl+Shift+R also reloads the page in a browser: the chat takes it even without an answer.
+		event.preventDefault();
+		if (!answer || answer.kind !== 'answer') return;
+		if (event.code === 'KeyR') {
+			if (chat.current && !chat.isRunning(chat.current.id)) void chat.regenerate(answer.id);
+			return;
+		}
+		navigator.clipboard.writeText(textOf(answer)).then(
+			() => toast.show(i18n.t('chat.copied')),
+			() => toast.show(i18n.t('chat.copyFailed'), { tone: 'error' })
+		);
+	}
+
 	function hasFiles(event: DragEvent) {
 		return event.dataTransfer?.types.includes('Files') ?? false;
 	}
@@ -138,7 +170,8 @@
 	}
 </script>
 
-<div class={['chat', !chat.inspectorOpen && 'insp-closed']} data-chat>
+<svelte:window onkeydown={keydown} />
+<div class={['chat', !chat.inspectorOpen && 'insp-closed', !chat.listOpen && 'list-closed']} data-chat>
 	<ConversationList {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
 	<!-- The drop target is the whole conversation; the message box has its own button to choose files. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -166,6 +199,9 @@
 	.chat { display: grid; grid-template-columns: var(--list-w) minmax(0, 1fr) var(--insp-w) 0px; height: 100%; transition: grid-template-columns var(--m-panel) var(--ease); }
 	.chat.insp-closed { grid-template-columns: var(--list-w) minmax(0, 1fr) 0px 0px; }
 	.chat.insp-closed :global(.inspector) { border: 0; }
+	.chat.list-closed { grid-template-columns: 0px minmax(0, 1fr) var(--insp-w) 0px; }
+	.chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr) 0px 0px; }
+	.chat.list-closed :global(.conv-list) { visibility: hidden; overflow: hidden; border: 0; }
 	.chat-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
 	.drop-overlay { position: absolute; inset: 8px; z-index: 6; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, transparent); pointer-events: none; }
 	.drop-card { display: grid; justify-items: center; gap: 6px; text-align: center; font-size: 13px; color: var(--text-2); }
@@ -173,6 +209,7 @@
 	.drop-card :global(svg.i) { width: 28px; height: 28px; color: var(--accent); }
 	@media (max-width: 1180px) {
 		.chat, .chat.insp-closed { grid-template-columns: var(--list-w) minmax(0, 1fr); position: relative; }
+		.chat.list-closed, .chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr); }
 		.chat :global(.inspector) { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--insp-w); z-index: 5; box-shadow: var(--shadow); }
 		.chat.insp-closed :global(.inspector) { display: none; }
 	}

@@ -39,6 +39,8 @@ export interface CommandContext {
 	restartServer(): void;
 	// Loads the model again with its saved settings.
 	reloadModel(id: string): void;
+	// The first-run wizard, again.
+	openOnboarding(): void;
 	soon(label: string, wave: string): void;
 }
 
@@ -75,7 +77,7 @@ export function buildCommands(ctx: CommandContext): Command[] {
 		{ id: 'copy-api', group: 'actions', icon: 'copy', label: t('cmd.copyApi'), hint: ctx.apiUrl, run: () => ctx.copyApiUrl() },
 		{ id: 'diagnostics', group: 'actions', icon: 'download', label: t('cmd.diagnostics'), run: () => ctx.downloadDiagnostics() },
 		{ id: 'restart-server', group: 'actions', icon: 'refresh', label: t('cmd.restartServer'), hint: t('cmd.restartServerHint'), run: () => ctx.restartServer() },
-		later('onboarding', 'actions', 'hex', 'cmd.onboarding', 'UI-7'),
+		{ id: 'onboarding', group: 'actions', icon: 'hex', label: t('cmd.onboarding'), run: () => ctx.openOnboarding() },
 		later('compare', 'actions', 'columns', 'cmd.compare', 'UI-11', 'cmd.compareHint'),
 		later('prompts', 'actions', 'book', 'cmd.prompts', 'UI-11', 'cmd.promptsHint'),
 		later('export', 'actions', 'download', 'cmd.export', 'UI-11', 'cmd.exportHint'),

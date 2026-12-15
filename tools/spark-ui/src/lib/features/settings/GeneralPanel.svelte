@@ -1,0 +1,97 @@
+<script lang="ts">
+	import Button from '$lib/design-system/components/Button.svelte';
+	import Segmented from '$lib/design-system/components/Segmented.svelte';
+	import Select from '$lib/design-system/components/Select.svelte';
+	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
+	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
+	import Switch from '$lib/design-system/components/Switch.svelte';
+	import { useToast } from '$lib/design-system/toast.svelte';
+	import { describeError, errorText } from '$lib/api/errors';
+	import type { ApplicationPatch } from '$lib/api/client';
+	import { useShell } from '$lib/features/shell/shell.svelte';
+	import { localeInfo, locales, type Locale } from '$lib/i18n';
+	import { useLive } from '$lib/state/live.svelte';
+	import { levels, usePreferences, type Level } from '$lib/state/preferences.svelte';
+	import { useI18n } from '$lib/state/ui-scope';
+	import { saveApplication } from './save';
+
+	// Settings > General: language, detail level and how Spark Edge behaves on the computer (1.4, 2.2, 2.3, 12.1 to 12.5, 12.7).
+	const i18n = useI18n();
+	const live = useLive();
+	const prefs = usePreferences();
+	const shell = useShell();
+	const toast = useToast();
+	// A refused change puts the switches back to the saved values.
+	let switchKey = $state(0);
+
+	const app = $derived(live.application);
+	const levelLabels: Record<Level, 'level.basic' | 'level.advanced' | 'level.developer'> = { basic: 'level.basic', advanced: 'level.advanced', developer: 'level.developer' };
+	const models = $derived((live.library?.models ?? []).filter((model) => model.available && !model.draft_only));
+	const modelOptions = $derived([
+		{ value: '', label: i18n.t('general.defaultModelAuto') },
+		...models.map((model) => ({ value: model.id, label: model.display_name }))
+	]);
+
+	async function save(patch: Omit<ApplicationPatch, 'revision'>) {
+		try {
+			await saveApplication(live, patch);
+		} catch (reason) {
+			toast.show(i18n.t('settings.saveFailed', { error: errorText(describeError(reason, i18n.locale)) }), { tone: 'error' });
+			switchKey++;
+		}
+	}
+
+	async function setLocale(value: Locale) {
+		if (!(await prefs.setLocale(value))) toast.show(i18n.t('prefs.localeSaveFailed'), { tone: 'error' });
+	}
+
+	async function setLevel(value: Level) {
+		if (!(await prefs.setLevel(value))) toast.show(i18n.t('general.levelSaveFailed'), { tone: 'error' });
+	}
+</script>
+
+<div class="spanel-inner" data-panel="general">
+	<h2>{i18n.t('settings.general')}</h2>
+	<div class="page-sub">{i18n.t('general.sub')}</div>
+
+	<SettingGroup title={i18n.t('general.interface')}>
+		<SettingRow icon="lang" title={i18n.t('general.language')} description={i18n.t('general.languageDesc')}>
+			{#snippet control({ titleId, descId })}
+				<Select options={locales.map((value) => ({ value, label: localeInfo[value].selfName }))} value={prefs.locale} aria-labelledby={titleId} aria-describedby={descId} onchange={(value) => void setLocale(value)} />
+			{/snippet}
+		</SettingRow>
+		<SettingRow icon="gauge" title={i18n.t('general.level')} description={i18n.t('general.levelDesc')}>
+			{#snippet control({ titleId, descId })}
+				<Segmented options={levels.map((value) => ({ value, label: i18n.t(levelLabels[value]) }))} value={prefs.level} labelledby={titleId} describedby={descId} onchange={(value) => void setLevel(value)} />
+			{/snippet}
+		</SettingRow>
+	</SettingGroup>
+
+	<SettingGroup title={i18n.t('general.computer')}>
+		{#key switchKey}
+			<SettingRow icon="power" title={i18n.t('general.startup')} description={i18n.t('general.startupDesc')}>
+				{#snippet control({ titleId, descId })}
+					<Switch checked={app?.launch_at_login ?? false} disabled={!app} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void save({ launch_at_login: event.currentTarget.checked })} />
+				{/snippet}
+			</SettingRow>
+			<SettingRow icon="server" title={i18n.t('general.background')} description={i18n.t('general.backgroundDesc')}>
+				{#snippet control({ titleId, descId })}
+					<Switch checked={app?.background_mode ?? false} disabled={!app} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void save({ background_mode: event.currentTarget.checked })} />
+				{/snippet}
+			</SettingRow>
+			<SettingRow icon="models" title={i18n.t('general.defaultModel')} description={i18n.t('general.defaultModelDesc')}>
+				{#snippet control({ titleId, descId })}
+					<Select options={modelOptions} value={app?.default_model ?? ''} disabled={!app} aria-labelledby={titleId} aria-describedby={descId} onchange={(value) => void save({ default_model: value })} />
+				{/snippet}
+			</SettingRow>
+			<SettingRow icon="battery" title={i18n.t('general.battery')} description={i18n.t('general.batteryDesc')}>
+				{#snippet control({ titleId, descId })}
+					<Switch checked={app?.power_saving_on_battery ?? false} disabled={!app} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void save({ power_saving_on_battery: event.currentTarget.checked })} />
+				{/snippet}
+			</SettingRow>
+		{/key}
+		<SettingRow icon="hex" title={i18n.t('general.onboarding')} description={i18n.t('general.onboardingDesc')}>
+			{#snippet control({ titleId })}<Button size="sm" aria-describedby={titleId} onclick={() => (shell.onboardingOpen = true)}>{i18n.t('general.onboardingAgain')}</Button>{/snippet}
+		</SettingRow>
+	</SettingGroup>
+</div>

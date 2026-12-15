@@ -45,8 +45,40 @@ The hidden manager exposes a loopback-only API on `127.0.0.1:18080`. `manager_po
 - `GET /api/requests?limit=<n>` for the newest generation requests, and `POST /api/activity/reset` to start the engine counters and the charts from zero
 - `GET /api/access`, `POST /api/access/keys`, `/api/access/keys/remove`, and `/api/access/network` for the access keys
 - `GET /api/connections` and `POST /api/connections/{preview,configure,launch,remove,test}` for agents. See [INTEGRATIONS.md](INTEGRATIONS.md)
+- `GET /api/application` and `POST /api/application` for the application settings, `GET /api/hardware` and `POST /api/hardware/measure`, `POST /api/updates/check`, `GET /api/about`, `POST /api/conversations/delete-all`, and `POST /api/settings/{export,import,import/apply,reset}`. See [Settings, hardware and backups](#settings-hardware-and-backups)
 
-The directory browser uses the native Windows folder picker, opens at the saved models directory, and uses the foreground browser as its owner so it stays in front. `/api/stop` keeps the manager alive; `/api/shutdown` exits the complete application after its response is sent. Requests with a browser `Origin` header are accepted only from the manager or the current/previous configured loopback Web UI port.
+The directory browser uses the native Windows folder picker, opens at the saved models directory, and uses the foreground browser as its owner so it stays in front. With `{"purpose":"backup"}` it asks for the folder of the conversation backups instead. `/api/stop` keeps the manager alive; `/api/shutdown` exits the complete application after its response is sent. Requests with a browser `Origin` header are accepted only from the manager or the current/previous configured loopback Web UI port.
+
+## Settings, hardware and backups
+
+`POST /api/application` changes one or more fields and returns all of them. Send `revision` from the last answer: when another window changed the settings first, the answer is 409 and nothing changes. A value that is not valid gets 400 with the reason.
+
+| Field | Values |
+| --- | --- |
+| `locale` | `he` or `en` |
+| `background_mode`, `launch_at_login`, `power_saving_on_battery` | true or false |
+| `default_model` | a model ID of the library, or empty |
+| `keepalive_seconds` | 0 to 600 |
+| `process_priority` | `normal` or `high`: the Windows priority of the engine process, from the next start of the model server |
+| `memory_reserve_mib` | 0 (automatic) or 512 MiB up to the memory of the computer less 2 GiB: memory that the automatic settings of a model keep free for Windows |
+| `backup_enabled`, `backup_directory` | a daily backup of all conversations to a folder that exists. The folder is necessary before the backup is on |
+| `log_retention_days` | 3, 7 or 30 |
+| `log_content` | true writes the text of messages in the session log too. The default is false |
+| `update_check` | true checks once a day for a new version of Spark Edge |
+
+The answer also has `memory_reserve_auto_mib` (the automatic value for this computer), `backup_status` (`last_ms`, `file`, `error`, `running`) and `update_status` (`checked_ms`, `current`, `latest`, `available`, `url`, `error`). Each day, a background job deletes session logs older than `log_retention_days`, writes the backup when it is on (`spark-edge-backup-<time>.jsonl`, the newest seven stay), and checks for a new version when `update_check` is on. `SPARKMOE_NO_UPDATE_CHECK` in the environment stops the automatic check, for tests.
+
+- `GET /api/hardware`: the processor (name, cores, threads, performance and efficiency cores, instruction sets), memory, graphics cards with their memory, the Windows version, the drive of the models folder (`root`, `kind`, `bus`, `model`, size, free space and `folder`) and its last measured read speed (`speed`: `bytes_per_second`, `measured_ms`, `source`, `bytes`, `elapsed_ms`, or null), and the backend of the engine in use.
+- `POST /api/hardware/measure` reads the drive of the models folder for two seconds, past the file cache of Windows, and returns the same object as `GET /api/hardware`. It reads a model file of that drive, or writes a test file of 256 MiB and deletes it after (`source` is `model` or `test-file`). A second request while one runs gets 409. A drive with less than 4 GiB free after the test file gets 400.
+- `POST /api/updates/check` asks GitHub for the releases of Spark Edge and returns `update_status`. It sends nothing about the computer or the user. When GitHub does not answer, the answer is 502 with `error`.
+- `GET /api/about`: `version`, `engine_commit` (the llama.cpp commit of the built-in engine), `variant` and the folder of the licenses.
+- `POST /api/conversations/delete-all` with `{"confirm":"delete-all"}` deletes all conversations, the bin and their files.
+- `POST /api/settings/export` with `{include_secrets}` writes `spark-edge-settings-<date>.json` to the Downloads folder and returns `{path, name, folder}`. The file has the settings that move to another computer: application, model server, the default and per-model profiles, UI preferences, downloads and MCP servers. Folders, ports, engines and other facts of this computer are not in it. Keys and passwords (the Hugging Face token, access keys, MCP secrets) are in it only with `include_secrets`; the manager writes the file itself, so they never pass through the window.
+- `POST /api/settings/import` with `{path}`, or `{}` to open the Windows file picker, reads a settings file and changes nothing. It returns `changes` (`group`, `key`, `from`, `to`; values of keys and passwords are never returned), `skipped` (with the reason), `secrets`, `restart`, the file `name`, `created` and a `token`. A cancelled picker returns `{"cancelled":true}`.
+- `POST /api/settings/import/apply` with `{token}` applies that file. The token is good for 10 minutes and once; after that the answer is 409. Settings of models that are not in the library and MCP servers whose name is already in the list are skipped.
+- `POST /api/settings/reset` with `{"confirm":"reset"}` puts back the settings of a new installation. Conversations, model files and folders, ports, MCP servers, agents, access keys, the Hugging Face account, the language and the engine stay. It returns `restart` when the model server settings changed.
+
+Engines: `GET /api/engines` also has `choice`: `auto` (the newest installed engine that fits this computer, also after the next download) or `manual`, and `automatic`, the engine that `auto` runs now. `POST /api/engines/apply` with `{"id":"auto"}` turns the automatic choice on. Its 409 answers have `code`: `requests-active` while requests run, or `engine-rolled-back` with `active` when the new engine did not start and the previous one runs again.
 
 ## Access keys and other computers
 

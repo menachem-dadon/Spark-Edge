@@ -75,7 +75,9 @@ class Manager:
     def start(self, model_dir, models_max=2):
         env = {k: v for k, v in os.environ.items() if not k.startswith("LLAMA_ARG_")}
         env.update(SPARKMOE_NO_BROWSER="1", SPARKMOE_NO_TRAY="1", SPARKMOE_DATA_DIR=str(self.state_dir),
-                   SPARKMOE_MANAGER_PORT=str(self.port), SPARKMOE_SERVER_PORT=str(self.router_port))
+                   SPARKMOE_MANAGER_PORT=str(self.port), SPARKMOE_SERVER_PORT=str(self.router_port),
+                   # The daily check for a new version never asks GitHub during tests.
+                   SPARKMOE_NO_UPDATE_CHECK="1")
         env.update(self.env)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self.log = log = self.log_path.open("ab")

@@ -16,6 +16,7 @@
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
 	import CommandTrigger from '$lib/features/shell/CommandTrigger.svelte';
+	import Onboarding from '$lib/features/onboarding/Onboarding.svelte';
 	import { buildCommands } from '$lib/features/shell/commands';
 	import ConnectionNotice from '$lib/features/shell/ConnectionNotice.svelte';
 	import EngineStrip from '$lib/features/shell/EngineStrip.svelte';
@@ -25,6 +26,7 @@
 	import { setTools, ToolsStore } from '$lib/features/tools/tools.svelte';
 	import { localeInfo, translate, type MessageKey, type Params } from '$lib/i18n';
 	import { desktop } from '$lib/platform/desktop';
+	import { readAppearance } from '$lib/state/appearance';
 	import { LiveState, provideLive } from '$lib/state/live.svelte';
 	import { Preferences, providePreferences, type ThemeChoice } from '$lib/state/preferences.svelte';
 	import { setUiScope } from '$lib/state/ui-scope';
@@ -64,6 +66,7 @@
 	// Svelte keeps the "?" of an optional arrow parameter in its output, so params has a default instead.
 	const t = (key: MessageKey, params: Params = {}) => translate(prefs.locale, key, params);
 
+	const appearance = $derived(readAppearance(live.ui?.values.appearance));
 	const current = $derived(areaOfRoute(page.route.id));
 	const crumb = $derived.by(() => {
 		const base = page.route.id === '/gallery' ? t('screen.gallery') : current ? t(area(current).title) : undefined;
@@ -120,6 +123,7 @@
 			downloadDiagnostics,
 			restartServer: () => void restart(),
 			reloadModel: (id) => void reloadModel(id),
+			openOnboarding: () => (shell.onboardingOpen = true),
 			soon: (label, wave) => toaster.show(t('cmd.soonToast', { name: label, wave }))
 		})
 	);
@@ -174,11 +178,37 @@
 		const stopTheme = prefs.watchSystemTheme(matchMedia('(prefers-color-scheme: dark)'));
 		void prefs.connect();
 		const stopLive = live.start();
-		desktop.send('window:backdrop:mica');
 		return () => {
 			stopTheme();
 			stopLive();
 		};
+	});
+
+	// Settings > Appearance: the text and width of the chat, less motion, Mica and the CSS of the user.
+	$effect(() => {
+		const root = document.documentElement;
+		root.style.setProperty('--chat-scale', String(appearance.textScale / 100));
+		root.style.setProperty('--read-w', `${appearance.readingWidth}px`);
+		// Battery saving also stops the animations while the computer runs on its battery.
+		root.classList.toggle('reduce-motion', appearance.reduceMotion || Boolean(live.status?.power?.saving));
+	});
+	$effect(() => {
+		if (appearance.mica) {
+			desktop.send('window:backdrop:mica');
+		} else {
+			desktop.send('window:backdrop:none');
+			delete document.documentElement.dataset.backdrop;
+		}
+	});
+	$effect(() => {
+		const css = appearance.customCss;
+		if (!css.trim()) return;
+		// A text node: the CSS cannot add elements or scripts to the page. The page policy blocks outside images and fonts.
+		const style = document.createElement('style');
+		style.dataset.customCss = '';
+		style.textContent = css;
+		document.head.append(style);
+		return () => style.remove();
 	});
 
 	// Another window changed the language, the theme or the level: this window follows.
@@ -202,6 +232,15 @@
 			toaster.show(t('call.needsApproval', { name: name || t('chat.untitled') }), { action: { label: t('call.toConversation'), run: () => void goto(`#/chat/${conversation}`) } });
 		}
 	});
+	// The first-run wizard opens by itself once: on a computer with no models, before it ever ran or was skipped.
+	let onboardingChecked = false;
+	$effect(() => {
+		if (onboardingChecked || !live.ui || !live.library) return;
+		onboardingChecked = true;
+		const models = live.library.models.filter((model) => !model.draft_only);
+		if (!live.ui.values.onboarding && models.length === 0) shell.onboardingOpen = true;
+	});
+
 	// Another window changed a conversation: the list (and the palette) follows.
 	$effect(() => {
 		void live.conversations;
@@ -225,6 +264,7 @@
 	<EngineStrip />
 </div>
 <CommandPalette bind:open={shell.paletteOpen} {commands} />
+<Onboarding />
 <ToastHost {toaster} />
 
 <style>

@@ -67,6 +67,14 @@
 .meter.warn > i { background: var(--warning); }
 .inline-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .kv-rows { display: grid; gap: 8px; }
+.kv { display: grid; gap: 8px; font-size: 13px; }
+.kv > div { display: flex; justify-content: space-between; gap: 12px; }
+.kv .k { color: var(--text-2); }
+.spark-text { background: linear-gradient(90deg, var(--spark-a), var(--spark-b)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.krow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 18px; font-size: 13.5px; }
+.krow + .krow { border-top: 1px solid var(--border); }
+.keys { display: inline-flex; gap: 4px; direction: ltr; }
+.keys kbd { font-size: 12px; padding: 2px 8px; }
 .kv-rows .range-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
 .kv-rows .range-row output { font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 12.5px; }
 .res-prev { margin: 0; padding: 10px 14px; font-size: 12px; line-height: 1.6; background: var(--layer); border-top: 1px solid var(--border); white-space: pre-wrap; direction: ltr; text-align: start; }
