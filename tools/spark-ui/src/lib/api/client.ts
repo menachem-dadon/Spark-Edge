@@ -1,5 +1,6 @@
 // Typed client for the Spark Edge manager API. The UI is served by the manager, so every path is same-origin.
 import type {
+	AccessState,
 	ApplicationPatch,
 	ApplicationSettings,
 	BrowseResult,
@@ -8,16 +9,20 @@ import type {
 	DownloadsState,
 	LibraryModel,
 	LibraryState,
+	LogPart,
+	LogSession,
 	ManagerStatus,
 	ModelFolder,
 	ModelProfile,
 	ModelProfileState,
 	ModelTemplate,
+	RequestRow,
 	RouterConfig,
 	SearchModel,
 	StorageUsage,
 	UiPreferences
 } from './types';
+import type { AgentList, ConnectionInput, ConnectionPreview, ConnectionTest, SavedConnection } from '$lib/features/agents/types';
 import type { Conversation, ConversationList, ConversationSummary, StoredAttachment } from '$lib/features/chat/types';
 import type {
 	McpContent,
@@ -39,7 +44,7 @@ export class ApiError extends Error {
 	constructor(
 		readonly status: number,
 		message: string,
-		// The Spark Edge error code from errors.json, such as SE-BUSY-EVENTS, when the manager sent one.
+		// The Spark Edge error code from errors.json, such as SE-BUSY-EVENTS, or a short code of the route, such as "port-in-use".
 		readonly code?: string,
 		// Why the manager refused a request about tools, such as "outside" or "timeout" (tool_error in mcp-hub.h).
 		readonly reason?: string
@@ -49,12 +54,12 @@ export class ApiError extends Error {
 	}
 }
 
-// The manager sends {"error": "text"} for its own routes and {"error": {"message", "spark_edge_code"}} for API errors.
+// The manager sends {"error": "text", "code"} for its own routes and {"error": {"message", "spark_edge_code"}} for API errors.
 export function errorFromBody(status: number, body: unknown, fallback: string): ApiError {
 	if (body && typeof body === 'object' && 'error' in body) {
 		const error = (body as { error: unknown }).error;
-		const reason = (body as { reason?: unknown }).reason;
-		if (typeof error === 'string') return new ApiError(status, error, undefined, typeof reason === 'string' ? reason : undefined);
+		const { reason, code } = body as { reason?: unknown; code?: unknown };
+		if (typeof error === 'string') return new ApiError(status, error, typeof code === 'string' ? code : undefined, typeof reason === 'string' ? reason : undefined);
 		if (error && typeof error === 'object') {
 			const detail = error as { message?: unknown; spark_edge_code?: unknown };
 			return new ApiError(status, typeof detail.message === 'string' ? detail.message : fallback, typeof detail.spark_edge_code === 'string' ? detail.spark_edge_code : undefined);
@@ -90,7 +95,44 @@ export const api = {
 	setUiPreferences: (values: Record<string, unknown>, revision?: number) => post<UiPreferences>('/api/ui-preferences', revision === undefined ? { values } : { values, revision }),
 	getStatus: () => request<ManagerStatus>('/api/status'),
 	startServer: () => post<{ ok: boolean }>('/api/start'),
-	restartServer: () => post<{ ok: boolean }>('/api/restart'),
+	// A restart applies the saved settings. manager_port is where Spark Edge answers after it, which is new when the port changed.
+	restartServer: () => post<{ ok: boolean; manager_port?: number }>('/api/restart'),
+	stopServer: () => post<{ ok: boolean }>('/api/stop'),
+	// Ends the whole application, also the icon near the clock.
+	shutdown: () => post<{ ok: boolean }>('/api/shutdown'),
+
+	// Who asked the models: the newest requests first. The log of a session is read in parts.
+	getRequests: (limit = 200) => request<{ revision: number; requests: RequestRow[] }>('/api/requests?' + query({ limit })),
+	resetActivity: () => post<{ ok: boolean; models: string[] }>('/api/activity/reset'),
+	getLogSessions: () => request<{ sessions: LogSession[]; directory: string }>('/api/log-sessions'),
+	getLog: (session: string, offset?: number) => request<LogPart>('/api/logs?' + query(offset === undefined ? { session } : { session, offset })),
+	// Every counter of the expert cache of a loaded model. Asking does not load a model.
+	getPagingCounters: (model: string) => request<Record<string, unknown>>('/sparkmoe/v1/paging?' + query({ model, autoload: 0 })),
+	// The settings a loaded model really runs with, and what Spark Edge found in the computer.
+	getRuntimeConfig: (model: string) => request<Record<string, unknown>>('/sparkmoe/v1/config?' + query({ model, autoload: 0 })),
+	getHardware: () => request<Record<string, unknown>>('/api/recommendation'),
+	// The engine's own counters, as text lines.
+	getEngineMetrics: async (model: string): Promise<string> => {
+		const response = await fetch('/metrics?' + query({ model, autoload: 0 }));
+		if (!response.ok) throw new ApiError(response.status, response.statusText);
+		return response.text();
+	},
+
+	// Access keys and the API for other computers. A key comes back once, when it is made.
+	getAccess: () => request<AccessState>('/api/access'),
+	createAccessKey: (name: string) => post<{ key: string; id: string; access: AccessState }>('/api/access/keys', { name }),
+	removeAccessKey: (id: string) => post<{ access: AccessState }>('/api/access/keys/remove', { id }),
+	setNetworkAccess: (enabled: boolean) => post<{ access: AccessState }>('/api/access/network', { enabled }),
+
+	// Agents and other programs that use the models.
+	getConnections: () => request<AgentList>('/api/connections'),
+	previewConnection: (input: ConnectionInput) => post<ConnectionPreview>('/api/connections/preview', input),
+	saveConnection: (input: ConnectionInput) => post<{ connection: SavedConnection }>('/api/connections/configure', input),
+	launchConnection: (id: string) => post<{ launched: boolean }>('/api/connections/launch', { id }),
+	removeConnection: (id: string) => post<{ removed: boolean }>('/api/connections/remove', { id }),
+	// One short question to the model, in the way the agent asks. Aborting stops the model.
+	testConnection: (connector: string, model: string, signal?: AbortSignal) =>
+		request<ConnectionTest>('/api/connections/test', { method: 'POST', body: JSON.stringify({ connector, model_id: model }), signal }),
 
 	// The model library. Adding a file or folder does not copy it; removing keeps the file on the drive.
 	getLibrary: (rescan = false) => request<LibraryState>(rescan ? '/api/library?rescan=1' : '/api/library'),
@@ -188,4 +230,6 @@ export const api = {
 export const attachmentUrl = (id: string) => '/api/attachments/' + encodeURIComponent(id);
 
 // The diagnostics bundle downloads as a file, so it is a link and not a fetch.
-export const diagnosticsUrl = '/api/diagnostics';
+export const diagnosticsUrl = '/api/diagnostics/bundle';
+
+export const logUrl = (session: string) => '/api/logs/download?' + query({ session });

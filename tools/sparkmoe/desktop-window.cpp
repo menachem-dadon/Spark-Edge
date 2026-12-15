@@ -22,6 +22,7 @@
 #include <condition_variable>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <thread>
 #include <utility>
@@ -36,6 +37,7 @@ struct desktop_window::implementation {
     static constexpr UINT stop_message = WM_APP + 11;
     static constexpr UINT recover_message = WM_APP + 12;
     static constexpr UINT page_message = WM_APP + 13;
+    static constexpr UINT move_message = WM_APP + 14;
     static constexpr UINT_PTR startup_timer = 1;
     static constexpr const wchar_t * class_name = L"SparkMoE.Desktop";
     using create_environment_fn = HRESULT (STDAPICALLTYPE *)(PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions *, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler *);
@@ -45,7 +47,7 @@ struct desktop_window::implementation {
     std::thread thread;
     std::atomic<HWND> window{nullptr};
     std::atomic<bool> stop_requested{false};
-    std::mutex mutex;
+    mutable std::mutex mutex;
     std::condition_variable condition;
     bool initialized = false;
     bool ready = false;
@@ -67,6 +69,7 @@ struct desktop_window::implementation {
     std::shared_ptr<int> callbacks;
     std::wstring url;
     std::wstring origin;
+    std::wstring next_origin;     // guarded by mutex: the address after a change of the port
 
     void log(const std::string & message) const {
         if (config.log) {
@@ -96,12 +99,24 @@ struct desktop_window::implementation {
         PostMessageW(window.load(), stop_message, 0, 0);
     }
 
-    bool trusted(const std::wstring & candidate) const {
-        if (candidate.compare(0, origin.size(), origin) != 0) {
-            return false;
+    static std::wstring origin_of(int port) { return L"http://127.0.0.1:" + std::to_wstring(port); }
+
+    // The part of an address after one of the two origins of the manager. Empty when the address is not the manager's.
+    std::optional<std::wstring> manager_path(const std::wstring & candidate) const {
+        std::wstring next;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            next = next_origin;
         }
-        return candidate.size() == origin.size() || candidate[origin.size()] == L'/' || candidate[origin.size()] == L'?' || candidate[origin.size()] == L'#';
+        for (const auto & own : {origin, next}) {
+            if (own.empty() || candidate.compare(0, own.size(), own) != 0) continue;
+            const auto path = candidate.substr(own.size());
+            if (path.empty() || path[0] == L'/' || path[0] == L'?' || path[0] == L'#') return path;
+        }
+        return std::nullopt;
     }
+
+    bool trusted(const std::wstring & candidate) const { return manager_path(candidate).has_value(); }
 
     static bool external(const std::wstring & candidate) {
         return candidate.compare(0, 8, L"https://") == 0 || candidate.compare(0, 7, L"http://") == 0;
@@ -109,9 +124,10 @@ struct desktop_window::implementation {
 
     // True for an address of the new UI, which the manager serves under /next/.
     bool next_ui(const std::wstring & candidate) const {
-        const std::wstring prefix = origin + L"/next";
-        return candidate.compare(0, prefix.size(), prefix) == 0 &&
-            (candidate.size() == prefix.size() || candidate[prefix.size()] == L'/' || candidate[prefix.size()] == L'?' || candidate[prefix.size()] == L'#');
+        const std::wstring prefix = L"/next";
+        const auto path = manager_path(candidate).value_or(L"");
+        return path.compare(0, prefix.size(), prefix) == 0 &&
+            (path.size() == prefix.size() || path[prefix.size()] == L'/' || path[prefix.size()] == L'?' || path[prefix.size()] == L'#');
     }
 
     void open_external(const std::wstring & candidate) {
@@ -456,6 +472,23 @@ struct desktop_window::implementation {
         }
         if (!self) { return DefWindowProcW(hwnd, message, wparam, lparam); }
         switch (message) {
+            case move_message: {
+                // The manager serves another port now. A page that did not move by itself goes there with its place in the UI.
+                const std::wstring previous = self->origin;
+                self->origin = origin_of(static_cast<int>(wparam));
+                {
+                    std::lock_guard<std::mutex> lock(self->mutex);
+                    self->next_origin.clear();
+                }
+                if (self->webview && previous != self->origin) {
+                    LPWSTR raw = nullptr;
+                    self->webview->get_Source(&raw);
+                    const std::wstring current = raw ? raw : L"";
+                    CoTaskMemFree(raw);
+                    if (current.compare(0, previous.size(), previous) == 0) self->webview->Navigate((self->origin + current.substr(previous.size())).c_str());
+                }
+                return 0;
+            }
             case page_message: {
                 std::wstring route;
                 {
@@ -691,6 +724,16 @@ bool desktop_window::show_page(const std::string & route) {
     return PostMessageW(hwnd, implementation::page_message, 0, 0) != 0;
 }
 
+void desktop_window::allow_port(int port) {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    impl_->next_origin = implementation::origin_of(port);
+}
+
+void desktop_window::move_to_port(int port) {
+    const HWND hwnd = impl_->window.load();
+    if (hwnd) PostMessageW(hwnd, implementation::move_message, static_cast<WPARAM>(port), 0);
+}
+
 void desktop_window::stop() {
     impl_->stop_requested.store(true);
     const HWND hwnd = impl_->window.load();
@@ -711,6 +754,8 @@ desktop_window::~desktop_window() = default;
 bool desktop_window::start(options) { return false; }
 bool desktop_window::show() { return false; }
 bool desktop_window::show_page(const std::string &) { return false; }
+void desktop_window::allow_port(int) {}
+void desktop_window::move_to_port(int) {}
 void desktop_window::stop() {}
 void * desktop_window::native_handle() const { return nullptr; }
 }

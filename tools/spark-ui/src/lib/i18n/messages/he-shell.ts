@@ -28,7 +28,6 @@ export const heShell = {
 	'notFound.body': 'הכתובת הזו לא מובילה לאף מסך של Spark Edge.',
 	'notFound.back': 'חזרה לשיחות',
 
-	'placeholder.wave': 'המסך הזה נבנה בגל {wave} של הממשק החדש.',
 	'placeholder.legacy': 'בינתיים כל היכולות זמינות בממשק הרגיל של Spark Edge.',
 	'placeholder.openLegacy': 'פתיחת הממשק הרגיל',
 

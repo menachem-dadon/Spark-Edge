@@ -291,6 +291,7 @@ public:
     bool set_sampler(llama_seq_id seq_id, llama_sampler * sampler);
 
     bool moe_paging_get_stats(llama_moe_paging_stats * stats) const;
+    int32_t moe_paging_get_experts(int32_t * layer, uint8_t * states, int32_t n_states) const;
     void moe_paging_reset_stats();
     bool moe_paging_set_expert_pinned(int32_t layer, int32_t expert, bool pinned);
     bool moe_paging_request_cache_resize(uint64_t bytes);

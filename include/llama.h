@@ -698,6 +698,14 @@ extern "C" {
         const struct llama_context * ctx,
         struct llama_moe_paging_stats * stats);
 
+    // Where the experts of the paged layer that ran last are: 0 = only on the drive, 1 = in memory, 2 = just read from the drive.
+    // Writes at most n_states values and returns the expert count of the layer, 0 before the first decode or without paging.
+    LLAMA_API int32_t llama_context_moe_paging_get_experts(
+        const struct llama_context * ctx,
+        int32_t * layer,
+        uint8_t * states,
+        int32_t n_states);
+
     LLAMA_API void llama_context_moe_paging_reset_stats(struct llama_context * ctx);
 
     // Queue a hybrid-cache resize; applied before the next decode. False means unsupported/invalid.

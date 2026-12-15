@@ -23,6 +23,8 @@ public:
     size_t subscribers() const;
     // Ends every stream. Call before the HTTP server stops, because an open stream keeps a server thread busy.
     void stop();
+    // Lets new streams start again, after the HTTP server moved to another port.
+    void resume();
     bool stopped() const;
 
 private:

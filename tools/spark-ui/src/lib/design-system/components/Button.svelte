@@ -11,19 +11,27 @@
 		icon?: IconName;
 		// An icon after the text, for "go to" buttons. It flips in right-to-left text.
 		iconEnd?: IconName;
+		// An address outside the app: the button is a link that opens in the browser.
+		href?: string;
 		ref?: HTMLButtonElement | null;
 		children?: Snippet;
 	}
 
-	let { variant = 'default', size = 'md', block = false, icon, iconEnd, type = 'button', ref = $bindable(null), class: className, children, ...rest }: Props = $props();
+	let { variant = 'default', size = 'md', block = false, icon, iconEnd, href, type = 'button', ref = $bindable(null), class: className, children, ...rest }: Props = $props();
 </script>
 
-<button bind:this={ref} {type} class={['btn', variant !== 'default' && `btn-${variant}`, size === 'sm' && 'btn-sm', block && 'btn-block', className]} {...rest}>
-	{#if icon}<Icon name={icon} />{/if}{@render children?.()}{#if iconEnd}<Icon name={iconEnd} flip />{/if}
-</button>
+{#if href}
+	<a {href} target="_blank" rel="noreferrer" class={['btn', variant !== 'default' && `btn-${variant}`, size === 'sm' && 'btn-sm', block && 'btn-block', className]} aria-label={rest['aria-label']}>
+		{#if icon}<Icon name={icon} />{/if}{@render children?.()}{#if iconEnd}<Icon name={iconEnd} flip />{/if}
+	</a>
+{:else}
+	<button bind:this={ref} {type} class={['btn', variant !== 'default' && `btn-${variant}`, size === 'sm' && 'btn-sm', block && 'btn-block', className]} {...rest}>
+		{#if icon}<Icon name={icon} />{/if}{@render children?.()}{#if iconEnd}<Icon name={iconEnd} flip />{/if}
+	</button>
+{/if}
 
 <style>
-	.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding-inline: 14px; border-radius: var(--r-control); font-size: 13.5px; font-weight: 500; border: 1px solid var(--border); background: var(--surface); color: var(--text); white-space: nowrap; transition: background var(--m-fast) var(--ease), border-color var(--m-fast) var(--ease); }
+	.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding-inline: 14px; border-radius: var(--r-control); font-size: 13.5px; font-weight: 500; border: 1px solid var(--border); background: var(--surface); color: var(--text); white-space: nowrap; text-decoration: none; transition: background var(--m-fast) var(--ease), border-color var(--m-fast) var(--ease); }
 	.btn:hover { background: var(--surface-2); }
 	.btn:active { background: var(--accent-soft); }
 	.btn-primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }

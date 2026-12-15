@@ -1,0 +1,56 @@
+<script lang="ts">
+	import { AlertDialog } from 'bits-ui';
+	import type { Snippet } from 'svelte';
+	import { useI18n, useUiScope } from '$lib/state/ui-scope';
+	import Button from './Button.svelte';
+
+	// Asks before an action that cannot be undone. Esc and "cancel" close it, and nothing happens.
+	interface Props {
+		open?: boolean;
+		title: string;
+		confirm: string;
+		// The button that changes nothing. "Cancel" when it is not given.
+		cancel?: string;
+		children: Snippet;
+		onConfirm: () => void;
+	}
+
+	let { open = $bindable(false), title, confirm, cancel, children, onConfirm }: Props = $props();
+	const scope = useUiScope();
+	const i18n = useI18n();
+</script>
+
+<AlertDialog.Root bind:open>
+	<AlertDialog.Portal to={scope.portal}>
+		<AlertDialog.Content>
+			{#snippet child({ props })}
+				<div class="dialog-overlay" dir={scope.dir} lang={scope.locale}>
+					<div {...props} class="dialog">
+						<AlertDialog.Title>{#snippet child({ props: titleProps })}<h2 {...titleProps}>{title}</h2>{/snippet}</AlertDialog.Title>
+						<AlertDialog.Description>{#snippet child({ props: textProps })}<div {...textProps} class="text">{@render children()}</div>{/snippet}</AlertDialog.Description>
+						<div class="dialog-foot">
+							<AlertDialog.Cancel>{#snippet child({ props: cancelProps })}<Button {...cancelProps}>{cancel ?? i18n.t('common.cancel')}</Button>{/snippet}</AlertDialog.Cancel>
+							<Button
+								variant="danger"
+								onclick={() => {
+									open = false;
+									onConfirm();
+								}}>{confirm}</Button
+							>
+						</div>
+					</div>
+				</div>
+			{/snippet}
+		</AlertDialog.Content>
+	</AlertDialog.Portal>
+</AlertDialog.Root>
+
+<style>
+	.dialog-overlay { position: fixed; inset: 0; z-index: 80; background: var(--overlay); display: grid; place-items: center; animation: fade var(--m-dialog) var(--ease); }
+	.dialog { width: 440px; max-width: calc(100vw - 80px); padding: 20px; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); display: grid; gap: 10px; animation: rise var(--m-dialog) var(--ease); }
+	.dialog h2 { font: 600 18px/1.3 var(--font-display); margin: 0; overflow-wrap: anywhere; }
+	.text { font-size: 13.5px; line-height: 1.65; color: var(--text-2); }
+	.text :global(p) { margin: 0; }
+	.text :global(p + p) { margin-top: 8px; }
+	.dialog-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+</style>

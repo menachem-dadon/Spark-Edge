@@ -2,6 +2,7 @@
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
 #include "httplib.h"
+#include "access-keys.h"
 #include "model-library.h"
 #include "http-facade.h"
 #include "api-errors.h"
@@ -14,7 +15,9 @@
 #include "engine-packages.h"
 #include "event-hub.h"
 #include "memory-measure.h"
+#include "request-log.h"
 #include "ui.h"
+#include "zip-store.h"
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -25,6 +28,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -49,6 +53,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <iphlpapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
@@ -70,19 +75,50 @@ constexpr size_t max_log_read_bytes = 1024 * 1024;
 // seconds a model has to write its conversations to the disk cache when it stops
 constexpr int prompt_disk_stop_timeout = 30;
 
-int manager_port() {
+// The port in SPARKMOE_MANAGER_PORT, or 0. It wins over the saved port when the application starts.
+int environment_manager_port() {
     static const int port = []() {
         const char * value = std::getenv("SPARKMOE_MANAGER_PORT");
         if (!value) {
-            return default_manager_port;
+            return 0;
         }
         try {
             const int parsed = std::stoi(value);
-            return parsed >= 1024 && parsed <= 65535 ? parsed : default_manager_port;
+            return parsed >= 1024 && parsed <= 65535 ? parsed : 0;
         } catch (...) {
-            return default_manager_port;
+            return 0;
         }
     }();
+    return port;
+}
+
+std::atomic<int> & listening_port() {
+    static std::atomic<int> port{environment_manager_port() ? environment_manager_port() : default_manager_port};
+    return port;
+}
+
+// The port that the manager serves now. A changed setting moves it when the server restarts.
+int manager_port() {
+    return listening_port();
+}
+
+// The manager never shares its port with another program.
+void use_own_port(socket_t) {}
+
+bool port_free(int port) {
+    httplib::Server probe;
+    probe.set_socket_options(use_own_port);
+    const bool free = probe.bind_to_port("127.0.0.1", port);
+    probe.stop();
+    return free;
+}
+
+int any_free_port() {
+    httplib::Server probe;
+    probe.set_socket_options(use_own_port);
+    const int port = probe.bind_to_any_port("127.0.0.1");
+    probe.stop();
+    if (port <= 0) throw std::runtime_error("cannot find a free port for the model server");
     return port;
 }
 
@@ -90,7 +126,10 @@ struct router_config {
     std::string model_directory;
     // More folders that are scanned for models, after model_directory.
     std::vector<std::string> extra_model_directories;
-    int port = 8080;
+    // The port of the model server, which only the manager uses. 0 takes a free port at every start.
+    int port = 0;
+    // The port of the application and its API.
+    int manager_port = ::manager_port();
     int models_max = 1;
     bool models_autoload = true;
     // Background requests (titles, summaries) go to this model. The router gets one more model slot for it.
@@ -186,6 +225,10 @@ struct app_state {
     std::atomic<bool> power_saving{false};
     std::atomic<bool> background_mode{false};
     std::atomic<bool> hebrew{true};
+    std::unique_ptr<sparkmoe::request_log> requests;
+    sparkmoe::activity_history activity;
+    // Sends the live list of requests to the open windows. Set by run_manager.
+    std::function<void()> requests_changed;
     std::function<void()> open_ui;
     std::function<void()> open_main_ui;
     std::function<void()> open_next_ui;
@@ -204,6 +247,11 @@ struct app_state {
     std::string configuration_warning;
     bool configuration_read_only = false;
     int previous_router_port = 0;
+    // The running model server got its port from the automatic choice.
+    bool automatic_port = false;
+    // The manager serves this port as soon as its HTTP server ends. -1: the application exits.
+    std::atomic<int> next_manager_port{0};
+    std::unique_ptr<sparkmoe::access_keys> access;
     int64_t started_at_ms = 0;
     int last_exit_code = 0;
     bool has_exit_code = false;
@@ -367,6 +415,7 @@ json router_config_json(const router_config & config) {
         {"model_directory", config.model_directory},
         {"extra_model_directories", config.extra_model_directories},
         {"port", config.port},
+        {"manager_port", config.manager_port},
         {"models_max", config.models_max},
         {"models_autoload", config.models_autoload},
         {"background_model", config.background_model},
@@ -380,6 +429,7 @@ router_config router_config_from_json(const json & input, const router_config & 
     config.model_directory = input.value("model_directory", config.model_directory);
     config.extra_model_directories = input.value("extra_model_directories", config.extra_model_directories);
     config.port = input.value("port", config.port);
+    config.manager_port = input.value("manager_port", config.manager_port);
     config.models_max = input.value("models_max", config.models_max);
     config.models_autoload = input.value("models_autoload", config.models_autoload);
     config.background_model = input.value("background_model", config.background_model);
@@ -506,8 +556,11 @@ json prompt_disk_usage(const std::filesystem::path & folder, bool clear) {
 }
 
 void validate_router_config(const router_config & config) {
-    if (config.port < 1024 || config.port > 65535 || config.port == manager_port()) {
+    if (config.port != 0 && (config.port < 1024 || config.port > 65535 || config.port == manager_port() || config.port == config.manager_port)) {
         throw std::runtime_error("server port must be 1024..65535 and cannot match the manager port");
+    }
+    if (config.manager_port < 1024 || config.manager_port > 65535) {
+        throw std::runtime_error("The port must be between 1024 and 65535.");
     }
     if (config.models_max < 0 || config.models_max > 64) {
         throw std::runtime_error("models-max must be between 0 and 64");
@@ -966,7 +1019,8 @@ void load_config(app_state & state) {
     if (!saved_profiles.is_object()) {
         throw std::runtime_error("saved model profiles are invalid");
     }
-    if (router.port < 1024 || router.port > 65535 || router.port == manager_port()) throw std::runtime_error("Invalid saved server port.");
+    if (environment_manager_port() || router.manager_port < 1024 || router.manager_port > 65535) router.manager_port = manager_port();
+    if (router.port != 0 && (router.port < 1024 || router.port > 65535 || router.port == router.manager_port)) throw std::runtime_error("Invalid saved server port.");
     validate_profile(default_profile, false);
     for (const auto & item : saved_profiles.items()) {
         validate_model_id(item.key());
@@ -1391,7 +1445,7 @@ std::vector<std::string> router_arguments(const app_state & state) {
     const int models_max = state.router.models_max > 0 && !state.router.background_model.empty() ? state.router.models_max + 1 : state.router.models_max;
     std::vector<std::string> arguments = {
         "--host", "127.0.0.1",
-        "--port", std::to_string(state.router.port),
+        "--port", std::to_string(state.applied_router.port),
         "--models-preset", utf8_path(state.preset_path),
         "--models-max", std::to_string(models_max),
         state.router.models_autoload ? "--models-autoload" : "--no-models-autoload",
@@ -1468,7 +1522,13 @@ void start_router_locked(app_state & state) {
     }
     validate_router_config(state.router);
     validate_profile(state.default_profile);
+    const int last_port = state.automatic_port ? state.applied_router.port : 0;
     apply_all_locked(state);
+    state.automatic_port = state.router.port == 0;
+    if (state.automatic_port) {
+        // The same port again while it is free, so open pages of the model server stay valid.
+        state.applied_router.port = last_port && last_port != manager_port() && port_free(last_port) ? last_port : any_free_port();
+    }
     begin_log_session_locked(state);
     state.last_error.clear();
     state.has_exit_code = false;
@@ -1674,6 +1734,14 @@ void apply_power_policy(app_state & state) {
 }
 #endif
 
+// Saved settings that the running server does not use yet.
+bool settings_pending_locked(const app_state & state) {
+    json saved = router_config_json(state.router), applied = router_config_json(state.applied_router);
+    if (state.automatic_port) applied["port"] = 0;
+    applied["manager_port"] = manager_port();
+    return saved != applied;
+}
+
 json status_json(app_state & state) {
     std::lock_guard<std::mutex> lock(state.mutex);
     const bool running = process_running_locked(state);
@@ -1686,7 +1754,7 @@ json status_json(app_state & state) {
         {"port", state.applied_router.port},
         {"revision", state.revision},
         {"catalog_revision", state.catalog_revision},
-        {"pending", router_config_json(state.router) != router_config_json(state.applied_router)},
+        {"pending", settings_pending_locked(state)},
         {"active_requests", state.active_requests.load()},
         {"engine", state.engine_id},
         {"upstream_commit", SPARK_EDGE_UPSTREAM},
@@ -1859,8 +1927,9 @@ constexpr UINT tray_command_stop = 1003;
 constexpr UINT tray_command_exit = 1004;
 constexpr UINT tray_command_next = 1005;
 
-// An open event stream keeps a server thread busy, so the streams end first.
+// Ends the HTTP server, so the application exits. An open event stream keeps a server thread busy, so the streams end first.
 void stop_http_server(app_state & state, httplib::Server & server) {
+    state.next_manager_port = -1;
     if (state.stop_events) state.stop_events();
     server.stop();
 }
@@ -1910,7 +1979,7 @@ private:
 
     snapshot current_snapshot() {
         std::lock_guard<std::mutex> lock(state_.mutex);
-        return {process_running_locked(state_), state_.router.port};
+        return {process_running_locked(state_), state_.applied_router.port};
     }
 
     std::wstring tooltip_text(const snapshot & value) const {
@@ -2217,6 +2286,98 @@ void json_response(httplib::Response & response, const json & value, int status 
     response.status = status;
     response.set_content(value.dump(-1, ' ', false, json::error_handler_t::replace), "application/json; charset=utf-8");
 }
+
+// The key of an API request, in the header of either protocol.
+std::string request_token(const httplib::Request & request) {
+    const auto bearer = httplib::get_bearer_token_auth(request);
+    return bearer.empty() ? request.get_header_value("x-api-key") : bearer;
+}
+
+// The pages of Spark Edge need no key. A browser adds one of these headers to every request of a page, and origin_allowed refuses other origins.
+bool from_own_page(const httplib::Request & request) {
+    return !request_origin(request).empty() || lowercase(request.get_header_value("Sec-Fetch-Site")) == "same-origin";
+}
+
+// What other computers may use: the API itself, and nothing that manages Spark Edge or the engine.
+bool network_route(const std::string & method, const std::string & path) {
+    static const std::unordered_set<std::string> reads = {"/v1/models", "/v1/health"};
+    static const std::unordered_set<std::string> writes = {
+        "/v1/chat/completions", "/v1/chat/completions/input_tokens", "/v1/completions", "/v1/responses", "/v1/responses/input_tokens",
+        "/v1/messages", "/v1/messages/count_tokens", "/v1/embeddings", "/v1/rerank", "/v1/reranking", "/v1/audio/transcriptions", "/v1/audio/speech",
+    };
+    return (method == "GET" && reads.count(path)) || (method == "POST" && writes.count(path));
+}
+
+// The addresses of this computer on the networks that have a way out, so not those of virtual machines.
+std::vector<std::string> network_addresses() {
+    std::vector<std::string> addresses;
+#if defined(_WIN32)
+    ULONG size = 32 * 1024;
+    std::vector<char> buffer;
+    ULONG result = ERROR_BUFFER_OVERFLOW;
+    for (int attempt = 0; attempt < 3 && result == ERROR_BUFFER_OVERFLOW; ++attempt) {
+        buffer.resize(size);
+        result = GetAdaptersAddresses(AF_INET, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_INCLUDE_GATEWAYS,
+            nullptr, reinterpret_cast<IP_ADAPTER_ADDRESSES *>(buffer.data()), &size);
+    }
+    if (result != NO_ERROR) return addresses;
+    for (auto adapter = reinterpret_cast<IP_ADAPTER_ADDRESSES *>(buffer.data()); adapter; adapter = adapter->Next) {
+        if (adapter->OperStatus != IfOperStatusUp || adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK || !adapter->FirstGatewayAddress) continue;
+        for (auto address = adapter->FirstUnicastAddress; address; address = address->Next) {
+            char text[INET_ADDRSTRLEN] = {};
+            const auto ip = reinterpret_cast<const sockaddr_in *>(address->Address.lpSockaddr);
+            if (inet_ntop(AF_INET, &ip->sin_addr, text, sizeof(text))) addresses.emplace_back(text);
+        }
+    }
+#endif
+    return addresses;
+}
+
+// The second HTTP server, for other computers. It runs only while the user allows it.
+class network_listener {
+public:
+    explicit network_listener(std::function<void(httplib::Server &)> routes) : routes_(std::move(routes)) {}
+    ~network_listener() { stop(); }
+
+    bool start(int port) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        stop_locked();
+        auto server = std::make_unique<httplib::Server>();
+        server->set_socket_options(use_own_port);
+        routes_(*server);
+        // tests listen on an address that other computers cannot reach
+        const char * host = std::getenv("SPARKMOE_NETWORK_HOST");
+        failed_ = !server->bind_to_port(host && *host ? host : "0.0.0.0", port);
+        if (failed_) return false;
+        server_ = std::move(server);
+        thread_ = std::thread([running = server_.get()]() { running->listen_after_bind(); });
+        return true;
+    }
+
+    // Open answers end too.
+    void stop() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        stop_locked();
+        failed_ = false;
+    }
+
+    bool listening() const { std::lock_guard<std::mutex> lock(mutex_); return server_ != nullptr; }
+    bool failed() const { std::lock_guard<std::mutex> lock(mutex_); return failed_; }
+
+private:
+    void stop_locked() {
+        if (!server_) return;
+        server_->stop();
+        if (thread_.joinable()) thread_.join();
+        server_.reset();
+    }
+
+    const std::function<void(httplib::Server &)> routes_;
+    mutable std::mutex mutex_;
+    std::unique_ptr<httplib::Server> server_;
+    std::thread thread_;
+    bool failed_ = false;
+};
 
 bool reload_router_models(const router_config & config) {
     httplib::Client client("127.0.0.1", config.port);
@@ -2623,9 +2784,16 @@ struct engine_sample {
     double token_seconds = 0;       // llamacpp:tokens_predicted_seconds_total
     double prompt_tokens = 0;       // llamacpp:prompt_tokens_total
     double prompt_seconds = 0;      // llamacpp:prompt_seconds_total
+    double finished_tokens = 0;     // tokens without the answers that are still being written
     double bytes_read = 0;          // expert bytes read from the drive
+    double hits = 0;                // experts that were in memory when a layer needed them
+    double misses = 0;
+    double wait_us = 0;             // time that layers waited for experts
+    bool busy = false;
+    bool writing = false;
     double tokens_per_second = 0;   // the last generation speed seen
     double prompt_per_second = 0;   // the last prompt reading speed seen
+    std::deque<std::pair<double, double>> recent; // tokens and milliseconds of the last samples while the model writes
 };
 
 // Reads the unlabeled llamacpp:* values of a Prometheus text page.
@@ -2656,7 +2824,7 @@ json system_memory_json() {
 }
 
 // Live numbers of every loaded model. autoload=0 makes sure that asking never loads a model.
-json live_metrics(int port, const json & runtime, std::map<std::string, engine_sample> & samples) {
+json live_metrics(int port, const json & runtime, std::map<std::string, engine_sample> & samples, sparkmoe::activity_history & history) {
     std::map<std::string, engine_sample> next;
     json models = json::object();
     httplib::Client client("127.0.0.1", port);
@@ -2677,18 +2845,35 @@ json live_metrics(int port, const json & runtime, std::map<std::string, engine_s
                 const auto found = counters.find(name);
                 return found == counters.end() ? 0.0 : found->second;
             };
-            sample.tokens = value("tokens_predicted_total");
+            sample.tokens = sample.finished_tokens = value("tokens_predicted_total");
             sample.token_seconds = value("tokens_predicted_seconds_total");
             sample.prompt_tokens = value("prompt_tokens_total");
             sample.prompt_seconds = value("prompt_seconds_total");
             processing = value("requests_processing");
             have_engine = true;
         }
+        sample.busy = processing > 0;
+        // The engine counts the tokens of an answer only when the answer ends, so the running ones come from its slots.
+        if (sample.busy) {
+            if (const auto result = client.Get("/slots" + query); result && result->status == 200) {
+                const auto slots = json::parse(result->body, nullptr, false);
+                for (const auto & slot : slots.is_array() ? slots : json::array()) {
+                    if (!slot.value("is_processing", false)) continue;
+                    const auto next_token = slot.value("next_token", json::array());
+                    const double decoded = next_token.is_array() && !next_token.empty() ? next_token[0].value("n_decoded", 0.0) : 0.0;
+                    sample.tokens += decoded;
+                    sample.writing = sample.writing || decoded > 0;
+                }
+            }
+        }
         json paging = nullptr;
         if (const auto result = client.Get("/sparkmoe/v1/paging" + query); result && result->status == 200) {
             const auto body = json::parse(result->body, nullptr, false);
             if (body.is_object()) {
                 sample.bytes_read = body.value("bytes_read", 0.0);
+                sample.hits = body.value("cache_hits", 0.0);
+                sample.misses = body.value("cache_misses", 0.0);
+                sample.wait_us = body.value("remap_wait_us", 0.0) + body.value("compute_wait_us", 0.0);
                 paging = {
                     {"enabled", body.value("enabled", false)},
                     {"process_rss_bytes", body.value("process_rss_bytes", uint64_t(0))},
@@ -2697,26 +2882,60 @@ json live_metrics(int port, const json & runtime, std::map<std::string, engine_s
                     {"cache_limit_bytes", body.value("cache_limit_bytes", uint64_t(0))},
                     {"resident_experts", body.value("resident_experts", uint64_t(0))},
                     {"bytes_read", body.value("bytes_read", uint64_t(0))},
+                    {"experts", body.value("experts", json())},
                 };
             }
         }
         double drive_bytes_per_second = 0;
         const auto previous = samples.find(id);
-        // A gap of more than 3 seconds means nobody watched, so it gives no honest rate.
-        if (previous != samples.end() && now - previous->second.at_ms > 0 && now - previous->second.at_ms <= 3000) {
+        // A gap of more than 5 seconds means nobody watched, so it gives no honest rate.
+        if (previous != samples.end() && now - previous->second.at_ms > 0 && now - previous->second.at_ms <= 5000) {
             const auto & last = previous->second;
+            const double elapsed = static_cast<double>(now - last.at_ms);
+            const auto grown = [](double now_value, double before) { return std::max(0.0, now_value - before); };
+            // An edge, where the state changed between two samples, counts as half of the time.
+            const auto share = [&](bool now_value, bool before) { return elapsed * ((now_value ? 0.5 : 0.0) + (before ? 0.5 : 0.0)); };
             sample.tokens_per_second = last.tokens_per_second;
             sample.prompt_per_second = last.prompt_per_second;
-            if (sample.tokens > last.tokens && sample.token_seconds > last.token_seconds) sample.tokens_per_second = (sample.tokens - last.tokens) / (sample.token_seconds - last.token_seconds);
-            if (sample.prompt_tokens > last.prompt_tokens && sample.prompt_seconds > last.prompt_seconds) sample.prompt_per_second = (sample.prompt_tokens - last.prompt_tokens) / (sample.prompt_seconds - last.prompt_seconds);
-            if (sample.bytes_read > last.bytes_read) drive_bytes_per_second = (sample.bytes_read - last.bytes_read) * 1000.0 / static_cast<double>(now - last.at_ms);
+            // An answer that ends between the two reads is missing from both, until the next sample. A lower count of finished tokens is a new start of the engine.
+            const bool restarted = sample.finished_tokens < last.finished_tokens;
+            if (!restarted) sample.tokens = std::max(sample.tokens, last.tokens);
+            sparkmoe::activity_history::delta change;
+            change.ms = elapsed;
+            if (!restarted && have_engine) {
+                change.tokens = grown(sample.tokens, last.tokens);
+                change.write_ms = change.tokens > 0 ? std::max(share(sample.writing, last.writing), elapsed * 0.5) : share(sample.writing && last.writing, sample.writing && last.writing);
+                change.prompt_tokens = grown(sample.prompt_tokens, last.prompt_tokens);
+                change.prompt_ms = grown(sample.prompt_seconds, last.prompt_seconds) * 1000.0;
+                change.drive_bytes = grown(sample.bytes_read, last.bytes_read);
+                change.hits = grown(sample.hits, last.hits);
+                change.lookups = change.hits + grown(sample.misses, last.misses);
+                change.wait_ms = grown(sample.wait_us, last.wait_us) / 1000.0;
+                change.busy_ms = share(sample.busy, last.busy);
+            }
+            history.add(id, now, change);
+            if (sample.writing) {
+                if (last.writing) sample.recent = last.recent;
+                sample.recent.emplace_back(change.tokens, change.write_ms);
+                // The first sample has a part of the prompt in it.
+                while (sample.recent.size() > 5 || (sample.recent.size() > 1 && sample.recent.front().second < elapsed * 0.75)) sample.recent.pop_front();
+                double tokens = 0, milliseconds = 0;
+                for (const auto & [count, time] : sample.recent) { tokens += count; milliseconds += time; }
+                if (tokens > 0 && milliseconds > 0) sample.tokens_per_second = tokens * 1000.0 / milliseconds;
+            } else if (sample.finished_tokens > last.finished_tokens && sample.token_seconds > last.token_seconds) {
+                // The engine's own measure of the answers that just ended.
+                sample.tokens_per_second = (sample.finished_tokens - last.finished_tokens) / (sample.token_seconds - last.token_seconds);
+            }
+            if (change.prompt_tokens > 0 && change.prompt_ms > 0) sample.prompt_per_second = change.prompt_tokens * 1000.0 / change.prompt_ms;
+            drive_bytes_per_second = change.drive_bytes * 1000.0 / elapsed;
         } else if (previous != samples.end()) {
             sample.tokens_per_second = previous->second.tokens_per_second;
             sample.prompt_per_second = previous->second.prompt_per_second;
         }
         const auto round1 = [](double value) { return std::round(value * 10.0) / 10.0; };
         models[id] = {
-            {"generating", processing > 0},
+            {"generating", sample.busy},
+            {"writing", sample.writing},
             {"tokens_per_second", round1(sample.tokens_per_second)},
             {"prompt_tokens_per_second", round1(sample.prompt_per_second)},
             {"drive_bytes_per_second", std::llround(drive_bytes_per_second / 65536.0) * 65536},
@@ -2731,6 +2950,24 @@ json live_metrics(int port, const json & runtime, std::map<std::string, engine_s
 
 json ui_preferences_json_locked(const app_state & state) {
     return {{"revision", state.revision}, {"values", state.ui}};
+}
+
+// The request list learns from the engine which models are loaded and which ones write.
+void observe_requests(app_state & state, const json & runtime, const json & metrics) {
+    for (const auto & row : runtime) {
+        const auto id = row.value("id", std::string());
+        const auto status = model_status(runtime, id);
+        const auto live = metrics["models"].value(id, json::object());
+        state.requests->observe(id, status == "loaded" || status == "sleeping", live.is_object() && live.value("writing", false));
+    }
+}
+
+// The size of the running log, so a window knows when to read more of it.
+json log_size_json(app_state & state) {
+    std::lock_guard<std::mutex> lock(state.mutex);
+    std::error_code error;
+    const auto size = state.log_path.empty() ? 0 : std::filesystem::file_size(state.log_path, error);
+    return {{"session", state.log_session}, {"size", error ? 0 : size}};
 }
 
 // Every topic of the live event stream, read once. Returns the live numbers of the engine.
@@ -2749,8 +2986,12 @@ json publish_live_state(app_state & state, sparkmoe::event_hub & events, sparkmo
         events.publish("ui", ui_preferences_json_locked(state));
     }
     events.publish("downloads", downloads.dispatch("list", json::object()));
-    const json metrics = live_metrics(port, models["data"], samples);
+    const json metrics = live_metrics(port, models["data"], samples, state.activity);
+    observe_requests(state, models["data"], metrics);
     events.publish("metrics", metrics);
+    events.publish("requests", state.requests->live());
+    events.publish("activity", state.activity.to_json(now_ms()));
+    events.publish("log", log_size_json(state));
     return metrics;
 }
 
@@ -2798,6 +3039,225 @@ std::filesystem::path home_directory() {
 #endif
 }
 
+bool is_generation(const httplib::Request & request) {
+    return request.method == "POST" &&
+        (request.path.find("complet") != std::string::npos || request.path == "/v1/responses" || request.path == "/responses" || request.path == "/v1/messages");
+}
+
+// The credential that a connector gives to its program, so the request list knows who sends.
+std::string connector_credential(app_state & state, const std::string & connector) {
+    try { return state.access->connector_token(connector); }
+    catch (const std::exception & error) {
+        // It needs the Windows user's key store. Without access keys every value works.
+        append_log(state, std::string("No separate credential for a connector: ") + error.what());
+        return "sparkmoe-local";
+    }
+}
+
+// Sends one short question to a model, the way a connector does it: through the API of the manager, with the credential and the protocol of the connector.
+// The question asks for a call of a small tool, because agents work with tools. stopped() ends it early.
+json test_connection(const std::string & protocol, const std::string & token, const std::string & model, const std::function<bool()> & stopped) {
+    const std::string question = "Call the tool connection_check with the value \"ok\". If you cannot call tools, answer with the word ok.";
+    const std::string about = "Checks that tool calls work.";
+    const json parameters = {{"type", "object"}, {"properties", {{"value", {{"type", "string"}}}}}, {"required", {"value"}}};
+    constexpr int max_tokens = 400;
+    std::string path;
+    json body = {{"model", model}, {"stream", true}, {"temperature", 0}};
+    if (protocol == "messages") {
+        path = "/v1/messages";
+        body["max_tokens"] = max_tokens;
+        body["thinking"] = {{"type", "disabled"}};
+        body["messages"] = json::array({{{"role", "user"}, {"content", question}}});
+        body["tools"] = json::array({{{"name", "connection_check"}, {"description", about}, {"input_schema", parameters}}});
+    } else if (protocol == "responses") {
+        path = "/v1/responses";
+        body["max_output_tokens"] = max_tokens;
+        body["chat_template_kwargs"] = {{"enable_thinking", false}};
+        body["input"] = json::array({{{"role", "user"}, {"content", json::array({{{"type", "input_text"}, {"text", question}}})}}});
+        body["tools"] = json::array({{{"type", "function"}, {"name", "connection_check"}, {"description", about}, {"parameters", parameters}}});
+    } else {
+        path = "/v1/chat/completions";
+        body["max_tokens"] = max_tokens;
+        body["chat_template_kwargs"] = {{"enable_thinking", false}};
+        body["messages"] = json::array({{{"role", "user"}, {"content", question}}});
+        body["tools"] = json::array({{{"type", "function"}, {"function", {{"name", "connection_check"}, {"description", about}, {"parameters", parameters}}}}});
+    }
+    httplib::Client client("127.0.0.1", manager_port());
+    client.set_connection_timeout(2);
+    client.set_read_timeout(generation_timeout_seconds);
+    httplib::Request request;
+    request.method = "POST";
+    request.path = path;
+    request.headers = {{"Authorization", "Bearer " + token}, {"Content-Type", "application/json"}, {"User-Agent", "Spark Edge connection test"}};
+    request.body = body.dump();
+    int status = 0;
+    std::string answer;
+    request.response_handler = [&](const httplib::Response & response) { status = response.status; return true; };
+    request.content_receiver = [&](const char * data, size_t size, uint64_t, uint64_t) { answer.append(data, size); return answer.size() < 4 * 1024 * 1024; };
+    const auto started = std::chrono::steady_clock::now();
+    std::atomic<bool> done{false}, sent{false};
+    std::thread transfer([&]() { sent = static_cast<bool>(client.send(request)); done = true; });
+    bool cancelled = false;
+    while (!done) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        if (!cancelled && stopped()) { cancelled = true; }
+        // also again, as a stop before the connection is open does nothing
+        if (cancelled) client.stop();
+    }
+    transfer.join();
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+    if (cancelled) return {{"ok", false}, {"cancelled", true}, {"ms", ms}};
+    json failure;
+    const auto error_of = [&](const std::string & text) {
+        const auto value = json::parse(text, nullptr, false);
+        if (!value.is_object() || !value.contains("error")) return;
+        const auto & error = value["error"];
+        failure = {{"code", error.is_object() ? error.value("spark_edge_code", std::string()) : std::string()}, {"message", error.is_object() ? error.value("message", std::string()) : error.dump()}};
+    };
+    if (!sent || status != 200) {
+        error_of(answer);
+        if (failure.is_null()) failure = {{"code", "SE-ENGINE-UNAVAILABLE"}, {"message", "The model server did not answer."}};
+        return {{"ok", false}, {"ms", ms}, {"error", failure}};
+    }
+    bool tool = false, text = false;
+    std::istringstream lines(answer);
+    for (std::string line; std::getline(lines, line);) {
+        if (line.rfind("data:", 0) != 0 || line.find('{') == std::string::npos) continue;
+        error_of(line.substr(5));
+        tool = tool || line.find("connection_check") != std::string::npos;
+        text = text || line.find("\"content\":\"") != std::string::npos || line.find("\"text\":\"") != std::string::npos || line.find("\"delta\":\"") != std::string::npos ||
+            line.find("\"reasoning_content\":\"") != std::string::npos;
+    }
+    if (!failure.is_null()) return {{"ok", false}, {"ms", ms}, {"error", failure}};
+    if (!tool && !text) return {{"ok", false}, {"ms", ms}, {"error", {{"code", "SE-REQ-INVALID"}, {"message", "The model gave an empty answer."}}}};
+    return {{"ok", true}, {"ms", ms}, {"tool_called", tool}};
+}
+
+// The bytes that a model read from the drive since it loaded. Empty for a model that is whole in memory.
+std::optional<uint64_t> drive_bytes_read(int port, const std::string & model) {
+    httplib::Client client("127.0.0.1", port);
+    client.set_connection_timeout(0, 300000);
+    client.set_read_timeout(0, 500000);
+    const auto result = client.Get("/sparkmoe/v1/paging?autoload=0&model=" + httplib::encode_uri_component(model));
+    if (!result || result->status != 200) return std::nullopt;
+    const auto body = json::parse(result->body, nullptr, false);
+    if (!body.is_object() || !body.value("enabled", false)) return std::nullopt;
+    return body.value("bytes_read", uint64_t(0));
+}
+
+// Keeps the row of a request in the request list up to date, and writes one line about it to the session log.
+class request_follower : public sparkmoe::proxy_observer {
+public:
+    request_follower(app_state & state, std::unique_ptr<sparkmoe::request_log::tracker> row, std::string model) : state_(state), row_(std::move(row)), model_(std::move(model)) {}
+
+    // The request leaves the queue of the manager and goes to the engine.
+    void admitted(int port) {
+        const auto status = model_status(router_models(port), model_);
+        const bool loaded = status == "loaded" || status == "sleeping";
+        row_->admitted(loaded);
+        port_ = port;
+        // the counter of a model that loads now starts at 0
+        if (!loaded) row_->drive_start(0);
+        else if (const auto bytes = drive_bytes_read(port, model_)) row_->drive_start(*bytes);
+        state_.requests_changed();
+    }
+
+    void head(int status, bool events) override { row_->head(status, events); }
+    void data(const char * bytes, size_t size) override { row_->data(bytes, size); }
+    void refused(const sparkmoe::spark_error & error) override { row_->refused(error.code); }
+    void finish(bool completed, bool cancelled) override {
+        if (port_) if (const auto bytes = drive_bytes_read(port_, model_)) row_->drive_end(*bytes);
+        row_->finish(completed, cancelled);
+        append_log(state_, row_->summary());
+        state_.requests_changed();
+    }
+
+private:
+    app_state & state_;
+    const std::unique_ptr<sparkmoe::request_log::tracker> row_;
+    const std::string model_;
+    int port_ = 0; // set on the transfer thread, as every other call
+};
+
+// A second start of the application, and other programs of the user, find the running one here.
+void save_endpoint(const app_state & state) {
+    try { sparkmoe::atomic_write(state.data_directory / "endpoint.json", json{{"port", manager_port()}}.dump() + '\n', false); }
+    catch (const std::exception &) {} // then they look at the default port
+}
+
+int running_manager_port() {
+    try {
+        std::ifstream input(local_data_directory() / "endpoint.json", std::ios::binary);
+        const int port = json::parse(input).value("port", 0);
+        if (port >= 1024 && port <= 65535) return port;
+    } catch (const std::exception &) {}
+    return manager_port();
+}
+
+// The end of a file as text.
+std::string file_tail(const std::filesystem::path & path, uint64_t limit) {
+    std::ifstream input(path, std::ios::binary | std::ios::ate);
+    if (!input) return {};
+    const uint64_t size = static_cast<uint64_t>(input.tellg()), start = size > limit ? size - limit : 0;
+    std::string content(static_cast<size_t>(size - start), '\0');
+    input.seekg(static_cast<std::streamoff>(start));
+    input.read(content.data(), static_cast<std::streamsize>(content.size()));
+    content.resize(static_cast<size_t>(input.gcount()));
+    return content;
+}
+
+// Everything that helps to find a problem, without a word of a conversation: settings, models, live numbers, requests and the last session logs.
+std::string diagnostics_bundle(app_state & state, const json & metrics) {
+    const auto status = status_json(state);
+    const auto access = state.access->list();
+    json report, models = json::array();
+    std::vector<std::filesystem::path> logs;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        for (const auto & model : state.library) {
+            json row = json::object();
+            for (const char * key : {"id", "display_name", "quant", "size_bytes", "available", "metadata", "error"}) if (model.contains(key)) row[key] = model[key];
+            if (row.contains("metadata") && row["metadata"].is_object()) row["metadata"].erase("chat_template");
+            models.push_back(std::move(row));
+        }
+        report = {
+            {"spark_edge_version", SPARKMOE_VERSION},
+            {"upstream_commit", SPARK_EDGE_UPSTREAM},
+            {"created", timestamp_string(false)},
+#if defined(_WIN32)
+            {"platform", "windows"},
+#else
+            {"platform", "posix"},
+#endif
+            {"privacy", "No conversations, prompts, answers, keys or tokens. The user folder is written as %USERPROFILE%."},
+            {"status", status},
+            {"settings", router_config_json(state.router)},
+            {"default_profile", profile_json(state.default_profile)},
+            {"model_settings", state.overrides},
+            {"access", {{"keys", access["keys"].size()}, {"network", access["network"]}}},
+            {"hardware", recommendation_json()},
+            {"memory", system_memory_json()},
+            {"metrics", metrics},
+            {"models", models},
+        };
+        std::error_code error;
+        for (std::filesystem::directory_iterator it(state.logs_directory, error), end; !error && it != end; it.increment(error)) {
+            const auto name = utf8_path(it->path().filename());
+            if (name.rfind("session-", 0) == 0 && lowercase(utf8_path(it->path().extension())) == ".log") logs.push_back(it->path());
+        }
+    }
+    std::sort(logs.rbegin(), logs.rend());
+    if (logs.size() > 3) logs.resize(3);
+    auto requests = state.requests->list(300);
+    for (auto & row : requests["requests"]) row.erase("conversation");
+    const auto home = utf8_path(home_directory());
+    const auto clean = [&](const std::string & text) { return sparkmoe::hide_folder(text, home, "%USERPROFILE%"); };
+    const auto text = [](const json & value) { return value.dump(2, ' ', false, json::error_handler_t::replace) + '\n'; };
+    std::vector<std::pair<std::string, std::string>> files = {{"diagnostics.json", clean(text(report))}, {"requests.json", clean(text(requests))}};
+    for (const auto & path : logs) files.emplace_back("logs/" + utf8_path(path.filename()), clean(file_tail(path, 2 * 1024 * 1024)));
+    return sparkmoe::zip_store(files);
+}
+
 int run_manager() {
     app_state state;
     if (const char * port = std::getenv("SPARKMOE_SERVER_PORT")) {
@@ -2814,6 +3274,8 @@ int run_manager() {
     state.logs_directory = state.data_directory / "logs";
     std::filesystem::create_directories(state.logs_directory);
     state.measurements = std::make_unique<sparkmoe::memory_measurements>(state.data_directory / "memory-measurements.json");
+    state.requests = std::make_unique<sparkmoe::request_log>(state.data_directory / "requests.jsonl");
+    state.access = std::make_unique<sparkmoe::access_keys>(state.data_directory / "access-keys.json");
     configure_initial_recommendation(state);
     try {
         load_config(state);
@@ -2835,6 +3297,7 @@ int run_manager() {
         }
         append_log(state, state.configuration_warning);
     }
+    if (!environment_manager_port()) listening_port() = state.router.manager_port;
     auto initial_directory = model_folders(state.router);
     auto initial_files = model_folders_snapshot(initial_directory);
     try {
@@ -2868,11 +3331,16 @@ int run_manager() {
         stopping_tools = true;
         events.stop();
     };
+    // Only the window that watches needs it, and a request must not wait for the next second to show up.
+    state.requests_changed = [&]() { if (events.subscribers() > 0) events.publish("requests", state.requests->live()); };
     std::mutex publisher_mutex;
     std::condition_variable publisher_wakeup;
     bool publish_now = false;
     bool stop_publisher = false;
     httplib::Server server;
+    server.set_socket_options(use_own_port);
+    sparkmoe::desktop_window desktop;
+    std::atomic<bool> desktop_ready{false};
     // Event streams and streamed answers each hold a thread for long, so the pool grows up to 64 threads.
     server.new_task_queue = []() { return new httplib::ThreadPool(16, 64); };
     server.set_payload_max_length(64 * 1024 * 1024);
@@ -3417,7 +3885,7 @@ int run_manager() {
                 for (const auto & existing : model_folders(state.router)) if (path_key(existing) == key) known = folder = true;
             }
             if (!known && path_key(downloads.dispatch("settings", json::object())["directory"].get<std::string>()) == key) known = folder = true;
-            if (!known && path_key(utf8_path(state.data_directory / "prompt-cache")) == key) known = folder = true;
+            for (const auto & own : {state.data_directory / "prompt-cache", state.logs_directory}) if (!known && path_key(utf8_path(own)) == key) known = folder = true;
             if (target.empty() || !known) throw std::runtime_error("Spark Edge can show only model files and model folders.");
             std::error_code error;
             if (!std::filesystem::exists(native_path(target), error)) throw std::runtime_error("The file or folder is no longer on the drive.");
@@ -3438,7 +3906,7 @@ int run_manager() {
             sparkmoe::connection_context context;
             context.data_directory = state.data_directory;
             context.api_base_url = "http://127.0.0.1:" + std::to_string(manager_port()) + "/v1";
-            context.api_key = "sparkmoe-local";
+            context.credential = [&](const std::string & connector) { return connector_credential(state, connector); };
             {
                 std::lock_guard<std::mutex> lock(state.mutex);
                 if (!state.applied_router.background_model.empty()) context.background_model = background_model_alias;
@@ -3450,6 +3918,7 @@ int run_manager() {
                     // the context the model loads with, as agents must not send more
                     model["context_length"] = applied != state.applied_profiles.end() ? applied->second.ctx_size : resolved_profile(state, id).ctx_size;
                     model["supports_tools"] = model.value("metadata", json::object()).value("supports_tools", json(nullptr));
+                    model["supports_vision"] = !model.value("mmproj", std::string()).empty() && resolved_profile(state, id).vision;
                     context.models.push_back(model);
                 }
             }
@@ -3459,10 +3928,23 @@ int run_manager() {
                 prepare_model(state, id, prepare_mode::start);
             };
             json_response(response, sparkmoe::connections_dispatch(action, request.body.empty() ? json::object() : json::parse(request.body), context));
-        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+        } catch (const sparkmoe::connection_error & error) { json_response(response, {{"error", error.what()}, {"code", error.code}}, 400); }
+        catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     };
     server.Get("/api/connections", [&](const auto & request, auto & response) { connection_action("list", request, response); });
     for (const std::string action : {"preview", "configure", "launch", "remove"}) server.Post("/api/connections/" + action, [&, action](const auto & request, auto & response) { connection_action(action, request, response); });
+    // One real question to the model, with the credential and the protocol of the connector. Closing the connection stops it.
+    server.Post("/api/connections/test", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto input = json::parse(request.body);
+            const auto connector = input.value("connector", std::string());
+            const auto protocol = sparkmoe::connector_protocol(connector);
+            const auto model = input.value("model_id", std::string());
+            if (model.empty()) throw std::runtime_error("Choose a model for the test.");
+            json_response(response, test_connection(protocol, connector_credential(state, connector), model, [&]() { return request.is_connection_closed(); }));
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
     server.Get("/api/status", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         json_response(response, status_json(state));
@@ -3831,11 +4313,29 @@ int run_manager() {
         try {
             std::lock_guard<std::mutex> operation(state.operation_mutex);
             if (state.active_requests > 0) { json_response(response, {{"error", "Wait for active requests to finish before restarting the server."}}, 409); return; }
+            int next_port;
+            { std::lock_guard<std::mutex> lock(state.mutex); next_port = state.router.manager_port; }
+            const bool moves = next_port != manager_port();
+            if (moves && !port_free(next_port)) {
+                json_response(response, {{"error", "Another program uses the new port, or Windows keeps it for itself. Choose another one."}, {"code", "port-in-use"}}, 409);
+                return;
+            }
             save_conversations_before_stop(state);
-            std::lock_guard<std::mutex> lock(state.mutex);
-            stop_router_locked(state);
-            start_router_locked(state);
-            json_response(response, {{"ok", true}});
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                stop_router_locked(state);
+                start_router_locked(state);
+            }
+            json_response(response, {{"ok", true}, {"manager_port", next_port}});
+            if (moves) {
+                // This answer still goes out. Then the HTTP server ends and starts again on the new port.
+                desktop.allow_port(next_port);
+                int idle = 0;
+                if (state.next_manager_port.compare_exchange_strong(idle, next_port)) {
+                    state.stop_events();
+                    server.stop();
+                }
+            }
         } catch (const std::exception & error) {
             json_response(response, {{"error", error.what()}}, 400);
         }
@@ -3915,24 +4415,57 @@ int run_manager() {
                 {"privacy", "No prompts, generated text, API keys, tokens, usernames, or model contents are collected."},
             };
             diagnostic["router"].erase("model_directory");
+            diagnostic["router"].erase("extra_model_directories");
         }
         response.set_header("Content-Disposition", "attachment; filename=spark-edge-diagnostics.json");
         json_response(response, diagnostic);
     });
-    auto proxy = [&](const httplib::Request & request, httplib::Response & response) {
-        const bool generation = request.method == "POST" &&
-            (request.path.find("complet") != std::string::npos || request.path == "/v1/responses" || request.path == "/responses" || request.path == "/v1/messages");
+    server.Get("/api/diagnostics/bundle", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            json metrics;
+            { std::lock_guard<std::mutex> lock(metrics_mutex); metrics = latest_metrics; }
+            response.set_content(diagnostics_bundle(state, metrics), "application/zip");
+            response.set_header("Content-Disposition", "attachment; filename=\"spark-edge-diagnostics-" + timestamp_string(true) + ".zip\"");
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 500); }
+    });
+    // The newest generation requests first: who, when, how long and how many tokens. Never their text.
+    server.Get("/api/requests", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const size_t limit = request.has_param("limit") ? static_cast<size_t>(std::stoul(request.get_param_value("limit"))) : 200;
+            json_response(response, state.requests->list(std::min<size_t>(limit, 1000)));
+        } catch (const std::exception &) { json_response(response, {{"error", "The limit must be a number."}}, 400); }
+    });
+    // Starts every counter of the engine and the charts from zero.
+    server.Post("/api/activity/reset", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        int port;
+        { std::lock_guard<std::mutex> lock(state.mutex); port = state.applied_router.port; }
+        httplib::Client client("127.0.0.1", port);
+        client.set_connection_timeout(1);
+        client.set_read_timeout(5);
+        json reset = json::array();
+        const auto runtime = router_models(port);
+        for (const auto & model : runtime) {
+            const auto id = model.value("id", std::string());
+            const auto status = model_status(runtime, id);
+            if (status != "loaded" && status != "sleeping") continue;
+            const auto result = client.Post("/sparkmoe/v1/paging/reset-stats?autoload=0&model=" + httplib::encode_uri_component(id), json({{"model", id}}).dump(), "application/json");
+            if (result && result->status == 200) reset.push_back(id);
+        }
+        state.activity.clear();
+        json_response(response, {{"ok", true}, {"models", reset}});
+    });
+    // Sends a request on to the engine. The caller already checked who sent it.
+    auto forward = [&](const httplib::Request & incoming, httplib::Response & response, const std::optional<sparkmoe::access_grant> & grant, bool network) {
+        httplib::Request request = incoming;
+        // the engine has no keys of its own, so the key of the program stays here
+        request.headers.erase("Authorization");
+        request.headers.erase("x-api-key");
+        const bool generation = is_generation(request);
         const bool control = request.path == "/models/load" || request.path == "/models/unload";
         const auto api = sparkmoe::api_kind_for(request.path);
-        if (!origin_allowed(request, state)) {
-            if (generation || control) sparkmoe::send_api_error(response, api, sparkmoe::spark_error("SE-AUTH-ORIGIN"));
-            else json_response(response, {{"error", "Request origin is not allowed."}}, 403);
-            return;
-        }
-        set_cors_headers(request, response);
-        if (request.method == "GET" && sparkmoe::serve_next_ui(request, response)) return;
-        if (request.method == "GET" && sparkmoe::serve_ui_asset(request, response)) return;
-        if (request.path.rfind("/api/", 0) == 0) { json_response(response, {{"error", "Unknown management endpoint."}}, 404); return; }
         try {
             if (request.method == "GET" && (request.path == "/v1/models" || request.path == "/models")) {
                 json_response(response, public_models(state, request.path == "/models"));
@@ -3941,7 +4474,12 @@ int run_manager() {
             int port;
             { std::lock_guard<std::mutex> lock(state.mutex); port = state.applied_router.port; }
             if (!generation && !control) {
-                sparkmoe::proxy_request(request, response, port);
+                sparkmoe::proxy_options options;
+                if (request.method == "GET" && request.path == "/v1/stream") {
+                    // the app connects again to an answer that it left
+                    if (auto row = state.requests->reattach(request.get_param_value("conv_id"))) options.observer = std::make_shared<request_follower>(state, std::move(row), std::string());
+                }
+                sparkmoe::proxy_request(request, response, port, options);
                 return;
             }
             json body;
@@ -3971,10 +4509,12 @@ int run_manager() {
                 }
                 throw sparkmoe::spark_error("SE-BUSY-UNLOADING");
             }
+            bool background = false;
             if (generation) {
                 const bool alias = model == background_model_alias;
                 if (alias) model.clear();
-                if (alias || lowercase(request.get_header_value("X-Spark-Priority")) == "background") model = background_target(state, model, request.body.size());
+                background = alias || lowercase(request.get_header_value("X-Spark-Priority")) == "background";
+                if (background) model = background_target(state, model, request.body.size());
             }
             {
                 std::lock_guard<std::mutex> lock(state.mutex);
@@ -3991,11 +4531,30 @@ int run_manager() {
             sparkmoe::proxy_options options;
             options.stream = body.value("stream", false);
             const auto admitted = std::make_shared<std::atomic<bool>>(false);
-            options.admit = [&state, model, admitted](const std::function<bool()> & stopped) {
+            std::shared_ptr<request_follower> follower;
+            if (request.path.find("/input_tokens") == std::string::npos) {
+                sparkmoe::request_info info;
+                info.source = sparkmoe::source_from_headers(request.get_header_value("User-Agent"), request.get_header_value("originator"), background);
+                if (grant && grant->connector) info.source = {"agent", grant->id, sparkmoe::connector_name(grant->id), false};
+                else if (grant && info.source.kind != "agent") info.source = {"api", "", grant->name, false};
+                else if (network && info.source.kind != "agent") info.source.kind = "api";
+                info.source.network = network;
+                info.protocol = request.path.find("/chat/") != std::string::npos ? "chat" : request.path.find("/messages") != std::string::npos ? "messages" :
+                    request.path.find("/responses") != std::string::npos ? "responses" : "completion";
+                info.model = model;
+                info.conversation = request.get_header_value(background ? "X-Spark-Conversation" : "X-Conversation-Id").substr(0, 128);
+                info.stream = options.stream;
+                follower = std::make_shared<request_follower>(state, state.requests->start(std::move(info)), model);
+                options.observer = follower;
+                state.requests_changed();
+            }
+            options.admit = [&state, model, admitted, follower](const std::function<bool()> & stopped) {
                 auto lease = admit_request(state, model, stopped);
                 admitted->store(true);
-                std::lock_guard<std::mutex> lock(state.mutex);
-                return sparkmoe::admission{std::move(lease), state.applied_router.port};
+                int port;
+                { std::lock_guard<std::mutex> lock(state.mutex); port = state.applied_router.port; }
+                if (follower) follower->admitted(port);
+                return sparkmoe::admission{std::move(lease), port};
             };
             options.status = [&state, model, admitted]() { return wait_status(state, model, admitted->load()); };
             options.api = api;
@@ -4011,6 +4570,104 @@ int run_manager() {
             sparkmoe::send_api_error(response, api, sparkmoe::spark_error("SE-REQ-INVALID", std::string(error.what())));
         }
     };
+    auto refuse_key = [&](const httplib::Request & request, httplib::Response & response) {
+        sparkmoe::send_api_error(response, sparkmoe::api_kind_for(request.path), sparkmoe::spark_error("SE-AUTH-INVALID-KEY"));
+        response.set_header("WWW-Authenticate", "Bearer");
+    };
+    network_listener network([&](httplib::Server & other) {
+        other.new_task_queue = []() { return new httplib::ThreadPool(4, 32); };
+        other.set_payload_max_length(64 * 1024 * 1024);
+        const auto handler = [&](const httplib::Request & request, httplib::Response & response) {
+            // Always a key that the user made. The credentials of the connectors stay on this computer.
+            const auto grant = state.access->check(request_token(request));
+            if (!grant || grant->connector) { refuse_key(request, response); return; }
+            if (!network_route(request.method, request.path)) {
+                json_response(response, {{"error", {{"message", "This address is not open to other computers."}, {"type", "not_found_error"}}}}, 404);
+                return;
+            }
+            forward(request, response, grant, true);
+        };
+        other.Get(R"(/.*)", handler);
+        other.Post(R"(/.*)", handler);
+        other.set_exception_handler([](const auto &, auto & response, std::exception_ptr) { json_response(response, {{"error", "Internal error."}}, 500); });
+    });
+    auto start_network = [&]() {
+        const bool open = network.start(manager_port());
+        append_log(state, open ? "Other computers on the network can use the API now, with an access key" : "Cannot open port " + std::to_string(manager_port()) + " to the network");
+        return open;
+    };
+    auto access_json = [&]() {
+        json value = state.access->list();
+        json urls = json::array();
+        if (value["network"].get<bool>()) for (const auto & address : network_addresses()) urls.push_back("http://" + address + ":" + std::to_string(manager_port()) + "/v1");
+        value["network"] = {{"enabled", value["network"]}, {"listening", network.listening()}, {"urls", urls}};
+        return value;
+    };
+    auto access_action = [&](const httplib::Request & request, httplib::Response & response, const std::function<json(const json &)> & action) {
+        if (!authorize(request, response)) return;
+        try {
+            json result = action(request.body.empty() ? json::object() : json::parse(request.body));
+            result["access"] = access_json();
+            events.publish("access", result["access"]);
+            json_response(response, result);
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    };
+    server.Get("/api/access", [&](const httplib::Request & request, httplib::Response & response) {
+        if (authorize(request, response)) json_response(response, access_json());
+    });
+    // The answer has the key itself. It is not kept, so no other answer can show it again.
+    server.Post("/api/access/keys", [&](const httplib::Request & request, httplib::Response & response) {
+        access_action(request, response, [&](const json & input) { return state.access->create(input.value("name", std::string())); });
+        response.set_header("Cache-Control", "no-store");
+    });
+    server.Post("/api/access/keys/remove", [&](const httplib::Request & request, httplib::Response & response) {
+        access_action(request, response, [&](const json & input) {
+            if (!state.access->remove(input.value("id", std::string()))) throw std::runtime_error("There is no such key.");
+            if (!state.access->network()) network.stop();
+            return json{{"ok", true}};
+        });
+    });
+    server.Post("/api/access/network", [&](const httplib::Request & request, httplib::Response & response) {
+        access_action(request, response, [&](const json & input) {
+            const bool enabled = input.at("enabled").get<bool>();
+            state.access->set_network(enabled);
+            if (!enabled) network.stop();
+            else if (!network.listening() && !start_network()) {
+                state.access->set_network(false);
+                throw std::runtime_error("Windows did not let Spark Edge open this port to the network.");
+            }
+            return json{{"ok", true}};
+        });
+    });
+    auto proxy = [&](const httplib::Request & request, httplib::Response & response) {
+        if (!origin_allowed(request, state)) {
+            if (is_generation(request) || request.path.rfind("/models/", 0) == 0) sparkmoe::send_api_error(response, sparkmoe::api_kind_for(request.path), sparkmoe::spark_error("SE-AUTH-ORIGIN"));
+            else json_response(response, {{"error", "Request origin is not allowed."}}, 403);
+            return;
+        }
+        set_cors_headers(request, response);
+        if (request.method == "GET" && sparkmoe::serve_next_ui(request, response)) return;
+        if (request.method == "GET" && sparkmoe::serve_ui_asset(request, response)) return;
+        if (request.path.rfind("/api/", 0) == 0) { json_response(response, {{"error", "Unknown management endpoint."}}, 404); return; }
+        auto token = request_token(request);
+        // A program that cannot send a key has it in its address: /connect/<key>/v1/...
+        const std::string prefix = "/connect/";
+        std::optional<httplib::Request> direct;
+        if (request.path.rfind(prefix, 0) == 0) {
+            const auto end = request.path.find('/', prefix.size());
+            token = request.path.substr(prefix.size(), end == std::string::npos ? end : end - prefix.size());
+            direct = request;
+            direct->path = end == std::string::npos ? "/" : request.path.substr(end);
+            const auto target_end = request.target.find('/', prefix.size());
+            direct->target = target_end == std::string::npos ? "/" : request.target.substr(target_end);
+        }
+        const auto grant = state.access->check(token);
+        if (direct && !grant) { refuse_key(request, response); return; }
+        // With a key, programs on this computer must show it too. A health check says nothing about the models.
+        const bool health = request.method == "GET" && (request.path == "/health" || request.path == "/v1/health");
+        if (!grant && state.access->required() && !health && !from_own_page(request)) { refuse_key(request, response); return; }
+        forward(direct ? *direct : request, response, grant, false);
+    };
     server.Get(R"(/.*)", proxy);
     server.Post(R"(/.*)", proxy);
     server.Delete(R"(/.*)", proxy);
@@ -4024,8 +4681,6 @@ int run_manager() {
         }
     });
 
-    sparkmoe::desktop_window desktop;
-    std::atomic<bool> desktop_ready{false};
     const std::string initial_route = state.library.empty() ? "/#/sparkmoe" : "/";
     state.native_window = [&]() { return desktop.native_handle(); };
     state.open_ui = [&]() { if (!desktop_ready || !desktop.show()) open_browser(manager_port(), initial_route); };
@@ -4038,6 +4693,8 @@ int run_manager() {
         stop_router_locked(state);
         return 1;
     }
+    save_endpoint(state);
+    if (state.access->network()) start_network();
 #if defined(_WIN32)
     notification_area tray(state, server);
     const bool tray_enabled = std::getenv("SPARKMOE_NO_TRAY") == nullptr;
@@ -4108,15 +4765,27 @@ int run_manager() {
     std::thread event_publisher([&]() {
         std::map<std::string, engine_sample> samples;
         std::string last_error;
+        int unwatched = 0;
         std::unique_lock<std::mutex> wait(publisher_mutex);
         while (true) {
             publisher_wakeup.wait_for(wait, std::chrono::seconds(1), [&]() { return stop_publisher || publish_now; });
             if (stop_publisher) break;
             publish_now = false;
             if (events.subscribers() == 0) {
-                samples.clear();
+                // Without a window the charts still get the numbers of running requests, at a slower pace.
+                if (state.active_requests == 0) { samples.clear(); continue; }
+                if (++unwatched % 3 != 0) continue;
+                wait.unlock();
+                try {
+                    const json models = public_models(state, true);
+                    int port;
+                    { std::lock_guard<std::mutex> lock(state.mutex); port = state.applied_router.port; }
+                    observe_requests(state, models["data"], live_metrics(port, models["data"], samples, state.activity));
+                } catch (const std::exception &) {}
+                wait.lock();
                 continue;
             }
+            unwatched = 0;
             wait.unlock();
             try {
                 auto metrics = publish_live_state(state, events, downloads, samples);
@@ -4126,6 +4795,7 @@ int run_manager() {
                 }
                 events.publish("conversations", {{"revision", conversations.revision()}});
                 events.publish("mcp", mcp_servers->list());
+                events.publish("access", access_json());
                 last_error.clear();
             } catch (const std::exception & error) {
                 if (last_error != error.what()) append_log(state, std::string("Live events failed: ") + error.what());
@@ -4134,7 +4804,34 @@ int run_manager() {
             wait.lock();
         }
     });
-    const bool ok = server.listen_after_bind();
+    bool ok;
+    while (true) {
+        ok = server.listen_after_bind();
+        int next_port = state.next_manager_port;
+        if (next_port <= 0) break;
+        // A changed port: the same server goes on at the new address.
+        const int previous_port = manager_port();
+        if (!server.bind_to_port("127.0.0.1", next_port)) {
+            append_log(state, "Cannot move to port " + std::to_string(next_port) + ", so Spark Edge stays on port " + std::to_string(previous_port));
+            next_port = previous_port;
+            if (!server.bind_to_port("127.0.0.1", next_port)) break;
+            std::lock_guard<std::mutex> lock(state.mutex);
+            state.router.manager_port = previous_port;
+            ++state.revision;
+            try { save_config_locked(state); } catch (const std::exception &) {}
+        }
+        listening_port() = next_port;
+        stopping_tools = false;
+        events.resume();
+        // An exit that came in the meantime wins.
+        int moving = state.next_manager_port;
+        if (moving <= 0 || !state.next_manager_port.compare_exchange_strong(moving, 0)) { server.stop(); break; }
+        append_log(state, "Spark Edge is now on port " + std::to_string(next_port));
+        save_endpoint(state);
+        if (state.access->network()) start_network();
+        desktop.move_to_port(next_port);
+    }
+    network.stop();
     events.stop();
     {
         std::lock_guard<std::mutex> lock(publisher_mutex);
@@ -4176,7 +4873,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         CloseHandle(instance);
-        httplib::Client client("127.0.0.1", manager_port());
+        httplib::Client client("127.0.0.1", running_manager_port());
         client.set_connection_timeout(0, 500000);
         client.Post("/api/open", "{}", "application/json");
         return 0;

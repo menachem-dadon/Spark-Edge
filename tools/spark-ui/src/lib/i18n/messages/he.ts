@@ -5,6 +5,9 @@ import { heModels } from './he-models';
 import { heSettings } from './he-settings';
 import { heChat } from './he-chat';
 import { heTools } from './he-tools';
+import { heAgents } from './he-agents';
+import { heServer } from './he-server';
+import { heActivity } from './he-activity';
 
 export const he = {
 	...heShell,
@@ -12,12 +15,21 @@ export const he = {
 	...heSettings,
 	...heChat,
 	...heTools,
+	...heAgents,
+	...heServer,
+	...heActivity,
 	'common.close': 'סגירה',
 	'common.cancel': 'ביטול',
 	'common.undo': 'ביטול',
 	'common.next': 'הבא',
 	'common.back': 'הקודם',
 	'common.save': 'שמירה',
+
+	'time.now': 'עכשיו',
+	'time.todayOnly': 'היום',
+	'time.yesterdayOnly': 'אתמול',
+	'time.today': 'היום {time}',
+	'time.yesterday': 'אתמול {time}',
 
 	'level.basic': 'רגיל',
 	'level.advanced': 'מתקדם',

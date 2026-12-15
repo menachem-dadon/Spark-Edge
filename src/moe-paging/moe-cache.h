@@ -20,6 +20,14 @@
 
 namespace llama_moe {
 
+// Where the experts of the layer that ran last are. The engine screen of the app draws it.
+struct expert_view {
+    enum state : uint8_t { on_drive, in_memory, just_read };
+    std::mutex mutex;
+    int32_t layer = -1;
+    std::vector<uint8_t> states;
+};
+
 class layer_cache;
 class cache_budget {
 public:
@@ -104,6 +112,7 @@ public:
     uint64_t device_committed_bytes() const;
     void prefetch_previous(size_t maximum);
     void after_resolve(std::function<void()> callback) { next_layer_prefetch = std::move(callback); }
+    void show_in(std::shared_ptr<expert_view> target) { view = std::move(target); }
 
 private:
     friend class cache_budget;
@@ -139,6 +148,7 @@ private:
     ggml_backend_t device = nullptr;
     std::vector<int32_t> previous_experts;
     std::function<void()> next_layer_prefetch;
+    std::shared_ptr<expert_view> view;
 };
 
 }

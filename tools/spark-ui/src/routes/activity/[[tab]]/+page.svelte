@@ -1,5 +1,6 @@
 <script lang="ts">
-	import PlaceholderPage from '$lib/features/shell/PlaceholderPage.svelte';
+	import { page } from '$app/state';
+	import ActivityScreen from '$lib/features/activity/ActivityScreen.svelte';
 </script>
 
-<PlaceholderPage heading="screen.activity" sub="screen.activitySub" wave="UI-6" />
+<ActivityScreen tab={page.params.tab === 'requests' || page.params.tab === 'logs' ? page.params.tab : 'engine'} />

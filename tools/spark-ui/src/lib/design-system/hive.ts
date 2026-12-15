@@ -39,3 +39,16 @@ export function hiveLayout(rings: number, size: number, gap: number): HiveLayout
 		})
 	};
 }
+
+// One cell for each expert of a layer. The outer ring is usually not full, so its cells spread around it.
+export function expertCells(count: number): HiveLayout {
+	let rings = 1;
+	while (3 * rings * (rings + 1) + 1 < count) rings++;
+	const { cells } = hiveLayout(rings, 11, 2);
+	const inner = 3 * (rings - 1) * rings + 1;
+	const outer = cells.slice(inner);
+	const rest = count - inner;
+	const shown = rest >= 0 ? [...cells.slice(0, inner), ...Array.from({ length: rest }, (_, index) => outer[Math.floor((index * outer.length) / rest)]!)] : cells.slice(0, count);
+	// A small layer keeps cells of a normal size.
+	return { cells: shown, viewBox: hiveLayout(Math.max(rings, 4), 11, 2).viewBox };
+}

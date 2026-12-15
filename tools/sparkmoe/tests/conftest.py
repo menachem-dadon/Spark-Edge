@@ -64,6 +64,35 @@ def manager(request):
             instance.stop()
 
 
+@pytest.fixture(scope="module")
+def isolated(bin_dir_option):
+    """A manager of its own with one loaded model, for tests that change keys, ports or the settings of other programs.
+
+    Its user folders are empty fixtures, so the real programs of this computer are never read or changed."""
+    with tempfile.TemporaryDirectory(prefix="spark-edge-\u05e1\u05d5\u05db\u05e0\u05d9\u05dd-", ignore_cleanup_errors=True) as folder:
+        root = Path(folder)
+        models = root / "models"
+        home = root / "home"
+        models.mkdir()
+        generate_fixtures(bin_dir_option, models)
+        for name in ("AppData/Roaming", "AppData/Local", "Programs", "bin"):
+            (home / name).mkdir(parents=True)
+        env = dict(USERPROFILE=str(home), APPDATA=str(home / "AppData" / "Roaming"), LOCALAPPDATA=str(home / "AppData" / "Local"),
+                   ProgramFiles=str(home / "Programs"), SMARTI_DATA_DIR=str(home / "smarti"), OPENCLAW_CONFIG_PATH=str(home / "openclaw.json"),
+                   # other computers cannot reach this address, but a second server can listen on it
+                   SPARKMOE_NETWORK_HOST="127.0.0.2", PATH=str(home / "bin") + os.pathsep + os.environ["PATH"])
+        instance = Manager(bin_dir_option, root / "manager-state", root / "manager.log", env)
+        instance.home = home
+        try:
+            instance.start(models, models_max=1)
+            instance.configure(AGENT_MODEL, mode="explicit", cache=1, slots=4, io_threads=2, batch_size=4, ubatch_size=4,
+                               context_mode="manual", memory_mode="manual", inference_threads=2, ctx_size=256, parallel=1)
+            instance.load(AGENT_MODEL)
+            yield instance
+        finally:
+            instance.stop()
+
+
 @pytest.fixture(scope="session")
 def models():
     return SimpleNamespace(agent=AGENT_MODEL, load=LOAD_MODEL, moe=MOE_MODEL)

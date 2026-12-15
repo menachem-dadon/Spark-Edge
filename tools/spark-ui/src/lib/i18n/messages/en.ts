@@ -4,6 +4,9 @@ import { enModels } from './en-models';
 import { enSettings } from './en-settings';
 import { enChat } from './en-chat';
 import { enTools } from './en-tools';
+import { enAgents } from './en-agents';
+import { enServer } from './en-server';
+import { enActivity } from './en-activity';
 
 export const en: Messages = {
 	...enShell,
@@ -11,12 +14,21 @@ export const en: Messages = {
 	...enSettings,
 	...enChat,
 	...enTools,
+	...enAgents,
+	...enServer,
+	...enActivity,
 	'common.close': 'Close',
 	'common.cancel': 'Cancel',
 	'common.undo': 'Undo',
 	'common.next': 'Next',
 	'common.back': 'Back',
 	'common.save': 'Save',
+
+	'time.now': 'now',
+	'time.todayOnly': 'today',
+	'time.yesterdayOnly': 'yesterday',
+	'time.today': 'today {time}',
+	'time.yesterday': 'yesterday {time}',
 
 	'level.basic': 'Basic',
 	'level.advanced': 'Advanced',

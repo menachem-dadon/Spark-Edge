@@ -109,6 +109,20 @@ describe('live state', () => {
 		expect(live.downloads?.directory).toBe('x');
 	});
 
+	it('keeps a newer event when the answer to an older save arrives late', () => {
+		const { live, last } = setup();
+		live.start();
+		last().open();
+		last().emit('ui', { revision: 9, values: { level: 'developer' } });
+		live.apply('ui', { revision: 3, values: { level: 'basic' } });
+		expect(live.ui?.values.level).toBe('developer');
+		live.apply('ui', { revision: 10, values: { level: 'advanced' } });
+		expect(live.ui?.values.level).toBe('advanced');
+		// A manager that started again may count from the start: its stream wins.
+		last().emit('ui', { revision: 1, values: {} });
+		expect(live.ui?.revision).toBe(1);
+	});
+
 	it('skips a broken event and keeps the last good value', () => {
 		const { live, last } = setup();
 		live.start();

@@ -35,7 +35,8 @@ export function loadFraction(progress: LoadProgress | undefined): number {
 	return ceiling + (index - 1 + value) * TAIL_SHARE;
 }
 
-function tierOf(library: LibraryModel | undefined, metrics: ModelMetrics | undefined): EngineView['tier'] {
+// How a loaded model is split between memory and the drive.
+export function tierOf(library: LibraryModel | undefined, metrics: ModelMetrics | undefined): EngineView['tier'] {
 	if (!library) return undefined;
 	const meta = library.metadata ?? {};
 	const size = library.size_bytes || 0;

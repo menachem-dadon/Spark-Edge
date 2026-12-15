@@ -68,10 +68,9 @@ test.describe('navigation rail', () => {
 		await expect(rail(page).getByRole('link', { name: 'הגדרות' })).toHaveAttribute('aria-current', 'page');
 	});
 
-	test('a screen of a later wave says when it comes and links to the current interface', async ({ page }) => {
-		await openApp(page, 'agents');
-		await expect(page.locator('h1')).toHaveText('סוכנים');
-		await expect(page.getByText('המסך הזה נבנה בגל UI-6 של הממשק החדש.')).toBeVisible();
+	test('a settings topic of a later wave says when it comes and links to the current interface', async ({ page }) => {
+		await openApp(page, 'settings/engine', { level: 'advanced' });
+		await expect(page.getByText(/נבנות בגל UI-7 של הממשק החדש/)).toBeVisible();
 		await expect(page.getByRole('link', { name: 'פתיחת הממשק הרגיל' })).toHaveAttribute('href', '/');
 	});
 

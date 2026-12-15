@@ -213,6 +213,14 @@ bool llama_context::moe_paging_get_stats(llama_moe_paging_stats * stats) const {
     return true;
 }
 
+int32_t llama_context_moe_paging_get_experts(const struct llama_context * ctx, int32_t * layer, uint8_t * states, int32_t n_states) {
+    return ctx ? ctx->moe_paging_get_experts(layer, states, n_states) : 0;
+}
+
+int32_t llama_context::moe_paging_get_experts(int32_t * layer, uint8_t * states, int32_t n_states) const {
+    return moe_paging ? moe_paging->last_experts(layer, states, n_states) : 0;
+}
+
 void llama_context_moe_paging_reset_stats(struct llama_context * ctx) {
     if (ctx) {
         ctx->moe_paging_reset_stats();

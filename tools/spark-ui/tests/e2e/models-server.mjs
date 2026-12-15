@@ -47,7 +47,7 @@ export function createModels({ live, publish }) {
 		profiles = new Map();
 		downloadSettings = { verify: true, huggingface: true, directory: 'C:/Models', default_directory: 'C:/Models', custom_directory: false, account: { connected: false, name: '' } };
 		folders = [{ path: 'C:/Models', primary: true, exists: true, models: 3, size_bytes: 26.5 * GB }];
-		config = { model_directory: 'C:/Models', extra_model_directories: [], port: 8080, models_max: 1, models_autoload: true, background_model: '', prompt_disk_cache: true, prompt_disk_cache_gib: 16 };
+		config = { model_directory: 'C:/Models', extra_model_directories: [], port: 0, manager_port: Number(process.env.SPARK_UI_TEST_PORT ?? 4179), models_max: 1, models_autoload: true, background_model: '', prompt_disk_cache: true, prompt_disk_cache_gib: 16 };
 		promptCacheBytes = 3.2 * GB;
 		browse = { cancelled: true };
 		removed = new Map();

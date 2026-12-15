@@ -48,10 +48,11 @@ def wait_until(condition, seconds, what):
 
 
 class Manager:
-    def __init__(self, bin_dir, state_dir, log_path):
+    def __init__(self, bin_dir, state_dir, log_path, env=None):
         self.bin_dir = Path(bin_dir)
         self.state_dir = Path(state_dir)
         self.log_path = Path(log_path)
+        self.env = env or {}
         self.port = free_port()
         self.router_port = free_port({self.port})
         self.base = f"http://127.0.0.1:{self.port}"
@@ -75,6 +76,7 @@ class Manager:
         env = {k: v for k, v in os.environ.items() if not k.startswith("LLAMA_ARG_")}
         env.update(SPARKMOE_NO_BROWSER="1", SPARKMOE_NO_TRAY="1", SPARKMOE_DATA_DIR=str(self.state_dir),
                    SPARKMOE_MANAGER_PORT=str(self.port), SPARKMOE_SERVER_PORT=str(self.router_port))
+        env.update(self.env)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self.log = log = self.log_path.open("ab")
         self.proc = proc = subprocess.Popen([str(self.bin_dir / ("SparkMoE" + EXE))], cwd=self.bin_dir, env=env,

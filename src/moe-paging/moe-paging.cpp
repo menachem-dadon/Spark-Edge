@@ -107,6 +107,7 @@ layer_cache & paging_manager::get_or_create_layer(int32_t layer) {
             params.io_timeout_ms,
             index,
             backend, executor, budget, params.overlap);
+        cache->show_in(view);
         if (params.temporal_prefetch) { cache->after_resolve([this, layer] { prefetch_after(layer); }); }
         LLAMA_LOG_INFO("MoE paging: layer %d uses %lld expert slots\n", layer, static_cast<long long>(cache->slots()));
     }
@@ -293,6 +294,15 @@ stats_snapshot paging_manager::snapshot() const {
     total.resize_pending_bytes = pending_resize.load();
     total.resize_failures = resize_failures.load();
     return total;
+}
+
+int32_t paging_manager::last_experts(int32_t * layer, uint8_t * states, int32_t count) const {
+    std::lock_guard<std::mutex> lock(view->mutex);
+    if (layer) { *layer = view->layer; }
+    if (states && count > 0) {
+        std::copy_n(view->states.begin(), std::min(view->states.size(), static_cast<size_t>(count)), states);
+    }
+    return static_cast<int32_t>(view->states.size());
 }
 
 bool paging_manager::request_resize(uint64_t bytes) {

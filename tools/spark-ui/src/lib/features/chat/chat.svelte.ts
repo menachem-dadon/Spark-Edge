@@ -751,7 +751,7 @@ export class ChatStore {
 		// A name that the user wrote stays.
 		if (before !== titleFrom(first.content || first.extra?.[0]?.name || '')) return;
 		try {
-			const title = await writeTitle(titlePrompt(titleTemplate, first.content, answer.content));
+			const title = await writeTitle(titlePrompt(titleTemplate, first.content, answer.content), conversation.id);
 			if (title && conversation.name === before && !this.#removed.has(conversation.id)) await this.rename(conversation.id, title);
 		} catch {
 			// The first line stays.

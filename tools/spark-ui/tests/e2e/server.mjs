@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createAgents } from './agents-server.mjs';
 import { createChat } from './chat-server.mjs';
 import { createModels } from './models-server.mjs';
 import { createTools } from './tools-server.mjs';
@@ -70,6 +71,9 @@ const tools = createTools({
 	}
 });
 
+// Wave UI-6: the agent connections, the access keys, the list of requests and the logs.
+const agents = createAgents({ port, live: () => live, publish: (topic) => publish(topic), config: () => models.config() });
+
 function reset() {
 	application = { revision: 1, locale: 'he' };
 	ui = { revision: 1, values: {} };
@@ -77,6 +81,7 @@ function reset() {
 	models.reset();
 	chat.reset();
 	tools.reset();
+	agents.reset();
 	mcp = tools.state();
 	conversations = { revision: chat.revision() };
 	live.status.config = models.config();
@@ -86,7 +91,7 @@ function reset() {
 }
 
 function topics() {
-	return { ...live, application, ui, conversations, mcp };
+	return { ...live, application, ui, conversations, mcp, ...agents.topics() };
 }
 
 function event(topic, value) {
@@ -168,6 +173,12 @@ createServer(async (req, res) => {
 		if (answer === 'sent') return;
 		if (answer) return send(res, answer[0], answer[1]);
 	}
+	if (/^\/(api\/(connections|access|requests|activity|log-sessions|logs|diagnostics\/bundle|recommendation|stop|shutdown|test\/agents)(\/|$)|sparkmoe\/v1\/(paging|config)$|metrics$)/.test(url.pathname)) {
+		const answer = await agents.handle(req.method, url, req.method === 'GET' ? {} : ((await readBody(req)) ?? {}), req, res);
+		if (answer === 'sent') return;
+		if (answer) return send(res, answer[0], answer[1]);
+		return send(res, 404, { error: 'Not found' });
+	}
 	if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/models/') || url.pathname.startsWith('/sparkmoe/')) {
 		if (!['GET /api/events', 'GET /api/application', 'POST /api/application', 'GET /api/ui-preferences', 'POST /api/ui-preferences', 'GET /api/status'].includes(route) && !url.pathname.startsWith('/api/test/') || route === 'POST /api/test/browse') {
 			const body = req.method === 'GET' ? {} : await readBody(req);
@@ -213,9 +224,7 @@ createServer(async (req, res) => {
 				live.status = { ...live.status, phase: 'ready', server_ready: true };
 				publish('status');
 			}, 400);
-			return send(res, 200, { ok: true });
-		case 'GET /api/diagnostics':
-			return send(res, 200, { app: 'Spark Edge', test: true }, 'application/json', { 'Content-Disposition': 'attachment; filename="spark-edge-diagnostics.json"' });
+			return send(res, 200, { ok: true, manager_port: port });
 
 		// Test controls.
 		case 'GET /api/test/state':

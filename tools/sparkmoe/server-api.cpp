@@ -6,6 +6,8 @@
 #include "../server/server-context.h"
 #include "../server/server-common.h"
 #include <algorithm>
+#include <string>
+#include <vector>
 
 using json = common_json;
 
@@ -25,6 +27,22 @@ static const char * sparkmoe_io_mode_name(enum llama_moe_io_mode mode) {
         case LLAMA_MOE_IO_MODE_DIRECT:   return "direct";
     }
     return "unknown";
+}
+
+// The experts of the layer that ran last, one digit each: 0 = only on the drive, 1 = in memory, 2 = just read. Null when paging does not run.
+static json sparkmoe_experts_json(const llama_context * ctx) {
+    int32_t layer = -1;
+    std::vector<uint8_t> states(4096);
+    const int32_t count = llama_context_moe_paging_get_experts(ctx, &layer, states.data(), static_cast<int32_t>(states.size()));
+    if (count <= 0) {
+        return nullptr;
+    }
+    states.resize(std::min<size_t>(states.size(), count));
+    std::string text;
+    for (const auto state : states) {
+        text += static_cast<char>('0' + state);
+    }
+    return {{"layer", layer}, {"count", count}, {"states", text}};
 }
 
 json sparkmoe_paging_stats_json(const llama_context * ctx) {
@@ -75,6 +93,7 @@ json sparkmoe_paging_stats_json(const llama_context * ctx) {
         {"ple_pages_read", stats.ple_pages_read},
         {"ple_bytes_read", stats.ple_bytes_read},
         {"ple_evictions", stats.ple_evictions},
+        {"experts", sparkmoe_experts_json(ctx)},
     };
 }
 

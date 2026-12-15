@@ -25,10 +25,11 @@ export function cleanTitle(text: string): string {
 	return clean.length >= 2 && clean.length <= MAX_TITLE ? clean : '';
 }
 
-export async function writeTitle(prompt: string, signal?: AbortSignal): Promise<string> {
+// The conversation id goes with the request, so the list of requests can say what it was for.
+export async function writeTitle(prompt: string, conversation: string, signal?: AbortSignal): Promise<string> {
 	const response = await fetch('/v1/chat/completions', {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/json', 'X-Spark-Priority': 'background' },
+		headers: { 'Content-Type': 'application/json', 'X-Spark-Priority': 'background', 'X-Spark-Conversation': conversation },
 		body: JSON.stringify({ model: 'spark-edge-background', messages: [{ role: 'user', content: prompt }], stream: false, max_tokens: 64, temperature: 0.3, chat_template_kwargs: { enable_thinking: false } }),
 		signal
 	});

@@ -5,6 +5,7 @@
 	import Sheet from '$lib/design-system/components/Sheet.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { saveFile } from '$lib/files';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import { exportConversations, importConversations, type TransferItem, type TransferResult } from './transfer';
@@ -99,7 +100,7 @@
 			} else {
 				const result = await exportConversations(keys, onProgress, signal);
 				const name = `spark-edge-conversations-${new Date().toISOString().slice(0, 10)}.jsonl`;
-				if (result.done) download(result.blob, name);
+				if (result.done) saveFile(result.blob, name);
 				report(i18n.t('data.exported', { count: result.done, file: name }), result);
 			}
 			onClose();
@@ -108,15 +109,6 @@
 		} finally {
 			progress = null;
 		}
-	}
-
-	function download(blob: Blob, name: string) {
-		const link = document.createElement('a');
-		link.href = URL.createObjectURL(blob);
-		link.download = name;
-		link.click();
-		// The browser reads the address after the click.
-		setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 	}
 </script>
 

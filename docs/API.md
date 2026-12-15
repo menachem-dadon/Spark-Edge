@@ -7,11 +7,14 @@
 ```c
 bool llama_model_moe_paging_capabilities(const llama_model *, llama_moe_paging_capabilities *);
 bool llama_context_moe_paging_get_stats(const llama_context *, llama_moe_paging_stats *);
+int32_t llama_context_moe_paging_get_experts(const llama_context *, int32_t * layer, uint8_t * states, int32_t n_states);
 void llama_context_moe_paging_reset_stats(llama_context *);
 bool llama_context_moe_paging_set_expert_pinned(llama_context *, int32_t layer, int32_t expert, bool pinned);
 ```
 
 Stats are monotonic until reset and include cache hits/misses, bytes and count of reads, cumulative read latency, evictions, mutex waits, and duplicate IDs within a routing request.
+
+`llama_context_moe_paging_get_experts` tells where the experts of the paged layer that ran last are: 0 = only on the drive, 1 = in memory, 2 = just read from the drive. It returns the expert count of the layer, or 0 before the first decode and without paging.
 
 Pin requests can be registered before an expert is resident. When that expert is loaded, its slot is excluded from LRU victim selection until unpinned. The function returns false for unsupported layers, invalid IDs, or contexts without explicit paging.
 
@@ -22,7 +25,7 @@ Pin requests can be registered before an expert is resident. When that expert is
 - `POST /sparkmoe/v1/paging/reset-stats`
 - `GET /sparkmoe/v1/config`
 
-These routes use the server's normal API-key middleware. In Router mode add `?model=<id>` to GET requests and a `model` field to POST bodies. The Router forwards the request to that model process. Health and model-list routes retain upstream public-route behavior. Paging values come from the selected llama context; when explicit paging is off, `enabled` is false and counters are zero.
+These routes use the server's normal API-key middleware. In Router mode add `?model=<id>` to GET requests and a `model` field to POST bodies. The Router forwards the request to that model process. Health and model-list routes retain upstream public-route behavior. Paging values come from the selected llama context; when explicit paging is off, `enabled` is false and counters are zero. `experts` in `/sparkmoe/v1/paging` is `{layer, count, states}` with one digit for each expert as in the C API, or null.
 
 The normal OpenAI-compatible `/v1/chat/completions` and `/v1/responses` endpoints are unchanged.
 
@@ -30,16 +33,35 @@ The normal OpenAI-compatible `/v1/chat/completions` and `/v1/responses` endpoint
 
 ## Local manager API
 
-The hidden manager exposes a loopback-only API on `127.0.0.1:18080`:
+The hidden manager exposes a loopback-only API on `127.0.0.1:18080`. `manager_port` in `/api/config` changes the port at the next `/api/restart`; `endpoint.json` in the data folder has the port in use. `SPARKMOE_MANAGER_PORT` in the environment wins over the saved port.
 
 - `GET /api/status`, `/api/config`, `/api/recommendation`, `/api/diagnostics`
-- `POST /api/config` to persist Router port, models directory, automatic loading, `models-max`, `background_model`, `prompt_disk_cache` and `prompt_disk_cache_gib`, then restart the Router
+- `POST /api/config` to persist the manager port, the Router port (0, the default, takes a free one), models directory, automatic loading, `models-max`, `background_model`, `prompt_disk_cache` and `prompt_disk_cache_gib`, then restart the Router
 - `GET /api/prompt-disk-cache` for the folder, the number and the size (`used_mib`) of the saved prompts on disk; `POST /api/prompt-disk-cache/clear` removes them
 - `GET`, `POST`, and `DELETE /api/model-profile?model=<id>` for persistent per-model process profiles
 - `POST /api/browse-model-directory`, `/api/start`, `/api/stop`, `/api/restart`, `/api/shutdown`
 - `GET /api/log-sessions`, `/api/logs`, and `/api/logs/download` for complete persistent session logs
+- `GET /api/diagnostics/bundle` for a ZIP file with the settings, the hardware, the live numbers, the list of requests and the last three session logs. It has no text of conversations and no keys, and the user folder is written as `%USERPROFILE%`
+- `GET /api/requests?limit=<n>` for the newest generation requests, and `POST /api/activity/reset` to start the engine counters and the charts from zero
+- `GET /api/access`, `POST /api/access/keys`, `/api/access/keys/remove`, and `/api/access/network` for the access keys
+- `GET /api/connections` and `POST /api/connections/{preview,configure,launch,remove,test}` for agents. See [INTEGRATIONS.md](INTEGRATIONS.md)
 
 The directory browser uses the native Windows folder picker, opens at the saved models directory, and uses the foreground browser as its owner so it stays in front. `/api/stop` keeps the manager alive; `/api/shutdown` exits the complete application after its response is sent. Requests with a browser `Origin` header are accepted only from the manager or the current/previous configured loopback Web UI port.
+
+## Access keys and other computers
+
+Without access keys, every program on this computer can use the API of the manager without a key. After the first key is made, a request must show a key as `Authorization: Bearer <key>` or `x-api-key: <key>`; another one gets 401 with `SE-AUTH-INVALID-KEY`. `GET /health` and `/v1/health` stay open.
+
+- `POST /api/access/keys` with `{name}` returns `{key, id}`. No other answer has the key: the manager keeps its SHA-256 and its last characters. `POST /api/access/keys/remove` with `{id}` cancels a key at once.
+- Each agent connection has a local credential of its own, which works only on this computer. A program that cannot send a key can have it in its address: `/connect/<credential>/v1/...`.
+- The manager removes the key before it sends a request on to the engine.
+- `POST /api/access/network` with `{enabled}` opens or closes a second listener for other computers, on the same port. It always asks for an access key and serves only `GET /v1/models`, `GET /v1/health` and these `POST` routes: `/v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages` (each also with its token counting route), `/v1/embeddings`, `/v1/rerank`, `/v1/reranking`, `/v1/audio/transcriptions` and `/v1/audio/speech`. The traffic is plain HTTP.
+
+Limits: the keys do not protect against a program that runs as the same Windows user. Such a program can imitate the pages of Spark Edge, which need no key, and can reach the internal port of the engine, which has none.
+
+## Requests
+
+The manager keeps metadata of the generation requests, and never their text: the time, who sent it, the model, the protocol, how long it waited, loaded, read and wrote, token counts, bytes read from the drive, tool calls and the error code. The last 30 days, up to 1000 requests, are in `requests.jsonl` in the data folder. The sender is known from the credential of an agent connection or the name of an access key, and otherwise from the `User-Agent` header.
 
 ## Background requests
 

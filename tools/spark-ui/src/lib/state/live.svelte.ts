@@ -1,6 +1,6 @@
 import { getContext, setContext } from 'svelte';
 import type { McpServer, McpState } from '$lib/features/tools/types';
-import type { ApplicationSettings, DownloadsState, LibraryState, LiveMetrics, ManagerStatus, RuntimeModel, UiPreferences } from '$lib/api/types';
+import type { AccessState, ActivityLive, ApplicationSettings, DownloadsState, LibraryState, LiveMetrics, ManagerStatus, RequestsLive, RuntimeModel, UiPreferences } from '$lib/api/types';
 
 // connecting: the first connection. open: events arrive. reconnecting: the stream broke and comes back by itself.
 // unavailable: the manager did not answer for a while, so the UI says so.
@@ -48,6 +48,11 @@ export class LiveState {
 	conversations = $state(0);
 	// The MCP servers with their state and their tools. null until the manager sent them.
 	mcp = $state<McpServer[] | null>(null);
+	// Who uses the models now, the last five minutes of the engine, and the size of the running log.
+	requests = $state<RequestsLive | null>(null);
+	activity = $state.raw<ActivityLive | null>(null);
+	log = $state<{ session: string; size: number } | null>(null);
+	access = $state<AccessState | null>(null);
 	// True once every topic arrived at least once.
 	readonly ready = $derived(this.status !== null && this.library !== null && this.metrics !== null);
 
@@ -91,9 +96,15 @@ export class LiveState {
 		this.#open();
 	}
 
-	// Applies one event. Public for the tests and for the manager answers that carry the same shapes.
-	apply(topic: string, value: unknown): void {
+	// Applies one event, or the answer of the manager to a save, which carries the same shape. The two travel on separate
+	// connections, so an answer can arrive after the event of a newer change: an older revision does not replace a newer one.
+	// The stream itself always applies, since a manager that started again may count from the start.
+	apply(topic: string, value: unknown, fromStream = false): void {
 		if (!value || typeof value !== 'object') return;
+		if (!fromStream && (topic === 'ui' || topic === 'library' || topic === 'application')) {
+			const known = this[topic]?.revision ?? 0;
+			if ((value as { revision?: number }).revision! < known) return;
+		}
 		switch (topic) {
 			case 'status':
 				this.status = value as ManagerStatus;
@@ -126,6 +137,18 @@ export class LiveState {
 				if (Array.isArray(servers)) this.mcp = servers;
 				break;
 			}
+			case 'requests':
+				this.requests = value as RequestsLive;
+				break;
+			case 'activity':
+				this.activity = value as ActivityLive;
+				break;
+			case 'log':
+				this.log = value as { session: string; size: number };
+				break;
+			case 'access':
+				this.access = value as AccessState;
+				break;
 		}
 	}
 
@@ -156,11 +179,11 @@ export class LiveState {
 				}, delay);
 			}
 		};
-		for (const topic of ['status', 'models', 'library', 'downloads', 'metrics', 'application', 'ui', 'conversations', 'mcp']) {
+		for (const topic of ['status', 'models', 'library', 'downloads', 'metrics', 'application', 'ui', 'conversations', 'mcp', 'requests', 'activity', 'log', 'access']) {
 			stream.addEventListener(topic, (event) => {
 				if (this.#stream !== stream) return;
 				try {
-					this.apply(topic, JSON.parse(event.data));
+					this.apply(topic, JSON.parse(event.data), true);
 				} catch {
 					// A broken event is skipped. The next change of the topic sends it whole again.
 				}

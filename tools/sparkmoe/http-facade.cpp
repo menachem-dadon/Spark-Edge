@@ -236,7 +236,9 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
     for (const auto & header : incoming.headers) if (!hop_header(header.first)) request.headers.insert(header);
     request.headers.erase("Accept-Encoding");
     request.headers.emplace("Accept-Encoding", "identity");
-    request.response_handler = [raw = state.get()](const httplib::Response & response) {
+    const auto observer = options.observer;
+    request.response_handler = [raw = state.get(), observer](const httplib::Response & response) {
+        if (observer) observer->head(response.status, response.get_header_value("Content-Type").rfind("text/event-stream", 0) == 0);
         std::lock_guard<std::mutex> lock(raw->mutex);
         raw->head.status = response.status;
         raw->head.headers = response.headers;
@@ -244,7 +246,8 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
         raw->changed.notify_all();
         return !raw->cancelled;
     };
-    request.content_receiver = [raw = state.get()](const char * data, size_t size, uint64_t, uint64_t) {
+    request.content_receiver = [raw = state.get(), observer](const char * data, size_t size, uint64_t, uint64_t) {
+        if (observer) observer->data(data, size);
         std::unique_lock<std::mutex> lock(raw->mutex);
         raw->changed.wait(lock, [&]() { return raw->cancelled || raw->queued < 1048576; });
         if (raw->cancelled) return false;
@@ -253,7 +256,7 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
         raw->changed.notify_all();
         return true;
     };
-    state->worker = std::thread([raw = state.get(), request = std::move(request), port, admit = options.admit]() {
+    state->worker = std::thread([raw = state.get(), request = std::move(request), port, admit = options.admit, observer]() {
         int target_port = port;
         std::optional<spark_error> refused;
         if (admit) {
@@ -269,17 +272,28 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
             }
         }
         httplib::Client * client = nullptr;
+        bool cancelled = false;
         {
             std::lock_guard<std::mutex> lock(raw->mutex);
+            cancelled = raw->cancelled;
             if (!refused) client = raw->connect(target_port);
-            if (!client) {
-                raw->refused = std::move(refused);
-                raw->done = true;
-                raw->changed.notify_all();
-                return;
+        }
+        if (!client) {
+            if (observer) {
+                if (refused && !cancelled) observer->refused(*refused);
+                observer->finish(refused && !cancelled, cancelled || !refused);
             }
+            std::lock_guard<std::mutex> lock(raw->mutex);
+            raw->refused = std::move(refused);
+            raw->done = true;
+            raw->changed.notify_all();
+            return;
         }
         const auto result = client->send(request);
+        if (observer) {
+            { std::lock_guard<std::mutex> lock(raw->mutex); cancelled = raw->cancelled; }
+            observer->finish(static_cast<bool>(result), cancelled);
+        }
         std::lock_guard<std::mutex> lock(raw->mutex);
         if (result && !raw->headers_ready) {
             // An answer without a body (204, such as the engine's answer to "stop this stream"):

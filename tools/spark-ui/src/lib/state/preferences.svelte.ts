@@ -42,6 +42,7 @@ export class Preferences {
 	readonly resolvedTheme: Theme = $derived(this.theme === 'system' ? (this.systemDark ? 'dark' : 'light') : this.theme);
 	#appRevision: number | null = null;
 	#uiConnected = false;
+	#uiRevision = 0;
 	// Values this window is saving. A live event with an older value must not undo them.
 	readonly #saving = new Map<UiKey, unknown>();
 	readonly #storage: Storage | undefined;
@@ -79,7 +80,7 @@ export class Preferences {
 		try {
 			const saved = await api.setUiPreferences({ [key]: value });
 			if (this.#saving.get(key) === value) this.#saving.delete(key);
-			this.applyUi(saved);
+			this.#applyAnswer(saved);
 			return true;
 		} catch {
 			if (this.#saving.get(key) === value) this.#saving.delete(key);
@@ -109,10 +110,10 @@ export class Preferences {
 			const missing: Partial<Record<UiKey, unknown>> = {};
 			if (!isThemeChoice(values.theme) && this.theme !== 'system') missing.theme = this.theme;
 			if (!isLevel(values.level) && this.level !== 'basic') missing.level = this.level;
-			this.applyUi(ui.value);
+			this.#applyAnswer(ui.value);
 			if (Object.keys(missing).length) {
 				try {
-					this.applyUi(await api.setUiPreferences(missing));
+					this.#applyAnswer(await api.setUiPreferences(missing));
 				} catch {
 					// The browser copy still applies. The next start tries again.
 				}
@@ -129,9 +130,15 @@ export class Preferences {
 		}
 	}
 
-	// Applies the UI preferences from the manager, from an answer or a live event of another window.
+	// An answer can arrive after the live event of a newer change in another window, and must not undo it.
+	#applyAnswer(ui: UiPreferences): void {
+		if (ui.revision >= this.#uiRevision) this.applyUi(ui);
+	}
+
+	// Applies the UI preferences of a live event, also one that another window caused.
 	applyUi(ui: UiPreferences): void {
 		this.#uiConnected = true;
+		this.#uiRevision = ui.revision;
 		const { theme, level } = ui.values;
 		let changed = false;
 		if (isThemeChoice(theme) && !this.#saving.has('theme') && theme !== this.theme) {

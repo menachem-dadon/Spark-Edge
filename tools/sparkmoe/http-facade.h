@@ -13,6 +13,16 @@ struct admission {
     int port;                      // the router port after admission
 };
 
+// Follows one request. Every call comes from the transfer thread.
+struct proxy_observer {
+    virtual ~proxy_observer() = default;
+    virtual void head(int status, bool events) = 0;
+    virtual void data(const char * bytes, size_t size) = 0;
+    virtual void refused(const spark_error & error) = 0;
+    // completed: the engine sent the whole answer. cancelled: the client closed the connection first. The request still has its lease.
+    virtual void finish(bool completed, bool cancelled) = 0;
+};
+
 struct proxy_options {
     // Called on the transfer thread before anything is sent upstream, so keepalive covers the wait. stopped() turns true once the client is gone. Throw spark_error to refuse the request.
     std::function<admission(const std::function<bool()> & stopped)> admit;
@@ -22,6 +32,7 @@ struct proxy_options {
     bool stream = false;
     int keepalive_seconds = 0;     // 0: wait for upstream headers without sending anything
     int read_timeout_seconds = 600;
+    std::shared_ptr<proxy_observer> observer;
 };
 
 bool serve_ui_asset(const httplib::Request & request, httplib::Response & response);

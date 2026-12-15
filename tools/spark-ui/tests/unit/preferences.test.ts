@@ -154,6 +154,20 @@ describe('preferences', () => {
 		expect([prefs.theme, prefs.level]).toEqual(['system', 'advanced']);
 	});
 
+	it('does not let the answer to an older save undo a newer change of another window', async () => {
+		vi.spyOn(api, 'getApplication').mockResolvedValue(settings(1));
+		vi.spyOn(api, 'getUiPreferences').mockResolvedValue(ui(1));
+		let finish: (value: UiPreferences) => void = () => {};
+		vi.spyOn(api, 'setUiPreferences').mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+		const prefs = new Preferences(localStorage);
+		await prefs.connect();
+		const saving = prefs.setTheme('dark');
+		prefs.applyUi(ui(3, { theme: 'dark', level: 'developer' }));
+		finish(ui(2, { theme: 'dark', level: 'basic' }));
+		expect(await saving).toBe(true);
+		expect(prefs.level).toBe('developer');
+	});
+
 	it('reports a theme the manager did not save, and keeps it in this window', async () => {
 		vi.spyOn(api, 'getApplication').mockResolvedValue(settings(1));
 		vi.spyOn(api, 'getUiPreferences').mockResolvedValue(ui(1));

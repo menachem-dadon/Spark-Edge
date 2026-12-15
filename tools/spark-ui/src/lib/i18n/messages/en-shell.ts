@@ -30,7 +30,6 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'notFound.body': 'This address does not lead to any Spark Edge screen.',
 	'notFound.back': 'Back to chats',
 
-	'placeholder.wave': 'This screen is built in wave {wave} of the new interface.',
 	'placeholder.legacy': 'Until then, everything is available in the current Spark Edge interface.',
 	'placeholder.openLegacy': 'Open the current interface',
 

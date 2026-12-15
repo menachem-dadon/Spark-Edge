@@ -11,7 +11,10 @@ export interface ManagerStatus {
 	revision: number;
 	pending: boolean;
 	active_requests: number;
+	// When the model server started (Unix milliseconds).
+	started_at_ms?: number;
 	engine: string;
+	log_session?: string;
 	last_error: string;
 	configuration_warning: string;
 	power?: { on_battery: boolean; saving_on_battery: boolean; saving: boolean };
@@ -116,10 +119,14 @@ export interface PagingMetrics {
 	cache_limit_bytes: number;
 	resident_experts: number;
 	bytes_read: number;
+	// The experts of the layer that ran last, one digit each: 0 only on the drive, 1 in memory, 2 just read from the drive.
+	experts?: { layer: number; count: number; states: string } | null;
 }
 
 export interface ModelMetrics {
 	generating: boolean;
+	// The model writes an answer now, after it read the message.
+	writing?: boolean;
 	tokens_per_second: number;
 	prompt_tokens_per_second: number;
 	drive_bytes_per_second: number;
@@ -304,12 +311,107 @@ export interface ModelTemplate {
 export interface RouterConfig {
 	model_directory: string;
 	extra_model_directories: string[];
+	// The internal port of the model server. 0 means that Spark Edge finds a free one.
 	port: number;
+	// The port of Spark Edge and its API.
+	manager_port: number;
 	models_max: number;
 	models_autoload: boolean;
 	background_model: string;
 	prompt_disk_cache: boolean;
 	prompt_disk_cache_gib: number;
+}
+
+// Who sent a request: the chat of the app, its background work (helper), a connected agent or another program.
+export interface RequestSource {
+	kind: 'chat' | 'helper' | 'agent' | 'api';
+	id: string;
+	name: string;
+	// It came from another computer of the network.
+	network: boolean;
+}
+
+export type RequestState = 'queued' | 'loading' | 'reading' | 'writing' | 'done' | 'stopped' | 'error';
+
+// One generation request: when, how long and how many tokens. Never its text.
+export interface RequestRow {
+	id: number;
+	started_ms: number;
+	state: RequestState;
+	source: RequestSource;
+	protocol: string;
+	model: string;
+	conversation: string;
+	stream: boolean;
+	queue_ms: number;
+	load_ms: number;
+	prompt_ms: number;
+	generation_ms: number;
+	duration_ms: number;
+	input_tokens: number;
+	cached_tokens: number;
+	processed_tokens: number;
+	output_tokens: number;
+	tokens_per_second: number | null;
+	tool_calls: number;
+	drive_bytes: number | null;
+	// A code of errors.json, or empty.
+	error: string;
+}
+
+// The live topic: the running requests, who is connected, and a revision that grows when the list changes.
+export interface RequestsLive {
+	revision: number;
+	today: number;
+	active: RequestRow[];
+	connected: { source: RequestSource; request: number | null; last_ms: number }[];
+}
+
+// Five minutes of one model, a value every step_ms. null where nothing was measured.
+export interface ActivitySeries {
+	write: (number | null)[];
+	read: (number | null)[];
+	drive: (number | null)[];
+	hits: (number | null)[];
+	lookups: (number | null)[];
+	wait_ms: (number | null)[];
+	busy_ms: (number | null)[];
+}
+
+export interface ActivityLive {
+	step_ms: number;
+	points: number;
+	end_ms: number;
+	models: Record<string, ActivitySeries>;
+}
+
+export interface LogSession {
+	name: string;
+	size: number;
+	current: boolean;
+}
+
+export interface LogPart {
+	session: string;
+	content: string;
+	offset: number;
+	next_offset: number;
+	total_size: number;
+	truncated: boolean;
+}
+
+export interface AccessKey {
+	id: string;
+	name: string;
+	// The start and the end of the key, as the key itself is shown only once.
+	hint: string;
+	created_ms: number;
+	last_used_ms: number | null;
+}
+
+export interface AccessState {
+	keys: AccessKey[];
+	network: { enabled: boolean; listening: boolean; urls: string[] };
 }
 
 export interface BrowseResult {

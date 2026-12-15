@@ -11,6 +11,7 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
 	import NumberInput from '$lib/features/models/NumberInput.svelte';
+	import { restartServer } from '$lib/features/server/restart';
 	import { formatBytes } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -142,8 +143,8 @@
 
 	const restart = () =>
 		run(async () => {
-			await api.restartServer();
-			toast.show(i18n.t('cmd.restarted'));
+			const result = await restartServer(i18n.t, i18n.locale, config?.manager_port ?? 0);
+			toast.show(result.text, result.failed ? { tone: 'error' } : {});
 		});
 </script>
 

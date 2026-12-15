@@ -40,6 +40,8 @@ public:
     uint32_t max_safe_ubatch() const;
 
     stats_snapshot snapshot() const;
+    // Writes the state of every expert of the layer that ran last and returns their count, 0 before the first decode.
+    int32_t last_experts(int32_t * layer, uint8_t * states, int32_t count) const;
     void reset_stats();
     bool request_resize(uint64_t bytes);
     bool has_pending_resize() const;
@@ -72,6 +74,7 @@ private:
 
     mutable std::mutex mutex;
     std::unordered_map<int32_t, std::unique_ptr<layer_cache>> layers;
+    std::shared_ptr<expert_view> view = std::make_shared<expert_view>();
 };
 
 bool mode_uses_explicit_paging(enum llama_moe_paging_mode mode);

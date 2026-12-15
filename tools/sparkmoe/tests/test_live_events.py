@@ -15,7 +15,7 @@ import requests
 
 from harness import EXE, NO_WINDOW, Manager, free_port, wait_until
 
-TOPICS = {"status", "models", "library", "application", "ui", "downloads", "metrics"}
+TOPICS = {"status", "models", "library", "application", "ui", "downloads", "metrics", "requests", "activity", "log", "access"}
 
 
 class EventStream:

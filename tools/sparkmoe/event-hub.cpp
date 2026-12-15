@@ -84,6 +84,11 @@ void event_hub::stop() {
     changed_.notify_all();
 }
 
+void event_hub::resume() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    stopping_ = false;
+}
+
 bool event_hub::stopped() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return stopping_;

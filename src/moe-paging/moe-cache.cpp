@@ -496,6 +496,15 @@ void layer_cache::resolve(const int32_t * expert_ids, size_t count, int32_t * sl
         for (const auto & miss : misses) { evict(miss.second); }
         throw;
     }
+    if (graph && view) {
+        std::lock_guard<std::mutex> view_lock(view->mutex);
+        view->layer = layer;
+        view->states.resize(static_cast<size_t>(n_experts));
+        for (size_t expert = 0; expert < view->states.size(); ++expert) {
+            view->states[expert] = expert_to_slot[expert] >= 0 ? expert_view::in_memory : expert_view::on_drive;
+        }
+        for (const auto & miss : misses) { view->states[miss.first] = expert_view::just_read; }
+    }
     lock.unlock();
     if (graph && next_layer_prefetch) { next_layer_prefetch(); }
 }

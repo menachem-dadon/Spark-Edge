@@ -2,14 +2,17 @@
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
 #include "connections.h"
+#include "model-library.h"
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cstdlib>
 #include <fstream>
 #include <map>
 #include <mutex>
 #include <random>
+#include <regex>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -20,6 +23,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <tlhelp32.h>
 #else
 #include <unistd.h>
 #endif
@@ -228,34 +232,213 @@ std::string program_version(const fs::path & executable) {
 std::string program_version(const fs::path &) { return {}; }
 #endif
 
-json connector_info(const std::string & id) {
-    std::string name, binary, support;
-    if (id == "codex") { name = "Codex CLI"; binary = "codex"; support = "supported"; }
-    else if (id == "opencode") { name = "OpenCode"; binary = "opencode"; support = "supported"; }
-    else if (id == "continue") { name = "Continue"; binary = "cn"; support = "export"; }
-    else if (id == "claude-code") { name = "Claude Code"; binary = "claude"; support = "experimental"; }
-    else if (id == "codex-desktop") {
-        return {{"id", id}, {"name", "Codex Desktop"}, {"installed", false}, {"executable", ""}, {"version", ""},
-            {"support", "manual"}, {"launch_supported", false},
-            {"description", "Custom model availability depends on the installed desktop version. Use the isolated Codex CLI connection; Spark Edge does not change the running desktop app or its model picker."}};
-    } else { throw std::runtime_error("Unknown connector"); }
-    auto executable = find_program(binary);
-    bool version_two = false;
-    if (id == "opencode" && executable.empty()) { executable = find_program("opencode2"); version_two = !executable.empty(); }
-    const auto version = program_version(executable);
-    if (id == "opencode" && (version.rfind("2.", 0) == 0 || version.find(" 2.") != std::string::npos)) { version_two = true; }
+// An installed program, and how Spark Edge starts it.
+struct program {
+    fs::path path;                    // what is installed: a native program or an npm launcher
+    fs::path executable;              // what runs; empty when Spark Edge cannot start it
+    std::vector<std::string> prefix;  // arguments before all others, such as the script that node runs
+    std::string version;
+};
+
+// The version of the npm package that has this file.
+std::string package_version(const fs::path & file) {
+    for (auto folder = file.parent_path(); !folder.empty() && folder.filename() != "node_modules" && folder != folder.parent_path(); folder = folder.parent_path()) {
+        std::error_code error;
+        if (!fs::is_regular_file(folder / "package.json", error)) { continue; }
+        std::ifstream input(folder / "package.json", std::ios::binary);
+        const auto package = json::parse(input, nullptr, false);
+        if (package.is_object() && package.contains("version") && package["version"].is_string()) { return package["version"].get<std::string>(); }
+    }
+    return {};
+}
+
+program installed_program(const fs::path & path) {
+    program result;
+    result.path = path;
+    if (path.empty()) { return result; }
 #if defined(_WIN32)
-    bool launch = !executable.empty() && executable.extension() == ".exe";
-#else
-    bool launch = false;
+    if (path.extension() == ".exe") {
+        result.executable = path;
+        result.version = program_version(path);
+        return result;
+    }
+    // An npm launcher (.cmd) runs a native program, or a script with node. Spark Edge runs the same file itself, because cmd.exe changes special characters in arguments.
+    std::error_code error;
+    if (fs::file_size(path, error) > 64 * 1024 || error) { return result; }
+    std::ifstream input(path, std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(input)), {});
+    static const std::regex target(R"re("%(?:~dp0|dp0%)\\?([^"%]+)"\s+%\*)re");
+    std::smatch match;
+    if (!std::regex_search(text, match, target)) { return result; }
+    const auto file = (path.parent_path() / path_native(match[1].str())).lexically_normal();
+    if (!fs::is_regular_file(file, error)) { return result; }
+    result.version = package_version(file);
+    if (file.extension() == ".exe") {
+        result.executable = file;
+        if (result.version.empty()) { result.version = program_version(file); }
+        return result;
+    }
+    auto node = path.parent_path() / "node.exe";
+    if (!fs::is_regular_file(node, error)) { node = find_program("node"); }
+    if (node.extension() == ".exe") {
+        result.executable = node;
+        result.prefix = {path_text(file)};
+    }
 #endif
-    launch = launch && id != "continue" && !version_two;
-    return {{"id", id}, {"name", name}, {"installed", !executable.empty()}, {"executable", path_text(executable)},
-        {"version", version}, {"support", version_two ? "export" : support}, {"launch_supported", launch}, {"version_two", version_two},
-        {"description", id == "claude-code" ? "Experimental: a custom local model using the Anthropic-compatible API. Non-Claude models are not supported by Anthropic." :
-            id == "continue" ? "Export a separate YAML configuration for the Continue model selector." :
-            version_two ? "OpenCode 2 configuration export. Automatic isolated launch is not verified for this version." :
-            "Launch with process-local provider settings. Existing account and permission settings remain in place."}};
+    return result;
+}
+
+// SmartiAI for Windows installs for the user or for the whole computer.
+program smartiai_program() {
+    program result;
+    for (const auto & folder : {path_native(env("LOCALAPPDATA")) / "Programs", path_native(env("ProgramFiles"))}) {
+        std::error_code error;
+        const auto file = folder / "SmartiAI" / "SmartiAI.exe";
+        if (!folder.is_absolute() || !fs::is_regular_file(file, error)) { continue; }
+        result.path = result.executable = file;
+        std::ifstream input(file.parent_path() / "release_manifest.json", std::ios::binary);
+        std::string text((std::istreambuf_iterator<char>(input)), {});
+        if (text.rfind("\xEF\xBB\xBF", 0) == 0) { text.erase(0, 3); }
+        const auto manifest = json::parse(text, nullptr, false);
+        if (manifest.is_object() && manifest.contains("version") && manifest["version"].is_string()) { result.version = manifest["version"].get<std::string>(); }
+        break;
+    }
+    return result;
+}
+
+// Continue is an extension of a code editor, which keeps it in a folder with its version in the name.
+json continue_extension() {
+    const auto home = path_native(env("USERPROFILE"));
+    const std::pair<const char *, const char *> editors[] = {{".vscode", "VS Code"}, {".vscode-insiders", "VS Code Insiders"}, {".cursor", "Cursor"}};
+    for (const auto & editor : editors) {
+        std::error_code error;
+        if (!home.is_absolute()) { break; }
+        for (fs::directory_iterator it(home / editor.first / "extensions", error), end; !error && it != end; it.increment(error)) {
+            const auto name = path_text(it->path().filename());
+            const std::string prefix = "continue.continue-";
+            if (name.rfind(prefix, 0) != 0) { continue; }
+            const auto version = name.substr(prefix.size());
+            return {{"host", editor.second}, {"version", version.substr(0, version.find('-'))}, {"path", path_text(it->path())}};
+        }
+    }
+    return nullptr;
+}
+
+struct connector {
+    const char * id;
+    const char * name;
+    const char * binary;      // empty: not found through PATH
+    const char * support;     // supported, experimental, export (a file that the user loads), manual
+    const char * protocol;    // the API that the connection test uses
+    bool project;             // it works on a project folder
+    const char * install_url;
+    const char * description;
+};
+
+const connector connectors[] = {
+    {"claude-code", "Claude Code", "claude", "experimental", "messages", true, "https://code.claude.com/docs/en/setup",
+        "Experimental: a custom local model using the Anthropic-compatible API. Non-Claude models are not supported by Anthropic."},
+    {"codex", "Codex CLI", "codex", "supported", "responses", true, "https://developers.openai.com/codex/cli",
+        "Launch with process-local provider settings. Existing account and permission settings remain in place."},
+    {"smartiai", "SmartiAI", "", "supported", "chat", false, "https://github.com/menachem-dadon/SmartiAI-Agent-for-Windows",
+        "Sets the local model server and the model in the SmartiAI settings. The previous values return when the connection is removed."},
+    {"continue", "Continue", "cn", "export", "chat", false, "https://docs.continue.dev",
+        "Export a separate YAML configuration for the Continue model selector."},
+    {"opencode", "OpenCode", "opencode", "supported", "chat", true, "https://opencode.ai/docs",
+        "Launch with process-local provider settings. Existing account and permission settings remain in place."},
+    {"openclaw", "OpenClaw", "openclaw", "experimental", "responses", false, "https://docs.openclaw.ai/install",
+        "Adds Spark Edge to the model providers of OpenClaw and selects the model. The previous values return when the connection is removed."},
+    {"codex-desktop", "Codex Desktop", "", "manual", "responses", false, "https://developers.openai.com/codex",
+        "Custom model availability depends on the installed desktop version. Use the isolated Codex CLI connection; Spark Edge does not change the running desktop app or its model picker."},
+};
+
+const connector & find_connector(const std::string & id) {
+    for (const auto & entry : connectors) { if (id == entry.id) { return entry; } }
+    throw std::runtime_error("Unknown connector");
+}
+
+// These two keep their model in a settings file of their own, so Spark Edge changes that file and not the start of the program.
+bool changes_settings(const std::string & id) { return id == "smartiai" || id == "openclaw"; }
+
+struct connector_state {
+    program app;
+    json info;
+};
+
+connector_state inspect_connector(const std::string & id) {
+    const auto & entry = find_connector(id);
+    connector_state result;
+    bool version_two = false;
+    json host = nullptr;
+    if (id == "smartiai") {
+        result.app = smartiai_program();
+    } else if (id == "continue") {
+        const auto extension = continue_extension();
+        if (extension.is_object()) {
+            result.app.path = path_native(extension["path"].get<std::string>());
+            result.app.version = extension["version"].get<std::string>();
+            host = extension["host"];
+        } else {
+            result.app = installed_program(find_program(entry.binary));
+        }
+    } else if (*entry.binary) {
+        result.app = installed_program(find_program(entry.binary));
+        if (id == "opencode" && result.app.path.empty()) {
+            result.app = installed_program(find_program("opencode2"));
+            version_two = !result.app.path.empty();
+        }
+        if (id == "opencode" && (result.app.version.rfind("2.", 0) == 0 || result.app.version.find(" 2.") != std::string::npos)) { version_two = true; }
+    }
+    const std::string support = version_two ? "export" : entry.support;
+    const bool launch = !result.app.executable.empty() && support != "export" && support != "manual";
+    result.info = {{"id", id}, {"name", entry.name}, {"installed", !result.app.path.empty()}, {"executable", path_text(result.app.path)},
+        {"version", result.app.version}, {"support", support}, {"launch_supported", launch}, {"version_two", version_two},
+        {"project", entry.project}, {"protocol", entry.protocol}, {"host", host}, {"install_url", entry.install_url},
+        {"description", version_two ? "OpenCode 2 configuration export. Automatic isolated launch is not verified for this version." : entry.description}};
+    return result;
+}
+
+// Splits extra launch arguments as a Windows program does: spaces separate, double quotes group, \" is a quote.
+std::vector<std::string> split_arguments(const std::string & text) {
+    std::vector<std::string> result;
+    std::string current;
+    bool quoted = false, started = false;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (c == '\\' && i + 1 < text.size() && text[i + 1] == '"') { current += '"'; ++i; started = true; }
+        else if (c == '"') { quoted = !quoted; started = true; }
+        else if ((c == ' ' || c == '\t') && !quoted) {
+            if (started) { result.push_back(current); }
+            current.clear();
+            started = false;
+        } else { current += c; started = true; }
+    }
+    if (quoted) { throw connection_error("arguments-invalid", "A quotation mark in the launch arguments is not closed"); }
+    if (started) { result.push_back(current); }
+    return result;
+}
+
+// The same start as a script, so the user sees what runs and can do it without Spark Edge.
+std::string launch_script(const json & environment, const program & app, const json & arguments, const std::string & project, bool anthropic) {
+    const auto escape = [](const std::string & value) {
+        std::string result;
+        for (const char c : value) { result += c; if (c == '%') { result += '%'; } }
+        return result;
+    };
+    const auto quoted = [&](const std::string & value) {
+        if (!value.empty() && value.find_first_of(" \t\"&|<>^()%") == std::string::npos) { return value; }
+        std::string result = "\"";
+        for (const char c : escape(value)) { result += c == '"' ? std::string("\\\"") : std::string(1, c); }
+        return result + '"';
+    };
+    std::string script = "@echo off\r\nchcp 65001 >nul\r\nrem Spark Edge sets its own key when it opens the agent. Put an access key here to use this file without it.\r\n";
+    script += std::string("set \"") + (anthropic ? "ANTHROPIC_AUTH_TOKEN" : "SPARKMOE_API_KEY") + "=sparkmoe-local\"\r\n";
+    for (const auto & entry : environment.items()) { script += "set \"" + entry.key() + "=" + escape(entry.value().get<std::string>()) + "\"\r\n"; }
+    if (!project.empty()) { script += "cd /d " + quoted(project) + "\r\n"; }
+    script += quoted(path_text(app.executable.empty() ? app.path : app.executable));
+    for (const auto & argument : app.prefix) { script += ' ' + quoted(argument); }
+    for (const auto & argument : arguments) { script += ' ' + quoted(argument.get<std::string>()); }
+    return script + "\r\n";
 }
 
 json selected_models(const json & input, const connection_context & context) {
@@ -265,7 +448,7 @@ json selected_models(const json & input, const connection_context & context) {
     for (const auto & model : context.models) {
         if (model.value("id", "") == id) { models.push_back(model); break; }
     }
-    if (models.empty()) { throw std::runtime_error("The selected model is no longer available"); }
+    if (models.empty()) { throw connection_error("model-missing", "The selected model is no longer available"); }
     if (input.value("include_favorites", false)) {
         for (const auto & model : context.models) {
             if (model.value("favorite", false) && model.value("id", "") != id && safe_model_id(model.value("id", ""))) { models.push_back(model); }
@@ -274,9 +457,158 @@ json selected_models(const json & input, const connection_context & context) {
     return models;
 }
 
+// The settings file of SmartiAI. Empty when SmartiAI never ran.
+fs::path smartiai_settings() {
+    for (const auto & folder : {path_native(env("SMARTI_DATA_DIR")), path_native(env("APPDATA")) / "SmartiAI", path_native(env("LOCALAPPDATA")) / "SmartiAI"}) {
+        std::error_code error;
+        if (folder.is_absolute() && fs::is_regular_file(folder / "smarti_settings.json", error)) { return folder / "smarti_settings.json"; }
+    }
+    return {};
+}
+
+fs::path openclaw_settings() {
+    auto path = path_native(env("OPENCLAW_CONFIG_PATH"));
+    if (path.empty()) {
+        const auto folder = path_native(env("OPENCLAW_STATE_DIR"));
+        const auto home = path_native(env("OPENCLAW_HOME"));
+        path = !folder.empty() ? folder / "openclaw.json" : (home.empty() ? path_native(env("USERPROFILE")) : home) / ".openclaw" / "openclaw.json";
+    }
+    std::error_code error;
+    return path.is_absolute() && fs::is_regular_file(path, error) ? path : fs::path();
+}
+
+fs::path settings_file(const std::string & connector) { return connector == "smartiai" ? smartiai_settings() : openclaw_settings(); }
+
+// A value inside an object by its path. Null when a part of the path is missing.
+json get_at(const json & root, const std::vector<std::string> & path) {
+    const json * value = &root;
+    for (const auto & key : path) {
+        if (!value->is_object() || !value->contains(key)) { return nullptr; }
+        value = &value->at(key);
+    }
+    return *value;
+}
+
+// Null removes the value, and the objects that it leaves empty.
+void set_at(json & root, const std::vector<std::string> & path, const json & value, size_t depth = 0) {
+    if (depth + 1 == path.size()) {
+        if (value.is_null()) { if (root.is_object()) { root.erase(path[depth]); } }
+        else { root[path[depth]] = value; }
+        return;
+    }
+    if (!root.is_object() || !root.contains(path[depth])) {
+        if (value.is_null()) { return; }
+        root[path[depth]] = json::object();
+    }
+    auto & child = root[path[depth]];
+    if (!child.is_object()) {
+        if (value.is_null()) { return; }
+        throw connection_error("settings-unreadable", "The settings file has an unexpected value at " + path[depth]);
+    }
+    set_at(child, path, value, depth + 1);
+    if (value.is_null() && child.empty()) { root.erase(path[depth]); }
+}
+
+constexpr const char * openclaw_provider = "sparkedge";
+constexpr const char * hidden_key = "<added by Spark Edge>";
+
+// What a connector sets in the settings file of its program: a list of {path, value}. key: the local credential of the connector.
+json settings_changes(const std::string & connector, const json & models, const connection_context & context, const json & current, const std::string & key) {
+    const auto id = models[0].at("id").get<std::string>();
+    json changes = json::array();
+    const auto change = [&](const std::vector<std::string> & path, const json & value) { changes.push_back({{"path", path}, {"value", value}}); };
+    if (connector == "smartiai") {
+        // SmartiAI sends no key to a local server, so its key is a part of the address.
+        const auto root = context.api_base_url.substr(0, context.api_base_url.size() - 3);
+        change({"api_mode"}, "local");
+        change({"local_server_url"}, root + "/connect/" + key + "/v1");
+        change({"selected_local_model"}, id);
+        return changes;
+    }
+    json entries = json::array();
+    for (const auto & model : models) {
+        const auto window = context_length(model);
+        json entry = {{"id", model.at("id")}, {"name", model.value("display_name", model.at("id").get<std::string>()) + " (Spark Edge)"},
+            {"reasoning", get_at(model, {"metadata", "supports_reasoning"}) == true},
+            {"input", model.value("supports_vision", false) ? json::array({"text", "image"}) : json::array({"text"})},
+            {"cost", {{"input", 0}, {"output", 0}, {"cacheRead", 0}, {"cacheWrite", 0}}}};
+        if (window > 0) {
+            entry["contextWindow"] = window;
+            entry["maxTokens"] = std::max<int64_t>(1, std::min<int64_t>(8192, window / 4));
+        }
+        entries.push_back(entry);
+    }
+    const auto name = std::string(openclaw_provider) + "/" + id;
+    if (get_at(current, {"models", "mode"}).is_null()) { change({"models", "mode"}, "merge"); }
+    change({"models", "providers", openclaw_provider}, {{"baseUrl", context.api_base_url}, {"apiKey", key}, {"api", "openai-responses"}, {"models", entries}});
+    // the default model is a name, or an object with the name and its fallbacks
+    if (get_at(current, {"agents", "defaults", "model"}).is_string()) { change({"agents", "defaults", "model"}, name); }
+    else { change({"agents", "defaults", "model", "primary"}, name); }
+    // this list, when there is one, limits the models that may be used
+    if (get_at(current, {"agents", "defaults", "models"}).is_object()) { change({"agents", "defaults", "models", name}, {{"alias", "Spark Edge"}}); }
+    return changes;
+}
+
+connection_error settings_missing(const std::string & connector) {
+    return {"settings-missing", connector == "smartiai" ? "SmartiAI has no settings yet. Open it once, close it, and connect again." :
+        "OpenClaw has no settings yet. Run its setup once (openclaw onboard) and connect again."};
+}
+
+json read_settings(const fs::path & path, const std::string & connector) {
+    std::error_code error;
+    if (fs::file_size(path, error) > 8 * 1024 * 1024 || error) { throw connection_error("settings-unreadable", "The settings file is missing or too large"); }
+    std::ifstream input(path, std::ios::binary);
+    auto value = json::parse(input, nullptr, false);
+    // OpenClaw allows comments in its file. Writing it again would lose them.
+    if (!value.is_object()) {
+        throw connection_error("settings-unreadable", connector == "openclaw" ? "The OpenClaw settings file has comments or another format, so Spark Edge does not change it. Add the shown provider to it yourself." :
+            "The settings file of SmartiAI cannot be read, so Spark Edge does not change it.");
+    }
+    return value;
+}
+
+void write_settings(const fs::path & path, const json & value, const std::string & connector) {
+    atomic_write(path, value.dump(connector == "smartiai" ? 4 : 2) + "\n", false);
+}
+
+// A program that runs keeps its settings in memory and writes its own copy over ours.
+bool program_running(const fs::path & executable) {
+#if defined(_WIN32)
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) { return false; }
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    bool running = false;
+    for (BOOL more = Process32FirstW(snapshot, &entry); more && !running; more = Process32NextW(snapshot, &entry)) {
+        if (_wcsicmp(entry.szExeFile, executable.filename().c_str()) != 0) { continue; }
+        const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+        if (!process) { continue; }
+        std::wstring path(32768, L'\0');
+        DWORD size = static_cast<DWORD>(path.size());
+        if (QueryFullProcessImageNameW(process, 0, path.data(), &size)) {
+            path.resize(size);
+            running = _wcsicmp(path.c_str(), executable.c_str()) == 0;
+        }
+        CloseHandle(process);
+    }
+    CloseHandle(snapshot);
+    return running;
+#else
+    (void) executable;
+    return false;
+#endif
+}
+
+void require_closed(const std::string & connector) {
+    if (connector == "smartiai" && program_running(smartiai_program().executable)) {
+        throw connection_error("program-running", "Close SmartiAI first, also next to the clock. While it runs it would write its own settings over the connection.");
+    }
+}
+
 json make_preview(const json & input, const connection_context & context) {
     const auto connector = input.value("connector", "");
-    const auto info = connector_info(connector);
+    const auto inspected = inspect_connector(connector);
+    const auto & info = inspected.info;
     if (connector == "codex-desktop") { throw std::runtime_error("Use Codex CLI for an isolated custom-provider connection"); }
     const auto models = selected_models(input, context);
     const auto id = models[0].at("id").get<std::string>();
@@ -291,9 +623,14 @@ json make_preview(const json & input, const connection_context & context) {
     if (port.empty() || port.size() > 5 || !std::all_of(port.begin(), port.end(), [](char c) { return c >= '0' && c <= '9'; }) ||
         std::stoi(port) < 1 || std::stoi(port) > 65535) { throw std::runtime_error("Invalid local API port"); }
     if (!project.empty() && (!path_native(project).is_absolute() || !fs::is_directory(path_native(project)))) {
-        throw std::runtime_error("Select an existing absolute project directory");
+        throw connection_error("folder-missing", "Select an existing absolute project directory");
     }
-    json files = json::array(), arguments = json::array(), environment = json::object(), warnings = json::array();
+    const auto launch_text = input.value("launch_arguments", "");
+    check_text(launch_text, "launch arguments", 1000);
+    json files = json::array(), arguments = json::array(), environment = json::object(), warnings = json::array(), notes = json::array();
+    std::string target;
+    // The code is for the new UI, which has its own text for it.
+    const auto warn = [&](const char * code, const std::string & text) { notes.push_back(code); warnings.push_back(text); };
     auto add_file = [&](const std::string & name, const std::string & content) { files.push_back({{"name", name}, {"content", content}}); };
     if (connector == "codex") {
         const std::string provider = "{name=\"Spark Edge\",base_url=" + json(context.api_base_url).dump() +
@@ -306,8 +643,8 @@ json make_preview(const json & input, const connection_context & context) {
         if (!project.empty()) { arguments.push_back("--cd"); arguments.push_back(project); }
         add_file("provider.toml", "model = " + json(id).dump() + "\nmodel_provider = \"sparkmoe\"\n\n[model_providers.sparkmoe]\nname = \"Spark Edge\"\nbase_url = " +
             json(context.api_base_url).dump() + "\nenv_key = \"SPARKMOE_API_KEY\"\nrequires_openai_auth = false\nwire_api = \"responses\"\nstream_idle_timeout_ms = " + stream_wait_ms + "\n");
-        warnings.push_back("Codex CLI requires the Responses API. The selected model uses its own ID; the desktop model picker is unchanged.");
-        if (models.size() > 1) { warnings.push_back("Each favourite is exported in models.json. Select another model in Spark Edge to create its Codex launcher."); }
+        warn("responses", "Codex CLI requires the Responses API. The selected model uses its own ID; the desktop model picker is unchanged.");
+        if (models.size() > 1) { warn("favorites-export", "Each favourite is exported in models.json. Select another model in Spark Edge to create its Codex launcher."); }
     } else if (connector == "opencode") {
         json entries = json::object();
         for (const auto & model : models) {
@@ -345,9 +682,9 @@ json make_preview(const json & input, const connection_context & context) {
             }
         }
         add_file("config.yaml", yaml);
-        warnings.push_back("Import the YAML as a separate Continue configuration and supply SPARKMOE_API_KEY as a Continue secret. Existing IDE settings are not changed.");
+        warn("continue-import", "Import the YAML as a separate Continue configuration and supply SPARKMOE_API_KEY as a Continue secret. Existing IDE settings are not changed.");
     } else if (connector == "claude-code") {
-        if (!input.value("experimental", false)) { warnings.push_back("Explicit experimental opt-in is required before configuration or launch."); }
+        if (!input.value("experimental", false)) { warn("opt-in", "Explicit experimental opt-in is required before configuration or launch."); }
         // Checked against Claude Code 2.1.335. The token goes in ANTHROPIC_AUTH_TOKEN at launch; an empty API key avoids a second credential.
         environment = {{"ANTHROPIC_BASE_URL", context.api_base_url.substr(0, context.api_base_url.size() - 3)}, {"ANTHROPIC_API_KEY", ""},
             // provider settings in Claude Code settings files cannot redirect this process
@@ -368,27 +705,57 @@ json make_preview(const json & input, const connection_context & context) {
         // Titles and summaries; subagents stay on the selected model.
         if (!context.background_model.empty()) { environment["ANTHROPIC_SMALL_FAST_MODEL"] = context.background_model; }
         const auto window = context_length(models[0]);
+        // /model lists two more names, so the first two favourites go there. The whole session uses one context size, so a favourite with a smaller one stays out.
+        size_t next = 1;
+        for (const std::string name : {"ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL"}) {
+            while (next < models.size() && context_length(models[next]) < window) { next++; }
+            if (next >= models.size()) { break; }
+            const auto & model = models[next++];
+            environment[name] = model.at("id");
+            environment[name + "_NAME"] = model.value("display_name", model.at("id").get<std::string>());
+            environment[name + "_DESCRIPTION"] = "Local Spark Edge model";
+        }
         if (window > 0) {
             // Claude Code assumes a 1M-token window for models it does not know.
             environment["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = std::to_string(window);
             if (window >= 100000 && window <= 1000000) { environment["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = std::to_string(window); }
             environment["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = std::to_string(std::min<int64_t>(32000, std::max<int64_t>(4096, window / 4)));
-            if (window < 32768) { warnings.push_back("Claude Code sends more than 10,000 tokens of instructions and tool definitions. A context below 32K tokens leaves little room for the conversation."); }
+            if (window < 32768) { warn("small-context", "Claude Code sends more than 10,000 tokens of instructions and tool definitions. A context below 32K tokens leaves little room for the conversation."); }
         }
         arguments = {"--model", id};
         add_file("environment.json", environment.dump(2) + "\n");
-        warnings.push_back("Experimental: Anthropic does not support non-Claude models. Tool calling, compaction and model-specific behaviour need validation with the selected model.");
+        warn("experimental", "Experimental: Anthropic does not support non-Claude models. Tool calling, compaction and model-specific behaviour need validation with the selected model.");
+    }
+    if (changes_settings(connector)) {
+        const auto path = settings_file(connector);
+        json shown = json::object();
+        if (path.empty()) {
+            warn("settings-missing", settings_missing(connector).what());
+        }
+        json current = json::object();
+        try { if (!path.empty()) { current = read_settings(path, connector); } }
+        catch (const connection_error & error) { warn(error.code.c_str(), error.what()); }
+        for (const auto & change : settings_changes(connector, models, context, current, hidden_key)) {
+            set_at(shown, change.at("path").get<std::vector<std::string>>(), change.at("value"));
+        }
+        target = path_text(path);
+        add_file(connector == "smartiai" ? "smarti_settings.json" : "openclaw.json", shown.dump(2) + "\n");
+        if (connector == "openclaw") { arguments = {"dashboard"}; }
+    }
+    for (const auto & argument : split_arguments(launch_text)) { arguments.push_back(argument); }
+    if (!inspected.app.path.empty() && info.at("project").get<bool>() && info.at("support") != "export") {
+        add_file("launch.cmd", launch_script(environment, inspected.app, arguments, project, connector == "claude-code"));
     }
     add_file("models.json", json{{"models", models}}.dump(2) + "\n");
-    if (!info.value("installed", false) && connector != "continue") { warnings.push_back("The application is not installed or its executable is not on PATH. Spark Edge does not install external applications."); }
+    if (!info.value("installed", false) && connector != "continue") { warn("not-installed", "The application is not installed or its executable is not on PATH. Spark Edge does not install external applications."); }
     if (info.value("installed", false) && !info.value("launch_supported", false) && connector != "continue") {
-        warnings.push_back("Automatic launch needs a supported native Windows executable. Use the exported configuration for this installation.");
+        warn("no-launch", "Automatic launch needs a supported native Windows executable. Use the exported configuration for this installation.");
     }
     if (!models[0].contains("supports_tools") || !models[0]["supports_tools"].is_boolean()) {
-        warnings.push_back("Tool-calling capability has not been verified for this model.");
-    } else if (!models[0]["supports_tools"].get<bool>()) { warnings.push_back("This model does not advertise tool calling; coding-agent features may not work."); }
+        warn("tools-unknown", "Tool-calling capability has not been verified for this model.");
+    } else if (!models[0]["supports_tools"].get<bool>()) { warn("no-tools", "This model does not advertise tool calling; coding-agent features may not work."); }
     return {{"connector", connector}, {"model_id", id}, {"project_dir", project}, {"files", files}, {"arguments", arguments}, {"environment", environment},
-        {"warnings", warnings}, {"support", info.at("support")}, {"launch_supported", info.at("launch_supported")}, {"executable", info.at("executable")}};
+        {"warnings", warnings}, {"notes", notes}, {"support", info.at("support")}, {"launch_supported", info.at("launch_supported")}, {"executable", info.at("executable")}, {"settings_file", target}};
 }
 
 json saved_record(const fs::path & root, const std::string & id) {
@@ -398,14 +765,58 @@ json saved_record(const fs::path & root, const std::string & id) {
     return record;
 }
 
+// The record without the settings of the other program.
+json public_record(json record) {
+    record.erase("settings");
+    return record;
+}
+
+std::vector<json> saved_records(const fs::path & root, json * warnings = nullptr) {
+    std::vector<json> records;
+    if (!fs::is_directory(root)) { return records; }
+    for (const auto & entry : fs::directory_iterator(root)) {
+        const auto id = path_text(entry.path().filename());
+        if (!safe_id(id) || !entry.is_directory()) { continue; }
+        try { records.push_back(saved_record(root, id)); }
+        catch (const std::exception &) { if (warnings) { warnings->push_back("Skipped an invalid connection record: " + id); } }
+    }
+    return records;
+}
+
+// The value with the credential of a connector taken out, because the record of a connection is a plain file.
+json without_key(const json & value) {
+    static const std::regex credential("sk-spark-local-[A-Za-z0-9]+|sparkmoe-local");
+    return json::parse(std::regex_replace(value.dump(), credential, hidden_key));
+}
+
+// Puts back the values that the program had before the connection. A value that was changed since then stays.
+json undo_settings(json current, const json & changes) {
+    for (const auto & change : changes) {
+        const auto path = change.at("path").get<std::vector<std::string>>();
+        const auto now = get_at(current, path);
+        // the provider of Spark Edge is ours also after the user edited it
+        const bool ours = without_key(now) == change.at("value") || (!now.is_null() && path.back() == openclaw_provider);
+        if (ours) { set_at(current, path, change.at("previous")); }
+    }
+    return current;
+}
+
 json save_connection(const json & input, const connection_context & context) {
     auto preview = make_preview(input, context);
     const auto connector = input.at("connector").get<std::string>();
     if (connector == "claude-code" && !input.value("experimental", false)) { throw std::runtime_error("Enable experimental Claude Code support explicitly"); }
     const auto root = storage_root(context);
     std::string id = input.value("id", "");
+    if (id.empty() && changes_settings(connector)) {
+        // these programs have one settings file, so they have one connection
+        for (const auto & record : saved_records(root)) { if (record.value("connector", "") == connector) { id = record.at("id").get<std::string>(); } }
+    }
     const bool update = !id.empty();
-    if (update) { saved_record(root, id); }
+    json old_record = json::object();
+    if (update) {
+        old_record = saved_record(root, id);
+        if (old_record.value("connector", "") != connector) { throw std::runtime_error("This connection belongs to another program"); }
+    }
     else { id = connector + '-' + unique_suffix(); }
     if (!safe_id(id)) { throw std::runtime_error("Invalid connection ID"); }
     fs::create_directories(root);
@@ -417,7 +828,35 @@ json save_connection(const json & input, const connection_context & context) {
     fs::create_directory(staging);
     json record = {{"owner", "SparkMoE"}, {"schema_version", 1}, {"id", id}, {"connector", connector}, {"model_id", input.at("model_id")},
         {"project_dir", input.value("project_dir", "")}, {"include_favorites", input.value("include_favorites", false)},
-        {"experimental", input.value("experimental", false)}, {"config_dir", path_text(destination)}, {"api_base_url", context.api_base_url}};
+        {"experimental", input.value("experimental", false)}, {"launch_arguments", input.value("launch_arguments", "")}, {"config_dir", path_text(destination)}, {"api_base_url", context.api_base_url},
+        {"last_launch_ms", old_record.value("last_launch_ms", json(nullptr))}};
+    fs::path settings_path;
+    json new_settings;
+    if (changes_settings(connector)) {
+        try {
+            require_closed(connector);
+            settings_path = settings_file(connector);
+            if (settings_path.empty()) { throw settings_missing(connector); }
+            auto before = read_settings(settings_path, connector);
+            // the values from before the first connection, also when it is saved again
+            if (old_record.contains("settings")) { before = undo_settings(before, old_record.at("settings").at("changes")); }
+            auto changes = settings_changes(connector, selected_models(input, context), context, before, context.credential ? context.credential(connector) : "sparkmoe-local");
+            new_settings = before;
+            for (auto & change : changes) {
+                const auto path = change.at("path").get<std::vector<std::string>>();
+                change["previous"] = get_at(before, path);
+                set_at(new_settings, path, change.at("value"));
+                change["value"] = without_key(change.at("value"));
+            }
+            // A whole copy stays next to the file, as it can have secrets of the other program.
+            if (!old_record.contains("settings")) {
+                auto copy = settings_path;
+                copy.replace_filename(path_text(settings_path.stem()) + ".before-spark-edge.json");
+                fs::copy_file(settings_path, copy, fs::copy_options::overwrite_existing);
+            }
+            record["settings"] = {{"file", path_text(settings_path)}, {"changes", changes}};
+        } catch (...) { fs::remove_all(staging); throw; }
+    }
     for (const auto & file : preview.at("files")) { write_file(staging / file.at("name").get<std::string>(), file.at("content").get<std::string>()); }
     write_file(staging / "connection.json", record.dump(2) + "\n");
     write_file(staging / "launch.json", json{{"executable", preview.at("executable")}, {"arguments", preview.at("arguments")},
@@ -429,24 +868,38 @@ json save_connection(const json & input, const connection_context & context) {
     }
     try { fs::rename(staging, destination); }
     catch (...) { if (update) { fs::rename(backup, destination); } throw; }
-    preview["connection"] = record;
+    if (!settings_path.empty()) {
+        try { write_settings(settings_path, new_settings, connector); }
+        catch (...) {
+            fs::remove_all(destination);
+            if (update) { fs::rename(backup, destination); }
+            throw;
+        }
+    }
+    preview["connection"] = public_record(record);
     if (update) { preview["backup_path"] = path_text(backup); }
     return preview;
 }
 
 json launch_connection(const json & record, const connection_context & context) {
     const auto preview = make_preview(record, context);
-    if (!preview.at("launch_supported").get<bool>()) { throw std::runtime_error("Automatic launch is unavailable. Use the exported configuration or install the supported native application."); }
+    if (!preview.at("launch_supported").get<bool>()) { throw connection_error("no-launch", "Automatic launch is unavailable. Use the exported configuration or install the supported native application."); }
     if (record.value("connector", "") == "claude-code" && !record.value("experimental", false)) { throw std::runtime_error("Experimental connector was not enabled"); }
-    const auto project = record.value("project_dir", "");
-    if (project.empty()) { throw std::runtime_error("Choose a project directory before launching an agent"); }
-    if (context.api_key.empty()) { throw std::runtime_error("A local Spark Edge API key is required for launch"); }
-    check_text(context.api_key, "local API key");
+    const auto connector = record.value("connector", "");
+    const auto app = inspect_connector(connector).app;
+    auto project = record.value("project_dir", "");
+    if (!find_connector(connector).project) { project = path_text(app.path.parent_path()); }
+    if (project.empty()) { throw connection_error("folder-missing", "Choose a project directory before launching an agent"); }
+    const auto key = context.credential ? context.credential(connector) : std::string();
+    if (key.empty()) { throw std::runtime_error("A local Spark Edge API key is required for launch"); }
+    check_text(key, "local API key");
     if (!context.start_model) { throw std::runtime_error("Model start is unavailable"); }
     context.start_model(record.at("model_id").get<std::string>());
 #if defined(_WIN32)
-    const auto executable = path_native(preview.at("executable").get<std::string>());
-    auto command = command_line(executable, preview.at("arguments").get<std::vector<std::string>>());
+    const auto executable = app.executable;
+    auto arguments = app.prefix;
+    for (const auto & argument : preview.at("arguments")) { arguments.push_back(argument.get<std::string>()); }
+    auto command = command_line(executable, arguments);
     struct case_insensitive {
         bool operator()(const std::wstring & a, const std::wstring & b) const { return _wcsicmp(a.c_str(), b.c_str()) < 0; }
     };
@@ -460,8 +913,8 @@ json launch_connection(const json & record, const connection_context & context) 
     }
     FreeEnvironmentStringsW(inherited);
     for (const auto & entry : preview.at("environment").items()) { variables[path_native(entry.key()).wstring()] = path_native(entry.value().get<std::string>()).wstring(); }
-    variables[L"SPARKMOE_API_KEY"] = path_native(context.api_key).wstring();
-    if (record.value("connector", "") == "claude-code") { variables[L"ANTHROPIC_AUTH_TOKEN"] = path_native(context.api_key).wstring(); }
+    variables[L"SPARKMOE_API_KEY"] = path_native(key).wstring();
+    if (connector == "claude-code") { variables[L"ANTHROPIC_AUTH_TOKEN"] = path_native(key).wstring(); }
     std::vector<wchar_t> environment;
     for (const auto & variable : variables) {
         const auto line = variable.first + L'=' + variable.second;
@@ -474,7 +927,7 @@ json launch_connection(const json & record, const connection_context & context) 
     PROCESS_INFORMATION process{};
     if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT,
         environment.data(), path_native(project).c_str(), &startup, &process)) {
-        throw std::runtime_error("Cannot launch connector: Windows error " + std::to_string(GetLastError()));
+        throw connection_error("launch-failed", "Cannot launch connector: Windows error " + std::to_string(GetLastError()));
     }
     const auto pid = process.dwProcessId;
     CloseHandle(process.hProcess);
@@ -486,6 +939,13 @@ json launch_connection(const json & record, const connection_context & context) 
 }
 }
 
+std::string connector_name(const std::string & id) {
+    for (const auto & entry : connectors) { if (id == entry.id) { return entry.name; } }
+    return id;
+}
+
+std::string connector_protocol(const std::string & id) { return find_connector(id).protocol; }
+
 json connections_dispatch(const std::string & action, const json & input, const connection_context & context) {
     std::unique_lock<std::mutex> lock(connections_mutex);
     if (!input.is_object()) { throw std::runtime_error("Connection request must be a JSON object"); }
@@ -493,27 +953,44 @@ json connections_dispatch(const std::string & action, const json & input, const 
     if (action == "configure") { return save_connection(input, context); }
     const auto root = storage_root(context);
     if (action == "list") {
-        json connectors = json::array(), saved = json::array(), warnings = json::array();
-        for (const auto & id : {"codex", "opencode", "continue", "claude-code", "codex-desktop"}) { connectors.push_back(connector_info(id)); }
-        if (fs::is_directory(root)) {
-            for (const auto & entry : fs::directory_iterator(root)) {
-                const auto id = path_text(entry.path().filename());
-                if (!safe_id(id) || !entry.is_directory()) { continue; }
-                try { saved.push_back(saved_record(root, id)); }
-                catch (const std::exception &) { warnings.push_back("Skipped an invalid connection record: " + id); }
-            }
+        json infos = json::array(), saved = json::array(), warnings = json::array();
+        for (const auto & entry : connectors) { infos.push_back(inspect_connector(entry.id).info); }
+        for (const auto & record : saved_records(root, &warnings)) {
+            auto row = public_record(record);
+            // The address of Spark Edge is in the settings of the program, so a new port needs a new save. The others get the address when they open.
+            const auto connector = record.value("connector", "");
+            row["outdated"] = (changes_settings(connector) || connector == "continue") && record.value("api_base_url", "") != context.api_base_url;
+            saved.push_back(row);
         }
-        return {{"connectors", connectors}, {"connections", saved}, {"warnings", warnings}, {"api_base_url", context.api_base_url}};
+        return {{"connectors", infos}, {"connections", saved}, {"warnings", warnings}, {"api_base_url", context.api_base_url}};
     }
     if (action == "launch") {
         const auto record = saved_record(root, input.value("id", ""));
         // Readiness can load a model and must not block other connection requests.
         lock.unlock();
-        return launch_connection(record, context);
+        const auto result = launch_connection(record, context);
+        lock.lock();
+        try {
+            auto started = saved_record(root, input.value("id", ""));
+            started["last_launch_ms"] = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            write_file(root / input.value("id", "") / "connection.json", started.dump(2) + "\n");
+        } catch (const std::exception &) {} // the connection was removed in the meantime
+        return result;
     }
     if (action == "remove") {
         const auto id = input.value("id", "");
-        saved_record(root, id);
+        const auto record = saved_record(root, id);
+        const auto connector = record.value("connector", "");
+        if (record.contains("settings")) {
+            const auto path = path_native(record.at("settings").at("file").get<std::string>());
+            std::error_code error;
+            if (fs::is_regular_file(path, error)) {
+                require_closed(connector);
+                const auto current = read_settings(path, connector);
+                const auto restored = undo_settings(current, record.at("settings").at("changes"));
+                if (restored != current) { write_settings(path, restored, connector); }
+            }
+        }
         const auto backup = root / ".backups" / (id + "-removed-" + unique_suffix());
         no_links(backup);
         fs::create_directories(backup.parent_path());

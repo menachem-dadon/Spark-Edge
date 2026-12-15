@@ -5,7 +5,8 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, ApiError, diagnosticsUrl } from '$lib/api/client';
+	import { api, diagnosticsUrl } from '$lib/api/client';
+	import { saveLink } from '$lib/files';
 	import { describeError, errorText } from '$lib/api/errors';
 	import SparkDefs from '$lib/design-system/components/SparkDefs.svelte';
 	import Titlebar from '$lib/design-system/components/Titlebar.svelte';
@@ -19,6 +20,7 @@
 	import ConnectionNotice from '$lib/features/shell/ConnectionNotice.svelte';
 	import EngineStrip from '$lib/features/shell/EngineStrip.svelte';
 	import NavRail from '$lib/features/shell/NavRail.svelte';
+	import { restartServer } from '$lib/features/server/restart';
 	import { provideShell, ShellState } from '$lib/features/shell/shell.svelte';
 	import { setTools, ToolsStore } from '$lib/features/tools/tools.svelte';
 	import { localeInfo, translate, type MessageKey, type Params } from '$lib/i18n';
@@ -83,15 +85,9 @@
 		}
 	}
 
-	async function restartServer() {
-		try {
-			await api.restartServer();
-			toaster.show(t('cmd.restarted'));
-		} catch (error) {
-			// 409: the manager waits for running requests before it restarts.
-			const text = error instanceof ApiError && error.status === 409 ? t('cmd.restartBusy') : errorText(describeError(error, prefs.locale));
-			toaster.show(text, { tone: 'error' });
-		}
+	async function restart() {
+		const result = await restartServer(t, prefs.locale, live.status?.config?.manager_port ?? managerPort);
+		toaster.show(result.text, result.failed ? { tone: 'error' } : {});
 	}
 
 	async function reloadModel(id: string) {
@@ -106,10 +102,7 @@
 	}
 
 	function downloadDiagnostics() {
-		const link = document.createElement('a');
-		link.href = diagnosticsUrl;
-		link.download = 'spark-edge-diagnostics.json';
-		link.click();
+		saveLink(diagnosticsUrl);
 		toaster.show(t('cmd.diagnosticsStarted'));
 	}
 
@@ -125,7 +118,7 @@
 			setTheme: (theme) => void setTheme(theme),
 			copyApiUrl: () => void copyApiUrl(),
 			downloadDiagnostics,
-			restartServer: () => void restartServer(),
+			restartServer: () => void restart(),
 			reloadModel: (id) => void reloadModel(id),
 			soon: (label, wave) => toaster.show(t('cmd.soonToast', { name: label, wave }))
 		})

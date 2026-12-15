@@ -300,6 +300,12 @@ static std::vector<float> evaluate(const char * path, llama_moe_paging_mode mode
             }
         }
         require(pin_ok, "pin failed on every routed layer");
+        int32_t shown_layer = -1;
+        std::vector<uint8_t> states(static_cast<size_t>(cap.expert_count), 9);
+        require(llama_context_moe_paging_get_experts(ctx, &shown_layer, states.data(), cap.expert_count) == cap.expert_count && shown_layer >= 0,
+            "the state of the experts is not available");
+        require(std::all_of(states.begin(), states.end(), [](uint8_t state) { return state <= 2; }) &&
+            std::any_of(states.begin(), states.end(), [](uint8_t state) { return state != 0; }), "the state of the experts is wrong");
         llama_context_moe_paging_reset_stats(ctx);
         require(llama_context_moe_paging_get_stats(ctx, &stats) && stats.bytes_read == 0, "stats reset failed");
     }
