@@ -1,29 +1,58 @@
+<script module lang="ts">
+	// The Markdown and code color libraries load with the first message, not with the app.
+	let library: Promise<typeof import('./markdown')> | null = null;
+	const markdown = () => (library ??= import('./markdown'));
+</script>
+
 <script lang="ts">
 	import DOMPurify from 'dompurify';
 	import { tick } from 'svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
+	import { splitBlocks } from './blocks';
 	import { useChat } from './chat.svelte';
-	import { renderMarkdown } from './markdown';
 
 	// One message as Markdown (3.21): code with colors and a copy button, math, links that open outside,
 	// HTML code with a preview (3.23) and Mermaid diagrams drawn after the text with a zoom (3.22).
-	// While an answer streams the text is rendered again at most once a frame.
+	// While an answer streams the text is rendered again at most once a frame, and only its last block: the blocks
+	// before it do not change any more. When the answer ends, the whole text is rendered once more as one piece.
 	interface Props {
 		text: string;
 		// Single line breaks become line breaks, as people write in a chat.
 		breaks?: boolean;
+		streaming?: boolean;
 	}
 
-	let { text, breaks = true }: Props = $props();
+	let { text, breaks = true, streaming = false }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const scope = useUiScope();
 	const toast = useToast();
-	let html = $state('');
 	let root = $state<HTMLElement | null>(null);
 	let dirty = false;
 	let running = false;
+	// The blocks on the screen, with their nodes, and the line break choice they were rendered with.
+	let drawn: { source: string; nodes: ChildNode[] }[] = [];
+	let drawnBreaks: boolean | null = null;
+
+	async function draw(blocks: string[], render: (source: string) => Promise<string>) {
+		const element = root;
+		if (!element) return;
+		let same = 0;
+		if (drawnBreaks === breaks) while (same < drawn.length && same < blocks.length && drawn[same]?.source === blocks[same]) same += 1;
+		// The new blocks are ready before the old ones go, so the text never flashes empty.
+		const fresh = await Promise.all(blocks.slice(same).map(render));
+		for (const item of drawn.splice(same)) for (const node of item.nodes) node.remove();
+		fresh.forEach((html, index) => {
+			const template = document.createElement('template');
+			template.innerHTML = html;
+			drawn.push({ source: blocks[same + index] ?? '', nodes: [...template.content.childNodes] });
+			element.append(template.content);
+		});
+		drawnBreaks = breaks;
+		// The text is on the screen: its height is true from now on (the list of a long conversation measures it).
+		element.dataset.ready = '';
+	}
 
 	async function render() {
 		dirty = true;
@@ -33,7 +62,9 @@
 			while (dirty) {
 				dirty = false;
 				await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-				html = await renderMarkdown(text, { copy: i18n.t('chat.copy'), preview: i18n.t('chat.codePreview'), diagram: i18n.t('chat.diagram') }, breaks);
+				const { renderMarkdown } = await markdown();
+				const labels = { copy: i18n.t('chat.copy'), preview: i18n.t('chat.codePreview'), diagram: i18n.t('chat.diagram') };
+				await draw(streaming ? splitBlocks(text) : [text], (source) => renderMarkdown(source, labels, breaks));
 			}
 		} finally {
 			running = false;
@@ -45,16 +76,28 @@
 	$effect(() => {
 		void text;
 		void breaks;
+		void streaming;
 		void render();
 	});
 
 	type Mermaid = typeof import('mermaid').default;
 	let mermaid: Promise<Mermaid> | null = null;
 	let counter = 0;
+	// Diagrams already drawn, by their source: when the answer ends and is rendered again whole, they come back at once.
+	const diagrams = new Map<string, string>();
 
 	async function drawDiagrams() {
-		const blocks = root?.querySelectorAll<HTMLElement>('.mermaid-block:not([data-drawn])');
-		if (!blocks?.length) return;
+		// The last block of an answer still being written may hold half a diagram: it waits for the rest.
+		const open = streaming ? (drawn.at(-1)?.nodes ?? []) : [];
+		const blocks = [...(root?.querySelectorAll<HTMLElement>('.mermaid-block:not([data-drawn])') ?? [])].filter((block) => {
+			if (open.some((node) => node.contains(block))) return false;
+			const done = diagrams.get(block.querySelector('pre')?.textContent ?? '');
+			if (done === undefined) return true;
+			block.dataset.drawn = '1';
+			block.innerHTML = done;
+			return false;
+		});
+		if (!blocks.length) return;
 		mermaid ??= import('mermaid').then((module) => module.default);
 		const library = await mermaid;
 		library.initialize({ startOnLoad: false, securityLevel: 'strict', theme: scope.theme === 'dark' ? 'dark' : 'default' });
@@ -71,6 +114,7 @@
 				zoom.dataset.zoom = '';
 				zoom.textContent = i18n.t('chat.diagramZoom');
 				block.append(zoom);
+				diagrams.set(source, block.innerHTML);
 			} catch {
 				const note = document.createElement('p');
 				note.className = 'muted diagram-failed';
@@ -109,7 +153,8 @@
 	});
 </script>
 
-<div class="md" bind:this={root}>{@html html}</div>
+<!-- The nodes inside come from the rendered and cleaned Markdown (see draw). -->
+<div class="md" bind:this={root}></div>
 
 <style>
 	.md :global(p) { margin: 0 0 10px; }

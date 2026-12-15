@@ -36,6 +36,18 @@ export async function openApp(page: Page, route: string, options: OpenOptions = 
 	await expect(page.locator('.engine-strip')).not.toHaveAttribute('data-state', 'offline');
 }
 
+// Moves to another address as a link in the app does. A hash set by hand makes the SvelteKit hash router load the page
+// again, so the link is clicked inside the app, where the router takes it.
+export async function go(page: Page, route: string): Promise<void> {
+	await page.evaluate((href) => {
+		const link = document.createElement('a');
+		link.href = href;
+		document.querySelector('.app')?.append(link);
+		link.click();
+		link.remove();
+	}, `#/${route}`);
+}
+
 // Opens the component gallery.
 export async function openGallery(page: Page, options: Omit<OpenOptions, 'live'> = {}): Promise<void> {
 	await openApp(page, 'gallery', options);

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
@@ -45,10 +46,17 @@
 	const can = $derived({ vision: info?.vision ?? Boolean(entry?.mmproj), audio: info?.audio ?? false, video: info?.vision ?? false });
 
 	// "Always open" opens the list again each time the chat screen opens. Otherwise it waits for its button.
+	// In a narrow window (200% zoom) the list and the settings cover the conversation, so they start closed.
 	const pinned = $derived(readAppearance(live.ui?.values.appearance).sidebarPinned);
+	const narrow = new MediaQuery('max-width: 999px');
+	// Up to this width the settings of the conversation lie over it, as in the prototype.
+	const covering = new MediaQuery('max-width: 1180px');
 	$effect(() => {
-		const open = pinned;
+		const open = pinned && !narrow.current;
 		untrack(() => (chat.listOpen = open));
+	});
+	$effect(() => {
+		if (narrow.current) untrack(() => (chat.inspectorOpen = false));
 	});
 
 	// The list, answers to resume and the import from the old UI, once the preferences (with the import flag) arrived.
@@ -61,6 +69,7 @@
 	$effect(() => {
 		const wanted = id;
 		untrack(() => {
+			if (narrow.current) chat.listOpen = false;
 			if (!wanted) {
 				chat.close();
 				return;
@@ -119,6 +128,7 @@
 
 	// Shortcuts of the chat (Settings > Keyboard shortcuts). The key codes work with a Hebrew keyboard layout too.
 	function keydown(event: KeyboardEvent) {
+		if (event.key === 'Escape' && covering.current) closeCover(event);
 		if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
 		if (!event.shiftKey && event.code === 'BracketRight') {
 			event.preventDefault();
@@ -138,6 +148,23 @@
 			() => toast.show(i18n.t('chat.copied')),
 			() => toast.show(i18n.t('chat.copyFailed'), { tone: 'error' })
 		);
+	}
+
+	// Esc closes the list or the settings that cover the conversation in a narrow window, and focus goes back to their button.
+	// An Esc that a part inside took for itself (a search field that clears) is left to it.
+	function closeCover(event: KeyboardEvent) {
+		if (event.defaultPrevented) return;
+		const inside = (selector: string) => event.target instanceof Element && event.target.closest(selector) !== null;
+		let toggle: 'list' | 'inspector';
+		if (narrow.current && chat.listOpen && inside('.conv-list')) {
+			chat.listOpen = false;
+			toggle = 'list';
+		} else if (chat.inspectorOpen && inside('.inspector')) {
+			chat.inspectorOpen = false;
+			toggle = 'inspector';
+		} else return;
+		event.preventDefault();
+		document.querySelector<HTMLElement>(`.chat-head [data-toggle="${toggle}"]`)?.focus();
 	}
 
 	function hasFiles(event: DragEvent) {
@@ -212,5 +239,11 @@
 		.chat.list-closed, .chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr); }
 		.chat :global(.inspector) { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--insp-w); z-index: 5; box-shadow: var(--shadow); }
 		.chat.insp-closed :global(.inspector) { display: none; }
+	}
+	@media (max-width: 999px) {
+		.chat, .chat.list-closed, .chat.list-closed.insp-closed { grid-template-columns: minmax(0, 1fr); }
+		.chat :global(.conv-list) { position: absolute; inset-block: 0; inset-inline-start: 0; width: min(var(--list-w), 85%); z-index: 6; background: var(--layer); box-shadow: var(--shadow); }
+		.chat.list-closed :global(.conv-list) { display: none; }
+		.chat :global(.inspector) { width: min(var(--insp-w), 85%); }
 	}
 </style>

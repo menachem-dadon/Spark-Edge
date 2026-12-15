@@ -35,8 +35,10 @@ const config = {
 				'form-action': ['self']
 			}
 		},
+		// The code is split by screen and library (wave UI-8): the first view loads only the start of the app, and the
+		// heavy libraries (diagrams, math, PDF, code colors) load when a message needs them. The manager serves every file.
 		output: {
-			bundleStrategy: 'single'
+			bundleStrategy: 'split'
 		},
 		paths: {
 			base

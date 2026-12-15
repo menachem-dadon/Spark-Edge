@@ -6,7 +6,7 @@
 	import Icon from './Icon.svelte';
 
 	interface Props {
-		// Where the user is, for example the page name. Screen readers announce changes.
+		// Where the user is, for example the page name. Screen readers hear it from the page title, after each move.
 		crumb?: string;
 		// The middle of the bar, for example the command search.
 		center?: Snippet;
@@ -33,7 +33,7 @@
 	<div class="tb-start">
 		<span class="logo-mark" aria-hidden="true"><Hive rings={1} size={3.1} gap={0.55} lit="all" width={18} height={18} logo /></span>
 		<span class="brand-name">Spark Edge</span>
-		{#if crumb}<span class="crumb" aria-live="polite"><Icon name="next" flip /><span>{crumb}</span></span>{/if}
+		{#if crumb}<span class="crumb"><Icon name="next" flip /><span>{crumb}</span></span>{/if}
 	</div>
 	<div class="tb-center">{@render center?.()}</div>
 	{#if caption}

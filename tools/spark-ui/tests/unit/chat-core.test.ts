@@ -239,6 +239,12 @@ describe('Markdown', () => {
 		expect(diagram).toContain('<pre>graph TD; A--&gt;B');
 	});
 
+	it('gives each block its own direction, so English runs left to right in a Hebrew window (wave UI-8)', async () => {
+		const html = await renderMarkdown('# Title\n\nText\n\n- one\n\n> quote\n\n| a | b |\n| - | - |\n| 1 | 2 |', labels);
+		for (const tag of ['h1', 'p', 'ul', 'li', 'blockquote', 'table', 'th', 'td']) expect(html, tag).toMatch(new RegExp(`<${tag} dir="auto"`));
+		expect(await renderMarkdown('```js\nlet a;\n```', labels)).toContain('class="codeblock" dir="ltr"');
+	});
+
 	it('removes raw HTML and opens links outside', async () => {
 		const html = await renderMarkdown('<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[site](https://example.com) <b>x</b>', labels);
 		expect(html).not.toContain('<script');

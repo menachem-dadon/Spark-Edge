@@ -152,6 +152,13 @@
 	.pal-input :global(svg.i) { color: var(--text-2); }
 	.pal-input input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 15px; }
 	.pal-list { max-height: 400px; overflow: auto; padding: 6px; }
+	/* A short window (200% zoom): the list ends inside the window. */
+	/* A short window (200% zoom): the list takes what is left between the field and the keys line, so the whole palette fits. */
+	@media (max-height: 560px) {
+		.overlay { padding-top: 4vh; }
+		.palette { display: flex; flex-direction: column; max-height: 92vh; }
+		.pal-list { flex: 1 1 auto; min-height: 0; max-height: none; }
+	}
 	.pal-list:focus-visible { outline-offset: -2px; border-radius: 0; }
 	.pal-list.is-empty { padding: 0; }
 	/* The list padding and the group padding together, as the prototype shows the message inside the list. */

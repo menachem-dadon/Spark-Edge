@@ -79,6 +79,17 @@ function safeLinks() {
 	};
 }
 
+// Each paragraph, heading, list, quote and table takes its direction from its own first letters (dir="auto"), so an
+// English answer runs left to right in the Hebrew window and the other way around (plan 6, messages; U-07).
+const blocks = new Set(['p', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'table', 'th', 'td', 'dt', 'dd']);
+function autoDirection() {
+	return (tree: Root) => {
+		visit(tree, 'element', (node: Element) => {
+			if (blocks.has(node.tagName) && node.properties.dir === undefined) node.properties.dir = 'auto';
+		});
+	};
+}
+
 // Text with $...$, $$...$$, \( \) or \[ \] may have math. A plain price like "$5" is not enough on its own.
 export function hasMath(text: string): boolean {
 	return /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(^|[^\\$])\$(?!\s)[^$\n]+?(?<!\s)\$(?!\d)/.test(text);
@@ -109,6 +120,7 @@ function processor(labels: MarkdownLabels, extra: MathPlugins | null, breaks: bo
 		.use(rehypeHighlight, { detect: false, languages })
 		.use(codeBlocks(labels))
 		.use(safeLinks)
+		.use(autoDirection)
 		.use(rehypeStringify);
 }
 

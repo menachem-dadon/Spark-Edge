@@ -33,6 +33,15 @@ describe('translations', () => {
 		}
 	});
 
+	// Wave UI-8: the English window speaks English only. The name of the Hebrew language stays in its own letters, so a
+	// Hebrew reader finds it in the list of languages.
+	it('writes English messages without Hebrew letters', () => {
+		for (const [key, message] of Object.entries(en)) {
+			const text = (typeof message === 'string' ? message : Object.values(message).join(' ')).replaceAll('\u05e2\u05d1\u05e8\u05d9\u05ea', '');
+			expect(text, key).not.toMatch(/[\u0590-\u05FF]/);
+		}
+	});
+
 	it('fills placeholders and formats numbers for the language', () => {
 		expect(translate('en', 'gallery.menuChose', { item: 'Pin' })).toBe('Chosen: Pin');
 		expect(translate('he', 'gallery.menuChose', { item: 'הצמדה' })).toBe('נבחר: הצמדה');

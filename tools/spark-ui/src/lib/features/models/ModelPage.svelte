@@ -259,4 +259,9 @@
 	.defaults { margin-top: 20px; }
 	.missing { margin-bottom: 16px; align-items: center; }
 	.back { color: var(--accent); font-weight: 600; }
+	/* A narrow window (200% zoom): one column, the load card under the settings, and the buttons under the name. */
+	@media (max-width: 999px) {
+		.mhead { flex-wrap: wrap; }
+		.mgrid { grid-template-columns: minmax(0, 1fr); }
+	}
 </style>

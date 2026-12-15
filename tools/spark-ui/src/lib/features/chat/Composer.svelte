@@ -390,4 +390,6 @@
 	.send-btn :global(svg.i) { width: 18px; height: 18px; stroke-width: 2.2; }
 	.composer-hint { text-align: center; font-size: 11.5px; color: var(--text-2); margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 6px; }
 	.composer-hint :global(svg.i) { width: 13px; height: 13px; }
+	/* A short window (200% zoom): the conversation keeps more room, and the same note is in Settings > Privacy. */
+	@media (max-height: 560px) { .composer-hint { display: none; } .composer-wrap { padding-block: 4px 10px; } }
 </style>

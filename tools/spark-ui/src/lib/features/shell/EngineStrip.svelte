@@ -121,4 +121,10 @@
 	.es-link :global(svg.i) { width: 14px; height: 14px; }
 	.strip-spark { position: absolute; inset-inline: 0; top: 0; display: none; border-radius: 0; }
 	.gen .strip-spark { display: block; }
+	/* A narrow window (200% zoom): the numbers that the activity screen also shows give way first. */
+	.engine-strip { overflow: hidden; }
+	[data-strip='state'] { min-width: 0; flex-shrink: 1; }
+	[data-strip='state'] b { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	@media (max-width: 999px) { [data-strip='drive'], [data-strip='memory'] { display: none; } }
+	@media (max-width: 799px) { [data-strip='tier'] { display: none; } }
 </style>

@@ -17,6 +17,10 @@ describe('manager errors', () => {
 		expect(errorFromBody(500, null, 'Internal Server Error').message).toBe('Internal Server Error');
 	});
 
+	it('writes the English error messages without Hebrew letters (wave UI-8)', () => {
+		for (const [code, entry] of Object.entries(catalog)) expect(entry.en, code).not.toMatch(/[\u0590-\u05FF]/);
+	});
+
 	it('has the message of every error code of the manager, in both languages', () => {
 		for (const [code, entry] of Object.entries(catalog)) {
 			expect(codeMessage(code, 'he')).toBe(entry.he);

@@ -163,6 +163,7 @@ export const heChat = {
 	'chat.statusWriting': 'כותב · {speed} טוקנים לשנייה · {tokens} טוקנים',
 	'chat.statusWritingNoSpeed': 'כותב · {tokens} טוקנים',
 	'chat.statusResumed': 'חוזר לתשובה שנכתבה לפני הרענון...',
+	'chat.answerDone': 'התשובה הסתיימה',
 	'chat.statusContext': 'השיחה תופסת {used} מתוך {total} טוקנים של ההקשר',
 	'chat.statusContextFull': 'השיחה כמעט ממלאת את ההקשר ({used} מתוך {total} טוקנים). כדאי לפתוח שיחה חדשה.',
 

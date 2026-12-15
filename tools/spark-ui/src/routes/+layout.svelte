@@ -72,6 +72,8 @@
 		const base = page.route.id === '/gallery' ? t('screen.gallery') : current ? t(area(current).title) : undefined;
 		return base && shell.detail ? `${base} · ${shell.detail}` : base;
 	});
+	// The page title names the screen: the screen reader says it after each move (SvelteKit reads the title out).
+	const title = $derived(crumb ? `${crumb} - Spark Edge` : 'Spark Edge');
 	const managerPort = $derived(live.status?.manager_port ?? ((typeof location !== 'undefined' && Number(location.port)) || 18080));
 	const apiUrl = $derived(`http://127.0.0.1:${managerPort}/v1`);
 
@@ -128,9 +130,18 @@
 		})
 	);
 
-	// Shortcuts of the whole window. The chat adds its own (Ctrl+L, Esc) in its screen.
-	function keydown(event: KeyboardEvent) {
+	// The English letter of a key. With a Hebrew keyboard layout the key writes a Hebrew letter (Ctrl+K gives Lamed),
+	// so the place of the key on the keyboard (event.code) tells which letter the shortcut means.
+	function letterOf(event: KeyboardEvent): string {
 		const key = event.key.toLowerCase();
+		if (/^[a-z,]$/.test(key)) return key;
+		if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3).toLowerCase();
+		return event.code === 'Comma' ? ',' : key;
+	}
+
+	// Shortcuts of the whole window. The chat adds its own (Ctrl+Shift+R, Ctrl+Shift+C, Ctrl+]) in its screen.
+	function keydown(event: KeyboardEvent) {
+		const key = letterOf(event);
 		const ctrl = event.ctrlKey || event.metaKey;
 		if (ctrl && !event.shiftKey && !event.altKey && key === 'k') {
 			event.preventDefault();
@@ -152,7 +163,7 @@
 			}
 			return;
 		}
-		if (ctrl && !event.shiftKey && !event.altKey && event.key === ',') {
+		if (ctrl && !event.shiftKey && !event.altKey && key === ',') {
 			event.preventDefault();
 			void goto('#/settings');
 			return;
@@ -211,6 +222,11 @@
 		return () => style.remove();
 	});
 
+	// The moment the first screen shows the state of Spark Edge, for the speed checks of the app (wave UI-8).
+	$effect(() => {
+		if (live.ready && performance.getEntriesByName('spark:ready').length === 0) performance.mark('spark:ready');
+	});
+
 	// Another window changed the language, the theme or the level: this window follows.
 	$effect(() => {
 		if (live.application) prefs.applyApplication(live.application);
@@ -248,7 +264,7 @@
 	});
 </script>
 
-<svelte:head><title>Spark Edge</title></svelte:head>
+<svelte:head><title>{title}</title></svelte:head>
 <svelte:window onkeydown={keydown} />
 
 <SparkDefs />
@@ -271,4 +287,7 @@
 	.app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: var(--title-h) minmax(0, 1fr) var(--strip-h); height: 100vh; min-width: 1000px; background: var(--chrome); }
 	.app :global(.titlebar) { grid-column: 1 / -1; background: var(--chrome); }
 	.content { grid-column: 2; grid-row: 2; position: relative; overflow: hidden; background: var(--layer); border-start-start-radius: var(--r-pane); border-block-start: 1px solid var(--border); border-inline-start: 1px solid var(--border); }
+	/* At 200% zoom or in a narrow window the screens fit down to 640 x 320 points. Below that the page scrolls, so nothing is cut. */
+	@media (max-width: 999px) { .app { min-width: 640px; } }
+	.app { min-height: 320px; }
 </style>

@@ -370,6 +370,12 @@
 	.lead.small { margin-top: 18px; font-size: 14px; }
 	.ob-foot { display: flex; align-items: center; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
 	.ob-foot .grow { flex: 1; }
+	/* A narrow or short window (200% zoom): the card starts at the top and the page scrolls, so no part of it is cut. */
+	@media (max-width: 999px), (max-height: 600px) {
+		.onboard { place-items: start center; overflow: auto; padding-block: 16px; }
+		.ob-card { min-height: 0; }
+		.ob-body { padding: 8px 24px 20px; }
+	}
 	.ob-hero { text-align: center; }
 	.ob-hero :global(svg.hive) { display: block; margin: 0 auto 10px; }
 	.ob-hero .lead { margin-inline: auto; }

@@ -143,4 +143,14 @@
 	.mcard > .fit { grid-area: fit; }
 	.mcard > .state { grid-area: state; }
 	.mcard > .mrow-actions { grid-area: actions; }
+	/* A narrow window (200% zoom): the row takes two lines, so nothing goes past its edge. */
+	@media (max-width: 1099px) {
+		.mrow { grid-template-columns: 44px auto minmax(0, 1fr) auto; grid-template-areas: "tile who who state" "tile caps fit actions"; row-gap: 10px; }
+		.mrow > .hex-tile { grid-area: tile; }
+		.mrow > .who { grid-area: who; }
+		.mrow > .caps { grid-area: caps; }
+		.mrow > .fit { grid-area: fit; }
+		.mrow > .state { grid-area: state; justify-self: end; }
+		.mrow > .mrow-actions { grid-area: actions; }
+	}
 </style>

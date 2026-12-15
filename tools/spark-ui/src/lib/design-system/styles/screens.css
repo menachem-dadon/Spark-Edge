@@ -130,6 +130,8 @@
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tbl th { text-align: start; font-size: 12px; font-weight: 600; color: var(--text-2); padding: 10px 14px; background: var(--layer); border-bottom: 1px solid var(--border); white-space: nowrap; }
 .tbl td { padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; white-space: nowrap; }
+/* A narrow window (200% zoom): long cells wrap instead of making the table wider than its card. */
+@media (max-width: 999px) { .tbl th, .tbl td { white-space: normal; overflow-wrap: anywhere; } }
 .tbl tbody tr:last-child td { border-bottom: 0; }
 .tbl tbody tr:hover > td { background: var(--fill-hover); }
 .tbl .n { text-align: end; font-variant-numeric: tabular-nums; }

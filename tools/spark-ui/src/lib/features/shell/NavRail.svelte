@@ -27,7 +27,7 @@
 </nav>
 
 <style>
-	.rail { grid-row: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 10px; background: var(--chrome); }
+	.rail { grid-row: 2; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 10px; background: var(--chrome); overflow-y: auto; }
 	.nav-item { position: relative; width: 64px; height: 56px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text-2); font-size: 11.5px; text-decoration: none; transition: background var(--m-fast) var(--ease), color var(--m-fast) var(--ease); }
 	.nav-item :global(svg.i) { width: 22px; height: 22px; }
 	.nav-item:hover { background: var(--fill-hover); color: var(--text); }
@@ -35,4 +35,6 @@
 	.nav-item[aria-current='page'] :global(svg.i) { color: var(--accent); }
 	.nav-item[aria-current='page']::before { content: ''; position: absolute; inset-inline-start: 0; top: 50%; width: 3px; height: 18px; translate: 0 -50%; border-radius: 3px; background: var(--accent); }
 	.rail-spacer { flex: 1; }
+	/* A short window (200% zoom): smaller items, and the rail scrolls when they still do not fit. */
+	@media (max-height: 560px) { .nav-item { height: 44px; gap: 1px; font-size: 11px; } .nav-item :global(svg.i) { width: 20px; height: 20px; } }
 </style>

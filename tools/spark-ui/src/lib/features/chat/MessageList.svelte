@@ -1,17 +1,20 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import { reducedMotion } from '$lib/design-system/motion';
 	import { useI18n } from '$lib/state/ui-scope';
 	import AssistantMessage from './AssistantMessage.svelte';
 	import { useChat } from './chat.svelte';
 	import type { ChatSettings } from './settings';
 	import { siblingsOf } from './tree';
-	import { turnsOf } from './turns';
+	import { turnsOf, type Turn } from './turns';
 	import UserMessage from './UserMessage.svelte';
+	import { MessageWindow } from './window.svelte';
 
 	// The messages of the open conversation, from the first to the current version of the last one.
 	// While an answer is written the list follows it, unless the reader scrolled up (3.26).
+	// A long conversation shows only the messages near the visible part (virtualization), so it opens and scrolls fast.
 	interface Props {
 		settings: ChatSettings;
 	}
@@ -24,6 +27,8 @@
 	let atEnd = $state(true);
 
 	const conversation = $derived(chat.current);
+	// Only another conversation opens at the end: the same one read again from the manager keeps its place.
+	const conversationId = $derived(conversation?.id);
 	const path = $derived(chat.path);
 	const running = $derived(conversation ? chat.running[conversation.id] : undefined);
 	const busy = $derived(running !== undefined);
@@ -31,50 +36,144 @@
 	const lastAnswer = $derived(turns.findLast((turn) => turn.kind === 'answer'));
 	const growth = $derived(path.reduce((size, message) => size + message.content.length + (message.reasoning?.length ?? 0), path.length * 1000));
 
+	const keyOf = (turn: Turn) => (turn.kind === 'user' ? turn.message.id : turn.id);
+	const keys = $derived(turns.map(keyOf));
+	const view = new MessageWindow();
+	const shown = $derived(turns.slice(view.start, view.end));
+	// The space of the messages that are not drawn, so the scroll bar and the position stay true.
+	const space = $derived.by(() => {
+		void view.version;
+		return view.spacers(keys, turns.map((turn) => turn.kind));
+	});
+
+	let frame = 0;
+	function measure() {
+		if (frame) return;
+		frame = requestAnimationFrame(() => {
+			frame = 0;
+			if (!box) return;
+			const kinds = turns.map((turn) => turn.kind);
+			// The reader at the end sees the last messages, whatever the guesses of the ones above say.
+			if (atEnd) view.showEnd(keys.length, box.clientHeight, keys, kinds);
+			else view.update(box, keys, kinds);
+		});
+	}
+
+	// The place of the last scroll, to tell a reader who went up from text that grew below them.
+	let lastTop = 0;
+	const fromEnd = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight;
+
 	function onScroll() {
 		if (!box) return;
-		atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+		// Text that grew below the reader is not a scroll of the reader: only a move up leaves the end.
+		if (fromEnd(box) < 48) atEnd = true;
+		else if (box.scrollTop < lastTop - 1) atEnd = false;
+		lastTop = box.scrollTop;
+		measure();
+	}
+
+	// The reader at the end stays there while the text grows and while the messages take their real height.
+	const following = () => atEnd && !(busy && !settings.autoScroll);
+	function stick() {
+		if (!box) return;
+		// A scroll up whose event did not arrive yet already means the reader left the end. At the end the browser does not
+		// move the text by itself (overflow-anchor: none), so only the reader moves it up.
+		if (box.scrollTop < lastTop - 1 && fromEnd(box) >= 48) atEnd = false;
+		if (!following()) return;
+		box.scrollTop = box.scrollHeight;
+		lastTop = box.scrollTop;
 	}
 
 	function toEnd(smooth = false) {
-		box?.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
+		view.showEnd(keys.length, box?.clientHeight ?? 800, keys, turns.map((turn) => turn.kind));
 		atEnd = true;
+		void tick().then(() => {
+			if (!box) return;
+			box.scrollTo({ top: box.scrollHeight, behavior: smooth && !reducedMotion() ? 'smooth' : 'instant' });
+			lastTop = box.scrollTop;
+		});
 	}
+
+	// The drawn messages report their height, so the space of the hidden ones is right after the first look.
+	$effect(() => {
+		const element = box;
+		if (!element) return;
+		const inner = element.querySelector<HTMLElement>('.msgs-inner') ?? element;
+		// It runs after the layout and before the paint, so the end never shows a jump.
+		const observer = new ResizeObserver((entries) => {
+			if (view.measured(entries)) measure();
+			stick();
+		});
+		const watch = () => element.querySelectorAll<HTMLElement>('.msgs-inner > [data-message]').forEach((item) => observer.observe(item));
+		const mutations = new MutationObserver(watch);
+		mutations.observe(inner, { childList: true });
+		observer.observe(inner);
+		watch();
+		// A new width changes every height: the measures start again.
+		const width = new ResizeObserver(() => {
+			if (view.resized(element.clientWidth)) measure();
+		});
+		width.observe(element);
+		return () => {
+			observer.disconnect();
+			mutations.disconnect();
+			width.disconnect();
+		};
+	});
 
 	// A conversation opens at its end.
 	$effect(() => {
-		void conversation?.id;
-		void tick().then(() => toEnd());
+		void conversationId;
+		untrack(() => {
+			view.reset();
+			toEnd();
+		});
 	});
 
-	// New text follows the reader who is at the end, when the setting allows.
+	// Messages were added or removed: the window keeps its place, or follows the end.
+	$effect(() => {
+		const count = keys.length;
+		untrack(() => {
+			if (atEnd) view.showEnd(count, box?.clientHeight ?? 800, keys, turns.map((turn) => turn.kind));
+			else view.clamp(count);
+			measure();
+		});
+	});
+
+	// New text follows the reader who is at the end, when the setting allows: once a frame, not once a word.
+	let follow = 0;
 	$effect(() => {
 		void growth;
-		if (!atEnd || (busy && !settings.autoScroll)) return;
-		void tick().then(() => toEnd());
+		if (!following() || follow) return;
+		follow = requestAnimationFrame(() => {
+			follow = 0;
+			stick();
+		});
 	});
 
 	// A new message from this window always scrolls to it.
 	$effect(() => {
 		void path.length;
-		if (busy) void tick().then(() => toEnd());
+		if (busy) untrack(() => toEnd());
 	});
 </script>
 
 <div class="msgs-wrap">
-	<div class="msgs" bind:this={box} onscroll={onScroll} role="log" aria-label={i18n.t('chat.messages')} aria-live="off">
+	<div class={['msgs', atEnd && 'pinned']} bind:this={box} onscroll={onScroll} role="log" aria-label={i18n.t('chat.messages')} aria-live="off">
 		<div class="msgs-inner">
 			{#if settings.showSystem && settings.systemPrompt.trim()}
 				<div class="system"><span class="sys-title"><Icon name="settings" />{i18n.t('chat.systemShown')}</span><p>{settings.systemPrompt}</p></div>
 			{/if}
 			{#if conversation}
-				{#each turns as turn (turn.kind === 'user' ? turn.message.id : turn.id)}
+				{#if space.before > 0}<div class="spacer" style:height="{space.before}px" aria-hidden="true"></div>{/if}
+				{#each shown as turn (keyOf(turn))}
 					{#if turn.kind === 'user'}
 						<UserMessage message={turn.message} versions={siblingsOf(conversation.messages, turn.message.id)} {settings} {busy} />
 					{:else}
 						<AssistantMessage answer={turn} versions={siblingsOf(conversation.messages, turn.id)} {settings} {running} last={turn === lastAnswer} {busy} />
 					{/if}
 				{/each}
+				{#if space.after > 0}<div class="spacer" style:height="{space.after}px" aria-hidden="true"></div>{/if}
 			{/if}
 		</div>
 	</div>
@@ -87,6 +186,10 @@
 	.msgs-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 	.msgs { flex: 1; overflow: auto; padding: 28px 24px 12px; }
 	.msgs-inner { max-width: var(--read-w); margin: 0 auto; display: flex; flex-direction: column; gap: 24px; font-size: calc(var(--fs-body) * var(--chat-scale, 1)); }
+	/* At the end the list follows the end itself; in the middle the browser keeps the text in place (scroll anchoring). */
+	.msgs.pinned { overflow-anchor: none; }
+	/* The browser keeps a message in place, never a spacer whose height is only a guess. */
+	.spacer { flex: none; overflow-anchor: none; }
 	.system { border: 1px dashed var(--control-border); border-radius: 12px; padding: 10px 14px; font-size: .9em; color: var(--text-2); background: var(--layer); }
 	.system .sys-title { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
 	.system .sys-title :global(svg.i) { width: 14px; height: 14px; }

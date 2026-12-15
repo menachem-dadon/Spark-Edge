@@ -52,7 +52,7 @@
 	<!-- tabindex: a long thinking scrolls inside, and the keyboard must reach it. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div class={['think-body', settings.fullHeight && 'full']} id="{uid}-think" hidden={!showThink} tabindex={settings.fullHeight ? undefined : 0} role="region" aria-label={thinkLabel}>
-		{#if settings.thinkingMarkdown}<Markdown text={message.reasoning} />{:else}<p class="plain">{message.reasoning}</p>{/if}
+		{#if settings.thinkingMarkdown}<Markdown text={message.reasoning} streaming={thinking} />{:else}<p class="plain" dir="auto">{message.reasoning}</p>{/if}
 	</div>
 {/if}
 {#if editing}
@@ -69,7 +69,7 @@
 {:else if raw && message.content}
 	<pre class="raw">{message.content}</pre>
 {:else if message.content}
-	<div class={['body', settings.fullHeight && 'full']}><Markdown text={message.content} />{#if writing}<span class="caret" aria-hidden="true"></span>{/if}</div>
+	<div class={['body', settings.fullHeight && 'full']}><Markdown text={message.content} streaming={writing} />{#if writing}<span class="caret" aria-hidden="true"></span>{/if}</div>
 {/if}
 {#each message.tool_calls ?? [] as call, index (index)}
 	<ToolCard {call} result={part.results.find((item) => item.tool_call_id === call.id)} {active} full={settings.fullHeight} />

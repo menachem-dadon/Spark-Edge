@@ -75,8 +75,16 @@
 		}
 		return null;
 	});
+	// When an answer of this conversation ends, screen readers hear it once: the list itself stays quiet while it is written.
+	let ended = $state(false);
+	let answer = '';
+	$effect(() => {
+		const id = running?.message ?? '';
+		ended = !id && answer !== '' && last?.id === answer;
+		answer = id;
+	});
 	// Screen readers hear the phase when it changes, not every number in it.
-	const spoken = $derived(view && running ? i18n.t(view.phase, view.phase === view.key ? view.params : {}) : '');
+	const spoken = $derived(view && running ? i18n.t(view.phase, view.phase === view.key ? view.params : {}) : ended ? i18n.t('chat.answerDone') : '');
 </script>
 
 <div class="gen-status">

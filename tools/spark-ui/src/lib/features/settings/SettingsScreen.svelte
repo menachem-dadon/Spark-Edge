@@ -96,4 +96,13 @@
 	.spanel:focus-visible { outline-offset: -2px; border-radius: 0; }
 	.spanel :global(.spanel-inner) { max-width: 1000px; padding: 28px 32px 56px; }
 	.spanel :global(.spanel-inner > h2) { font: 600 var(--fs-heading)/1.3 var(--font-display); margin: 0 0 4px; }
+	/* A narrow window (200% zoom): the topics become a row above the panel. */
+	@media (max-width: 999px) {
+		.settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+		.snav { display: flex; align-items: center; gap: 4px; padding: 12px 16px; border-inline-end: 0; border-block-end: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; }
+		.snav .page-title { flex: none; margin-block: 0; margin-inline: 4px 12px; }
+		.snav-item { width: auto; height: 32px; padding-inline: 10px; flex: none; white-space: nowrap; }
+		.snav :global(.search) { display: block; flex: none; width: 200px; margin: 0 4px; }
+		.spanel :global(.spanel-inner) { padding: 20px 20px 40px; }
+	}
 </style>

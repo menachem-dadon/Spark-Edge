@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { hiveLayout } from '../hive';
+	import { reducedMotion } from '../motion';
 
 	interface Props {
 		rings?: number;
@@ -26,7 +27,7 @@
 		else on = layout.cells.map(() => false);
 		if (lit !== 'ambient') return;
 		const timer = setInterval(() => {
-			if (document.documentElement.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+			if (reducedMotion()) return;
 			const i = Math.floor(Math.random() * count);
 			on[i] = !on[i];
 		}, 700);

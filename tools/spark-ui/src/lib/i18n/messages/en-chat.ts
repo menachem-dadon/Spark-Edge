@@ -166,6 +166,7 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'chat.statusWriting': 'Writing · {speed} tokens per second · {tokens} tokens',
 	'chat.statusWritingNoSpeed': 'Writing · {tokens} tokens',
 	'chat.statusResumed': 'Coming back to the answer that was being written before the reload...',
+	'chat.answerDone': 'The answer is done',
 	'chat.statusContext': 'The conversation takes {used} of {total} context tokens',
 	'chat.statusContextFull': 'The conversation almost fills the context ({used} of {total} tokens). A new chat is a good idea.',
 
