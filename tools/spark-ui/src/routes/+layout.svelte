@@ -188,7 +188,10 @@
 			const target = visibleAreas(prefs.level)[Number(event.key) - 1];
 			if (!target) return;
 			event.preventDefault();
-			void goto(target.href).then(() => document.querySelector<HTMLElement>(`.rail [data-area="${target.id}"]`)?.focus());
+			// The chat gives the focus to its message box (8.3.7); the other screens keep it on the rail.
+			void goto(target.href).then(() => {
+				if (target.id !== 'chat') document.querySelector<HTMLElement>(`.rail [data-area="${target.id}"]`)?.focus();
+			});
 		}
 	}
 

@@ -5,7 +5,7 @@
 import { getContext, setContext } from 'svelte';
 import { api, ApiError, attachmentUrl } from '$lib/api/client';
 import { canAlwaysAllow, toolsFor } from '$lib/features/tools/catalog';
-import { sourcesOff } from '$lib/features/tools/settings';
+import { conversationOff } from '$lib/features/tools/settings';
 import type { ToolsStore } from '$lib/features/tools/tools.svelte';
 import type { LiveState } from '$lib/state/live.svelte';
 import * as engine from './engine';
@@ -14,7 +14,7 @@ import { buildPreEncode, buildRequest } from './request';
 import { chatDefaults, effectiveSettings, importOldSettings, readSettings, type ChatSettings } from './settings';
 import { mergeToolCalls, readChat, readSse, textChunks, type StreamEvent } from './stream';
 import { argumentsOf, filesOf, infoOf, isOpen, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from './tool-run';
-import { titlePrompt, writeTitle } from './title';
+import { helperTitleBody, ownTitleBody, titlePrompt, writeTitle } from './title';
 import { appendMessage, leafOf, newId, pathTo, switchVersion, titleFrom } from './tree';
 import type { Attachment, CallState, ChatMessage, Conversation, ConversationSummary } from './types';
 
@@ -68,7 +68,7 @@ export interface ImportResult {
 }
 
 // What the one viewer of the chat screen shows: an HTML preview, an enlarged diagram, or an attached file.
-export type Viewer = { kind: 'html'; code: string } | { kind: 'diagram'; svg: string } | { kind: 'file'; attachment: Attachment };
+export type Viewer = { kind: 'html'; code: string; online?: boolean } | { kind: 'diagram'; svg: string } | { kind: 'file'; attachment: Attachment };
 
 export interface Draft {
 	model: string;
@@ -675,7 +675,7 @@ export class ChatStore {
 		if (supported !== true) return kit;
 		try {
 			const managed = await this.tools.ready(signal);
-			kit.entries = toolsFor(managed, this.tools.settings, { supported, off: sourcesOff(conversation.settings), files: files.length > 0, vision: kit.vision, audio: kit.audio });
+			kit.entries = toolsFor(managed, this.tools.settings, { supported, off: conversationOff(conversation.settings), files: files.length > 0, vision: kit.vision, audio: kit.audio });
 			// Plain copies, so the engine gets the same text in every round.
 			kit.definitions = kit.entries.map((entry) => $state.snapshot(entry.definition));
 		} catch {
@@ -739,22 +739,30 @@ export class ChatStore {
 			this.#finish(conversation);
 			release();
 		}
-		void this.#title(conversation);
+		void this.#title(conversation, model, kit);
 	}
 
-	// After the first answer, the helper model writes a title instead of the first line (4.14).
-	async #title(conversation: Conversation): Promise<void> {
+	// After the first answer, a model writes a title instead of the first line (4.14): the helper model, or without one the
+	// model of the conversation, after the answer and at low priority (8.3.12).
+	async #title(conversation: Conversation, model: string, kit: ToolKit | null): Promise<void> {
 		const { titleMode, titleTemplate } = this.defaults;
 		const path = pathTo(conversation.messages, conversation.current);
 		const asked = path.filter((message) => message.role === 'user');
 		const first = asked[0];
 		const answer = path.findLast((message) => message.role === 'assistant');
 		const before = conversation.name;
-		if (titleMode !== 'helper' || !this.live.status?.config?.background_model || asked.length !== 1 || !first || !answer?.content || answer.finish === 'error') return;
+		if (titleMode !== 'helper' || asked.length !== 1 || !first || !answer?.content || answer.finish === 'error') return;
 		// A name that the user wrote stays.
 		if (before !== titleFrom(first.content || first.extra?.[0]?.name || '')) return;
 		try {
-			const title = await writeTitle(titlePrompt(titleTemplate, first.content, answer.content), conversation.id);
+			let body = helperTitleBody(titlePrompt(titleTemplate, first.content, answer.content));
+			if (!this.live.status?.config?.background_model) {
+				const tools = kit ?? (await this.#kit(conversation, model, new AbortController().signal));
+				const settings = effectiveSettings(this.defaults, conversation.settings);
+				const next = await buildRequest(path, settings, { model, vision: tools.vision, tools: tools.definitions }, this.readFile);
+				body = ownTitleBody(next, titleTemplate, first.content, answer.content);
+			}
+			const title = await writeTitle(body, conversation.id);
 			if (title && conversation.name === before && !this.#removed.has(conversation.id)) await this.rename(conversation.id, title);
 		} catch {
 			// The first line stays.

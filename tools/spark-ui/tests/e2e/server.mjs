@@ -17,6 +17,9 @@ const port = Number(process.env.SPARK_UI_TEST_PORT ?? 4179);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.mjs': 'text/javascript', '.png': 'image/png' };
 const GB = 1024 ** 3;
 const SANDBOX_POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; frame-ancestors 'self'";
+// The policies of the HTML preview, as in the manager (http-facade.cpp): no network, or https files after the user allows it.
+const PREVIEW_OFFLINE = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+const PREVIEW_ONLINE = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src https:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
 // The live state a fresh manager sends: the model server is ready and no model is loaded.
 function freshLive() {
@@ -286,7 +289,7 @@ createServer(async (req, res) => {
 	const file = normalize(join(root, relative));
 	if (!file.startsWith(root + sep)) return send(res, 403, 'Forbidden', 'text/plain');
 	// The page that runs the code of a model is closed by its header, as in the manager (http-facade.cpp).
-	const closed = relative === 'sandbox.html' ? { 'Content-Security-Policy': SANDBOX_POLICY } : {};
+	const closed = relative === 'sandbox.html' ? { 'Content-Security-Policy': SANDBOX_POLICY } : relative === 'preview.html' ? { 'Content-Security-Policy': url.searchParams.has('net') ? PREVIEW_ONLINE : PREVIEW_OFFLINE } : {};
 	try {
 		return send(res, 200, await readFile(file), types[extname(file)] ?? 'application/octet-stream', closed);
 	} catch {

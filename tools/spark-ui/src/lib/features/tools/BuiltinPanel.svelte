@@ -65,7 +65,7 @@
 	}
 </script>
 
-{#snippet own(key: 'computer' | 'conversations' | 'time' | 'attachments' | 'math', ids: { controlId: string; titleId: string; descId: string | undefined })}
+{#snippet own(key: 'computer' | 'conversations' | 'time' | 'math', ids: { controlId: string; titleId: string; descId: string | undefined })}
 	<Switch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={builtin[key]} onchange={(event) => save({ builtin: { [key]: event.currentTarget.checked } })} />
 {/snippet}
 
@@ -82,9 +82,6 @@
 		{#snippet control()}
 			<Segmented size="sm" options={permissions} value={builtin.javascript} label={i18n.t('builtin.javascriptLabel')} onchange={(value) => save({ builtin: { javascript: value } })} />
 		{/snippet}
-	</SettingRow>
-	<SettingRow icon="file" title={i18n.t('builtin.attachments')} description={i18n.t('builtin.attachmentsDesc')}>
-		{#snippet control(ids)}{@render own('attachments', ids)}{/snippet}
 	</SettingRow>
 	<SettingRow icon="search" title={i18n.t('builtin.conversations')} description={i18n.t('builtin.conversationsDesc')}>
 		{#snippet control(ids)}{@render own('conversations', ids)}{/snippet}

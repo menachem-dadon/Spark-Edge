@@ -6,14 +6,14 @@ import { ApiError } from '$lib/api/client';
 import { buildPreEncode, buildRequest } from '$lib/features/chat/request';
 import { chatDefaults } from '$lib/features/chat/settings';
 import { findPrompts, replaceTrigger, triggerAt } from '$lib/features/chat/suggest';
-import { cleanTitle, titlePrompt } from '$lib/features/chat/title';
+import { cleanTitle, helperTitleBody, ownTitleBody, TITLE_FOLLOW_UP, titlePrompt } from '$lib/features/chat/title';
 import { argumentsOf, cutResult, filesOf as attachmentsOf, infoOf, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from '$lib/features/chat/tool-run';
 import { finishOf, roundsOf, textOf, timingsOf, turnsOf, type Answer } from '$lib/features/chat/turns';
 import type { Attachment, ChatMessage } from '$lib/features/chat/types';
-import { allTools, canAlwaysAllow, iconOf, rowValue, sourceOf, toolsFor } from '$lib/features/tools/catalog';
+import { allTools, canAlwaysAllow, globalSources, iconOf, rowValue, sourceOf, toolsFor } from '$lib/features/tools/catalog';
 import { expandTemplate, filesOf, nameOfUri, promptContent, variablesOf } from '$lib/features/tools/resources';
 import { joinCommand, readServers } from '$lib/features/tools/servers-file';
-import { parseCustomTools, patchToolSettings, readToolSettings, sourcesOff, toolDefaults, toolLimits } from '$lib/features/tools/settings';
+import { conversationOff, ownTools, parseCustomTools, patchToolSettings, readToolSettings, sourcesOff, toolDefaults, toolLimits } from '$lib/features/tools/settings';
 import type { McpServer, ToolDefinition, ToolEntry } from '$lib/features/tools/types';
 import { partsAround, readAttachment } from '$lib/features/tools/window-tools';
 
@@ -82,6 +82,50 @@ describe('the settings of the tools', () => {
 	it('reads the sources a conversation turned off', () => {
 		expect(sourcesOff({ toolsOff: ['folder', 3] })).toEqual(['folder']);
 		expect(sourcesOff({})).toEqual([]);
+	});
+
+	it('has no switch for attached files any more, and a stored one is left out (8.3.9)', () => {
+		expect('attachments' in toolDefaults.builtin).toBe(false);
+		expect(readToolSettings({ builtin: { attachments: false, math: false } }).builtin).toEqual({ ...toolDefaults.builtin, math: false });
+		expect(patchToolSettings({ builtin: { attachments: false } }, { behavior: { max_rounds: 5 } })).toEqual({ behavior: { max_rounds: 5 } });
+		const settings = readToolSettings({ builtin: { attachments: false } });
+		expect(allTools([], settings).map((item) => item.name)).toContain('read_attachment');
+	});
+
+	it('keeps the custom tools that are off for every conversation (8.3.8)', () => {
+		expect(readToolSettings({ custom_off: ['a', 'a', 2] }).custom_off).toEqual(['a']);
+		expect(patchToolSettings(undefined, { custom_off: ['get_weather'] })).toEqual({ custom_off: ['get_weather'] });
+		expect(patchToolSettings({ custom_off: ['get_weather'] }, { custom_off: [] })).toBeNull();
+		const settings = { ...toolDefaults, custom: JSON.stringify([define('get_weather'), define('get_news')]), custom_off: ['get_weather'] };
+		expect(allTools([], settings).filter((item) => item.source === 'custom').map((item) => item.name)).toEqual(['get_news']);
+	});
+
+	it('a conversation follows the choice of every conversation, unless it has its own (8.3.8)', () => {
+		expect(ownTools({})).toBe(false);
+		expect(conversationOff({ toolsOff: ['folder'], toolsOwn: false })).toEqual([]);
+		expect(conversationOff({ toolsOff: ['folder'], toolsOwn: true })).toEqual(['folder']);
+		// A conversation from before that turned tools off keeps that choice.
+		expect(ownTools({ toolsOff: ['folder'] })).toBe(true);
+		expect(ownTools({ toolsOff: [] })).toBe(false);
+		expect(ownTools({ toolsOwn: true })).toBe(true);
+	});
+
+	it('lists every source the tools button can turn on, also the ones that are off', () => {
+		const settings = readToolSettings({ builtin: { computer: false, javascript: 'block' }, folder: { path: 'D:/work', read: false }, custom: JSON.stringify([define('get_weather')]), custom_off: ['get_weather'] });
+		const servers = [{ id: 's1', name: 'files', enabled: false }] as unknown as Parameters<typeof globalSources>[1];
+		expect(globalSources(settings, servers).map((item) => [item.source, item.on])).toEqual([
+			['builtin:computer_status', false],
+			['builtin:current_time', true],
+			['builtin:search_conversations', true],
+			['builtin:run_javascript', false],
+			['builtin:symbolic_math', true],
+			['folder', false],
+			['mcp:s1', false],
+			['builtin:get_weather', false]
+		]);
+		// No folder chosen: no folder switch. MCP off: no servers.
+		expect(globalSources(readToolSettings({ behavior: { mcp: false } }), servers).map((item) => item.source)).not.toContain('mcp:s1');
+		expect(globalSources(toolDefaults, []).map((item) => item.source)).not.toContain('folder');
 	});
 });
 
@@ -379,6 +423,18 @@ describe('the title from the helper model', () => {
 		const prompt = titlePrompt('{{USER}}|{{ASSISTANT}}', 'has {{ASSISTANT}} in it', 'b'.repeat(5000));
 		expect(prompt).toBe(`has {{ASSISTANT}} in it|${'b'.repeat(1500)}`);
 		expect(titlePrompt(' ', 'x', 'y')).toContain('Write a short title');
+	});
+
+	it('asks the model of the conversation after the conversation itself, with its tools and no new tool calls', () => {
+		const conversation = { model: 'm', messages: [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'a' }], tools: [{ type: 'function' }], stream: true, temperature: 1.5 };
+		const body = ownTitleBody(conversation, '', 'q', 'a');
+		expect(body).toMatchObject({ model: 'm', tool_choice: 'none', stream: false, max_tokens: 32, chat_template_kwargs: { enable_thinking: false } });
+		expect(body.messages).toEqual([...conversation.messages, { role: 'user', content: TITLE_FOLLOW_UP }]);
+		expect(body.tools).toBe(conversation.tools);
+		expect('tools' in ownTitleBody({ model: 'm', messages: [] }, '', 'q', 'a')).toBe(false);
+		// A template the user wrote gets the two messages, as the helper model does.
+		expect((ownTitleBody(conversation, 'T: {{USER}}', 'q', 'a').messages as { content: string }[]).at(-1)?.content).toBe('T: q');
+		expect(helperTitleBody('p')).toMatchObject({ model: 'spark-edge-background', messages: [{ role: 'user', content: 'p' }] });
 	});
 
 	it('takes the title out of what a small model writes around it', () => {

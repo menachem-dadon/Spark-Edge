@@ -159,7 +159,7 @@ for (const way of ['the setting of the app', 'the choice of Windows'] as const) 
 		await page.waitForTimeout(1600);
 		expect(await cells()).toBe(before);
 		expect(await running()).toBe(0);
-		// An answer being written: the dots, the line and the caret do not move.
+		// An answer being written: the dots and the line do not move.
 		await page.request.post('/api/test/chat', { data: { reply: 'A slow answer that takes a while to write, word by word.', chunk: 2, delayMs: 120 } });
 		const composer = page.getByRole('textbox', { name: 'הודעה' });
 		await composer.fill('Hello');

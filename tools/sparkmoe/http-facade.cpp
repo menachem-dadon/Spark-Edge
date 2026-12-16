@@ -39,6 +39,9 @@ bool serve_ui_asset(const httplib::Request & request, httplib::Response & respon
     return true;
 }
 
+const char * const preview_policy_offline = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+const char * const preview_policy_online = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src https:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+
 bool serve_next_ui(const httplib::Request & request, httplib::Response & response) {
     if (request.path == "/next") {
         response.status = 308;
@@ -65,6 +68,11 @@ bool serve_next_ui(const httplib::Request & request, httplib::Response & respons
     // The closed box for code that a model wrote: no origin, no network and no files, also when someone opens its address directly.
     if (name == "sandbox.html") {
         response.set_header("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; frame-ancestors 'self'");
+    }
+    // The preview of HTML that a model wrote: its own scripts and styles run, with no origin and no network.
+    // With ?net=1 (the user allowed it for one preview) it may load files from https sites, never from this computer.
+    if (name == "preview.html") {
+        response.set_header("Content-Security-Policy", request.has_param("net") ? preview_policy_online : preview_policy_offline);
     }
     if (request.get_header_value("If-None-Match") == asset->etag) { response.status = 304; return true; }
     response.set_content(reinterpret_cast<const char *>(asset->data), asset->size, asset->type);

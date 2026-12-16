@@ -16,6 +16,11 @@ export interface ChatSettings {
 	repeat_penalty: number | null;
 	presence_penalty: number | null;
 	frequency_penalty: number | null;
+	seed: number | null;
+	// One stop string on each line.
+	stop: string;
+	// The answer follows this JSON schema. Empty: free text.
+	json_schema: string;
 	repeat_last_n: number | null;
 	dry_multiplier: number | null;
 	dry_base: number | null;
@@ -89,6 +94,9 @@ export const chatDefaults: ChatSettings = {
 	repeat_penalty: null,
 	presence_penalty: null,
 	frequency_penalty: null,
+	seed: null,
+	stop: '',
+	json_schema: '',
 	repeat_last_n: null,
 	dry_multiplier: null,
 	dry_base: null,
@@ -112,7 +120,7 @@ export const chatDefaults: ChatSettings = {
 	stats: 'full',
 	statsOnAll: false,
 	autoScroll: true,
-	fullHeight: false,
+	fullHeight: true,
 	userMarkdown: true,
 	continueButton: true,
 	thinkingMarkdown: true,
@@ -139,6 +147,9 @@ export const conversationKeys = [
 	'repeat_penalty',
 	'presence_penalty',
 	'frequency_penalty',
+	'seed',
+	'stop',
+	'json_schema',
 	'repeat_last_n',
 	'dry_multiplier',
 	'dry_base',
@@ -213,7 +224,6 @@ const oldNames: Record<string, keyof ChatSettings> = {
 	pdfAsImage: 'pdfAsImage',
 	maxImageMPixels: 'maxImageMegapixels',
 	showThoughtInProgress: 'showThinking',
-	fullHeightCodeBlocks: 'fullHeight',
 	enableContinueGeneration: 'continueButton',
 	showSystemMessage: 'showSystem',
 	disableReasoningParsing: 'rawOutput',

@@ -1,0 +1,906 @@
+// Wave UI-8.3: fixes in the chat from the second round of checks (docs/UI_WAVE8_FIXES_PLAN_HE.md, section 5).
+import { expect, test, type Page } from '@playwright/test';
+import { axe, openApp, type OpenOptions } from './helpers';
+
+const GB = 1024 ** 3;
+
+function loaded() {
+	return {
+		models: { data: [{ id: 'qwen3-30b-a3b', status: { value: 'loaded' } }, { id: 'gemma-3-12b', status: { value: 'unloaded' } }], stale: false },
+		metrics: { models: { 'qwen3-30b-a3b': { generating: false, tokens_per_second: 3.1, prompt_tokens_per_second: 40, engine: true } }, memory: { total_bytes: 16 * GB, available_bytes: 4.8 * GB } }
+	};
+}
+
+const composer = (page: Page) => page.getByRole('textbox', { name: /^(הודעה|Message)$/ });
+const answers = (page: Page) => page.locator('.msg-ai');
+const sendButton = (page: Page) => page.locator('.send-btn');
+
+async function script(page: Page, value: Record<string, unknown>) {
+	await page.request.post('/api/test/chat', { data: value });
+}
+
+async function openChat(page: Page, options: OpenOptions = {}) {
+	await openApp(page, 'chat', { live: loaded(), ...options });
+	await expect(composer(page)).toBeVisible();
+}
+
+async function send(page: Page, text: string) {
+	await composer(page).fill(text);
+	await composer(page).press('Enter');
+}
+
+// A conversation stored before the page opens, with one question and one answer.
+async function seed(page: Page, name: string, answer: string, model = 'qwen3-30b-a3b', extra: Record<string, unknown> = {}) {
+	const user = { id: `u${Math.random().toString(16).slice(2, 10)}`, parent: null, children: [] as string[], role: 'user', content: 'שאלה', created_at: Date.now() };
+	const reply = { id: `a${Math.random().toString(16).slice(2, 10)}`, parent: user.id, children: [], role: 'assistant', content: answer, model, created_at: Date.now(), finish: 'stop', ...extra };
+	user.children.push(reply.id);
+	const response = await page.request.post('/api/conversations', { data: { name, model, settings: {}, messages: [user, reply], current: reply.id } });
+	return ((await response.json()) as { id: string }).id;
+}
+
+const FLOW = '```mermaid\ngraph TD\n  A[התחלה] --> B{האם זה עובד?}\n  B -->|כן| C[Done]\n  B -->|לא| D[לתקן]\n```';
+const SEQUENCE = '```mermaid\nsequenceDiagram\n  participant U as משתמש\n  participant S as Server\n  U->>S: בקשה\n  S-->>U: תשובה\n```';
+const CLASSES = '```mermaid\nclassDiagram\n  class Animal {\n    +String name\n    +move()\n  }\n  class Dog\n  Animal <|-- Dog : יורש\n```';
+const GANTT = '```mermaid\ngantt\n  title תוכנית\n  dateFormat YYYY-MM-DD\n  section שלב\n  כתיבה :a1, 2026-01-01, 3d\n  בדיקה :after a1, 2d\n```';
+
+// The words of every text element of a diagram, and whether each one takes room on the screen.
+async function diagramWords(page: Page, index: number) {
+	return page.locator('.msg-ai .mermaid-block').nth(index).evaluate((block) => {
+		const texts = [...block.querySelectorAll('svg text')];
+		return { words: texts.map((text) => text.textContent ?? '').join(' | '), empty: texts.filter((text) => (text.textContent ?? '').trim() && text.getBoundingClientRect().width < 1).length, foreign: block.querySelectorAll('foreignObject').length };
+	});
+}
+
+test.describe('Mermaid diagrams (8.3.2)', () => {
+	for (const theme of ['light', 'dark'] as const) {
+		test(`flowchart, sequence, class and Gantt diagrams draw with Hebrew and English labels (${theme})`, async ({ page }) => {
+			await openChat(page, { theme });
+			const id = await seed(page, 'תרשימים', [FLOW, SEQUENCE, CLASSES, GANTT].join('\n\nעוד:\n\n'));
+			await page.goto(`/next/#/chat/${id}`);
+			const blocks = page.locator('.msg-ai .mermaid-block');
+			await expect(blocks).toHaveCount(4);
+			for (let index = 0; index < 4; index++) await expect(blocks.nth(index).locator('svg')).toBeVisible();
+			await expect(page.locator('.diagram-failed')).toHaveCount(0);
+			await expect(page.locator('.diagram-wait')).toHaveCount(0);
+			const expected = [['התחלה', 'האם זה עובד?', 'Done', 'לתקן', 'כן'], ['משתמש', 'Server', 'בקשה', 'תשובה'], ['Animal', 'Dog', 'יורש'], ['תוכנית', 'שלב', 'כתיבה', 'בדיקה']];
+			for (const [index, words] of expected.entries()) {
+				const found = await diagramWords(page, index);
+				for (const word of words) expect(found.words, `diagram ${index}`).toContain(word);
+				expect(found.empty, `diagram ${index}`).toBe(0);
+				expect(found.foreign, `diagram ${index}`).toBe(0);
+			}
+			await page.locator('.msg-ai .mermaid-block').first().scrollIntoViewIfNeeded();
+			expect(await axe(page)).toEqual([]);
+		});
+	}
+
+	test('a diagram draws as soon as its block closes, while the answer goes on, with a note until then', async ({ page }) => {
+		await openChat(page);
+		const wait = Array.from({ length: 30 }, (_, index) => `  %% line ${index}`).join('\n');
+		const tail = Array.from({ length: 60 }, (_, index) => `משפט ${index} בהמשך התשובה.`).join(' ');
+		await script(page, { chunk: 6, delayMs: 25, reply: `הנה:\n\n\`\`\`mermaid\ngraph TD\n${wait}\n  A[ראשון] --> B[שני]\n\`\`\`\n\n${tail}` });
+		await send(page, 'תרשים');
+		const block = answers(page).locator('.mermaid-block');
+		await expect(block.locator('.diagram-wait')).toHaveText('תרשים בהכנה...');
+		await expect(block.locator('pre')).toContainText('graph TD');
+		await expect(block.locator('svg')).toBeVisible();
+		// The answer is still being written when the diagram shows.
+		await expect(sendButton(page)).toHaveAttribute('aria-label', 'עצירה');
+		expect((await diagramWords(page, 0)).words).toContain('ראשון');
+		await expect(answers(page)).toContainText('משפט 59', { timeout: 20_000 });
+		await expect(block.locator('svg')).toBeVisible();
+	});
+
+	test('a new theme draws the diagram again in its colors', async ({ page }) => {
+		await openChat(page);
+		const id = await seed(page, 'תרשים', FLOW);
+		await page.goto(`/next/#/chat/${id}`);
+		const block = page.locator('.msg-ai .mermaid-block');
+		await expect(block.locator('svg')).toBeVisible();
+		await expect(block).toHaveAttribute('data-drawn', 'default');
+		await page.request.post('/api/ui-preferences', { data: { values: { theme: 'dark' } } });
+		await expect(block).toHaveAttribute('data-drawn', 'dark');
+		await expect(block.locator('svg')).toBeVisible();
+	});
+});
+
+test.describe('HTML preview in the chat (8.3.3)', () => {
+	const PAGE = '```html\n<div id="out">...</div>\n<script>document.getElementById("out").textContent = "הקוד רץ " + (2 + 3);</script>\n```';
+
+	test('a closed HTML block shows as a page in place of its code, with Code / Preview and Open large', async ({ page }) => {
+		await openChat(page);
+		const id = await seed(page, 'דף', `הנה דף:\n\n${PAGE}\n\nזהו.`);
+		await page.goto(`/next/#/chat/${id}`);
+		const block = page.locator('.msg-ai .codeblock[data-page]');
+		const frame = block.locator('iframe');
+		await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+		await expect(frame).toHaveAttribute('csp', /connect-src 'none'/);
+		await expect(frame).toHaveAttribute('src', '/next/preview.html');
+		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('#out')).toHaveText('הקוד רץ 5');
+		await expect(block.locator('pre')).toBeHidden();
+		// The frame takes the height of its page.
+		await expect.poll(async () => frame.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThan(120);
+		await expect(block.getByRole('button', { name: 'תצוגה מקדימה' })).toHaveAttribute('aria-pressed', 'true');
+		await block.getByRole('button', { name: 'קוד' }).click();
+		await expect(block.locator('pre')).toBeVisible();
+		await expect(block.locator('iframe')).toHaveCount(0);
+		await expect(block.getByRole('button', { name: 'קוד' })).toHaveAttribute('aria-pressed', 'true');
+		await block.getByRole('button', { name: 'תצוגה מקדימה' }).click();
+		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('#out')).toHaveText('הקוד רץ 5');
+		await block.getByRole('button', { name: 'פתיחה בגדול' }).click();
+		const sheet = page.getByRole('dialog', { name: 'תצוגה מקדימה' });
+		await expect(sheet).toContainText('אין לו גישה לתוכנה');
+		await expect(sheet.frameLocator('iframe').locator('#out')).toHaveText('הקוד רץ 5');
+		expect(await axe(page)).toEqual([]);
+	});
+
+	test('the page cannot reach the app, its data, the manager or the internet', async ({ page }) => {
+		await openChat(page);
+		const probe = [
+			'<ul id="r"></ul><img src="https://example.com/pixel.png" alt="">',
+			'<script>',
+			'const r = document.getElementById("r");',
+			'const add = (name, value) => { const li = document.createElement("li"); li.id = name; li.textContent = value; r.append(li); };',
+			'try { add("parent", String(parent.document.title)); } catch (e) { add("parent", "blocked"); }',
+			'try { add("storage", String(localStorage.length)); } catch (e) { add("storage", "blocked"); }',
+			'try { add("cookie", document.cookie || "empty"); } catch (e) { add("cookie", "blocked"); }',
+			'fetch("/api/application").then(() => add("fetch", "open"), () => add("fetch", "blocked"));',
+			'fetch("https://example.com/").then(() => add("internet", "open"), () => add("internet", "blocked"));',
+			'add("origin", String(self.origin));',
+			'</script>'
+		].join('\n');
+		const id = await seed(page, 'בדיקה', '```html\n' + probe + '\n```');
+		await page.goto(`/next/#/chat/${id}`);
+		const inner = page.frameLocator('.msg-ai .page-view iframe');
+		await expect(inner.locator('#parent')).toHaveText('blocked');
+		await expect(inner.locator('#storage')).toHaveText('blocked');
+		await expect(inner.locator('#cookie')).toHaveText('blocked');
+		await expect(inner.locator('#fetch')).toHaveText('blocked');
+		await expect(inner.locator('#internet')).toHaveText('blocked');
+		await expect(inner.locator('#origin')).toHaveText('null');
+		// The picture from the internet was stopped, and the reader may allow it for this preview only.
+		const block = page.locator('.msg-ai .codeblock[data-page]');
+		await expect(block.locator('.page-net')).toContainText('הדף ניסה לטעון קבצים מהאינטרנט');
+		await block.getByRole('button', { name: 'לאפשר טעינה מהאינטרנט לתצוגה הזו' }).click();
+		await expect(block.locator('iframe')).toHaveAttribute('src', '/next/preview.html?net=1');
+		await expect(block.locator('iframe')).toHaveAttribute('csp', /connect-src https:/);
+		await expect(block.locator('.page-net')).toHaveCount(0);
+		// Even then the page has no origin and cannot reach the manager.
+		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('#fetch')).toHaveText('blocked');
+		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('#parent')).toHaveText('blocked');
+	});
+
+	test('while the answer writes the block, it shows code; the page comes when the block is closed', async ({ page }) => {
+		await openChat(page);
+		const body = Array.from({ length: 40 }, (_, index) => `<p>שורה ${index}</p>`).join('\n');
+		const tail = Array.from({ length: 50 }, (_, index) => `המשך ${index}.`).join(' ');
+		await script(page, { chunk: 8, delayMs: 25, reply: `דף:\n\n\`\`\`html\n${body}\n\`\`\`\n\n${tail}` });
+		await send(page, 'דף');
+		const block = answers(page).locator('.codeblock[data-page]');
+		await expect(block.locator('pre')).toContainText('שורה 3');
+		await expect(block.locator('iframe')).toHaveCount(0);
+		await expect(block.getByRole('button', { name: 'קוד' })).toBeHidden();
+		await expect(block.locator('iframe')).toHaveCount(1);
+		await expect(sendButton(page)).toHaveAttribute('aria-label', 'עצירה');
+		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('p').last()).toHaveText('שורה 39');
+		await expect(answers(page)).toContainText('המשך 49.', { timeout: 20_000 });
+		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('p').first()).toHaveText('שורה 0');
+	});
+});
+
+// A long answer that writes slowly, so the list grows below the reader.
+const LONG = Array.from({ length: 80 }, (_, index) => `שורה ${index + 1} של תשובה ארוכה שנכתבת לאט.`).join('\n\n');
+const list = (page: Page) => page.locator('.msgs');
+const fromEnd = (page: Page) => list(page).evaluate((box) => box.scrollHeight - box.scrollTop - box.clientHeight);
+
+async function writeLong(page: Page) {
+	await openChat(page);
+	await script(page, { reply: LONG, chunk: 12, delayMs: 40 });
+	await send(page, 'כתוב תשובה ארוכה');
+	await expect(page.locator('.msg-ai.streaming')).toBeVisible();
+	// The answer is longer than the list, and the list follows its end.
+	await expect.poll(() => list(page).evaluate((box) => box.scrollHeight - box.clientHeight)).toBeGreaterThan(400);
+	await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+}
+
+// The list stays where the reader left it while the answer goes on.
+async function staysUp(page: Page) {
+	await expect(page.getByRole('button', { name: 'להודעה האחרונה' })).toBeVisible();
+	const top = await list(page).evaluate((box) => box.scrollTop);
+	await page.waitForTimeout(600);
+	expect(await list(page).evaluate((box) => box.scrollTop)).toBeLessThanOrEqual(top + 1);
+	expect(await fromEnd(page)).toBeGreaterThan(20);
+}
+
+test.describe('Following the answer (8.3.1)', () => {
+	test('the answer has no blinking caret while it writes', async ({ page }) => {
+		await writeLong(page);
+		await expect(page.locator('.msg-ai .caret')).toHaveCount(0);
+	});
+
+	test('a small wheel up stops the follow, and the end button brings it back', async ({ page }) => {
+		await writeLong(page);
+		const box = (await list(page).boundingBox())!;
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.wheel(0, -40);
+		await staysUp(page);
+		await page.getByRole('button', { name: 'להודעה האחרונה' }).click();
+		await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+		await expect(page.getByRole('button', { name: 'להודעה האחרונה' })).toBeHidden();
+		// The follow is back: the list goes on with the answer.
+		const height = await list(page).evaluate((element) => element.scrollHeight);
+		await expect.poll(() => list(page).evaluate((element) => element.scrollHeight)).toBeGreaterThan(height);
+		await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+	});
+
+	test('a key that scrolls up stops the follow', async ({ page }) => {
+		await writeLong(page);
+		// The focus is on a button of the question, so the keys scroll the list. The focus itself does not move the list.
+		await page.locator('.msg-user button').first().evaluate((button: HTMLElement) => button.focus({ preventScroll: true }));
+		expect(await fromEnd(page)).toBeLessThan(4);
+		await page.keyboard.press('ArrowUp');
+		await staysUp(page);
+	});
+
+	test('a scroll bar that is held and moved up by a few pixels stops the follow', async ({ page }) => {
+		await writeLong(page);
+		// A press on the list itself, out of every message, is a press on its scroll bar.
+		await list(page).evaluate((box) => {
+			box.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
+			box.scrollTop -= 6;
+		});
+		await page.waitForTimeout(100);
+		await page.evaluate(() => dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse' })));
+		await staysUp(page);
+	});
+
+	test('the follow comes back when the reader scrolls down to the end', async ({ page }) => {
+		await writeLong(page);
+		const box = (await list(page).boundingBox())!;
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.wheel(0, -200);
+		await expect(page.getByRole('button', { name: 'להודעה האחרונה' })).toBeVisible();
+		await list(page).evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+		await expect(page.getByRole('button', { name: 'להודעה האחרונה' })).toBeHidden();
+		await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+		const height = await list(page).evaluate((element) => element.scrollHeight);
+		await expect.poll(() => list(page).evaluate((element) => element.scrollHeight)).toBeGreaterThan(height);
+		await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+	});
+});
+
+// A key as a Hebrew keyboard sends it: the place of the key, the Hebrew letter, and the letter it writes.
+async function typeHebrew(page: Page, key: string, code: string) {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, text: key, unmodifiedText: key, windowsVirtualKeyCode: code.charCodeAt(3) });
+	await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: code.charCodeAt(3) });
+	await cdp.detach();
+}
+
+const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+// An answer that writes for about two seconds, so a test can act while it writes.
+async function slowAnswer(page: Page, text = 'שאלה') {
+	await script(page, { reply: 'תשובה שנכתבת לאט, מילה אחרי מילה, עד הסוף.', chunk: 2, delayMs: 90 });
+	await send(page, text);
+	await expect(page.locator('.msg-ai.streaming')).toBeVisible();
+}
+
+async function answerEnds(page: Page) {
+	await expect(page.locator('.msg-ai.streaming')).toHaveCount(0, { timeout: 15_000 });
+	await page.waitForTimeout(200);
+}
+
+test.describe('The focus of the message box (8.3.7)', () => {
+	test('the box takes the focus when the chat opens, in a new conversation and in another one', async ({ page }) => {
+		await openApp(page, 'models', { live: loaded() });
+		const first = await seed(page, 'שיחה ראשונה', 'תשובה ראשונה');
+		await seed(page, 'שיחה שנייה', 'תשובה שנייה');
+		await page.locator('.rail [data-area="chat"]').click();
+		await expect(composer(page)).toBeFocused();
+		await page.locator(`[data-conv="${first}"]`).click();
+		await expect(page.locator('.msg-ai')).toContainText('תשובה ראשונה');
+		await expect(composer(page)).toBeFocused();
+		await page.getByRole('button', { name: /שיחה חדשה/ }).first().click();
+		await expect(page).toHaveURL(/#\/chat$/);
+		await expect(composer(page)).toBeFocused();
+		// Alt+1 opens the chat with the focus in the box; the other screens keep it on the rail.
+		await page.keyboard.press('Alt+2');
+		await expect(page.locator('.rail [data-area="models"]')).toBeFocused();
+		await page.keyboard.press('Alt+1');
+		await expect(composer(page)).toBeFocused();
+	});
+
+	test('a send by the button and a stop give the focus back to the box', async ({ page }) => {
+		await openChat(page);
+		await composer(page).fill('שאלה ראשונה');
+		await sendButton(page).click();
+		await expect(composer(page)).toBeFocused();
+		await expect(answers(page)).toContainText('שלום!');
+		await script(page, { reply: 'תשובה ארוכה שנכתבת לאט מאוד, מילה אחרי מילה.', chunk: 2, delayMs: 150 });
+		await send(page, 'שאלה שנייה');
+		await expect(composer(page)).toBeFocused();
+		await expect(sendButton(page)).toHaveAccessibleName('עצירה');
+		await sendButton(page).click();
+		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(composer(page)).toBeFocused();
+	});
+
+	test('the end of an answer gives the focus back to the box', async ({ page }) => {
+		await openChat(page);
+		await slowAnswer(page);
+		await blur(page);
+		await expect(composer(page)).not.toBeFocused();
+		await answerEnds(page);
+		await expect(composer(page)).toBeFocused();
+	});
+
+	test('a menu or a panel of the chat gives the focus to the box when it closes', async ({ page }) => {
+		await openChat(page, { level: 'advanced' });
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('שלום!');
+		// Attach: closed with Esc.
+		await page.getByRole('button', { name: 'צירוף לשיחה' }).click();
+		await expect(page.getByRole('menu')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('menu')).toBeHidden();
+		await expect(composer(page)).toBeFocused();
+		// The thinking depth: a choice.
+		await page.locator('.composer .chip').first().click();
+		await page.getByRole('menuitem', { name: /^גבוה/ }).click();
+		await expect(composer(page)).toBeFocused();
+		// The tools: closed with Esc.
+		await page.locator('.composer').getByRole('button', { name: /^כלים:/ }).click();
+		await expect(page.getByRole('dialog', { name: 'הכלים שהמודל מקבל' })).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(composer(page)).toBeFocused();
+		// The actions of the conversation: closed with Esc.
+		await page.locator('.chat-head').getByRole('button', { name: 'פעולות על השיחה' }).click();
+		await page.keyboard.press('Escape');
+		await expect(composer(page)).toBeFocused();
+		// A model was chosen.
+		await page.locator('.chat-head .model-chip').click();
+		await page.getByRole('dialog', { name: 'בחירת מודל לשיחה' }).locator('[data-model="gemma-3-12b"]').click();
+		await expect(page.locator('.chat-head .model-chip')).toContainText('Gemma 3 12B');
+		await expect(composer(page)).toBeFocused();
+		// The settings of the conversation: closed with their button.
+		const toggle = page.locator('.chat-head [data-toggle="inspector"]');
+		if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
+		await toggle.click();
+		await expect(composer(page)).toBeFocused();
+	});
+
+	test('a new name from the menu keeps the focus in its field', async ({ page }) => {
+		await openChat(page);
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('שלום!');
+		await page.locator('.chat-head').getByRole('button', { name: 'פעולות על השיחה' }).click();
+		await page.getByRole('menuitem', { name: 'שינוי שם' }).click();
+		const name = page.getByRole('textbox', { name: 'שם חדש לשיחה' });
+		await expect(name).toBeFocused();
+		await page.waitForTimeout(500);
+		await expect(name).toBeFocused();
+	});
+
+	test('a press on an empty part of the conversation puts the focus in the box, and a press on text does not', async ({ page }) => {
+		await openChat(page);
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('שלום!');
+		await blur(page);
+		await answers(page).locator('p').first().click();
+		await expect(composer(page)).not.toBeFocused();
+		// The empty side of the column of messages, beside the bubble of the question.
+		const column = (await page.locator('.msgs-inner').boundingBox())!;
+		const bubble = (await page.locator('.msg-user .bubble').first().boundingBox())!;
+		const side = bubble.x > column.x + column.width / 2 ? column.x + 20 : column.x + column.width - 20;
+		expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.matches('[data-message], .msgs-inner, .msgs'), [side, bubble.y + bubble.height / 2] as const)).toBe(true);
+		await page.mouse.click(side, bubble.y + bubble.height / 2);
+		await expect(composer(page)).toBeFocused();
+	});
+
+	test('the focus does not move while text is selected', async ({ page }) => {
+		await openChat(page);
+		await slowAnswer(page, 'שאלה שאפשר לסמן אותה');
+		await page.locator('.msg-user .bubble').first().click({ clickCount: 3 });
+		const selected = () => page.evaluate(() => getSelection()?.toString() ?? '');
+		await expect.poll(selected).toContain('שאלה שאפשר לסמן אותה');
+		await answerEnds(page);
+		await expect(composer(page)).not.toBeFocused();
+		expect(await selected()).toContain('שאלה שאפשר לסמן אותה');
+	});
+
+	test('the focus does not move from another field', async ({ page }) => {
+		await openChat(page);
+		await slowAnswer(page);
+		const search = page.getByRole('searchbox', { name: 'חיפוש בשיחות' }).or(page.getByRole('textbox', { name: 'חיפוש בשיחות' }));
+		await search.click();
+		await search.pressSequentially('abc');
+		await answerEnds(page);
+		await expect(search).toBeFocused();
+		await expect(search).toHaveValue('abc');
+	});
+
+	test('the focus does not move while a dialog is open', async ({ page }) => {
+		await openChat(page);
+		await slowAnswer(page);
+		await page.keyboard.press('Control+k');
+		const palette = page.getByRole('dialog');
+		await expect(palette).toBeVisible();
+		await answerEnds(page);
+		await expect(palette).toBeVisible();
+		await expect(composer(page)).not.toBeFocused();
+		await expect(palette.locator('input').first()).toBeFocused();
+	});
+
+	test('a letter typed out of every field goes to the box, also from a Hebrew keyboard, and shortcuts stay shortcuts', async ({ page }) => {
+		await openChat(page);
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('שלום!');
+		await composer(page).fill('טיוטה ');
+		await blur(page);
+		await typeHebrew(page, 'ש', 'KeyA');
+		await expect(composer(page)).toBeFocused();
+		await expect(composer(page)).toHaveValue('טיוטה ש');
+		// From a button of the conversation too.
+		await page.locator('.chat-head [data-toggle="list"]').focus();
+		await typeHebrew(page, 'ל', 'KeyK');
+		await expect(composer(page)).toHaveValue('טיוטה של');
+		// A shortcut opens its window and writes nothing.
+		await blur(page);
+		await page.keyboard.press('Control+k');
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(composer(page)).toHaveValue('טיוטה של');
+		// A letter in another field stays there.
+		const search = page.getByRole('searchbox', { name: 'חיפוש בשיחות' }).or(page.getByRole('textbox', { name: 'חיפוש בשיחות' }));
+		await search.click();
+		await typeHebrew(page, 'ב', 'KeyC');
+		await expect(search).toHaveValue('ב');
+		await expect(composer(page)).toHaveValue('טיוטה של');
+	});
+
+	test('one press anywhere in the box, its edges too, puts the focus in it', async ({ page }) => {
+		await openChat(page);
+		const box = (await page.locator('.composer').boundingBox())!;
+		const field = (await composer(page).boundingBox())!;
+		// Nothing covers the field: the press at its middle reaches it.
+		expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.matches('textarea[data-composer]'), [field.x + field.width / 2, field.y + field.height / 2] as const)).toBe(true);
+		for (const [x, y] of [[box.x + 5, box.y + 5], [box.x + box.width - 5, box.y + box.height - 4], [box.x + box.width / 2, box.y + box.height - 20]] as const) {
+			await blur(page);
+			await page.mouse.click(x, y);
+			await expect(composer(page)).toBeFocused();
+		}
+	});
+});
+
+// The middle of a part, and whether a press there reaches it (nothing lies over it).
+async function reachable(page: Page, selector: string) {
+	return page.locator(selector).first().evaluate((element) => {
+		const box = element.getBoundingClientRect();
+		const x = box.left + box.width / 2;
+		const y = box.top + box.height / 2;
+		const inside = x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight;
+		const hit = document.elementFromPoint(x, y);
+		return inside && hit !== null && (hit === element || element.contains(hit));
+	});
+}
+
+test.describe('The list and the settings over the conversation (8.3.4)', () => {
+	for (const scale of [1, 2]) {
+		test(`at 640 x 360 points${scale === 2 ? ' (200% zoom)' : ''}: a close button, a press beside the panel and Esc close it, and its button stays in reach`, async ({ browser }) => {
+			const context = await browser.newContext({ viewport: { width: 640, height: 360 }, deviceScaleFactor: scale, locale: 'he-IL', reducedMotion: 'reduce' });
+			const page = await context.newPage();
+			await openChat(page);
+			const id = await seed(page, 'שיחה', 'תשובה');
+			await page.goto(`/next/#/chat/${id}`);
+			await expect(answers(page)).toContainText('תשובה');
+			const chat = page.locator('[data-chat]');
+			const listToggle = '.chat-head [data-toggle="list"]';
+			const settingsToggle = '.chat-head [data-toggle="inspector"]';
+
+			// The list: its button closes it again, and nothing covers that button.
+			await page.locator(listToggle).click();
+			await expect(chat).not.toHaveClass(/list-closed/);
+			expect(await reachable(page, listToggle)).toBe(true);
+			expect(await reachable(page, '.conv-list .list-close')).toBe(true);
+			expect(await axe(page)).toEqual([]);
+			await page.locator(listToggle).click();
+			await expect(chat).toHaveClass(/list-closed/);
+			// The close button of the list.
+			await page.locator(listToggle).click();
+			await page.locator('.conv-list').getByRole('button', { name: 'סגירת רשימת השיחות' }).click();
+			await expect(chat).toHaveClass(/list-closed/);
+			await expect(page.locator(listToggle)).toBeFocused();
+			// A press beside the list.
+			await page.locator(listToggle).click();
+			const dim = (await page.locator('.cover-dim').boundingBox())!;
+			const list = (await page.locator('.conv-list').boundingBox())!;
+			const beside = list.x > dim.x + dim.width / 2 ? dim.x + 20 : dim.x + dim.width - 20;
+			await page.mouse.click(beside, dim.y + dim.height / 2);
+			await expect(chat).toHaveClass(/list-closed/);
+			await expect(composer(page)).toBeFocused();
+			// Esc.
+			await page.locator(listToggle).click();
+			await page.locator('.conv-list').getByRole('button').first().focus();
+			await page.keyboard.press('Escape');
+			await expect(chat).toHaveClass(/list-closed/);
+
+			// The settings of the conversation, the same way.
+			await page.locator(settingsToggle).click();
+			await expect(chat).not.toHaveClass(/insp-closed/);
+			expect(await reachable(page, settingsToggle)).toBe(true);
+			expect(await reachable(page, '.inspector .insp-head button')).toBe(true);
+			expect(await axe(page)).toEqual([]);
+			// The close button stays in sight when the settings scroll.
+			await page.locator('.inspector').evaluate((panel) => panel.scrollTo({ top: panel.scrollHeight }));
+			expect(await reachable(page, '.inspector .insp-head button')).toBe(true);
+			await page.locator('.inspector').getByRole('button', { name: 'סגירת הלוח' }).click();
+			await expect(chat).toHaveClass(/insp-closed/);
+			await expect(composer(page)).toBeFocused();
+			await page.locator(settingsToggle).click();
+			const dim2 = (await page.locator('.cover-dim').boundingBox())!;
+			const panel = (await page.locator('.inspector').boundingBox())!;
+			const beside2 = panel.x > dim2.x + dim2.width / 2 ? dim2.x + 20 : dim2.x + dim2.width - 20;
+			await page.mouse.click(beside2, dim2.y + dim2.height / 2);
+			await expect(chat).toHaveClass(/insp-closed/);
+			await page.locator(settingsToggle).click();
+			await page.locator(settingsToggle).click();
+			await expect(chat).toHaveClass(/insp-closed/);
+			await page.locator(settingsToggle).click();
+			await page.locator('.inspector').getByRole('button').first().focus();
+			await page.keyboard.press('Escape');
+			await expect(chat).toHaveClass(/insp-closed/);
+			await context.close();
+		});
+	}
+});
+
+// A code block of many lines, written slowly.
+const CODE = '```python\n' + Array.from({ length: 70 }, (_, index) => `print("line ${index + 1}")`).join('\n') + '\n```\n\nסוף.';
+
+test.describe('Code blocks and the thinking (8.3.5)', () => {
+	test('a long code block has its full height by default, and a button collapses it and gives it back', async ({ page }) => {
+		await openChat(page);
+		const id = await seed(page, 'קוד', CODE);
+		await page.goto(`/next/#/chat/${id}`);
+		const block = page.locator('.msg-ai .codeblock');
+		await expect(block).toHaveAttribute('data-folded', 'false');
+		const pre = block.locator('pre');
+		expect(await pre.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+		const fold = block.getByRole('button', { name: 'כיווץ' });
+		await expect(fold).toHaveAttribute('aria-expanded', 'true');
+		await fold.click();
+		await expect(block).toHaveAttribute('data-folded', 'true');
+		expect(await pre.evaluate((element) => element.clientHeight)).toBeLessThanOrEqual(480);
+		const unfold = block.getByRole('button', { name: 'גובה מלא' });
+		await expect(unfold).toHaveAttribute('aria-expanded', 'false');
+		expect(await axe(page)).toEqual([]);
+		await unfold.click();
+		await expect(block).toHaveAttribute('data-folded', 'false');
+		// A short block has nothing to collapse.
+		const short = await seed(page, 'קצר', '```js\nlet a = 1;\n```');
+		await page.goto(`/next/#/chat/${short}`);
+		await expect(page.locator('.msg-ai .codeblock [data-fold]')).toBeHidden();
+	});
+
+	test('with full height off, a block written now follows its end, stops when scrolled up and never jumps to its top', async ({ page }) => {
+		await openApp(page, 'settings/chat', { level: 'advanced', live: loaded() });
+		const toggle = page.getByRole('switch', { name: 'גובה מלא לקוד, לחשיבה ולקריאות כלים' });
+		await expect(toggle).toBeChecked();
+		await toggle.uncheck();
+		await expect(toggle).not.toBeChecked();
+		await page.goto('/next/#/chat');
+		await expect(composer(page)).toBeVisible();
+		await script(page, { reply: CODE, chunk: 8, delayMs: 30 });
+		await send(page, 'כתוב קוד ארוך');
+		const block = page.locator('.msg-ai .codeblock').first();
+		await expect(block).toHaveAttribute('data-folded', 'true');
+		// The block is drawn again with every word: each look reads the block on the screen at that moment.
+		const look = () =>
+			page.evaluate(() => {
+				const pre = document.querySelector<HTMLElement>('.msg-ai .codeblock pre');
+				const box = pre?.getBoundingClientRect();
+				return { top: pre?.scrollTop ?? -1, room: pre ? pre.scrollHeight - pre.clientHeight : 0, fromEnd: pre ? pre.scrollHeight - pre.scrollTop - pre.clientHeight : -1, x: (box?.left ?? 0) + (box?.width ?? 0) / 2, y: (box?.top ?? 0) + (box?.height ?? 0) / 2 };
+			});
+		// The block follows its end while it grows.
+		await expect.poll(async () => (await look()).room).toBeGreaterThan(200);
+		await expect.poll(async () => (await look()).fromEnd).toBeLessThan(4);
+		// A wheel up stops the follow, and the block keeps the place the reader chose while it is drawn again.
+		const start = await look();
+		await page.mouse.move(start.x, start.y);
+		await page.mouse.wheel(0, -120);
+		await page.waitForTimeout(150);
+		const tops: number[] = [];
+		const ends: number[] = [];
+		for (let index = 0; index < 8; index += 1) {
+			const now = await look();
+			tops.push(now.top);
+			ends.push(now.fromEnd);
+			await page.waitForTimeout(60);
+		}
+		expect(Math.min(...tops)).toBeGreaterThan(0);
+		expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
+		// The code goes on below the place of the reader.
+		expect(Math.max(...ends)).toBeGreaterThan(Math.min(...ends));
+		await expect(page.locator('.msg-ai.streaming')).toHaveCount(0, { timeout: 20_000 });
+	});
+
+	test('the thinking has no scroll of its own: it grows with its text', async ({ page }) => {
+		await openChat(page);
+		const long = Array.from({ length: 60 }, (_, index) => `שלב ${index + 1} של המחשבה.`).join('\n\n');
+		await script(page, { reasoning: long, reply: 'תשובה.', chunk: 40, delayMs: 5 });
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('תשובה.');
+		await answers(page).locator('.think').click();
+		const body = answers(page).locator('.think-body');
+		await expect(body).toContainText('שלב 60');
+		const sizes = await body.evaluate((element) => ({ scroll: element.scrollHeight, client: element.clientHeight, overflow: getComputedStyle(element).overflowY, tab: element.getAttribute('tabindex') }));
+		expect(sizes.scroll - sizes.client).toBeLessThanOrEqual(1);
+		expect(sizes.overflow).toBe('visible');
+		expect(sizes.tab).toBeNull();
+	});
+});
+
+test.describe('The experts and the drive only for a model made of experts (8.3.14)', () => {
+	const timings = { predicted_n: 40, predicted_ms: 4000, predicted_per_second: 10, prompt_n: 20, prompt_ms: 300, cache_n: 0, drive_bytes: 64 * 1024 ** 2, expert_hit_rate: 0.75 };
+
+	test('an answer of a MoE model shows them, an answer of a dense model does not, and the settings follow the model', async ({ page }) => {
+		await openChat(page, { level: 'developer' });
+		const moe = await seed(page, 'MoE', 'תשובה של מודל מומחים.', 'qwen3-30b-a3b', { timings });
+		const dense = await seed(page, 'צפוף', 'תשובה של מודל צפוף.', 'gemma-3-12b', { timings });
+		const card = page.locator('.msg-ai .engine-card');
+		const settingsOpen = async () => {
+			const toggle = page.locator('.chat-head [data-toggle="inspector"]');
+			if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
+		};
+
+		await page.goto(`/next/#/chat/${moe}`);
+		await expect(card).toContainText('10');
+		await expect(card).toContainText('מהכונן');
+		await expect(card).toContainText('75% מומחים בזיכרון');
+		await settingsOpen();
+		await expect(page.locator('.inspector')).toContainText('מומחים בזיכרון');
+		await expect(page.locator('.inspector')).toContainText('קריאה מהכונן');
+
+		await page.goto(`/next/#/chat/${dense}`);
+		await expect(page.locator('.chat-head .model-chip')).toContainText('Gemma 3 12B');
+		await expect(card).toContainText('10');
+		await expect(card).not.toContainText('מהכונן');
+		await expect(card).not.toContainText('מומחים בזיכרון');
+		await settingsOpen();
+		await expect(page.locator('.inspector')).not.toContainText('מומחים בזיכרון');
+		await expect(page.locator('.inspector')).not.toContainText('קריאה מהכונן');
+		await expect(page.locator('.inspector')).toContainText('הקשר');
+		expect(await axe(page)).toEqual([]);
+	});
+});
+
+test.describe('the model picker with a long library (8.3.10)', () => {
+	// 40 models, as a developer with a full drive has: the first ones are loaded, favorite or off.
+	function library() {
+		const families = ['Qwen3', 'Gemma 3', 'Llama 3.1', 'Mistral', 'Phi 4', 'DeepSeek R1', 'Granite', 'SmolLM'];
+		const models = Array.from({ length: 40 }, (_, index) => {
+			const family = families[index % families.length] ?? 'Qwen3';
+			const size = 1 + index;
+			return { id: `m${index}`, display_name: `${family} ${size}B`, path: `C:/Models/${family.replace(/ /g, '-')}-${size}B-Q4_K_M.gguf`, size_bytes: size * 0.6 * GB, favorite: index % 7 === 0, available: true, missing: false, draft_only: false, metadata: {} };
+		});
+		models.push({ id: 'qwen3-30b-a3b', display_name: 'Qwen3 30B A3B', path: 'C:/Models/Qwen3-30B-A3B-Q4_K_M.gguf', size_bytes: 18.6 * GB, favorite: true, available: true, missing: false, draft_only: false, metadata: {} });
+		return { models, revision: 1, catalog_revision: 1 };
+	}
+	const picker = (page: Page) => page.getByRole('dialog', { name: 'בחירת מודל לשיחה' });
+
+	async function openPicker(page: Page) {
+		await openChat(page, { live: { ...loaded(), library: library() } });
+		await page.locator('.chat-head .model-chip').click();
+		await expect(picker(page)).toBeVisible();
+	}
+
+	test('the list scrolls inside the window, and the panel stays in it, also at 640x360', async ({ page }) => {
+		for (const size of [{ width: 1280, height: 800 }, { width: 640, height: 360 }]) {
+			await page.setViewportSize(size);
+			await openPicker(page);
+			const list = picker(page).locator('.list');
+			const box = await picker(page).boundingBox();
+			expect(box).not.toBeNull();
+			expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(size.height);
+			expect(box?.y ?? -1).toBeGreaterThanOrEqual(0);
+			expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+			// The last model can be reached with the wheel.
+			await list.hover();
+			await page.mouse.wheel(0, 5000);
+			await expect(picker(page).locator('[data-model]').last()).toBeInViewport();
+			await page.keyboard.press('Escape');
+		}
+	});
+
+	test('the search field gets the focus, and finds by any part of the name', async ({ page }) => {
+		await openPicker(page);
+		const search = picker(page).getByRole('searchbox', { name: 'חיפוש מודל' });
+		await expect(search).toBeFocused();
+		await expect(picker(page).locator('[data-model]')).toHaveCount(41);
+		await page.keyboard.type('gemma 18');
+		await expect(picker(page).locator('[data-model]')).toHaveText([/Gemma 3 18B/]);
+		await expect(picker(page).getByRole('status')).toHaveText('נמצא מודל אחד');
+		await search.fill('gemma');
+		await expect(picker(page).locator('[data-model]')).toHaveCount(5);
+		await expect(picker(page).getByRole('status')).toHaveText('נמצאו 5 מודלים');
+		// The file name counts too.
+		await search.fill('Q4_K_M');
+		await expect(picker(page).locator('[data-model]')).toHaveCount(41);
+		await search.fill('אין כזה');
+		await expect(picker(page)).toContainText('אין מודל בשם הזה.');
+		await search.fill('mistral 4b');
+		await expect(picker(page).locator('[data-model]')).toHaveText([/Mistral 4B/]);
+		expect(await axe(page)).toEqual([]);
+		// Enter chooses the first model found.
+		await search.press('Enter');
+		await expect(picker(page)).toBeHidden();
+		await expect(page.locator('.chat-head .model-chip')).toContainText('Mistral 4B');
+		// A new opening starts with an empty search.
+		await page.locator('.chat-head .model-chip').click();
+		await expect(picker(page).getByRole('searchbox')).toHaveValue('');
+	});
+
+	test('the arrows move between the models, and the focused one is in view', async ({ page }) => {
+		await openPicker(page);
+		await page.keyboard.press('ArrowDown');
+		const first = picker(page).locator('[data-model]').first();
+		await expect(first).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		await expect(picker(page).locator('[data-model]').nth(1)).toBeFocused();
+		await page.keyboard.press('End');
+		const last = picker(page).locator('[data-model]').last();
+		await expect(last).toBeFocused();
+		await expect(last).toBeInViewport();
+		await page.keyboard.press('Home');
+		await expect(first).toBeFocused();
+		await expect(first).toBeInViewport();
+		await page.keyboard.press('ArrowUp');
+		await expect(picker(page).getByRole('searchbox')).toBeFocused();
+		for (let index = 0; index < 30; index += 1) await page.keyboard.press('ArrowDown');
+		const focused = picker(page).locator('[data-model]:focus');
+		await expect(focused).toBeInViewport();
+		const id = await focused.getAttribute('data-model');
+		await page.keyboard.press('Enter');
+		await expect(picker(page)).toBeHidden();
+		const name = library().models.find((model) => model.id === id)?.display_name ?? '';
+		await expect(page.locator('.chat-head .model-chip')).toContainText(name);
+	});
+
+	test('a short library has no search, and the focus starts on the model of the conversation', async ({ page }) => {
+		await openChat(page);
+		await page.locator('.chat-head .model-chip').click();
+		await expect(picker(page).getByRole('searchbox')).toHaveCount(0);
+		await expect(picker(page).locator('[aria-pressed="true"]')).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		await expect(picker(page).locator('[data-model="gemma-3-12b"]')).toBeFocused();
+	});
+});
+
+test.describe('the parameters of the conversation (8.3.11)', () => {
+	const inspector = (page: Page) => page.locator('.inspector');
+	const lastBody = async (page: Page) => ((await (await page.request.get('/api/test/chat')).json()) as { requests: { body: Record<string, unknown> }[] }).requests.at(-1)?.body ?? {};
+
+	async function openInspector(page: Page) {
+		const toggle = page.locator('.chat-head [data-toggle="inspector"]');
+		if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
+		await expect(inspector(page)).toBeVisible();
+	}
+
+	test('every parameter has its name in Hebrew and English, and an empty one shows the default of the model', async ({ page }) => {
+		await openChat(page, { level: 'developer' });
+		await openInspector(page);
+		await expect(inspector(page).getByRole('slider', { name: 'טמפרטורה (Temperature)' })).toHaveAttribute('aria-valuetext', '0.7 (ברירת המחדל של המודל)');
+		await expect(inspector(page).getByRole('slider', { name: 'דגימת גרעין (Top P)' })).toHaveAttribute('aria-valuetext', '0.8 (ברירת המחדל של המודל)');
+		for (const [name, value] of [['K העליונים (Top K)', '20'], ['הסתברות מינימלית (Min P)', '0'], ['עונש חזרה (Repeat Penalty)', '1'], ['עונש נוכחות (Presence Penalty)', '1.5'], ['עונש תדירות (Frequency Penalty)', '0'], ['זרע אקראיות (Seed)', 'ללא']] as const) {
+			const field = inspector(page).getByRole('textbox', { name, exact: true });
+			await expect(field).toHaveValue('');
+			await expect(field).toHaveAttribute('placeholder', value);
+		}
+		await expect(inspector(page)).toContainText('אורך הקשר (Context Length)');
+		await expect(inspector(page)).toContainText('וזה טוען את המודל מחדש');
+		await expect(inspector(page).getByRole('textbox', { name: 'מחרוזות עצירה (Stop Strings)' })).toBeVisible();
+		await expect(inspector(page).getByRole('textbox', { name: 'פלט מובנה (JSON Schema)' })).toBeVisible();
+		expect(await axe(page)).toEqual([]);
+		// A slider that was moved shows its own value.
+		const temperature = inspector(page).getByRole('slider', { name: 'טמפרטורה (Temperature)' });
+		await temperature.focus();
+		await page.keyboard.press('ArrowRight');
+		await expect(temperature).not.toHaveAttribute('aria-valuetext', /ברירת המחדל/);
+	});
+
+	test('the values go to the engine, and a bad schema is not saved', async ({ page }) => {
+		await openChat(page, { level: 'developer' });
+		await openInspector(page);
+		await inspector(page).getByRole('textbox', { name: 'K העליונים (Top K)', exact: true }).fill('33');
+		await inspector(page).getByRole('textbox', { name: 'זרע אקראיות (Seed)', exact: true }).fill('42');
+		await inspector(page).getByRole('textbox', { name: 'עונש נוכחות (Presence Penalty)', exact: true }).fill('0.4');
+		await inspector(page).getByRole('textbox', { name: 'עונש נוכחות (Presence Penalty)', exact: true }).press('Enter');
+		await inspector(page).getByRole('textbox', { name: 'מחרוזות עצירה (Stop Strings)' }).fill('END\n###');
+		const schema = inspector(page).getByRole('textbox', { name: 'פלט מובנה (JSON Schema)' });
+		await schema.fill('{not json');
+		await schema.blur();
+		await expect(inspector(page).getByRole('alert')).toHaveText('זה לא אובייקט JSON תקין, ולכן הוא לא נשמר.');
+		await expect(schema).toHaveAttribute('aria-invalid', 'true');
+		await schema.fill('{"type": "object"}');
+		await schema.blur();
+		await expect(inspector(page).getByRole('alert')).toHaveCount(0);
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('שלום!');
+		expect(await lastBody(page)).toMatchObject({ top_k: 33, seed: 42, presence_penalty: 0.4, stop: ['END', '###'], json_schema: { type: 'object' } });
+		// "Default" removes them all.
+		await inspector(page).getByRole('button', { name: 'ברירת מחדל' }).click();
+		await expect(inspector(page).getByRole('textbox', { name: 'זרע אקראיות (Seed)', exact: true })).toHaveValue('');
+		await expect(inspector(page).getByRole('textbox', { name: 'מחרוזות עצירה (Stop Strings)' })).toHaveValue('');
+	});
+
+	test('"advanced" shows the numbers, and the JSON schema is for developers only', async ({ page }) => {
+		await openChat(page, { level: 'advanced' });
+		await openInspector(page);
+		await expect(inspector(page).getByRole('textbox', { name: 'K העליונים (Top K)', exact: true })).toBeVisible();
+		await expect(inspector(page).getByRole('textbox', { name: 'פלט מובנה (JSON Schema)' })).toHaveCount(0);
+	});
+
+	test('Settings > Chat has Top K and Min P on rows of their own, and a seed and stop strings', async ({ page }) => {
+		await openApp(page, 'settings/chat', { level: 'advanced', live: loaded() });
+		const panel = page.locator('[data-panel="chat"]');
+		const topK = panel.getByRole('textbox', { name: 'K העליונים (Top K)', exact: true });
+		const minP = panel.getByRole('textbox', { name: 'הסתברות מינימלית (Min P)', exact: true });
+		await expect(topK).toBeVisible();
+		await expect(minP).toBeVisible();
+		const rowOf = (field: typeof topK) => field.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " srow ")][1]');
+		expect(await rowOf(topK).evaluate((row, other) => row !== other, await rowOf(minP).elementHandle())).toBe(true);
+		await expect(panel.getByRole('textbox', { name: 'זרע אקראיות (Seed)', exact: true })).toBeVisible();
+		await expect(panel.getByRole('textbox', { name: 'מחרוזות עצירה (Stop Strings)' })).toBeVisible();
+		expect(await axe(page)).toEqual([]);
+	});
+});
+
+test.describe('the send and stop buttons (8.3.6)', () => {
+	// The contrast of two colors, as WCAG counts it.
+	function contrast(one: number[], two: number[]): number {
+		const light = (rgb: number[]) => {
+			const [r = 0, g = 0, b = 0] = rgb.map((value) => {
+				const c = value / 255;
+				return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+			});
+			return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+		};
+		const [high, low] = [light(one), light(two)].sort((a, b) => b - a);
+		return ((high ?? 0) + 0.05) / ((low ?? 0) + 0.05);
+	}
+
+	for (const theme of ['light', 'dark'] as const) {
+		test(`the icon is about half of the button, clear and with a focus ring, in the ${theme} theme`, async ({ page }) => {
+			await openChat(page, { theme });
+			await script(page, { delayMs: 120, reply: 'תשובה ארוכה שנכתבת לאט, כדי לראות את כפתור העצירה.' });
+			for (const state of ['send', 'stop'] as const) {
+				if (state === 'stop') {
+					await send(page, 'שאלה');
+					await expect(sendButton(page)).toHaveAccessibleName('עצירה');
+				}
+				const look = await sendButton(page).evaluate((button) => {
+					const icon = button.querySelector('svg')?.getBoundingClientRect();
+					const style = getComputedStyle(button);
+					const rgb = (value: string) => (value.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number);
+					return { button: button.getBoundingClientRect().width, icon: icon?.width ?? 0, color: rgb(style.color), background: rgb(style.backgroundColor) };
+				});
+				expect(look.icon).toBeGreaterThanOrEqual(20);
+				expect(look.icon / look.button).toBeGreaterThan(0.5);
+				// Graphics need 3:1 (WCAG 1.4.11).
+				expect(contrast(look.color, look.background)).toBeGreaterThanOrEqual(3);
+			}
+			await expect(sendButton(page)).toHaveAccessibleName('שליחה', { timeout: 15_000 });
+			// The ring of the keyboard focus shows around the button: Tab moves to it from the message box.
+			await composer(page).fill('x');
+			await composer(page).focus();
+			for (let index = 0; index < 12 && !(await sendButton(page).evaluate((button) => button === document.activeElement)); index += 1) await page.keyboard.press('Tab');
+			const ring = await sendButton(page).evaluate((button) => {
+				const style = getComputedStyle(button);
+				return { focused: button.matches(':focus-visible'), outline: style.outlineStyle !== 'none' ? parseFloat(style.outlineWidth) || 0 : 0, shadow: style.boxShadow };
+			});
+			expect(ring.focused).toBe(true);
+			expect(ring.outline >= 2 || ring.shadow !== 'none').toBe(true);
+		});
+	}
+});

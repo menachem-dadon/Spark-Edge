@@ -82,7 +82,7 @@ test.describe('writing and answers', () => {
 		await openChat(page);
 		await script(page, { delayMs: 120, reply: 'תשובה ארוכה מאוד שנכתבת לאט לאט, מילה אחרי מילה, עד שעוצרים אותה.' });
 		await send(page, 'כתוב משהו ארוך');
-		await expect(page.locator('.msg-ai .caret')).toBeVisible();
+		await expect(page.locator('.msg-ai.streaming')).toBeVisible();
 		await expect(page.locator('.gen-status')).toContainText('כותב');
 		await expect(sendButton(page)).toHaveAccessibleName('עצירה');
 		await sendButton(page).click();
@@ -99,7 +99,7 @@ test.describe('writing and answers', () => {
 		await openChat(page);
 		await script(page, { delayMs: 150 });
 		await send(page, 'שאלה');
-		await expect(page.locator('.msg-ai .caret')).toBeVisible();
+		await expect(page.locator('.msg-ai.streaming')).toBeVisible();
 		await composer(page).press('Escape');
 		await expect(answers(page).locator('.engine-card')).toContainText('נעצר');
 	});
@@ -192,10 +192,10 @@ test.describe('writing and answers', () => {
 		await openChat(page);
 		await script(page, { delayMs: 90, reply: 'תשובה שממשיכה להיכתב גם כשהחלון נטען מחדש, עד הסוף.' });
 		await send(page, 'שאלה');
-		await expect(page.locator('.msg-ai .caret')).toBeVisible();
+		await expect(page.locator('.msg-ai.streaming')).toBeVisible();
 		await page.reload();
 		await expect(answers(page)).toContainText('תשובה שממשיכה להיכתב גם כשהחלון נטען מחדש, עד הסוף.', { timeout: 20_000 });
-		await expect(answers(page).locator('.caret')).toHaveCount(0);
+		await expect(page.locator('.msg-ai.streaming')).toHaveCount(0);
 		await expect(answers(page).locator('.engine-card')).toContainText('12.5 טוקנים/שנ׳');
 	});
 
@@ -203,7 +203,7 @@ test.describe('writing and answers', () => {
 		await openChat(page);
 		await script(page, { delayMs: 200, reply: 'תשובה שלא תגיע לסוף, כי המנוע הופעל מחדש באמצע.' });
 		await send(page, 'שאלה');
-		await expect(page.locator('.msg-ai .caret')).toBeVisible();
+		await expect(page.locator('.msg-ai.streaming')).toBeVisible();
 		await script(page, { forget: true });
 		await page.reload();
 		await expect(answers(page)).toContainText('נעצר');
@@ -254,7 +254,7 @@ test.describe('files and code', () => {
 		await expect(toast(page)).toContainText('הקובץ "empty.txt" ריק');
 	});
 
-	test('code blocks copy, HTML opens in a closed preview, and diagrams draw', async ({ page, context }) => {
+	test('code blocks copy, HTML shows as a page in a closed frame, and diagrams draw', async ({ page, context }) => {
 		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 		await openChat(page);
 		await script(page, { chunk: 40, reply: 'הנה דוגמה:\n\n```html\n<b>שלום</b>\n```\n\n```mermaid\ngraph TD\n  A[התחלה] --> B[סוף]\n```\n\nוסוף.' });
@@ -265,10 +265,13 @@ test.describe('files and code', () => {
 		await block.getByRole('button', { name: 'העתקה' }).click();
 		await expect(toast(page)).toContainText('הקוד הועתק.');
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('<b>שלום</b>');
-		await block.getByRole('button', { name: 'תצוגה מקדימה' }).click();
+		// The page shows in the message, in place of its code (wave UI-8.3).
+		await expect(block.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('b')).toHaveText('שלום');
+		await block.getByRole('button', { name: 'פתיחה בגדול' }).click();
 		const preview = page.getByRole('dialog', { name: 'תצוגה מקדימה' });
-		await expect(preview.locator('iframe')).toHaveAttribute('sandbox', '');
-		await expect(preview).toContainText('בלי סקריפטים');
+		await expect(preview.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+		await expect(preview).toContainText('אין לו גישה לתוכנה');
 		await preview.getByRole('button', { name: 'סגירה' }).click();
 		await expect(answers(page).locator('.mermaid-block svg')).toBeVisible();
 		await answers(page).getByRole('button', { name: 'הגדלת התרשים' }).click();

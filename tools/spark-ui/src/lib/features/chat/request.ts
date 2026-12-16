@@ -173,9 +173,14 @@ export async function buildRequest(path: readonly ChatMessage[], settings: ChatS
 	if (settings.max_tokens !== null) body.max_tokens = settings.max_tokens > 0 ? settings.max_tokens : -1;
 	if (settings.samplers.trim()) body.samplers = settings.samplers.split(';').map((item) => item.trim()).filter(Boolean);
 	if (settings.backend_sampling) body.backend_sampling = true;
+	if (settings.seed !== null) body.seed = settings.seed;
+	const stop = stopStrings(settings.stop);
+	if (stop.length) body.stop = stop;
+	const schema = parseCustom(settings.json_schema);
+	if (schema) body.json_schema = schema;
 	const custom = parseCustom(settings.customJson);
 	// The engine refuses tools together with a fixed answer format, so a format the user asked for wins.
-	if (options.tools?.length && !(custom && ('grammar' in custom || 'json_schema' in custom || 'response_format' in custom))) {
+	if (options.tools?.length && !schema && !(custom && ('grammar' in custom || 'json_schema' in custom || 'response_format' in custom))) {
 		body.tools = options.tools;
 		if (options.answerNow) body.tool_choice = 'none';
 	}
@@ -188,6 +193,11 @@ export async function buildRequest(path: readonly ChatMessage[], settings: ChatS
 export async function buildPreEncode(path: readonly ChatMessage[], settings: ChatSettings, options: RequestOptions, read: FileReader): Promise<Record<string, unknown>> {
 	const full = await buildRequest(path, settings, options, read);
 	return { messages: full.messages, ...(full.tools ? { tools: full.tools } : {}), model: options.model, n_predict: 0, stream: false };
+}
+
+// The stop strings, one on each line. Spaces are kept: they can be part of a stop string.
+export function stopStrings(text: string): string[] {
+	return text.split('\n').map((line) => line.replace(/\r$/, '')).filter((line) => line.trim() !== '');
 }
 
 // The extra request fields, or null when the text is empty or not a JSON object.

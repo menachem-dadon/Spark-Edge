@@ -19,6 +19,20 @@ function opensMath(line: string): '$$' | '\\]' | null {
 	return null;
 }
 
+// The text ends inside a code fence that is not closed yet: its last code block is still being written.
+export function endsInFence(source: string): boolean {
+	let fence: string | null = null;
+	for (const line of source.split('\n')) {
+		if (fence) {
+			if (closesFence(line, fence)) fence = null;
+			continue;
+		}
+		const open = FENCE.exec(line);
+		if (open?.[1]) fence = open[1];
+	}
+	return fence !== null;
+}
+
 export function splitBlocks(source: string): string[] {
 	const blocks: string[] = [];
 	let current: string[] = [];

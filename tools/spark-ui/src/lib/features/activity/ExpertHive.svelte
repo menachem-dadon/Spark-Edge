@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import { expertCells } from '$lib/design-system/hive';
+	import { isMoe } from '$lib/features/models/model-info';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { expertCounts, limitOf } from './board';
@@ -28,6 +29,8 @@
 	const states = $derived(experts?.states ?? '');
 	const counts = $derived(expertCounts(states));
 	const used = $derived(library?.metadata?.expert_used_count ?? 0);
+	// A dense model has no experts: one sentence says so, in place of the hive (8.3.14).
+	const dense = $derived(library !== undefined && !isMoe(library));
 	const limit = $derived(limitOf(wait));
 	const waitPercent = $derived(Math.round((wait ?? 0) * 100));
 	const limitKey = { drive: 'activity.limitDrive', both: 'activity.limitBoth', compute: 'activity.limitCompute', none: 'activity.limitNone' } as const;
@@ -35,6 +38,10 @@
 
 <div class="card hive-card" data-card="hive">
 	<h3>{i18n.t('activity.hive')}{#if experts}<span class="badge">{i18n.t(metrics?.generating ? 'activity.layerNow' : 'activity.layerLast', { layer: experts.layer + 1 })}</span>{/if}</h3>
+	{#if dense}
+		<p class="text">{i18n.t('activity.hiveDense')}</p>
+		{#if model}<LinkButton class="to-model" iconEnd="next" onclick={() => void goto(`#/models/${encodeURIComponent(model)}`)}>{i18n.t('activity.toModel')}</LinkButton>{/if}
+	{:else}
 	<div class="experts">
 		<svg class="hive" viewBox={layout.viewBox} width="300" height="264" aria-hidden="true" focusable="false">
 			{#each layout.cells as cell, index (index)}<polygon class={['cell', states[index] === '1' && 'on', states[index] === '2' && 'read']} points={cell.points} />{/each}
@@ -60,6 +67,7 @@
 			{#if model}<LinkButton class="to-model" iconEnd="next" onclick={() => void goto(`#/models/${encodeURIComponent(model)}`)}>{i18n.t('activity.toModel')}</LinkButton>{/if}
 		</div>
 	</div>
+	{/if}
 </div>
 
 <style>

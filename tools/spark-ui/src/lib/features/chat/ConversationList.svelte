@@ -118,11 +118,21 @@
 	}
 
 	const soon = (key: MessageKey, wave: string) => toast.show(i18n.t('cmd.soonToast', { name: i18n.t(key), wave }));
+
+	// The list closes, and the focus goes back to the button that opens it.
+	function closeList() {
+		chat.listOpen = false;
+		document.querySelector<HTMLElement>('.chat-head [data-toggle="list"]')?.focus();
+	}
 </script>
 
 <aside class="conv-list" aria-label={i18n.t('chat.list')}>
 	<div class="conv-top">
-		<Button variant="primary" icon="plus" onclick={newChat}>{i18n.t('chat.new')}<kbd>{'Ctrl N'}</kbd></Button>
+		<div class="conv-new">
+			<Button variant="primary" icon="plus" onclick={newChat}>{i18n.t('chat.new')}<kbd>{'Ctrl N'}</kbd></Button>
+			<!-- Shows only while the list lies over the conversation (a narrow window or 200% zoom). -->
+			<IconButton icon="x" class="list-close" label={i18n.t('chat.listClose')} onclick={closeList} />
+		</div>
 		<TextField search placeholder={i18n.t('chat.search')} aria-label={i18n.t('chat.search')} bind:value={query} onkeydown={searchKey} />
 	</div>
 	<div class="conv-scroll">
@@ -187,6 +197,10 @@
 	.conv-list { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--border); }
 	.conv-top { padding: 14px 12px 6px; display: grid; gap: 8px; }
 	.conv-top :global(.btn-primary) { justify-content: flex-start; }
+	.conv-new { display: flex; align-items: center; gap: 6px; }
+	.conv-new :global(.btn-primary) { flex: 1; min-width: 0; }
+	.conv-new :global(.list-close) { display: none; flex: none; }
+	@media (max-width: 999px) { .conv-new :global(.list-close) { display: inline-grid; } }
 	.conv-top :global(.btn-primary kbd) { margin-inline-start: auto; background: transparent; color: inherit; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); }
 	.conv-scroll { flex: 1; overflow: auto; padding: 0 8px 16px; }
 	.conv-group { font-size: 12px; font-weight: 600; color: var(--text-2); padding: 14px 10px 4px; }

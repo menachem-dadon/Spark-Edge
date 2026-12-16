@@ -74,13 +74,13 @@ test.describe('tools in an answer', () => {
 		expect(after.servers[0]?.tools.find((tool) => tool.name === 'notify')?.permission).toBe('always');
 	});
 
-	test('a blocked tool and a source that this conversation turned off are not offered', async ({ page }) => {
+	test('a blocked tool and a source that was turned off are not offered', async ({ page }) => {
 		const blocked = { ...filesServer, tools: filesServer.tools.map((tool) => (tool.name === 'notify' ? { ...tool, permission: 'block' } : tool)) };
 		await open(page, 'chat', { servers: [blocked] });
 		const chip = page.getByRole('button', { name: /^כלים:/ });
 		await expect(chip).toHaveText('כלים: 7');
 		await chip.click();
-		const panel = page.getByRole('dialog', { name: 'כלים בשיחה הזו' });
+		const panel = page.getByRole('dialog', { name: 'הכלים שהמודל מקבל' });
 		await expect(panel).toContainText('filesystem');
 		await panel.getByRole('switch', { name: 'בדיקה של מצב המחשב' }).click();
 		await expect(chip).toHaveText('כלים: 6');
@@ -318,7 +318,7 @@ test.describe('the message box', () => {
 	});
 });
 
-test.describe('titles by the helper model', () => {
+test.describe('titles written by a model', () => {
 	const status = { running: true, server_ready: true, phase: 'ready', port: 8080, manager_port: 4179, revision: 1, pending: false, active_requests: 0, engine: 'cpu', last_error: '', configuration_warning: '' };
 
 	async function ask(page: Page, helper: string) {
@@ -336,9 +336,130 @@ test.describe('titles by the helper model', () => {
 		expect(JSON.stringify(title?.body.messages)).toContain('תכנן לי טיול של יומיים בצפון');
 	});
 
-	test('without a helper model the title stays the first line of the question', async ({ page }) => {
+	test('without a helper model the model of the conversation writes it, after the conversation and at low priority (8.3.12)', async ({ page }) => {
 		await ask(page, '');
+		await expect(page.locator('.conv[aria-current="true"]')).toContainText('מסלול בגליל');
+		const { requests } = await chatState(page);
+		const answer = requests.find((request) => !request.background);
+		const title = requests.find((request) => request.background);
+		expect(title?.body.model).toBe('qwen3-30b-a3b');
+		// The same messages and tools as the conversation, so the engine reads only the question after them.
+		const before = answer?.body.messages ?? [];
+		expect(title?.body.messages.slice(0, before.length)).toEqual(before);
+		expect(title?.body.messages.at(before.length)).toMatchObject({ role: 'assistant', content: 'הנה מסלול.' });
+		expect(String(title?.body.messages.at(-1)?.content)).toMatch(/^Write a short title/);
+		expect(title?.body.tools).toEqual(answer?.body.tools);
+		expect(title?.body).toMatchObject({ tool_choice: 'none', stream: false });
+	});
+
+	test('with "the first line" no model is asked for a title', async ({ page }) => {
+		await open(page, 'chat', { live: { ...loaded, status: { ...status, config: { background_model: '', models_max: 1, port: 8080 } } } });
+		await turns(page, { reply: 'הנה מסלול.' });
+		await send(page, 'תכנן לי טיול של יומיים בצפון');
+		await expect(answers(page)).toContainText('הנה מסלול.');
 		await expect(page.locator('.conv[aria-current="true"]')).toContainText('תכנן לי טיול');
 		expect((await chatState(page)).requests.filter((request) => request.background)).toHaveLength(0);
 	});
+});
+
+test.describe('one choice of tools, and a choice of its own for one conversation (8.3.8)', () => {
+	const prefs = async (page: Page) => ((await (await page.request.get('/api/ui-preferences')).json()) as { values: { tools?: { builtin?: Record<string, unknown> } } }).values.tools;
+	const conversation = async (page: Page, id: string) => (await chatState(page)).conversations.find((item) => item.id === id) as unknown as { settings: Record<string, unknown> } | undefined;
+
+	test('the switches of the tools button change the Tools screen, and a new conversation gets the same choice', async ({ page }) => {
+		await open(page, 'chat');
+		const chip = page.getByRole('button', { name: /^כלים:/ });
+		await expect(chip).toHaveText('כלים: 8');
+		await chip.click();
+		const panel = page.getByRole('dialog', { name: 'הכלים שהמודל מקבל' });
+		await expect(panel).toContainText('השינויים כאן חלים על כל השיחות, כמו במסך הכלים.');
+		await expect(panel.getByRole('switch', { name: 'רק בשיחה הזו' })).not.toBeChecked();
+		expect(await axe(page)).toEqual([]);
+		// A built-in tool: the choice of every conversation, kept by the manager.
+		await panel.getByRole('switch', { name: 'בדיקה של מצב המחשב' }).click();
+		await expect(chip).toHaveText('כלים: 7');
+		await expect.poll(async () => (await prefs(page))?.builtin?.computer).toBe(false);
+		// An MCP server: turned off on the manager, and its switch stays to turn it on again.
+		await panel.getByRole('switch', { name: 'filesystem' }).click();
+		await expect.poll(async () => (await toolState(page)).servers[0]?.enabled).toBe(false);
+		await expect(chip).toHaveText('כלים: 4');
+		await expect(panel.getByRole('switch', { name: 'filesystem' })).not.toBeChecked();
+		await panel.getByRole('switch', { name: 'filesystem' }).click();
+		await expect.poll(async () => (await toolState(page)).servers[0]?.enabled).toBe(true);
+		await expect(chip).toHaveText('כלים: 7');
+		await page.keyboard.press('Escape');
+		// The Tools screen shows the same choice.
+		await page.locator('.rail [data-area="tools"]').click();
+		await expect(page.getByRole('switch', { name: 'מצב המחשב והמנוע' })).not.toBeChecked();
+		// A new conversation gets it too, with no dot.
+		await page.keyboard.press('Control+n');
+		await expect(chip).toHaveText('כלים: 7');
+		await expect(chip.locator('.own-dot')).toHaveCount(0);
+		await turns(page, { reply: 'שלום' });
+		await send(page, 'שלום');
+		await expect(answers(page)).toContainText('שלום');
+		const { requests } = await chatState(page);
+		expect(requests.at(-1)?.body.tools?.map((tool) => tool.function.name)).not.toContain('computer_status');
+	});
+
+	test('"only in this conversation" keeps a choice of its own on the manager, marked with a dot', async ({ page }) => {
+		await open(page, 'chat');
+		await turns(page, { reply: 'ראשונה' });
+		await send(page, 'שיחה ראשונה');
+		await expect(answers(page)).toContainText('ראשונה');
+		const first = /#\/chat\/([0-9a-f]+)$/.exec(page.url())?.[1] ?? '';
+		const chip = page.getByRole('button', { name: /^כלים:/ });
+		await chip.click();
+		const panel = page.getByRole('dialog', { name: 'הכלים שהמודל מקבל' });
+		await panel.getByRole('switch', { name: 'רק בשיחה הזו' }).click();
+		await expect(panel).toContainText('לשיחה הזו יש בחירה משלה.');
+		await panel.getByRole('switch', { name: 'בדיקה של השעה והתאריך' }).click();
+		await expect(chip).toHaveText(/כלים: 7/);
+		await expect(chip.locator('.own-dot')).toBeVisible();
+		await expect(chip).toHaveAccessibleName(/בחירה לשיחה הזו/);
+		expect(await axe(page)).toEqual([]);
+		await page.keyboard.press('Escape');
+		// Every other conversation keeps the choice of the Tools screen.
+		expect((await prefs(page))?.builtin?.time).not.toBe(false);
+		await expect.poll(async () => (await conversation(page, first))?.settings).toMatchObject({ toolsOwn: true, toolsOff: ['builtin:current_time'] });
+		await page.keyboard.press('Control+n');
+		await expect(chip).toHaveText('כלים: 8');
+		await expect(chip.locator('.own-dot')).toHaveCount(0);
+		// The choice comes back from the manager after a reload, and "off" makes the conversation follow the Tools screen again.
+		await page.goto(`/next/#/chat/${first}`);
+		await expect(answers(page)).toContainText('ראשונה');
+		await expect(chip.locator('.own-dot')).toBeVisible();
+		await expect(chip).toHaveText(/כלים: 7/);
+		await chip.click();
+		await panel.getByRole('switch', { name: 'רק בשיחה הזו' }).click();
+		await expect(chip.locator('.own-dot')).toHaveCount(0);
+		await expect(chip).toHaveText('כלים: 8');
+		await expect.poll(async () => (await conversation(page, first))?.settings).toMatchObject({ toolsOwn: false, toolsOff: [] });
+	});
+
+	test('a conversation from before, with tools it turned off, keeps them as its own choice', async ({ page }) => {
+		await open(page, 'chat');
+		const user = { id: 'u1', parent: null, children: ['a1'], role: 'user', content: 'שאלה', created_at: Date.now() };
+		const reply = { id: 'a1', parent: 'u1', children: [], role: 'assistant', content: 'תשובה', model: 'qwen3-30b-a3b', created_at: Date.now(), finish: 'stop' };
+		const response = await page.request.post('/api/conversations', { data: { name: 'ישנה', model: 'qwen3-30b-a3b', settings: { toolsOff: ['builtin:current_time'] }, messages: [user, reply], current: 'a1' } });
+		const { id } = (await response.json()) as { id: string };
+		await page.goto(`/next/#/chat/${id}`);
+		const chip = page.getByRole('button', { name: /^כלים:/ });
+		await expect(chip.locator('.own-dot')).toBeVisible();
+		await expect(chip).toHaveText(/כלים: 7/);
+	});
+});
+
+test('attached files are always read: the Tools screen has no switch for it, and an old choice does not hide the tool (8.3.9)', async ({ page }) => {
+	await open(page, 'tools', { tools: { builtin: { attachments: false } } });
+	await expect(page.getByRole('switch', { name: 'מצב המחשב והמנוע' })).toBeVisible();
+	await expect(page.getByText('קריאת קבצים שצורפו')).toHaveCount(0);
+	await page.locator('.rail [data-area="chat"]').click();
+	await page.locator('.composer input[type="file"]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('some notes') });
+	await expect(page.locator('.composer .files')).toContainText('notes.txt');
+	await turns(page, { reply: 'קראתי.' });
+	await send(page, 'מה בקובץ?');
+	await expect(answers(page)).toContainText('קראתי.');
+	const { requests } = await chatState(page);
+	expect(requests.at(-1)?.body.tools?.map((tool) => tool.function.name)).toContain('read_attachment');
 });

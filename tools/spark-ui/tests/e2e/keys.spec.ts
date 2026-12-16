@@ -49,7 +49,8 @@ test('Ctrl+L goes to the message box, and Alt+1 to Alt+7 follow the rail of the 
 	for (const [index, id] of order.entries()) {
 		await page.keyboard.press(`Alt+${index + 1}`);
 		await expect(page).toHaveURL(new RegExp(`#/${id}$`));
-		await expect(page.locator(`.rail [data-area="${id}"]`)).toBeFocused();
+		// The chat gives the focus to its message box.
+		await expect(id === 'chat' ? composer(page) : page.locator(`.rail [data-area="${id}"]`)).toBeFocused();
 	}
 });
 
@@ -117,7 +118,7 @@ test('the window of the shortcuts opens from the palette and lists every shortcu
 	await expect(panel.locator('.krow').filter({ hasText: 'CtrlShiftSpace' })).toContainText('UI-10');
 });
 
-test('Esc closes the panels that lie over the conversation, and the focus goes back to their button', async ({ page }) => {
+test('Esc closes the panels that lie over the conversation: the settings give the focus to the message box, the list to its button', async ({ page }) => {
 	// Up to 1180 points the settings of the conversation lie over it, and below 1000 the list does too.
 	await page.setViewportSize({ width: 1100, height: 800 });
 	await openApp(page, 'chat', { level: 'advanced', live: busyEngine() });
@@ -126,7 +127,7 @@ test('Esc closes the panels that lie over the conversation, and the focus goes b
 	await page.locator('.inspector').getByRole('button').first().focus();
 	await page.keyboard.press('Escape');
 	await expect(chat).toHaveClass(/insp-closed/);
-	await expect(page.locator('.chat-head [data-toggle="inspector"]')).toBeFocused();
+	await expect(composer(page)).toBeFocused();
 
 	await page.setViewportSize({ width: 720, height: 450 });
 	await expect(chat).toHaveClass(/list-closed/);

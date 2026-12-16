@@ -46,12 +46,15 @@ test.describe('the engine board', () => {
 		await expect(page.locator('#chart-write-table')).toHaveCount(0);
 	});
 
-	test('shows one model, and a model that does not use the drive', async ({ page }) => {
+	test('shows one model, and says in one sentence that the experts do not apply to a dense model (8.3.14)', async ({ page }) => {
 		await open(page, 'activity');
 		await page.locator('#activity-model').selectOption({ label: 'Qwen3.5-2B (מודל עזר)' });
 		await expect(metric(page, 'write')).toContainText('27.4');
-		await expect(metric(page, 'hits')).toContainText('המודל הזה לא קורא מומחים מהכונן.');
-		await expect(page.locator('[data-card="hive"]')).toContainText('אצל המודל הזה הכול בזיכרון');
+		await expect(metric(page, 'hits')).toContainText('המודל הזה צפוף (dense) ולא בנוי ממומחים (MoE), ולכן המדד הזה לא חל עליו.');
+		const hive = page.locator('[data-card="hive"]');
+		await expect(hive).toContainText('המודל הזה צפוף (dense) ולא בנוי ממומחים (MoE), ולכן אין לו חלת מומחים.');
+		await expect(hive.locator('svg polygon')).toHaveCount(0);
+		await expect(hive.locator('.why')).toHaveCount(0);
 		expect(await axe(page)).toEqual([]);
 	});
 

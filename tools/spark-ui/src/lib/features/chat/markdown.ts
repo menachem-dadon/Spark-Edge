@@ -17,16 +17,31 @@ import { unified, type PluggableList } from 'unified';
 import { visit } from 'unist-util-visit';
 import type { Element, Root, Text } from 'hast';
 import { icons } from '$lib/design-system/icons';
+import { normalizeMath } from './math-text';
 
 export interface MarkdownLabels {
 	copy: string;
 	preview: string;
+	code: string;
+	enlarge: string;
 	diagram: string;
+	diagramWait: string;
+	// The button that limits the height of a long code block (the message sets its words and state).
+	fold: string;
 }
 
-// Code blocks get a head with the language and a copy button; HTML code also gets a preview button, and
-// Mermaid code becomes a diagram that the message draws after the text is shown, from the source kept in its <pre>.
-// (The source cannot go in an attribute: DOMPurify removes attribute values with "-->", as arrows in Mermaid have.)
+const button = (data: string, text: string, extra: Record<string, string> = {}): Element => ({
+	type: 'element',
+	tagName: 'button',
+	properties: { type: 'button', className: ['btn', 'btn-ghost', 'btn-sm'], [data]: '', ...extra },
+	children: [{ type: 'text', value: text }]
+});
+
+// Code blocks get a head with the language, a button that limits the height of a long block, and a copy button. HTML and SVG code also gets "Preview / Code" and "Open large":
+// the message shows the page in a closed frame in place of the code once the block is closed (8.3.3).
+// Mermaid code becomes a diagram that the message draws once its block is closed, from the source kept in its <pre>;
+// until then a note says that the diagram is being prepared. (The source cannot go in an attribute: DOMPurify removes
+// attribute values with "-->", as arrows in Mermaid have.)
 function codeBlocks(labels: MarkdownLabels) {
 	return () => (tree: Root) => {
 		visit(tree, 'element', (node: Element, index, parent) => {
@@ -40,20 +55,31 @@ function codeBlocks(labels: MarkdownLabels) {
 				parent.children[index] = {
 					type: 'element',
 					tagName: 'div',
-					properties: { className: ['mermaid-block'], role: 'img', ariaLabel: labels.diagram },
-					children: [{ type: 'element', tagName: 'pre', properties: {}, children: [{ type: 'text', value: source }] }]
+					properties: { className: ['mermaid-block'] },
+					children: [
+						{ type: 'element', tagName: 'p', properties: { className: ['diagram-wait'] }, children: [{ type: 'text', value: labels.diagramWait }] },
+						{ type: 'element', tagName: 'pre', properties: {}, children: [{ type: 'text', value: source }] }
+					]
 				};
 				return;
 			}
+			const page = language === 'html' || language === 'svg';
 			const buttons: Element[] = [];
-			if (language === 'html' || language === 'svg') {
-				buttons.push({ type: 'element', tagName: 'button', properties: { type: 'button', className: ['btn', 'btn-ghost', 'btn-sm'], dataPreview: '' }, children: [{ type: 'text', value: labels.preview }] });
+			if (page) {
+				buttons.push({
+					type: 'element',
+					tagName: 'span',
+					properties: { className: ['view-toggle'], role: 'group', ariaLabel: `${labels.preview} / ${labels.code}` },
+					children: [button('dataView', labels.preview, { value: 'preview', ariaPressed: 'false' }), button('dataView', labels.code, { value: 'code', ariaPressed: 'true' })]
+				});
+				buttons.push(button('dataEnlarge', labels.enlarge));
 			}
-			buttons.push({ type: 'element', tagName: 'button', properties: { type: 'button', className: ['btn', 'btn-ghost', 'btn-sm'], dataCopy: '' }, children: [{ type: 'text', value: labels.copy }] });
+			buttons.push(button('dataFold', labels.fold, { ariaExpanded: 'true' }));
+			buttons.push(button('dataCopy', labels.copy));
 			parent.children[index] = {
 				type: 'element',
 				tagName: 'div',
-				properties: { className: ['codeblock'], dir: 'ltr' },
+				properties: { className: ['codeblock'], dir: 'ltr', ...(page ? { dataPage: language } : {}) },
 				children: [
 					{ type: 'element', tagName: 'div', properties: { className: ['codeblock-head'] }, children: [{ type: 'element', tagName: 'span', properties: {}, children: [{ type: 'text', value: language || 'text' }] }, ...buttons] },
 					{ ...node, properties: { ...node.properties, tabIndex: 0 } }
@@ -126,19 +152,20 @@ function processor(labels: MarkdownLabels, extra: MathPlugins | null, breaks: bo
 
 export function sanitize(html: string): string {
 	return DOMPurify.sanitize(html, {
-		ADD_ATTR: ['target', 'data-copy', 'data-preview', 'tabindex', 'dir'],
+		ADD_ATTR: ['target', 'data-copy', 'data-view', 'data-enlarge', 'data-fold', 'data-page', 'tabindex', 'dir'],
 		FORBID_TAGS: ['style', 'form', 'input', 'textarea', 'select', 'iframe', 'object', 'embed'],
 		USE_PROFILES: { html: true, mathMl: true, svg: true }
 	});
 }
 
 export async function renderMarkdown(text: string, labels: MarkdownLabels, breaks = true): Promise<string> {
-	const extra = hasMath(text) ? await loadMath() : null;
-	const file = await processor(labels, extra, breaks).process(text);
+	const source = normalizeMath(text);
+	const extra = hasMath(source) ? await loadMath() : null;
+	const file = await processor(labels, extra, breaks).process(source);
 	return withIcons(sanitize(String(file)));
 }
 
 // The icons of the buttons in a code head. Only our own buttons match: a "<" in a message is always written as an entity.
 function withIcons(html: string): string {
-	return html.replace(/<button [^>]*data-(copy|preview)="">/g, (tag, kind: string) => `${tag}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[kind === 'copy' ? 'copy' : 'eye']}</svg>`);
+	return html.replace(/<button [^>]*data-(copy|enlarge)="">/g, (tag, kind: string) => `${tag}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[kind === 'copy' ? 'copy' : 'expand']}</svg>`);
 }

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The closed frame that shows HTML or SVG code from a message as a page (src/lib/features/chat/preview.ts). The frame has
+     no origin ("sandbox allow-scripts"), and the policy of the manager leaves it without network: the page cannot reach the
+     app, its data, the manager or the internet. The code arrives in a message from the app and replaces this page. -->
+<title>Spark Edge preview</title>
+</head>
+<body>
+<script>
+(() => {
+	const post = (message) => parent.postMessage(message, '*');
+	addEventListener('message', (event) => {
+		if (event.source !== parent || !event.data || typeof event.data.html !== 'string') return;
+		// A piece of HTML without a doctype is drawn in standards mode, so its height is the height of its content.
+		const html = /^\s*<!doctype/i.test(event.data.html) ? event.data.html : '<!doctype html>' + event.data.html;
+		document.open();
+		document.write(html);
+		document.close();
+		// Writing the page removed the listeners of this window: these ones watch the new page.
+		document.addEventListener('securitypolicyviolation', (violation) => {
+			if (/^https?:/i.test(String(violation.blockedURI || ''))) post({ type: 'spark-preview-blocked' });
+		});
+		let last = -1;
+		const report = () => {
+			const height = Math.ceil(Math.max(document.documentElement.getBoundingClientRect().height, document.body ? document.body.scrollHeight : 0));
+			if (height === last) return;
+			last = height;
+			post({ type: 'spark-preview-height', height });
+		};
+		new ResizeObserver(report).observe(document.documentElement);
+		addEventListener('load', report);
+		report();
+	}, { once: true });
+	post({ type: 'spark-preview-ready' });
+})();
+</script>
+</body>
+</html>

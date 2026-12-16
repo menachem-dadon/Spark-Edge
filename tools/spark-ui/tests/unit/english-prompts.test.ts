@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { attachmentText, buildRequest } from '$lib/features/chat/request';
 import { chatDefaults } from '$lib/features/chat/settings';
-import { TITLE_TEMPLATE, titlePrompt } from '$lib/features/chat/title';
+import { TITLE_FOLLOW_UP, TITLE_TEMPLATE, titlePrompt } from '$lib/features/chat/title';
 import { notRun } from '$lib/features/chat/tool-run';
 import type { ChatMessage } from '$lib/features/chat/types';
 import { allTools } from '$lib/features/tools/catalog';
@@ -31,7 +31,7 @@ describe('text for the model', () => {
 		const body = await buildRequest(path, chatDefaults, { model: 'm', vision: true, tools }, async (id) => id);
 		expect(withoutUserText(body, user)).not.toMatch(HEBREW);
 		// every tool definition of the window, with all its options on
-		const everything = allTools([], { ...toolDefaults, builtin: { ...toolDefaults.builtin, javascript: 'always', math: true, attachments: true } });
+		const everything = allTools([], { ...toolDefaults, builtin: { ...toolDefaults.builtin, javascript: 'always', math: true } });
 		expect(everything.length).toBeGreaterThan(0);
 		expect(JSON.stringify(everything.map((entry) => entry.definition))).not.toMatch(HEBREW);
 	});
@@ -40,6 +40,7 @@ describe('text for the model', () => {
 		for (const text of Object.values(notRun)) expect(text).not.toMatch(HEBREW);
 		expect(attachmentText('File', 'a', '')).not.toMatch(HEBREW);
 		expect(TITLE_TEMPLATE).not.toMatch(HEBREW);
+		expect(TITLE_FOLLOW_UP).not.toMatch(HEBREW);
 		const prompt = titlePrompt('', '\u05e9\u05dc\u05d5\u05dd', '\u05d4\u05d9\u05d9');
 		expect(prompt.replace('\u05e9\u05dc\u05d5\u05dd', '').replace('\u05d4\u05d9\u05d9', '')).not.toMatch(HEBREW);
 	});

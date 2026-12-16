@@ -37,9 +37,11 @@
 	let template = $state('');
 	let temperature = $state(0.8);
 	let topP = $state(0.95);
+	let stop = $state('');
 
 	$effect.pre(() => {
 		system = s.systemPrompt;
+		stop = s.stop;
 		samplers = s.samplers;
 		custom = s.customJson;
 		template = s.titleTemplate;
@@ -127,14 +129,28 @@
 			{/snippet}
 		</SettingRow>
 		<SettingRow icon="list" title={i18n.t('cs.topK')} description={i18n.t('cs.topKDesc')}>
-			{#snippet control()}
-				<OptionalNumber value={s.top_k} placeholder={engine('top_k')} min={0} max={1000} label={i18n.t('cs.topKLabel')} onCommit={(value) => void save({ top_k: value })} />
-				<OptionalNumber value={s.min_p} placeholder={engine('min_p')} min={0} max={1} decimal label={i18n.t('cs.minPLabel')} onCommit={(value) => void save({ min_p: value })} />
+			{#snippet control(ids)}
+				<OptionalNumber value={s.top_k} placeholder={engine('top_k')} min={0} max={1000} labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ top_k: value })} />
+			{/snippet}
+		</SettingRow>
+		<SettingRow icon="gauge" title={i18n.t('cs.minP')} description={i18n.t('cs.minPDesc')}>
+			{#snippet control(ids)}
+				<OptionalNumber value={s.min_p} placeholder={engine('min_p')} min={0} max={1} decimal labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ min_p: value })} />
 			{/snippet}
 		</SettingRow>
 		<SettingRow icon="lines" title={i18n.t('chat.maxTokens')} description={i18n.t('cs.maxTokensDesc')}>
 			{#snippet control(ids)}
 				<OptionalNumber value={s.max_tokens} placeholder={i18n.t('cs.none')} min={1} max={1_000_000} labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ max_tokens: value })} />
+			{/snippet}
+		</SettingRow>
+		<SettingRow icon="key" title={i18n.t('chat.seed')} description={i18n.t('cs.seedDesc')}>
+			{#snippet control(ids)}
+				<OptionalNumber value={s.seed} placeholder={i18n.t('cs.none')} min={-1} max={4_294_967_295} labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ seed: value })} />
+			{/snippet}
+		</SettingRow>
+		<SettingRow icon="pause" layout="stack" title={i18n.t('chat.stopStrings')} description={i18n.t('cs.stopDesc')}>
+			{#snippet control(ids)}
+				<textarea class="field mono short" id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} spellcheck="false" bind:value={stop} onchange={() => void save({ stop })}></textarea>
 			{/snippet}
 		</SettingRow>
 		<SettingRow icon="refresh" layout="stack" min="developer" title={i18n.t('cs.penalties')} description={i18n.t('cs.penaltiesDesc')}>
@@ -267,7 +283,7 @@
 
 	<SettingGroup title={i18n.t('cs.titles')}>
 		<SettingRow icon="chat" title={i18n.t('cs.titleMode')} description={i18n.t('cs.titleModeDesc')}>
-			{#snippet extra()}{#if s.titleMode === 'helper' && live.status?.config && !live.status.config.background_model}<span class="warn-text">{i18n.t('cs.titleNoHelper')}</span>{/if}{/snippet}
+			{#snippet extra()}{#if s.titleMode === 'helper' && live.status?.config && !live.status.config.background_model}<span class="note-text">{i18n.t('cs.titleNoHelper')}</span>{/if}{/snippet}
 			{#snippet control(ids)}
 				<Segmented options={titleOptions} value={s.titleMode} labelledby={ids.titleId} describedby={ids.descId} onchange={(value) => void save({ titleMode: value })} />
 			{/snippet}
@@ -311,10 +327,11 @@
 	.field { width: 100%; min-height: 88px; padding: 10px 12px; line-height: 1.6; resize: vertical; border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); }
 	.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 	.field.mono { font-family: var(--font-mono); font-size: 13px; direction: ltr; text-align: start; }
+	.field.short { min-height: 64px; }
 	.field.bad { border-color: var(--danger); }
 	.bad-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12.5px; color: var(--danger); }
 	.bad-note :global(svg.i) { width: 14px; height: 14px; }
-	.warn-text { color: var(--warning); }
+	.note-text { color: var(--text-2); }
 	.soon-note { margin: 12px 16px; }
 	.spanel-inner :global(.range-wrap) { min-width: 220px; }
 </style>

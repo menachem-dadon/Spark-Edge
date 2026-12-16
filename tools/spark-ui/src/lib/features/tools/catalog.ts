@@ -3,7 +3,7 @@
 // The texts here are for the model, so they are in English and short: the model reads them before the first answer.
 import type { IconName } from '$lib/design-system/icons';
 import { parseCustomTools, type ToolSettings } from './settings';
-import type { ToolDefinition, ToolEntry, ToolKind } from './types';
+import type { McpServer, ToolDefinition, ToolEntry, ToolKind } from './types';
 
 export interface ToolContext {
 	// false when the template of the model has no tools, null when the manager does not know.
@@ -62,16 +62,47 @@ export function sourceOf(entry: Pick<ToolEntry, 'source' | 'server' | 'name'>): 
 export function allTools(managed: readonly ToolEntry[], settings: ToolSettings): ToolEntry[] {
 	const own = (name: string, permission: ToolEntry['permission'], value: ToolDefinition): ToolEntry => ({ name, source: 'window', tool: name, kind: 'read', permission, definition: value });
 	const result = [...managed];
-	const { javascript, math, attachments } = settings.builtin;
+	const { javascript, math } = settings.builtin;
 	if (javascript !== 'block') result.push(own('run_javascript', javascript, javascriptTool(math)));
 	if (math) result.push(own('symbolic_math', 'always', mathTool));
-	if (attachments) result.push(own('read_attachment', 'always', attachmentTool));
+	// Attached files are always readable (8.3.9); the tool is offered only when the conversation has some.
+	result.push(own('read_attachment', 'always', attachmentTool));
 	const taken = new Set(result.map((entry) => entry.name));
+	for (const item of parseCustomTools(settings.custom) ?? []) {
+		const { name } = item.function;
+		if (taken.has(name) || settings.custom_off.includes(name)) continue;
+		taken.add(name);
+		result.push({ name, source: 'custom', tool: name, kind: 'read', permission: 'always', definition: item });
+	}
+	return result;
+}
+
+// One switch of the tools button of the chat when it changes the choice of every conversation (8.3.8): a source of tools
+// and whether it is on.
+export interface ToolSource {
+	source: string;
+	kind: 'builtin' | 'folder' | 'mcp' | 'custom';
+	// The tool of a built-in or custom switch, or the name of an MCP server.
+	name: string;
+	on: boolean;
+}
+
+// The built-in tools that have a switch of their own, with the setting that holds it. read_attachment has none (8.3.9).
+export const builtinFlags = { computer_status: 'computer', current_time: 'time', search_conversations: 'conversations', symbolic_math: 'math' } as const;
+const builtinOrder = ['computer_status', 'current_time', 'search_conversations', 'run_javascript', 'symbolic_math'] as const;
+
+// Every source the Tools screen can turn on, on or off now: the built-in tools, the working folder when one is chosen, the
+// MCP servers when MCP is on, and the custom tools.
+export function globalSources(settings: ToolSettings, servers: readonly McpServer[]): ToolSource[] {
+	const result: ToolSource[] = builtinOrder.map((name) => ({ source: `builtin:${name}`, kind: 'builtin', name, on: name === 'run_javascript' ? settings.builtin.javascript !== 'block' : settings.builtin[builtinFlags[name]] }));
+	if (settings.folder.path) result.push({ source: 'folder', kind: 'folder', name: '', on: settings.folder.read || settings.folder.write || settings.folder.shell });
+	if (settings.behavior.mcp) for (const server of servers) result.push({ source: `mcp:${server.id}`, kind: 'mcp', name: server.name, on: server.enabled });
+	const taken = new Set<string>([...builtinOrder, 'read_attachment']);
 	for (const item of parseCustomTools(settings.custom) ?? []) {
 		const { name } = item.function;
 		if (taken.has(name)) continue;
 		taken.add(name);
-		result.push({ name, source: 'custom', tool: name, kind: 'read', permission: 'always', definition: item });
+		result.push({ source: `builtin:${name}`, kind: 'custom', name, on: !settings.custom_off.includes(name) });
 	}
 	return result;
 }

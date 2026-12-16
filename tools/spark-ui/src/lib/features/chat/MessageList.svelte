@@ -62,23 +62,69 @@
 	// The place of the last scroll, to tell a reader who went up from text that grew below them.
 	let lastTop = 0;
 	const fromEnd = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight;
+	// The reader scrolls up by hand: the time of the last key that scrolls up, and a scroll bar or a finger that is held.
+	// Any move up by hand leaves the end, even of one pixel (8.3.1). Text that grows or shrinks never does.
+	let handAt = 0;
+	let holding = false;
+	const byHand = () => holding || performance.now() - handAt < 300;
+
+	function leave() {
+		if (box && box.scrollHeight > box.clientHeight) atEnd = false;
+	}
 
 	function onScroll() {
 		if (!box) return;
-		// Text that grew below the reader is not a scroll of the reader: only a move up leaves the end.
-		if (fromEnd(box) < 48) atEnd = true;
-		else if (box.scrollTop < lastTop - 1) atEnd = false;
+		const up = box.scrollTop < lastTop - 0.5;
+		// A move up without a hand that is far from the end (a search in the page) also leaves it.
+		if (up && (byHand() || fromEnd(box) >= 48)) atEnd = false;
+		else if (!up && fromEnd(box) <= 2) atEnd = true;
 		lastTop = box.scrollTop;
 		measure();
 	}
+
+	// A wheel up leaves the end at once, before the browser moves the list, unless a box inside a message takes it.
+	function onWheel(event: WheelEvent) {
+		if (event.deltaY >= 0 || event.ctrlKey) return;
+		for (let node = event.target as HTMLElement | null; node && node !== box; node = node.parentElement) {
+			if (node.scrollTop > 0 && node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY)) return;
+		}
+		leave();
+	}
+
+	// Keys that scroll the list up, when no field or menu takes them.
+	const upKeys = new Set(['ArrowUp', 'PageUp', 'Home']);
+	function onKey(event: KeyboardEvent) {
+		const up = upKeys.has(event.code) || (event.code === 'Space' && event.shiftKey);
+		if (!up || event.ctrlKey || event.altKey || event.metaKey) return;
+		const target = event.target as HTMLElement | null;
+		if (target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="dialog"]')) return;
+		handAt = performance.now();
+	}
+
+	// A press on the scroll bar itself (the list is the target, not a message in it), or a finger on the list.
+	function onPointerDown(event: PointerEvent) {
+		if (event.target === box || event.pointerType === 'touch') holding = true;
+	}
+
+	$effect(() => {
+		const release = () => (holding = false);
+		addEventListener('pointerup', release);
+		addEventListener('pointercancel', release);
+		addEventListener('keydown', onKey, true);
+		return () => {
+			removeEventListener('pointerup', release);
+			removeEventListener('pointercancel', release);
+			removeEventListener('keydown', onKey, true);
+		};
+	});
 
 	// The reader at the end stays there while the text grows and while the messages take their real height.
 	const following = () => atEnd && !(busy && !settings.autoScroll);
 	function stick() {
 		if (!box) return;
-		// A scroll up whose event did not arrive yet already means the reader left the end. At the end the browser does not
-		// move the text by itself (overflow-anchor: none), so only the reader moves it up.
-		if (box.scrollTop < lastTop - 1 && fromEnd(box) >= 48) atEnd = false;
+		// A scroll up by hand whose event did not arrive yet already means the reader left the end. At the end the browser does
+		// not move the text by itself (overflow-anchor: none), so only the reader moves it up.
+		if (box.scrollTop < lastTop - 0.5 && (byHand() || fromEnd(box) >= 48)) atEnd = false;
 		if (!following()) return;
 		box.scrollTop = box.scrollHeight;
 		lastTop = box.scrollTop;
@@ -159,7 +205,7 @@
 </script>
 
 <div class="msgs-wrap">
-	<div class={['msgs', atEnd && 'pinned']} bind:this={box} onscroll={onScroll} role="log" aria-label={i18n.t('chat.messages')} aria-live="off">
+	<div class={['msgs', atEnd && 'pinned']} bind:this={box} onscroll={onScroll} onwheel={onWheel} onpointerdown={onPointerDown} role="log" aria-label={i18n.t('chat.messages')} aria-live="off">
 		<div class="msgs-inner">
 			{#if settings.showSystem && settings.systemPrompt.trim()}
 				<div class="system"><span class="sys-title"><Icon name="settings" />{i18n.t('chat.systemShown')}</span><p>{settings.systemPrompt}</p></div>

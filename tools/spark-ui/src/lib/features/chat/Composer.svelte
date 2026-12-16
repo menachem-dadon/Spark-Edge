@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api/client';
 	import Icon from '$lib/design-system/components/Icon.svelte';
@@ -16,6 +17,7 @@
 	import AttachmentChip from './AttachmentChip.svelte';
 	import { useChat } from './chat.svelte';
 	import { pasteAsFile, prepareFile, type Capability, type FileProblem } from './files';
+	import { focusComposer, menuClosed } from './focus';
 	import GenStatus from './GenStatus.svelte';
 	import LiveMarkdown from './LiveMarkdown.svelte';
 	import PromptSheet from './PromptSheet.svelte';
@@ -85,6 +87,24 @@
 		if (!field) return;
 		field.style.height = 'auto';
 		field.style.height = `${Math.min(200, field.scrollHeight)}px`;
+	}
+
+	// The box takes the focus back at the end of an answer and after a stop (8.3.7).
+	let wasRunning = false;
+	$effect(() => {
+		const now = running !== undefined;
+		untrack(() => {
+			if (wasRunning && !now) void tick().then(() => focusComposer());
+			wasRunning = now;
+		});
+	});
+
+	// One press anywhere in the box, its edges too, puts the focus in it. Buttons and chips keep their own press.
+	function boxPress(event: MouseEvent) {
+		if (event.button !== 0 || !(event.target instanceof Element)) return;
+		if (event.target.closest('textarea, button, a, input, select, label, [role="button"], [role="option"], [role="listbox"], [role="menuitem"], [tabindex]')) return;
+		event.preventDefault();
+		field?.focus();
 	}
 
 	// Files that another screen sends here, such as a resource of an MCP server.
@@ -245,6 +265,8 @@
 	}
 
 	async function send() {
+		// The send and stop buttons give the focus back to the box.
+		field?.focus();
 		if (running) {
 			chat.stop();
 			return;
@@ -326,7 +348,9 @@
 <div class="composer-wrap">
 	<div class="composer-inner">
 		<GenStatus {running} model={chat.model} {contextSize} {last} />
-		<div class="composer">
+		<!-- A press on the edges of the box is a mouse shortcut: the keyboard reaches the field with Tab. -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div class="composer" onmousedown={boxPress}>
 			{#if menu}<SuggestMenu id="{uid}-menu" title={menu.title} items={menu.items} footer={menu.footer} empty={menu.empty} {selected} onChoose={choose} />{/if}
 			{#if files.length || preparing}
 				<div class="files" role="list" aria-label={i18n.t('chat.attachments')}>
@@ -341,7 +365,7 @@
 				{#if settings.liveMarkdown}<LiveMarkdown {field} {text} />{/if}
 			</div>
 			<div class="composer-row">
-				<Menu label={i18n.t('chat.attach')}>
+				<Menu label={i18n.t('chat.attach')} onCloseFocus={menuClosed}>
 					{#snippet trigger({ props })}<IconButton {...props} icon="clip" label={i18n.t('chat.attach')} />{/snippet}
 					<MenuItem icon="clip" onSelect={() => picker?.click()}>{i18n.t('chat.attachFile')}</MenuItem>
 					<MenuItem icon="folder" hint="@" onSelect={mention}>{i18n.t('chat.attachMention')}</MenuItem>
@@ -349,7 +373,7 @@
 				</Menu>
 				<input bind:this={picker} type="file" multiple hidden onchange={picked} />
 				<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} onclick={() => soon('chat.prompts', 'UI-11')} />
-				<Menu label={i18n.t('chat.reasoningMenu')}>
+				<Menu label={i18n.t('chat.reasoningMenu')} onCloseFocus={menuClosed}>
 					{#snippet trigger({ props })}<button {...props} class="chip"><Icon name="brain" />{i18n.t('chat.reasoning', { value: i18n.t(reasoningText[settings.reasoning]) })}</button>{/snippet}
 					{#each choices as choice (choice)}
 						<MenuItem icon={choice === settings.reasoning ? 'check' : 'brain'} hint={i18n.t(reasoningHint[choice])} onSelect={() => void chat.setConversationSettings({ reasoning: choice })}>{i18n.t(reasoningText[choice])}</MenuItem>
@@ -387,7 +411,8 @@
 	.send-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
 	.send-btn:hover { background: var(--action-hover); }
 	.send-btn:active { transform: scale(.94); }
-	.send-btn :global(svg.i) { width: 18px; height: 18px; stroke-width: 2.2; }
+	/* About half of the button, so the arrow and the stop square are clear (8.3.6). */
+	.send-btn :global(svg.i) { width: 22px; height: 22px; stroke-width: 2; }
 	.composer-hint { text-align: center; font-size: 11.5px; color: var(--text-2); margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 6px; }
 	.composer-hint :global(svg.i) { width: 13px; height: 13px; }
 	/* A short window (200% zoom): the conversation keeps more room, and the same note is in Settings > Privacy. */

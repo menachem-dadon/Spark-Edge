@@ -3,7 +3,7 @@
 import { getContext, setContext } from 'svelte';
 import { api } from '$lib/api/client';
 import type { LiveState } from '$lib/state/live.svelte';
-import { allTools } from './catalog';
+import { allTools, builtinFlags } from './catalog';
 import { patchToolSettings, readToolSettings, type ToolPatch, type ToolSettings } from './settings';
 import type { McpImportResult, McpServer, McpServerInput, Permission, ToolEntry, ToolList } from './types';
 
@@ -131,6 +131,21 @@ export class ToolsStore {
 
 	setPermission(server: string, tool: string, permission: Permission): Promise<McpServer> {
 		return this.update(server, { permissions: { [tool]: permission } });
+	}
+
+	// Turns one source on or off for every conversation, as the Tools screen does (8.3.8). The folder comes back with
+	// reading only; writing and commands stay a choice of the Tools screen.
+	async setSource(source: string, on: boolean): Promise<void> {
+		if (source.startsWith('mcp:')) {
+			await this.update(source.slice(4), { enabled: on });
+			return;
+		}
+		if (source === 'folder') return this.save({ folder: on ? { read: true } : { read: false, write: false, shell: false } });
+		const name = source.slice('builtin:'.length);
+		if (name in builtinFlags) return this.save({ builtin: { [builtinFlags[name as keyof typeof builtinFlags]]: on } });
+		if (name === 'run_javascript') return this.save({ builtin: { javascript: on ? 'always' : 'block' } });
+		const off = this.settings.custom_off.filter((item) => item !== name);
+		return this.save({ custom_off: on ? off : [...off, name] });
 	}
 
 	// The user allowed this tool for good, from a card in the chat.

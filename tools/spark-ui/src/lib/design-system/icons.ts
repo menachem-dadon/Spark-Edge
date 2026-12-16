@@ -71,6 +71,7 @@ export const icons = {
 	"book": "<path d=\"M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z\"/><path d=\"M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6M9 11h4\"/>",
 	"undo": "<path d=\"M9 14L4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 0 11H11\"/>",
 	"diagram": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"6\" rx=\"1.5\"/><rect x=\"14\" y=\"15\" width=\"7\" height=\"6\" rx=\"1.5\"/><path d=\"M6.5 9v4a2 2 0 0 0 2 2H14\"/>",
+	"expand": "<path d=\"M16 4h4v4M14 10l6-6M8 20H4v-4M4 20l6-6\"/>",
 	"cut": "<circle cx=\"6\" cy=\"7\" r=\"3\"/><circle cx=\"6\" cy=\"17\" r=\"3\"/><path d=\"M8.6 8.6L19 19M8.6 15.4L19 5\"/>",
 	"paste": "<path d=\"M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2\"/><rect x=\"9\" y=\"3\" width=\"6\" height=\"4\" rx=\"2\"/>",
 	"select": "<rect x=\"8\" y=\"8\" width=\"8\" height=\"8\" rx=\"1\"/><path d=\"M4 4v.01M8 4v.01M12 4v.01M16 4v.01M20 4v.01M20 8v.01M20 12v.01M20 16v.01M20 20v.01M16 20v.01M12 20v.01M8 20v.01M4 20v.01M4 16v.01M4 12v.01M4 8v.01\"/>",

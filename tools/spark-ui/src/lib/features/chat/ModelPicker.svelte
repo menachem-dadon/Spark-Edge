@@ -13,9 +13,13 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
+	import { menuClosed } from './focus';
 
 	// The model of the conversation (3.34, 15.1): loaded models first, then favorites, then the rest of the library.
-	// Choosing a model that is off starts loading it; a missing model says so (3.35).
+	// Choosing a model that is off starts loading it; a missing model says so (3.35). A long list scrolls, the arrows
+	// move between the models, and more than SEARCH_FROM models get a search field (8.3.10).
+	const SEARCH_FROM = 10;
+
 	interface Props {
 		large?: boolean;
 	}
@@ -37,8 +41,21 @@
 		return [...models].sort((a, b) => rank(a) - rank(b) || a.display_name.localeCompare(b.display_name));
 	});
 	const names = $derived(readAppearance(live.ui?.values.appearance).names);
-	const groups = $derived(names.family ? groupByFamily(choices) : [{ family: '', models: choices }]);
 	const nameOf = (model: LibraryModel) => (names.fullName ? fileNameOf(model.path) : model.display_name);
+	const searchable = $derived(choices.length > SEARCH_FROM);
+	let query = $state('');
+	let search = $state<HTMLInputElement>();
+	let list = $state<HTMLElement>();
+	// The search finds the name on the screen, the file name and the id; every word must match.
+	const found = $derived.by(() => {
+		const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+		if (!searchable || words.length === 0) return choices;
+		return choices.filter((model) => {
+			const text = [model.display_name, fileNameOf(model.path), model.id].join(' ').toLocaleLowerCase();
+			return words.every((word) => text.includes(word));
+		});
+	});
+	const groups = $derived(names.family ? groupByFamily(found) : [{ family: '', models: found }]);
 	// On the button: the quantization, and MTP when the model guesses ahead (speculative decoding).
 	const chipTags = $derived.by(() => {
 		if (!entry || !names.quantOnPicker) return [];
@@ -69,9 +86,44 @@
 		chat.pickerOpen = false;
 		void goto(href);
 	}
+
+	// A new opening starts with an empty search.
+	$effect(() => {
+		if (!chat.pickerOpen) query = '';
+	});
+
+	const items = () => [...(list?.querySelectorAll<HTMLElement>('[data-model]') ?? [])];
+
+	// The search field when there is one, else the model of the conversation, in view.
+	function openFocus() {
+		const chosen = list?.querySelector<HTMLElement>('[aria-pressed="true"]');
+		chosen?.scrollIntoView({ block: 'nearest' });
+		(search ?? chosen ?? items()[0])?.focus();
+	}
+
+	// Up and down move between the models; from the first one, up goes back to the search field.
+	function listKey(event: KeyboardEvent) {
+		const all = items();
+		const at = all.indexOf(document.activeElement as HTMLElement);
+		const next = event.key === 'ArrowDown' ? at + 1 : event.key === 'ArrowUp' ? at - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? all.length - 1 : null;
+		if (next === null || at < 0) return;
+		event.preventDefault();
+		if (next < 0) search?.focus();
+		else all[Math.min(next, all.length - 1)]?.focus();
+	}
+
+	function searchKey(event: KeyboardEvent) {
+		if (event.key === 'ArrowDown') {
+			event.preventDefault();
+			items()[0]?.focus();
+		} else if (event.key === 'Enter' && !event.isComposing && found[0]) {
+			event.preventDefault();
+			void choose(found[0]);
+		}
+	}
 </script>
 
-<Popover label={i18n.t('chat.modelMenu')} bind:open={chat.pickerOpen}>
+<Popover label={i18n.t('chat.modelMenu')} bind:open={chat.pickerOpen} onCloseFocus={menuClosed} onOpenFocus={openFocus}>
 	{#snippet trigger({ props })}
 		<button {...props} class={['model-chip', large && 'lg']} title={i18n.t('chat.modelChip')}>
 			{#if current}<span class={['live-dot', isLoaded(status) ? '' : status === 'loading' ? 'busy' : 'off']}></span>{/if}
@@ -81,6 +133,16 @@
 	{#if choices.length === 0}
 		<p class="none">{i18n.t('chat.noModels')}</p>
 	{/if}
+	{#if searchable}
+		<div class="find">
+			<Icon name="search" />
+			<input bind:this={search} bind:value={query} type="search" dir="auto" autocomplete="off" spellcheck="false" placeholder={i18n.t('chat.modelSearch')} aria-label={i18n.t('chat.modelSearch')} onkeydown={searchKey} />
+		</div>
+		<p class="sr-only" role="status">{query ? i18n.t('chat.modelsFound', { count: found.length }) : ''}</p>
+		{#if found.length === 0}<p class="none">{i18n.t('chat.modelsNone')}</p>{/if}
+	{/if}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="list" bind:this={list} onkeydown={listKey}>
 	{#each groups as group (group.family + group.models[0]?.id)}
 	{#if group.family && group.models.length > 1}<div class="family" aria-hidden="true"><bdi>{group.family}</bdi></div>{/if}
 	{#each group.models as model (model.id)}
@@ -104,6 +166,7 @@
 		</button>
 	{/each}
 	{/each}
+	</div>
 	<button class="menu-act" onclick={() => toast.show(i18n.t('cmd.soonToast', { name: i18n.t('chat.compare'), wave: 'UI-11' }))}
 		><Icon name="columns" />{i18n.t('chat.compareFromMenu')}<span class="soon">{i18n.t('chat.soon')}</span></button
 	>
@@ -133,4 +196,10 @@
 	.menu-act :global(svg.i) { width: 16px; height: 16px; color: var(--accent); }
 	.soon { margin-inline-start: auto; font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border-radius: 999px; padding: 1px 8px; }
 	.none { margin: 8px 10px; font-size: 13px; color: var(--text-2); line-height: 1.6; }
+	/* A long library scrolls inside the panel; the search, the compare row and the links stay in place. */
+	.list { max-height: min(420px, max(120px, calc(var(--bits-floating-available-height, 100dvh) - 180px))); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 4px; }
+	.find { display: flex; align-items: center; gap: 8px; height: 36px; margin: 2px 2px 6px; padding-inline: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--layer); }
+	.find:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+	.find :global(svg.i) { width: 15px; height: 15px; color: var(--text-2); flex: none; }
+	.find input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font-size: 13.5px; outline: none; }
 </style>

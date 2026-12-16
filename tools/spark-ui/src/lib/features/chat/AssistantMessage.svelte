@@ -8,9 +8,11 @@
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { isMoe } from '$lib/features/models/model-info';
 	import { useTools } from '$lib/features/tools/tools.svelte';
 	import { formatBytes, formatNumber } from '$lib/format';
 	import { translateParts, type MessageKey } from '$lib/i18n';
+	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import AnswerPart from './AnswerPart.svelte';
 	import { useChat, type Running } from './chat.svelte';
@@ -42,6 +44,13 @@
 	const failed = $derived(answer.last.role === 'assistant' ? answer.last : undefined);
 	const firstToken = $derived(answer.parts[0]?.message.first_token_ms);
 	const timings = $derived(timingsOf(answer));
+	// The drive and the experts belong only to a model made of experts (MoE), the model that wrote this answer (8.3.14).
+	const live = useLive();
+	const writer = $derived(answer.parts.findLast((part) => part.message.model)?.message.model);
+	const moe = $derived.by(() => {
+		const entry = live.library?.models.find((item) => item.id === writer);
+		return entry !== undefined && isMoe(entry);
+	});
 	const cacheShare = $derived(timings && timings.cache_n !== undefined && timings.prompt_n !== undefined && timings.cache_n + timings.prompt_n > 0 ? timings.cache_n / (timings.cache_n + timings.prompt_n) : undefined);
 	const showCard = $derived(!writing && settings.stats !== 'hidden' && timings !== undefined && (finish === 'stop' || finish === 'length' || finish === 'aborted'));
 	const cut = $derived(!writing && (finish === 'length' || finish === 'aborted'));
@@ -99,10 +108,10 @@
 				<LevelGate min="advanced">
 					{#if firstToken !== undefined}{@render stat('chat.ecFirst', seconds(firstToken), 'clock', 'chat.ecFirstTitle')}{/if}
 					{#if cacheShare !== undefined}{@render stat('chat.ecCache', `${Math.round(cacheShare * 100)}%`, 'db', 'chat.ecCacheTitle')}{/if}
-					{#if timings.drive_bytes !== undefined}{@render stat('chat.ecDrive', formatBytes(i18n.locale, timings.drive_bytes), 'drive', 'chat.ecDriveTitle')}{/if}
+					{#if moe && timings.drive_bytes !== undefined}{@render stat('chat.ecDrive', formatBytes(i18n.locale, timings.drive_bytes), 'drive', 'chat.ecDriveTitle')}{/if}
 				</LevelGate>
 				<LevelGate min="developer">
-					{#if timings.expert_hit_rate !== undefined}{@render stat('chat.ecExperts', `${Math.round(timings.expert_hit_rate * 100)}%`, 'layers', 'chat.ecExpertsTitle')}{/if}
+					{#if moe && timings.expert_hit_rate !== undefined}{@render stat('chat.ecExperts', `${Math.round(timings.expert_hit_rate * 100)}%`, 'layers', 'chat.ecExpertsTitle')}{/if}
 				</LevelGate>
 			{/if}
 			{#if timings.predicted_n}<span class="ec" title={i18n.t('chat.ecTokensTitle')}><Icon name="lines" />{i18n.t('chat.ecTokens', { count: timings.predicted_n })}</span>{/if}

@@ -48,9 +48,8 @@
 		</button>
 		{#if thinking}<LinkButton onclick={() => void endThinking()}>{i18n.t('chat.thinkingEnd')}</LinkButton>{/if}
 	</div>
-	<!-- tabindex: a long thinking scrolls inside, and the keyboard must reach it. -->
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div class={['think-body', settings.fullHeight && 'full']} id="{uid}-think" hidden={!showThink} tabindex={settings.fullHeight ? undefined : 0} role="region" aria-label={thinkLabel}>
+	<!-- The thinking grows with its text and has no scroll of its own (8.3.5). -->
+	<div class="think-body" id="{uid}-think" hidden={!showThink} role="region" aria-label={thinkLabel}>
 		{#if settings.thinkingMarkdown}<Markdown text={message.reasoning} streaming={thinking} />{:else}<p class="plain" dir="auto">{message.reasoning}</p>{/if}
 	</div>
 {/if}
@@ -68,7 +67,7 @@
 {:else if raw && message.content}
 	<pre class="raw">{message.content}</pre>
 {:else if message.content}
-	<div class={['body', settings.fullHeight && 'full']}><Markdown text={message.content} streaming={writing} />{#if writing}<span class="caret" aria-hidden="true"></span>{/if}</div>
+	<div class="body"><Markdown text={message.content} streaming={writing} fold={!settings.fullHeight} /></div>
 {/if}
 {#each message.tool_calls ?? [] as call, index (index)}
 	<ToolCard {call} result={part.results.find((item) => item.tool_call_id === call.id)} {active} full={settings.fullHeight} />
@@ -81,12 +80,9 @@
 	.think :global(svg.i) { width: 15px; height: 15px; }
 	.think :global(.chev) { transition: rotate var(--m-fast) var(--ease); }
 	.think[aria-expanded="true"] :global(.chev) { rotate: 180deg; }
-	.think-body { margin: 0 0 12px; padding-inline-start: 14px; border-inline-start: 2px solid var(--border); color: var(--text-2); font-size: .9em; line-height: 1.75; max-height: 320px; overflow: auto; }
-	.think-body.full, .body.full { max-height: none; --code-max: none; }
+	.think-body { margin: 0 0 12px; padding-inline-start: 14px; border-inline-start: 2px solid var(--border); color: var(--text-2); font-size: .9em; line-height: 1.75; }
 	.plain { margin: 0; white-space: pre-wrap; }
 	.raw { margin: 0 0 12px; white-space: pre-wrap; font: 13px/1.65 var(--font-mono); overflow-wrap: anywhere; }
 	.body { overflow-wrap: anywhere; }
 	.body:not(:last-child) { margin-bottom: 12px; }
-	.caret { display: inline-block; width: 8px; height: 1em; margin-inline-start: 2px; vertical-align: -2px; border-radius: 3px; background: linear-gradient(180deg, var(--spark-a), var(--spark-b)); animation: blink 1s steps(2, start) infinite; }
-	@keyframes blink { to { visibility: hidden; } }
 </style>

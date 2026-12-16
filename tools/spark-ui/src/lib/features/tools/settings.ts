@@ -8,7 +8,6 @@ export interface ToolSettings {
 		conversations: boolean;
 		time: boolean;
 		javascript: Permission;
-		attachments: boolean;
 		math: boolean;
 	};
 	folder: {
@@ -32,13 +31,16 @@ export interface ToolSettings {
 	};
 	// Tools in JSON that the model sees and Spark Edge does not run.
 	custom: string;
+	// The names of custom tools that are off in every conversation.
+	custom_off: string[];
 }
 
 export const toolDefaults: ToolSettings = {
-	builtin: { computer: true, conversations: true, time: true, javascript: 'always', attachments: true, math: true },
+	builtin: { computer: true, conversations: true, time: true, javascript: 'always', math: true },
 	folder: { path: '', read: true, write: false, shell: false, depth: 4, full_path: false },
 	behavior: { mcp: true, approve_changes: true, max_rounds: 0, timeout: 60, show_content: false, round_stats: false, row_param: 'path' },
-	custom: ''
+	custom: '',
+	custom_off: []
 };
 
 // The lowest and the highest value of each number, the same as on the manager.
@@ -51,6 +53,7 @@ export interface ToolPatch {
 	folder?: Partial<ToolSettings['folder']>;
 	behavior?: Partial<ToolSettings['behavior']>;
 	custom?: string;
+	custom_off?: string[];
 }
 
 const sections: readonly Section[] = ['builtin', 'folder', 'behavior'];
@@ -67,10 +70,13 @@ function clean(key: string, value: unknown, fallback: unknown): unknown {
 	return Number.isFinite(value) ? Math.min(limit[1], Math.max(limit[0], Math.round(value))) : fallback;
 }
 
-// Reads the stored values. Missing and wrong ones get the defaults.
+const names = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === 'string'))] : []);
+
+// Reads the stored values. Missing and wrong ones get the defaults; keys that are no longer settings (such as the old
+// switch for attached files) are left out.
 export function readToolSettings(stored: unknown): ToolSettings {
 	const saved = record(stored);
-	const result: Record<string, unknown> = { custom: typeof saved.custom === 'string' ? saved.custom : toolDefaults.custom };
+	const result: Record<string, unknown> = { custom: typeof saved.custom === 'string' ? saved.custom : toolDefaults.custom, custom_off: names(saved.custom_off) };
 	for (const section of sections) {
 		const values = record(saved[section]);
 		result[section] = Object.fromEntries(Object.entries(toolDefaults[section]).map(([key, fallback]) => [key, clean(key, values[key], fallback)]));
@@ -91,6 +97,8 @@ export function patchToolSettings(stored: unknown, patch: ToolPatch): Record<str
 	}
 	const custom = patch.custom ?? current.custom;
 	if (custom.trim()) result.custom = custom;
+	const off = names(patch.custom_off ?? current.custom_off);
+	if (off.length) result.custom_off = off;
 	return Object.keys(result).length ? result : null;
 }
 
@@ -116,8 +124,22 @@ export function parseCustomTools(text: string): ToolDefinition[] | null {
 
 // The tools one conversation turned off for itself, as names of sources: "mcp:<server id>", "folder" or "builtin:<name>".
 export const OFF_KEY = 'toolsOff';
+// The conversation has its own choice of tools ("only in this conversation"). Without it the conversation follows the
+// choice of the Tools screen, which the tools button of the chat changes too (8.3.8).
+export const OWN_KEY = 'toolsOwn';
 
 export function sourcesOff(settings: Record<string, unknown>): string[] {
 	const value = settings[OFF_KEY];
 	return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+}
+
+// A conversation from before 8.3.8 that turned tools off for itself keeps that as its own choice.
+export function ownTools(settings: Record<string, unknown>): boolean {
+	const own = settings[OWN_KEY];
+	return own === true || (own === undefined && sourcesOff(settings).length > 0);
+}
+
+// The sources that are off in this conversation, on top of the choice of the Tools screen.
+export function conversationOff(settings: Record<string, unknown>): string[] {
+	return ownTools(settings) ? sourcesOff(settings) : [];
 }

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { countOldMessages, mapConversation, placeFiles, type OldMessage } from '$lib/features/chat/import';
 import { hasMath, renderMarkdown } from '$lib/features/chat/markdown';
-import { buildPreEncode, buildRequest, parseCustom } from '$lib/features/chat/request';
+import { readDefaults } from '$lib/features/chat/engine';
+import { buildPreEncode, buildRequest, parseCustom, stopStrings } from '$lib/features/chat/request';
 import { chatDefaults, effectiveSettings, importOldSettings, readSettings } from '$lib/features/chat/settings';
 import { mergeToolCalls, readChat, readSse, type StreamEvent } from '$lib/features/chat/stream';
 import { appendMessage, leafOf, pathTo, siblingsOf, switchVersion, titleFrom } from '$lib/features/chat/tree';
@@ -114,6 +115,9 @@ describe('chat settings', () => {
 	it('imports the settings of the old UI', () => {
 		const imported = importOldSettings({ systemMessage: 'Answer in Hebrew', temperature: '0.6', top_k: '', sendOnEnter: false, showMessageStats: false, disableAutoScroll: true, pdfAsImage: true, renderUserContentAsMarkdown: false, apiKey: 'secret', customJson: '{"seed":1}' });
 		expect(imported).toEqual({ systemPrompt: 'Answer in Hebrew', temperature: 0.6, pdfAsImage: true, customJson: '{"seed":1}', sendKey: 'ctrl-enter', stats: 'hidden', autoScroll: false });
+		// Full height is the new default (8.3.5): the old value, off by default there, does not hide it.
+		expect(chatDefaults.fullHeight).toBe(true);
+		expect(importOldSettings({ fullHeightCodeBlocks: false })).toEqual({});
 	});
 });
 
@@ -173,6 +177,26 @@ describe('the request to the engine', () => {
 		for (const name of [...Object.keys(values), 'typical_p', 'max_tokens', 'samplers', 'backend_sampling']) expect(name in plain, name).toBe(false);
 	});
 
+	it('sends the seed, the stop strings and the JSON schema, and a schema leaves the tools out (8.3.11)', async () => {
+		const tools = [{ type: 'function' as const, function: { name: 'current_time', description: 'Time', parameters: { type: 'object' } } }];
+		const body = await buildRequest(path, { ...chatDefaults, seed: 0, stop: 'END\r\n\n  \n### ', json_schema: '{"type": "object"}' }, { model: 'm', vision: true, tools }, read);
+		expect(body).toMatchObject({ seed: 0, stop: ['END', '### '], json_schema: { type: 'object' } });
+		expect('tools' in body).toBe(false);
+		const schema = readFileSync('../server/server-schema.cpp', 'utf8');
+		for (const name of ['seed', 'stop', 'json_schema']) expect(schema.includes(`"${name}"`), name).toBe(true);
+		const plain = await buildRequest(path, { ...chatDefaults, json_schema: '{bad' }, { model: 'm', vision: true, tools }, read);
+		for (const name of ['seed', 'stop', 'json_schema']) expect(name in plain, name).toBe(false);
+		expect(plain.tools).toHaveLength(1);
+		expect(stopStrings('')).toEqual([]);
+		// A conversation keeps its own seed, stop strings and schema.
+		expect(effectiveSettings(chatDefaults, { seed: 7, stop: 'x', json_schema: '{}' })).toMatchObject({ seed: 7, stop: 'x', json_schema: '{}' });
+	});
+
+	it('reads the values the model recommends from the engine, and leaves out what is not a number', () => {
+		expect(readDefaults({ temperature: 0.7, top_k: 20, top_p: 0.8, min_p: 0, seed: 5, repeat_penalty: 'x', presence_penalty: Number.NaN })).toEqual({ temperature: 0.7, top_k: 20, top_p: 0.8, min_p: 0 });
+		expect(readDefaults(undefined)).toEqual({});
+	});
+
 	it('reads the cache ahead without writing', async () => {
 		const body = await buildPreEncode(path, chatDefaults, { model: 'm', vision: true }, read);
 		expect(body).toMatchObject({ model: 'm', n_predict: 0, stream: false });
@@ -217,7 +241,7 @@ describe('importing the old conversations', () => {
 });
 
 describe('Markdown', () => {
-	const labels = { copy: 'העתקה', preview: 'תצוגה', diagram: 'תרשים' };
+	const labels = { copy: 'העתקה', preview: 'תצוגה', code: 'קוד', enlarge: 'פתיחה בגדול', diagram: 'תרשים', diagramWait: 'התרשים בהכנה', fold: 'כיווץ' };
 
 	it('colors PowerShell too, shows an unknown language as plain text, and puts icons only in its own buttons', async () => {
 		const shell = await renderMarkdown('```powershell\nGet-ChildItem -Path C: # list\n```', labels);
@@ -236,12 +260,21 @@ describe('Markdown', () => {
 		expect(html).toContain('<span>python</span>');
 		expect(html).toContain('data-copy=""');
 		expect(html).toContain('hljs');
+		// The button that limits a long block; the message sets its state when it shows the block.
+		expect(html).toMatch(/<button[^>]*data-fold=""[^>]*aria-expanded="true"[^>]*>כיווץ<\/button>/);
+		expect(await renderMarkdown('```mermaid\ngraph TD; A-->B\n```', labels)).not.toContain('data-fold');
 	});
 
-	it('offers a preview for HTML and draws Mermaid later', async () => {
-		expect(await renderMarkdown('```html\n<b>x</b>\n```', labels)).toContain('data-preview');
+	it('offers a preview for HTML and draws Mermaid later (wave UI-8.3)', async () => {
+		const page = await renderMarkdown('```html\n<b>x</b>\n```', labels);
+		expect(page).toContain('data-page="html"');
+		expect(page).toMatch(/<button[^>]*data-view=""[^>]*value="preview"[^>]*aria-pressed="false"/);
+		expect(page).toMatch(/<button[^>]*data-view=""[^>]*value="code"[^>]*aria-pressed="true"/);
+		expect(page).toMatch(/<button[^>]*data-enlarge=""><svg class="i"/);
+		expect(await renderMarkdown('```python\nx\n```', labels)).not.toContain('data-view');
 		const diagram = await renderMarkdown('```mermaid\ngraph TD; A-->B\n```', labels);
 		expect(diagram).toContain('mermaid-block');
+		expect(diagram).toContain('<p class="diagram-wait" dir="auto">התרשים בהכנה</p>');
 		expect(diagram).toContain('<pre>graph TD; A--&gt;B');
 	});
 

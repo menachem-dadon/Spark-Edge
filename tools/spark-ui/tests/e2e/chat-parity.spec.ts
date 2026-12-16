@@ -162,6 +162,11 @@ const newChatSpots: Spot[] = [
 
 const still = '*, *::before, *::after { animation: none !important; transition: none !important; }';
 
+// The message box takes the focus when the chat opens; the prototype shows it at rest.
+async function rest(page: Page) {
+	await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
 for (const theme of ['light', 'dark'] as const) {
 	test(`the chat matches the prototype, ${theme} theme`, async ({ page, context }) => {
 		test.setTimeout(120_000);
@@ -172,6 +177,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(page.locator('.msg-ai .engine-card')).toBeVisible();
 		await expect(page.locator('.conv[aria-current="true"]')).toBeVisible();
 		await page.addStyleTag({ content: still });
+		await rest(page);
 		const prototype = await openPrototype(context, theme);
 		await expect(prototype.locator(`${C} .msg-ai .engine-card`).first()).toBeVisible();
 		const problems = [...(await compare(prototype, page, chatCases)), ...(await compareSpots(prototype, page, chatSpots))];
@@ -181,6 +187,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await page.goto('/next/#/chat');
 		await expect(page.locator('.new-chat .suggest').first()).toBeVisible();
 		await page.addStyleTag({ content: still });
+		await rest(page);
 		problems.push(...(await compare(prototype, page, newChatCases)), ...(await compareSpots(prototype, page, newChatSpots)));
 		expect(problems).toEqual([]);
 	});

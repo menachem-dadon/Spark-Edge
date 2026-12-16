@@ -5,6 +5,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import ConversationMenu from './ConversationMenu.svelte';
+	import { menuClosed } from './focus';
 	import ModelPicker from './ModelPicker.svelte';
 
 	interface Props {
@@ -26,7 +27,7 @@
 	<IconButton icon="sidebar" flip label={i18n.t('chat.inspector')} data-toggle="inspector" pressed={chat.inspectorOpen} onclick={() => (chat.inspectorOpen = !chat.inspectorOpen)} />
 	{#if chat.current}
 		{@const current = chat.current}
-		<Menu label={i18n.t('chat.more')}>
+		<Menu label={i18n.t('chat.more')} onCloseFocus={menuClosed}>
 			{#snippet trigger({ props })}<IconButton {...props} icon="dots" label={i18n.t('chat.more')} />{/snippet}
 			<ConversationMenu id={current.id} pinned={current.pinned} {onRename} />
 		</Menu>

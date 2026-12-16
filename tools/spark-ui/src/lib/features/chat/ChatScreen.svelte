@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { runtimeStatus } from '$lib/features/models/model-info';
@@ -16,6 +16,7 @@
 	import ConversationList from './ConversationList.svelte';
 	import ConversationTabs from './ConversationTabs.svelte';
 	import * as engine from './engine';
+	import { composerField, focusComposer, typesToComposer } from './focus';
 	import Inspector from './Inspector.svelte';
 	import MessageList from './MessageList.svelte';
 	import NewChat from './NewChat.svelte';
@@ -78,6 +79,53 @@
 		});
 	});
 
+	// The message box takes the focus when the screen opens, in a new conversation and in another one (8.3.7). The router
+	// puts the focus on the page after each move, so this runs after it.
+	afterNavigate(() => focusComposer());
+
+	// The settings of the conversation closed: the focus that was in them, or on their button, goes to the message box.
+	let inspectorWas = chat.inspectorOpen;
+	$effect(() => {
+		const open = chat.inspectorOpen;
+		untrack(() => {
+			const active = document.activeElement;
+			if (inspectorWas && !open && (!active || active === document.body || active.closest('.inspector, [data-toggle="inspector"]'))) {
+				focusComposer(document.querySelector('.inspector'));
+			}
+			inspectorWas = open;
+		});
+	});
+
+	// The list and the settings that lie over the conversation start under its head, so the buttons that open them stay in
+	// reach (8.3.4). The place of the head changes with the tabs of the conversations.
+	let main = $state<HTMLElement | null>(null);
+	let coverTop = $state(0);
+	$effect(() => {
+		void settings.tabs;
+		const head = main?.querySelector<HTMLElement>('.chat-head');
+		if (!main || !head) return;
+		const place = () => (coverTop = head.offsetTop + head.offsetHeight);
+		const observer = new ResizeObserver(place);
+		observer.observe(head);
+		observer.observe(main);
+		void tick().then(place);
+		return () => observer.disconnect();
+	});
+	const covered = $derived((narrow.current && chat.listOpen) || (covering.current && chat.inspectorOpen));
+
+	// A press on the dim part beside them closes them, and the focus goes to the message box.
+	function closeCovers() {
+		if (narrow.current) chat.listOpen = false;
+		if (covering.current) chat.inspectorOpen = false;
+		focusComposer(document.querySelector('.inspector'));
+	}
+
+	// A press on an empty part of the conversation, out of the text and the buttons, puts the focus in the message box.
+	const EMPTY = '.chat-main, .msgs-wrap, .msgs, .msgs-inner, .spacer, [data-message], .new-chat, .composer-wrap, .composer-inner';
+	function emptyPress(event: MouseEvent) {
+		if (event.button === 0 && event.target instanceof Element && event.target.matches(EMPTY)) focusComposer();
+	}
+
 	function openAddress(wanted: string) {
 		void chat.open(wanted).then(
 			(found) => {
@@ -128,6 +176,15 @@
 
 	// Shortcuts of the chat (Settings > Keyboard shortcuts). The key codes work with a Hebrew keyboard layout too.
 	function keydown(event: KeyboardEvent) {
+		// A key that writes a letter, out of every field, writes it in the message box (type-to-focus).
+		if (typesToComposer(event)) {
+			const field = composerField();
+			if (field && document.activeElement !== field) {
+				field.setSelectionRange(field.value.length, field.value.length);
+				field.focus({ preventScroll: true });
+			}
+			return;
+		}
 		if (event.key === 'Escape' && covering.current) closeCover(event);
 		if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
 		if (!event.shiftKey && event.code === 'BracketRight') {
@@ -150,7 +207,7 @@
 		);
 	}
 
-	// Esc closes the list or the settings that cover the conversation in a narrow window, and focus goes back to their button.
+	// Esc closes the list or the settings that cover the conversation in a narrow window.
 	// An Esc that a part inside took for itself (a search field that clears) is left to it.
 	function closeCover(event: KeyboardEvent) {
 		if (event.defaultPrevented) return;
@@ -164,6 +221,8 @@
 			toggle = 'inspector';
 		} else return;
 		event.preventDefault();
+		// The settings give the focus to the message box (8.3.7); the list gives it back to its button.
+		if (toggle === 'inspector' && focusComposer(document.querySelector('.inspector'))) return;
 		document.querySelector<HTMLElement>(`.chat-head [data-toggle="${toggle}"]`)?.focus();
 	}
 
@@ -198,11 +257,12 @@
 </script>
 
 <svelte:window onkeydown={keydown} />
-<div class={['chat', !chat.inspectorOpen && 'insp-closed', !chat.listOpen && 'list-closed']} data-chat>
+<div class={['chat', !chat.inspectorOpen && 'insp-closed', !chat.listOpen && 'list-closed']} style:--cover-top="{coverTop}px" data-chat>
 	<ConversationList {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
 	<!-- The drop target is the whole conversation; the message box has its own button to choose files. -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="chat-main" ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop}>
+	<!-- A press on an empty part is a mouse shortcut: the keyboard reaches the message box with Ctrl+L or by typing. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+	<div class="chat-main" bind:this={main} ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={emptyPress}>
 		{#if settings.tabs}<ConversationTabs />{/if}
 		<ChatHead onRename={(target) => (renaming = target)} />
 		{#if chat.current}
@@ -217,7 +277,12 @@
 			</div>
 		{/if}
 	</div>
-	<Inspector {settings} contextSize={info?.contextSize ?? 0} />
+	<Inspector {settings} contextSize={info?.contextSize ?? 0} defaults={info?.defaults} />
+	{#if covered}
+		<!-- The keyboard closes the panels with Esc or with their close button. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div class="cover-dim" aria-hidden="true" onclick={closeCovers}></div>
+	{/if}
 </div>
 <ViewerSheet />
 <ChatErrorDialog />
@@ -237,12 +302,13 @@
 	@media (max-width: 1180px) {
 		.chat, .chat.insp-closed { grid-template-columns: var(--list-w) minmax(0, 1fr); position: relative; }
 		.chat.list-closed, .chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr); }
-		.chat :global(.inspector) { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--insp-w); z-index: 5; box-shadow: var(--shadow); }
+		.chat :global(.inspector) { position: absolute; inset-block: var(--cover-top, 0) 0; inset-inline-end: 0; width: var(--insp-w); z-index: 5; box-shadow: var(--shadow); }
 		.chat.insp-closed :global(.inspector) { display: none; }
+		.cover-dim { position: absolute; inset-block: var(--cover-top, 0) 0; inset-inline: 0; z-index: 4; background: color-mix(in srgb, var(--text) 18%, transparent); animation: fade var(--m-fast) var(--ease); }
 	}
 	@media (max-width: 999px) {
 		.chat, .chat.list-closed, .chat.list-closed.insp-closed { grid-template-columns: minmax(0, 1fr); }
-		.chat :global(.conv-list) { position: absolute; inset-block: 0; inset-inline-start: 0; width: min(var(--list-w), 85%); z-index: 6; background: var(--layer); box-shadow: var(--shadow); }
+		.chat :global(.conv-list) { position: absolute; inset-block: var(--cover-top, 0) 0; inset-inline-start: 0; width: min(var(--list-w), 85%); z-index: 6; background: var(--layer); box-shadow: var(--shadow); }
 		.chat.list-closed :global(.conv-list) { display: none; }
 		.chat :global(.inspector) { width: min(var(--insp-w), 85%); }
 	}

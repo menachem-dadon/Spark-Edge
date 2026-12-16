@@ -4,7 +4,7 @@
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import { formatBytes, formatGigabytes, formatNumber } from '$lib/format';
-	import { isLoaded, runtimeStatus } from '$lib/features/models/model-info';
+	import { isLoaded, isMoe, runtimeStatus } from '$lib/features/models/model-info';
 	import { driveSpeed } from '$lib/features/settings/hardware';
 	import { day } from '$lib/time';
 	import { useLive } from '$lib/state/live.svelte';
@@ -50,6 +50,14 @@
 	const write = $derived(writeSpeed(ids, live.metrics, focus));
 	const read = $derived(live.metrics?.models[focus]?.prompt_tokens_per_second || null);
 	const streams = $derived(ids.some((id) => live.metrics?.models[id]?.paging?.enabled));
+	// Every model on the board is dense (not a mixture of experts): the experts do not apply to it (8.3.14).
+	const dense = $derived(
+		ids.length > 0 &&
+			ids.every((id) => {
+				const entry = live.library?.models.find((model) => model.id === id);
+				return entry !== undefined && !isMoe(entry);
+			})
+	);
 	const hits = $derived(series ? share(series.hits, series.lookups, MINUTE) : null);
 	const drive = $derived(ids.reduce((total, id) => total + (live.metrics?.models[id]?.drive_bytes_per_second ?? 0), 0));
 	const measured = $derived(hardware?.drive.speed ?? null);
@@ -82,7 +90,9 @@
 <div class="metrics">
 	<Metric id="write" icon="bolt" label={i18n.t('activity.writeSpeed')} value={write === null ? null : formatNumber(i18n.locale, write)} unit={i18n.t('activity.tokensPerSecond')} text={i18n.t('activity.writeSpeedText')} spark={lastKnown(series?.write ?? [], MINUTE)} />
 	<Metric id="read" icon="file" label={i18n.t('activity.readSpeed')} value={read === null ? null : formatNumber(i18n.locale, read, read >= 100 ? 0 : 1)} unit={i18n.t('activity.tokensPerSecond')} text={i18n.t('activity.readSpeedText')} spark={lastKnown(series?.read ?? [], MINUTE)} />
-	{#if loaded.length > 0 && !streams}
+	{#if dense}
+		<Metric id="hits" icon="layers" label={i18n.t('activity.hits')} value={null} unit="%" tight text={i18n.t('activity.hitsDense')} spark={[]} />
+	{:else if loaded.length > 0 && !streams}
 		<Metric id="hits" icon="layers" label={i18n.t('activity.hits')} value={percent(1)} unit="%" tight text={i18n.t('activity.hitsNone')} spark={[]} />
 	{:else}
 		<Metric id="hits" icon="layers" label={i18n.t('activity.hits')} value={hits === null ? null : percent(hits)} unit="%" tight text={i18n.t('activity.hitsText')} spark={series ? lastKnown(shares(series.hits, series.lookups), MINUTE) : []} />

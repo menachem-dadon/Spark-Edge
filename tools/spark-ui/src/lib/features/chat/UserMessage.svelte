@@ -68,7 +68,7 @@
 		/>
 	{:else if message.content}
 		<div class="bubble">
-			{#if settings.userMarkdown}<Markdown text={message.content} />{:else}<p class="plain" dir="auto">{message.content}</p>{/if}
+			{#if settings.userMarkdown}<Markdown text={message.content} fold={!settings.fullHeight} />{:else}<p class="plain" dir="auto">{message.content}</p>{/if}
 		</div>
 	{/if}
 	{#if !editing}
