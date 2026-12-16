@@ -14,12 +14,48 @@ extern "C" {
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <regex>
 #include <stdexcept>
 #include <unordered_set>
 #include <vector>
 
 namespace sparkmoe {
+std::vector<std::string> speculative_types_of(const std::filesystem::path & executable) {
+    static const char * const names[] = {"draft-simple", "draft-eagle3", "draft-mtp", "draft-dflash", "draft-dflash2", "draft-dspark",
+        "draft-lilicorr", "ngram-simple", "ngram-map-k", "ngram-map-k4v", "ngram-mod", "ngram-cache"};
+    static std::mutex mutex;
+    static std::map<std::string, std::pair<std::string, std::vector<std::string>>> cache;
+    std::vector<std::filesystem::path> files = {executable, executable.parent_path() / "llama-common.dll", executable.parent_path() / "libllama-common.so"};
+    std::string stamp;
+    for (auto it = files.begin(); it != files.end();) {
+        std::error_code error;
+        const auto size = std::filesystem::file_size(*it, error);
+        const auto time = error ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(*it, error);
+        if (error) { it = files.erase(it); continue; }
+        stamp += it->u8string() + "|" + std::to_string(size) + "|" + std::to_string(time.time_since_epoch().count()) + ";";
+        ++it;
+    }
+    std::lock_guard<std::mutex> lock(mutex);
+    const auto key = executable.u8string();
+    const auto cached = cache.find(key);
+    if (cached != cache.end() && cached->second.first == stamp) return cached->second.second;
+    std::vector<std::string> contents;
+    for (const auto & file : files) {
+        std::ifstream input(file, std::ios::binary);
+        contents.emplace_back((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    }
+    std::vector<std::string> found;
+    for (const char * name : names) {
+        // The names are C strings in the program: a zero byte before and after each one.
+        const std::string needle = std::string(1, '\0') + name + std::string(1, '\0');
+        if (std::any_of(contents.begin(), contents.end(), [&](const std::string & data) { return data.find(needle) != std::string::npos; })) found.emplace_back(name);
+    }
+    cache[key] = {stamp, found};
+    return found;
+}
+
 using json = nlohmann::ordered_json;
 namespace {
 

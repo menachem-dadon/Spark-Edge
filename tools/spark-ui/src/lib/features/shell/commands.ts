@@ -44,11 +44,12 @@ export interface CommandContext {
 	soon(label: string, wave: string): void;
 }
 
-function statusHint(ctx: CommandContext, id: string): string {
+// Only a loaded or loading model gets a state word; a model that is not loaded gets none.
+function statusHint(ctx: CommandContext, id: string): string | undefined {
 	const status = ctx.runtime.find((model) => model.id === id)?.status.value;
 	if (status === 'loaded' || status === 'sleeping') return ctx.t('cmd.modelLoaded');
 	if (status === 'loading') return ctx.t('cmd.modelLoading');
-	return ctx.t('cmd.modelOff');
+	return undefined;
 }
 
 export function buildCommands(ctx: CommandContext): Command[] {

@@ -380,6 +380,11 @@ void request_log::tracker::finish(bool completed, bool cancelled) {
     log.store(*row);
 }
 
+json request_log::tracker::result() const {
+    std::lock_guard<std::mutex> lock(log.mutex);
+    return row->to_json(row->ended ? row->ended : wall_ms());
+}
+
 std::string request_log::tracker::summary() const {
     std::lock_guard<std::mutex> lock(log.mutex);
     const auto value = row->to_json(wall_ms());

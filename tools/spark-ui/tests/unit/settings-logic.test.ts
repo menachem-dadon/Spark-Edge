@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Hardware, LibraryModel } from '$lib/api/types';
 import { defaultPick, driveRead, pickFit, picksFor, pickSpeed } from '$lib/features/onboarding/picks';
-import { familyOf, fileNameOf, groupByFamily, nameTags, orgOf } from '$lib/features/models/model-names';
+import { fileNameOf, nameTags, orgOf } from '$lib/features/models/model-names';
+import { groupByVendor, makerImage, makerName, vendorOf, vendorOfRepo, vendors } from '$lib/features/models/vendors';
 import { bestIsa, cpuDetail, driveGrade, driveLine, driveSpeed, engineCards, engineFit, engineName, engineVersion, gpuLine, memoryLine, osLine } from '$lib/features/settings/hardware';
 import { translate } from '$lib/i18n';
 import { appearanceDefaults, CUSTOM_CSS_LIMIT, readAppearance, storedAppearance } from '$lib/state/appearance';
@@ -32,7 +33,7 @@ describe('appearance', () => {
 	it('fills every missing or broken field with its default', () => {
 		expect(readAppearance(undefined)).toEqual(appearanceDefaults);
 		expect(readAppearance('nothing')).toEqual(appearanceDefaults);
-		const value = readAppearance({ mica: 'yes', textScale: 'big', readingWidth: 700, names: { org: true, family: 3 }, customCss: 7 });
+		const value = readAppearance({ mica: 'yes', textScale: 'big', readingWidth: 700, names: { org: true, vendor: 3 }, customCss: 7 });
 		expect(value.mica).toBe(true);
 		expect(value.textScale).toBe(100);
 		expect(value.readingWidth).toBe(760);
@@ -59,17 +60,54 @@ describe('appearance', () => {
 });
 
 describe('model names', () => {
-	it('takes the family from the first word of the name', () => {
-		expect(familyOf(model('a', { display_name: 'Qwen3 30B A3B' }))).toBe('Qwen');
-		expect(familyOf(model('a', { display_name: 'gemma-3-12b' }))).toBe('Gemma');
-		expect(familyOf(model('a', { display_name: 'x', metadata: { name: 'Llama 3.1 8B' } as LibraryModel['metadata'] }))).toBe('Llama');
-		expect(familyOf(model('a', { display_name: '7B model' }))).toBe('');
+	it('finds who made a model: the organization in the file, the owner of the repository, then the name (wave UI-8.4)', () => {
+		const id = (fields: Partial<LibraryModel>) => vendorOf(model('a', fields))?.id;
+		expect(id({ display_name: 'Qwen3 30B A3B' })).toBe('alibaba');
+		expect(id({ display_name: 'gemma-3-12b' })).toBe('google');
+		expect(id({ display_name: 'x', metadata: { name: 'Llama 3.1 8B' } as LibraryModel['metadata'] })).toBe('meta');
+		// The maker named first: a DeepSeek model built on Qwen is a DeepSeek model.
+		expect(id({ display_name: 'DeepSeek R1 0528 Qwen3 8B' })).toBe('deepseek');
+		expect(id({ display_name: 'gpt-oss 20B' })).toBe('openai');
+		expect(id({ display_name: 'Phi 4 mini 3.8B' })).toBe('microsoft');
+		expect(id({ display_name: 'Granite Micro 3B' })).toBe('ibm');
+		expect(id({ display_name: 'DictaLM 3.0 24B' })).toBe('dicta');
+		expect(id({ display_name: 'TinyLlama 1.1B' })).toBeUndefined();
+		// The organization in the file and the owner of the repository come before the name.
+		expect(id({ display_name: 'My model', metadata: { organization: 'Meta Llama' } as LibraryModel['metadata'] })).toBe('meta');
+		expect(id({ display_name: 'Coder', metadata: { repo_owner: 'mistralai' } as LibraryModel['metadata'] })).toBe('mistral');
+		// Someone who only converts files says nothing, and the name decides.
+		expect(id({ display_name: 'Qwen3 4B', path: 'C:/m/models--unsloth--Qwen3-4B-GGUF/snapshots/a/Qwen3-4B-Q4_K_M.gguf' })).toBe('alibaba');
+		expect(id({ display_name: 'Model 7B' })).toBeUndefined();
+		expect(vendorOfRepo('google/gemma-5-1b-it-GGUF')?.id).toBe('google');
+		expect(vendorOfRepo('unsloth/Qwen4-35B-A3B-GGUF')?.id).toBe('alibaba');
+		expect(vendorOfRepo('bartowski/unknown-thing-GGUF')).toBeUndefined();
 	});
 
-	it('groups a family at the place of its first model and keeps the order inside', () => {
-		const models = [model('q1', { display_name: 'Qwen3 4B' }), model('g', { display_name: 'Gemma 3' }), model('q2', { display_name: 'qwen3 30B' })];
-		const groups = groupByFamily(models);
-		expect(groups.map((group) => group.family)).toEqual(['Qwen', 'Gemma']);
+	it('a download knows the maker from the model card, and its image is the backup of a maker with no logo', () => {
+		const meta = (fields: Record<string, string>) => fields as unknown as LibraryModel['metadata'];
+		// The maker of the original model comes before the owner of the repository, who only converted the files.
+		expect(vendorOf(model('a', { display_name: 'Model 7B', metadata: meta({ maker: 'Qwen', repo_owner: 'unsloth' }) }))?.id).toBe('alibaba');
+		const unknown = model('lab-7b', { display_name: 'Lab 7B', maker_image: true, metadata: meta({ maker: 'SomeLab' }) });
+		expect(vendorOf(unknown)).toBeUndefined();
+		expect(makerImage(unknown)).toBe('/api/model-maker-image?model=lab-7b');
+		expect(makerName(unknown, undefined)).toBe('SomeLab');
+		// The architecture guesses only when the model card named no maker: a TinyLlama model is not a Meta model.
+		const tiny = { display_name: 'TinyLlama 1.1B Chat', path: 'C:/m/tinyllama-1.1b-chat.Q4_K_M.gguf' };
+		expect(vendorOf(model('t', { ...tiny, metadata: meta({ architecture: 'llama' }) }))?.id).toBe('meta');
+		expect(vendorOf(model('t', { ...tiny, metadata: meta({ architecture: 'llama', maker: 'TinyLlama' }) }))).toBeUndefined();
+		expect(makerImage(model('b'))).toBeUndefined();
+		expect(makerName(model('b', { display_name: 'Gemma 3' }), vendorOf(model('b', { display_name: 'Gemma 3' })))).toBe('Google');
+	});
+
+	it('every maker with a logo has its file', () => {
+		const files = Object.keys(import.meta.glob('../../src/lib/assets/vendors/*.svg')).map((path) => path.split('/').pop()!.replace(/\.svg$/, ''));
+		for (const vendor of vendors) if (vendor.icon) expect(files, vendor.id).toContain(vendor.icon);
+	});
+
+	it('groups a maker at the place of its first model, keeps the order inside, and puts unknown makers last', () => {
+		const models = [model('q1', { display_name: 'Qwen3 4B' }), model('x', { display_name: 'Model 7B' }), model('g', { display_name: 'Gemma 3' }), model('q2', { display_name: 'qwen3 30B' })];
+		const groups = groupByVendor(models);
+		expect(groups.map((group) => group.vendor?.id ?? '')).toEqual(['alibaba', 'google', '']);
 		expect(groups[0]!.models.map((item) => item.id)).toEqual(['q1', 'q2']);
 	});
 

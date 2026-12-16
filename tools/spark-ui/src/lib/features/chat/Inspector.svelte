@@ -5,7 +5,8 @@
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import Range from '$lib/design-system/components/Range.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { gib, isLoaded, isMoe, libraryFit, runtimeStatus, speedOf, type Fit } from '$lib/features/models/model-info';
+	import { isLoaded, isMoe, libraryFit, runtimeStatus, speedOf, type Fit } from '$lib/features/models/model-info';
+	import MemoryBar from '$lib/features/models/MemoryBar.svelte';
 	import { goto } from '$app/navigation';
 	import { formatNumber } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
@@ -112,17 +113,11 @@
 							<span class="pill pill-live"><span class="d"></span>{i18n.t('model.statusLoaded')}</span>
 						{:else if status === 'loading'}
 							<span class="pill pill-info"><span class="d"></span>{i18n.t('model.statusLoading')}</span>
-						{:else}
-							<span class="pill pill-off">{i18n.t('model.statusOff')}</span>
 						{/if}
 						{#if fit}<span class={['fit-label', fitClass[fit.fit]]}><Icon name={fitIcon[fit.fit]} />{i18n.t(fitText[fit.fit])}</span>{/if}
 					</div>
 					{#if fit}
-						<div class="tier" aria-hidden="true">
-							<span class="ram" style:flex={gib(fit.ramBytes)}></span>
-							{#if fit.driveBytes > 0}<span class="ssd" style:flex={gib(fit.driveBytes)}></span>{/if}
-							{#if fit.freeBytes > 0}<span style:flex={gib(fit.freeBytes)}></span>{/if}
-						</div>
+						<MemoryBar {fit} sizeBytes={entry.size_bytes} memoryBytes={live.metrics?.memory?.total_bytes ?? 0} />
 					{/if}
 					<div class="to-model"><LinkButton iconEnd="next" onclick={() => void goto(`#/models/${encodeURIComponent(entry.id)}`)}>{i18n.t('chat.toModelPage')}</LinkButton></div>
 				{/if}

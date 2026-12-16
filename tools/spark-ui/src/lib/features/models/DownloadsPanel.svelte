@@ -11,12 +11,17 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
-	import { initialOf, quantOf } from './model-info';
+	import { quantOf } from './model-info';
+	import { vendorOf } from './vendors';
+	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { downloadName, modelPageOf, timeLeft } from './downloads';
 
 	interface Props {
 		actions: ModelActions;
 	}
+
+	// The owner of the repository in a Hugging Face link: https://huggingface.co/owner/name/resolve/...
+	const repoOwnerOf = (url: string) => /huggingface\.co\/([^/]+)\//.exec(url)?.[1] ?? '';
 
 	let { actions }: Props = $props();
 	const i18n = useI18n();
@@ -75,7 +80,7 @@
 			{@const name = downloadName(job.filename)}
 			{@const quant = job.quant || quantOf(job.filename)}
 			<div class="dl-row" data-job={job.id} data-status={job.status}>
-				<span class="hex-tile" aria-hidden="true">{initialOf(name)}</span>
+				<span class="hex-tile" aria-hidden="true"><VendorMark vendor={vendorOf({ display_name: name, path: job.filename, metadata: undefined, org: repoOwnerOf(job.url) })} /></span>
 				<div>
 					<div class="mname"><bdi>{name}</bdi>{#if quant}<span class="tag ltr quant">{quant}</span>{/if}</div>
 					{#if job.status === 'completed'}

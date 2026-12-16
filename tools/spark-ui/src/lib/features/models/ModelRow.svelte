@@ -13,8 +13,12 @@
 	import type { ModelNameOptions } from '$lib/state/appearance';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
-	import { capabilitiesOf, failureMessage, gib, initialOf, isLoaded, libraryFit, paramsOf, speedOf, type Fit } from './model-info';
+	import { capabilitiesOf, failureMessage, isLoaded, libraryFit, measuredSpeed, paramsOf, type Fit } from './model-info';
+	import { makerImage, makerName, vendorOf } from './vendors';
+	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import MemoryBar from './MemoryBar.svelte';
 	import { fileNameOf, nameTags } from './model-names';
+	import { contextLabel } from './profile';
 
 	interface Props {
 		model: LibraryModel;
@@ -37,12 +41,19 @@
 
 	const href = $derived(`#/models/${encodeURIComponent(model.id)}`);
 	const loaded = $derived(isLoaded(status));
+	const vendor = $derived(vendorOf(model));
 	const params = $derived(paramsOf(model));
 	const caps = $derived(capabilitiesOf(model));
 	const name = $derived(names.fullName ? fileNameOf(model.path) : model.display_name);
 	const tags = $derived(nameTags(model, name));
+	// The full file name on hover, since the shown name is shorter (wave UI-8.4).
+	const fileTitle = $derived(i18n.t('model.fileTitle', { file: fileNameOf(model.path) }));
+	const context = $derived(model.metadata?.context_length ?? 0);
 	const fit = $derived(libraryFit(model, memoryBytes));
-	const speed = $derived(loaded ? speedOf(metrics) : undefined);
+	// The average of earlier requests, also when the model is not loaded (wave UI-8.4).
+	const measured = $derived(measuredSpeed(model, loaded ? metrics : undefined));
+	const speed = $derived(measured?.speed);
+	const speedTitle = $derived(measured?.samples ? i18n.t('model.speedSamples', { count: measured.samples }) : undefined);
 	const fitText: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
 	const fitClass: Record<Fit, string> = { ok: 'fit-ok', tight: 'fit-tight', ssd: 'fit-ssd', slow: 'fit-tight' };
 	const fitIcon = { ok: 'check', tight: 'alert', ssd: 'bolt', slow: 'alert' } as const;
@@ -68,15 +79,16 @@
 <ContextMenu label={i18n.t('model.moreFor', { model: model.display_name })} focusable={false}>
 {#snippet target({ props })}
 <div {...props} class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id}>
-	<span class={['hex-tile', loaded && 'live']} aria-hidden="true">{initialOf(model.display_name)}</span>
+	<span class={['hex-tile', loaded && 'live']} title={makerName(model, vendor)} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} live={loaded} /></span>
 	<div class="who">
 		<div class="mname">
-			{#if model.missing}<bdi>{name}</bdi>{:else}<a class="row-link" {href}><bdi>{name}</bdi></a>{/if}
+			{#if model.missing}<bdi title={fileTitle}>{name}</bdi>{:else}<a class="row-link" {href} title={fileTitle}><bdi>{name}</bdi></a>{/if}
 			{#if helper}<LevelGate min="advanced"><span class="pill pill-helper">{i18n.t('model.helper')}</span></LevelGate>{/if}
 		</div>
 		<div class="mtags">
 			{#if params.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}
 			{#if names.quant && tags.quant}<span class="tag ltr">{tags.quant}</span>{/if}
+			{#if context}<span class="tag">{i18n.t('model.ctxTag', { ctx: contextLabel(context) })}</span>{/if}
 			{#if names.org && tags.org}<span class="tag ltr" title={i18n.t('model.org')}>{tags.org}</span>{/if}
 			{#if names.allTags}{#each tags.aliases as alias (alias)}<span class="tag ltr">{alias}</span>{/each}{/if}
 			<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
@@ -94,12 +106,8 @@
 		{:else if !model.available && model.error}
 			<span class="muted note">{i18n.t('model.fileBroken', { error: model.error })}</span>
 		{:else}
-			<div class="tier" aria-hidden="true">
-				<span class="ram" style:flex={gib(fit.ramBytes)}></span>
-				{#if fit.driveBytes > 0}<span class="ssd" style:flex={gib(fit.driveBytes)}></span>{/if}
-				{#if fit.freeBytes > 0}<span style:flex={gib(fit.freeBytes)}></span>{/if}
-			</div>
-			<span class={['fit-label', fitClass[fit.fit]]}><Icon name={fitIcon[fit.fit]} />{label}</span>
+			<MemoryBar {fit} sizeBytes={model.size_bytes} {memoryBytes} sentence="title" />
+			<span class={['fit-label', fitClass[fit.fit]]} title={speedTitle}><Icon name={fitIcon[fit.fit]} />{label}</span>
 		{/if}
 	</div>
 	<span class="state">
@@ -113,8 +121,6 @@
 			<span class="pill pill-info"><span class="d"></span>{i18n.t('model.statusLoading')}</span>
 		{:else if status === 'failed'}
 			<span class="pill pill-miss" title={failureTitle}><Icon name="alert" />{i18n.t('model.statusFailed')}</span>
-		{:else}
-			<span class="pill pill-off">{i18n.t('model.statusOff')}</span>
 		{/if}
 	</span>
 	<div class="mrow-actions">
@@ -122,11 +128,11 @@
 			<Button size="sm" icon="folder" onclick={() => void actions.locate(model)}>{i18n.t('model.locate')}</Button>
 		{:else}
 			<IconButton size="sm" icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
-			{#if loaded}
-				<Button size="sm" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('model.chat')}</Button>
-			{:else}
-				<Button size="sm" icon="power" disabled={status === 'loading' || !model.available} onclick={() => void actions.load(model)}>{i18n.t('model.load')}</Button>
-			{/if}
+			<!-- Load and unload share one place and one width, so nothing moves when the state changes. -->
+			<Button size="sm" icon="power" class="swap-btn" disabled={status === 'loading' || (!loaded && !model.available)} onclick={() => void (loaded ? actions.unload(model) : actions.load(model))}>
+				<span class="swap"><span class={[loaded && 'off']}>{i18n.t('model.load')}</span><span class={[!loaded && 'off']}>{i18n.t('side.unload')}</span></span>
+			</Button>
+			<IconButton size="sm" icon="chat" label={i18n.t('model.chatWith', { model: model.display_name })} onclick={() => actions.chat(model)} />
 		{/if}
 		<Menu label={i18n.t('model.moreFor', { model: model.display_name })}>
 			{#snippet trigger({ props })}<IconButton {...props} size="sm" icon="dots" label={i18n.t('model.more')} />{/snippet}
@@ -154,6 +160,10 @@
 	.fit { display: grid; gap: 6px; }
 	.note { font-size: 12.5px; }
 	.pill-miss :global(svg.i) { width: 13px; height: 13px; }
+	/* Both words take the same cell, so the button is as wide as the longer one. */
+	.swap { display: inline-grid; }
+	.swap > span { grid-area: 1 / 1; }
+	.swap > .off { visibility: hidden; }
 
 	/* Grid view: the same parts as a card. */
 	.mcard { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "tile who" "caps caps" "fit fit" "state actions"; gap: 12px 14px; align-items: center; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }

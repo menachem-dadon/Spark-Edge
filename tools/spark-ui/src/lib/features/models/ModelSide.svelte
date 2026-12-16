@@ -9,7 +9,8 @@
 	import { localeInfo } from '$lib/i18n';
 	import { loadFraction } from '$lib/state/engine';
 	import { useI18n } from '$lib/state/ui-scope';
-	import { failureMessage, gib, isLoaded, isMoe, libraryFit, loadSteps, speedOf, type Fit, type LoadStep } from './model-info';
+	import { failureMessage, isLoaded, isMoe, libraryFit, loadSteps, speedOf, type Fit, type LoadStep } from './model-info';
+	import MemoryBar from './MemoryBar.svelte';
 	import { contextLabel } from './profile';
 
 	interface Props {
@@ -104,17 +105,7 @@
 
 	<div class="card fit-card">
 		<h3>{i18n.t('side.fit')}</h3>
-		<div class="tier lg" aria-hidden="true">
-			{#if vramBytes > 0}<span class="vram" style:flex={gib(vramBytes)}></span>{/if}
-			<span class="ram" style:flex={gib(fit.ramBytes)}></span>
-			{#if fit.driveBytes > 0}<span class="ssd" style:flex={gib(fit.driveBytes)}></span>{/if}
-			{#if fit.freeBytes > 0}<span style:flex={gib(fit.freeBytes)}></span>{/if}
-		</div>
-		<div class="legend">
-			<div><span class="sw vram"></span>{i18n.t('side.vram')}<span class="v">{formatBytes(i18n.locale, vramBytes)}</span></div>
-			<div><span class="sw ram"></span>{i18n.t('side.ram')}<span class="v">{formatBytes(i18n.locale, fit.ramBytes)}</span></div>
-			<div><span class="sw ssd"></span>{i18n.t('side.ssd')}<span class="v">{formatBytes(i18n.locale, fit.driveBytes)}</span></div>
-		</div>
+		<MemoryBar {fit} sizeBytes={model.size_bytes} {memoryBytes} {vramBytes} large legend="grid" />
 		<div class="verdict"><Icon name={verdictIcon[fit.fit]} /><div><b>{i18n.t(verdictTitle[fit.fit])}.</b> {i18n.t(verdictText[fit.fit])}</div></div>
 		<p class="muted basis">{i18n.t(settings?.recommendation.memory_source === 'measured' ? 'side.measured' : 'side.estimated')}</p>
 	</div>
@@ -176,9 +167,6 @@
 	.stages li.now .st { border-color: var(--accent); border-top-color: transparent; animation: spin .9s linear infinite; }
 	.stages li .pct { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--text-2); font-weight: 400; }
 	@keyframes spin { to { rotate: 360deg; } }
-	.legend { display: grid; gap: 8px; margin-top: 14px; font-size: 13px; }
-	.legend > div { display: flex; align-items: center; gap: 8px; }
-	.legend .v { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--text-2); }
 	.verdict { display: flex; gap: 10px; padding: 12px; border-radius: 12px; background: var(--brand-soft); margin-top: 14px; font-size: 13px; line-height: 1.65; }
 	.verdict :global(svg.i) { color: var(--brand); margin-top: 2px; flex: none; }
 	.basis { font-size: 12px; margin: 10px 0 0; }

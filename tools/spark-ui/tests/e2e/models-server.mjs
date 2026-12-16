@@ -24,6 +24,22 @@ function recommendation(model) {
 	};
 }
 
+// What the speculative decoding menu can offer, as the manager finds it: the engine knows every type, a model with MTP
+// layers has MTP built in, and a Qwen model gets the small Qwen model (same vocabulary) and an MTP file of its own.
+export function speculation(model, library = []) {
+	const drafts = [];
+	if (/^qwen/i.test(model?.metadata?.architecture ?? '')) {
+		const small = library.find((entry) => entry.id === 'qwen3-0.6b');
+		if (small) drafts.push({ path: small.path, name: small.display_name, file: small.path.split('/').pop(), kind: 'draft-simple', size_bytes: small.size_bytes });
+		drafts.push({ path: 'C:/Models/mtp-Qwen3-30B-A3B.gguf', name: 'mtp-Qwen3-30B-A3B.gguf', file: 'mtp-Qwen3-30B-A3B.gguf', kind: 'draft-mtp', size_bytes: 0.4 * GB });
+	}
+	return {
+		engine_types: ['draft-simple', 'draft-eagle3', 'draft-mtp', 'draft-dflash', 'draft-dflash2', 'draft-dspark', 'draft-lilicorr', 'ngram-simple', 'ngram-map-k', 'ngram-map-k4v', 'ngram-mod', 'ngram-cache'],
+		mtp_builtin: Boolean(model?.metadata?.supports_mtp),
+		drafts
+	};
+}
+
 // The library id of a file, made from its name as the manager makes it.
 function slug(name) {
 	return name.toLowerCase().replace(/_/g, '-').replace(/[^a-z0-9.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'model';
@@ -76,6 +92,7 @@ export function createModels({ live, publish }) {
 			profile: entry.profile,
 			revision: entry.revision,
 			recommendation: recommendation(model),
+			speculation: speculation(model, live().library.models),
 			applied_profile: loaded ? entry.applied : null,
 			pending: loaded && entry.applied !== null && JSON.stringify(entry.applied) !== JSON.stringify(entry.profile)
 		};
@@ -123,9 +140,14 @@ export function createModels({ live, publish }) {
 			files: [
 				{ name: 'Qwen4-35B-A3B-Q3_K_M.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-Q3_K_M.gguf', size_bytes: 15.1 * GB, parts: 1, quant: 'Q3_K_M', sha256: '' },
 				{ name: 'Qwen4-35B-A3B-UD-IQ4_NL.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-UD-IQ4_NL.gguf', size_bytes: 17.6 * GB, parts: 1, quant: 'UD-IQ4_NL', sha256: '' },
-				{ name: 'Qwen4-35B-A3B-Q8_0.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-Q8_0.gguf', size_bytes: 36.9 * GB, parts: 1, quant: 'Q8_0', sha256: '' }
+				{ name: 'Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf', size_bytes: 36.9 * GB, parts: 2, quant: 'Q8_0', sha256: '' }
 			],
-			projectors: [{ name: 'mmproj-F16.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-F16.gguf', size_bytes: 861 * MB }]
+			projectors: [
+				{ name: 'mmproj-F16.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-F16.gguf', size_bytes: 861 * MB, quant: 'F16' },
+				{ name: 'mmproj-Q8_0.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-Q8_0.gguf', size_bytes: 460 * MB, quant: 'Q8_0' }
+			],
+			mtp_files: [{ name: 'Qwen4-35B-A3B-MTP-Q8_0.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-MTP-Q8_0.gguf', size_bytes: 0.4 * GB, quant: 'Q8_0' }],
+			supports_reasoning: true
 		},
 		// Gated: Hugging Face asks for an account and the terms of the model (wave UI-8.1).
 		'google/gemma-5-1b-it-GGUF': {
@@ -246,7 +268,7 @@ export function createModels({ live, publish }) {
 				const url = String(body?.url ?? '');
 				if (!/^https:\/\/huggingface\.co\/.+\.gguf$/i.test(url)) return [400, { error: 'Paste a Hugging Face link to a GGUF file.' }];
 				const filename = url.split('/').pop();
-				const job = { id: `job-${nextJob++}`, url, filename, quant: '', status: 'downloading', downloaded_bytes: 9.8 * GB, total_bytes: 15.7 * GB, verified_bytes: 0, bytes_per_second: 48 * MB, verify: '', error: '', path: '', created_at: Math.floor(Date.now() / 1000), completed_at: null };
+				const job = { id: `job-${nextJob++}`, url, extra_urls: Array.isArray(body?.extra_urls) ? body.extra_urls : [], filename, quant: '', status: 'downloading', downloaded_bytes: 9.8 * GB, total_bytes: 15.7 * GB, verified_bytes: 0, bytes_per_second: 48 * MB, verify: '', error: '', path: '', created_at: Math.floor(Date.now() / 1000), completed_at: null };
 				return [200, publishDownloads((list) => [...list, job])];
 			}
 			case 'POST /api/downloads/pause':

@@ -48,7 +48,8 @@
 	</div>
 	<div class="head-actions">
 		<Button icon="folder" onclick={onAdd}>{i18n.t('models.addFromComputer')}</Button>
-		<Button variant="primary" icon="download" onclick={() => void goto('#/discover')}>{i18n.t('models.downloadModel')}</Button>
+		<!-- Inside discover and downloads the button would lead to the same screen. -->
+		{#if tab === 'library'}<Button variant="primary" icon="download" onclick={() => void goto('#/discover')}>{i18n.t('models.downloadModel')}</Button>{/if}
 	</div>
 </div>
 <div class="tabs-row">

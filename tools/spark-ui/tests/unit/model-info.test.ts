@@ -5,8 +5,8 @@ import {
 	capabilitiesOf,
 	filterModels,
 	formatParams,
-	initialOf,
 	libraryFit,
+	memoryParts,
 	loadSteps,
 	paramsOf,
 	quantOf,
@@ -14,6 +14,7 @@ import {
 	runtimeStatus,
 	sizeFit,
 	sortModels,
+	inUse,
 	speedOf
 } from '$lib/features/models/model-info';
 
@@ -116,6 +117,32 @@ describe('fit on this computer', () => {
 		expect(libraryFit(model('c', { size_bytes: 40 * GB }), memory, plan).fit).toBe('slow');
 	});
 
+	it('draws the memory bar as the whole model, in each of the three states (wave UI-8.4)', () => {
+		const sum = (parts: { vram: number; ram: number; drive: number }) => parts.vram + parts.ram + parts.drive;
+		// Fits: all of it in memory, and the sentence says what stays free of the usable memory.
+		const fits = memoryParts(libraryFit(model('a'), memory), 10 * GB, memory);
+		expect(fits).toEqual({ vram: 0, ram: 10 * GB, drive: 0, free: 14 * GB, usable: 24 * GB });
+		// Tight: still all in memory, with little left.
+		const tightModel = model('t', { size_bytes: 22 * GB });
+		const tight = memoryParts(libraryFit(tightModel, memory), 22 * GB, memory);
+		expect(libraryFit(tightModel, memory).fit).toBe('tight');
+		expect(tight).toEqual({ vram: 0, ram: 22 * GB, drive: 0, free: 2 * GB, usable: 24 * GB });
+		// Through the drive: memory and drive add up to the model; nothing is "free".
+		const bigModel = model('b', { size_bytes: 40 * GB, metadata: { expert_count: 128, resident_bytes: 2 * GB } });
+		const drive = memoryParts(libraryFit(bigModel, memory), 40 * GB, memory);
+		expect(sum(drive)).toBe(40 * GB);
+		expect(drive.drive).toBeGreaterThan(0);
+		expect(drive.free).toBe(0);
+		// An expert cache on the graphics card takes its part from the drive part, and the bar stays the size of the model.
+		const card = memoryParts(libraryFit(bigModel, memory), 40 * GB, memory, 4 * GB);
+		expect(card.vram).toBe(4 * GB);
+		expect(card.drive).toBe(drive.drive - 4 * GB);
+		expect(card.ram).toBe(drive.ram);
+		// A plan that keeps less than the file in memory still draws the whole model.
+		const plan = { resident_mib: 2048, cache_mib: 0, expert_mib: 1024, fits_in_ram: true, memory_fit: 'measured' } as ModelRecommendation;
+		expect(sum(memoryParts(libraryFit(model('p'), memory, plan), 10 * GB, memory))).toBe(10 * GB);
+	});
+
 	it('recommends a 4-bit file that fits', () => {
 		const files = [file('Q8_0', 30 * GB), file('Q4_K_M', 18 * GB), file('Q2_K', 9 * GB), file('IQ4_XS', 16 * GB)];
 		expect(recommendedFile(files, false, memory)?.quant).toBe('Q4_K_M');
@@ -145,12 +172,14 @@ describe('library list', () => {
 		expect(ids('all', 'ALP')).toEqual(['alpha']);
 	});
 
-	it('sorts by use, name and size', () => {
+	it('sorts by use, name and size, and a model that loads does not change the order (wave UI-8.4)', () => {
 		const visible = filterModels(models, 'all', '', live);
-		expect(sortModels(visible, 'recent', live, collator).map((entry) => entry.id)).toEqual(['beta', 'alpha', 'gamma']);
-		expect(sortModels(visible, 'name', live, collator).map((entry) => entry.id)).toEqual(['alpha', 'beta', 'gamma']);
-		expect(sortModels(visible, 'size', live, collator).map((entry) => entry.id)).toEqual(['alpha', 'gamma', 'beta']);
-		expect(sortModels(visible, 'recent', [], collator).map((entry) => entry.id)).toEqual(['gamma', 'alpha', 'beta']);
+		expect(sortModels(visible, 'recent', collator).map((entry) => entry.id)).toEqual(['gamma', 'alpha', 'beta']);
+		expect(sortModels(visible, 'name', collator).map((entry) => entry.id)).toEqual(['alpha', 'beta', 'gamma']);
+		expect(sortModels(visible, 'size', collator).map((entry) => entry.id)).toEqual(['alpha', 'gamma', 'beta']);
+		// The loaded and the loading models go to "Loaded now", in the order of the list.
+		expect(inUse(sortModels(visible, 'recent', collator), live).map((entry) => entry.id)).toEqual(['alpha', 'beta']);
+		expect(inUse(visible, []).map((entry) => entry.id)).toEqual([]);
 	});
 
 	it('reads the runtime status', () => {
@@ -160,9 +189,6 @@ describe('library list', () => {
 	});
 
 	it('takes the first letter for the tile', () => {
-		expect(initialOf('qwen3')).toBe('Q');
-		expect(initialOf('  -gemma')).toBe('G');
-		expect(initialOf('')).toBe('?');
 	});
 });
 

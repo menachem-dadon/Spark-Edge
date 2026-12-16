@@ -177,6 +177,73 @@ bool projector_file(const std::string & name) {
     const auto base = lowercase(name.substr(slash == std::string::npos ? 0 : slash + 1));
     return base.rfind("mmproj", 0) == 0 || base.find("-mmproj") != std::string::npos;
 }
+
+// A separate MTP file of a model: "mtp" or "nextn" as a word of the file name.
+bool mtp_file(const std::string & name) {
+    static const std::regex pattern(R"((^|[-_./])(mtp|nextn)([-_.]|$))", std::regex::icase);
+    const auto slash = name.rfind('/');
+    return std::regex_search(name.substr(slash == std::string::npos ? 0 : slash + 1), pattern);
+}
+
+// The kind of a maker image by its first bytes: png, jpg, webp, or an empty string for anything else.
+std::string image_type(const std::string & data) {
+    if (data.size() > 8 && data.compare(0, 8, std::string("\x89PNG\r\n\x1a\n", 8)) == 0) return "png";
+    if (data.size() > 3 && data.compare(0, 3, std::string("\xff\xd8\xff", 3)) == 0) return "jpg";
+    if (data.size() > 12 && data.compare(0, 4, "RIFF") == 0 && data.compare(8, 4, "WEBP") == 0) return "webp";
+    return {};
+}
+
+// Keeps the maker of a downloaded model in the note of its folder, and the image of the maker next to it, for a
+// maker the app has no logo for. It runs only here, while the model comes from Hugging Face anyway. A failure leaves
+// the folder as it was.
+void save_maker(const std::filesystem::path & folder, const std::string & url, const std::string & token) {
+    std::smatch match;
+    if (!std::regex_match(url, match, resolve_pattern())) return;
+    const auto repo = match[1].str();
+    json model = json::object();
+    try { model = remote_json("https://huggingface.co/api/models/" + repo, token); } catch (...) {}
+    const auto maker = download_maker(model, repo);
+    if (maker.empty()) return;
+    atomic_write(folder / ".spark-edge-source.json", json({{"repo", repo}, {"maker", maker}}).dump(), false);
+    std::string address;
+    for (const std::string kind : {"organizations", "users"}) {
+        try { address = remote_json("https://huggingface.co/api/" + kind + "/" + maker + "/avatar").value("avatarUrl", std::string()); } catch (...) {}
+        if (!address.empty()) break;
+    }
+    if (address.rfind("https://cdn-avatars.huggingface.co/", 0) != 0 || address.size() > 1024) return;
+    std::string image;
+    try {
+        get_https(address, "", [](int status, const auto &, const auto &, const auto &) { return status == 200; }, [&](const char * data, size_t size) {
+            if (image.size() + size > maker_image_limit) throw std::runtime_error("The image is too large.");
+            image.append(data, size);
+            return true;
+        });
+    } catch (...) { return; }
+    const auto type = image_type(image);
+    if (type.empty()) return;
+    for (const char * other : {"png", "jpg", "webp"}) {
+        std::error_code error;
+        if (type != other) std::filesystem::remove(folder / (std::string(".spark-edge-maker.") + other), error);
+    }
+    atomic_write(folder / (".spark-edge-maker." + type), image, false);
+}
+}
+
+std::string download_maker(const json & model, const std::string & repo) {
+    static const std::regex account(R"([A-Za-z0-9][A-Za-z0-9_.-]{0,95})");
+    auto owner = [&](const std::string & id) {
+        const auto slash = id.find('/');
+        const auto name = slash == std::string::npos ? std::string() : id.substr(0, slash);
+        return std::regex_match(name, account) && name.find("..") == std::string::npos ? name : std::string();
+    };
+    json base = nullptr;
+    if (model.is_object() && model.contains("cardData") && model["cardData"].is_object()) base = model["cardData"].value("base_model", json(nullptr));
+    if (base.is_array() && !base.empty()) base = base[0];
+    if (base.is_string()) {
+        const auto found = owner(base.get<std::string>());
+        if (!found.empty()) return found;
+    }
+    return owner(repo);
 }
 
 std::string file_sha256(const std::filesystem::path & path, const std::function<bool(uint64_t)> & progress) {
@@ -208,19 +275,7 @@ std::string file_sha256(const std::filesystem::path & path, const std::function<
 }
 
 std::string quant_label(const std::string & filename) {
-    static const std::regex pattern(R"((?:^|[-_.])((?:UD-)?(?:I?Q[1-8](?:_[0-9])?(?:_K)?(?:_[A-Z]{1,3})?|BF16|F16|F32|MXFP4(?:_MOE)?|TQ[12]_0))(?=[-_.]|$))", std::regex::icase);
-    const auto slash = filename.rfind('/');
-    const auto base = filename.substr(slash == std::string::npos ? 0 : slash + 1);
-    std::smatch match;
-    std::string found;
-    auto begin = base.cbegin();
-    // The last match wins: a name can contain a version that looks like a quant.
-    while (std::regex_search(begin, base.cend(), match, pattern)) {
-        found = match[1].str();
-        begin = match[1].second;
-    }
-    std::transform(found.begin(), found.end(), found.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    return found;
+    return quant_of_name(filename);
 }
 
 void https_download(const std::string & url, const std::function<void(const char *, size_t)> & consume) {
@@ -319,6 +374,15 @@ struct downloads::impl {
         const auto id = job["id"].get<std::string>();
         const auto folder = job_folder(job);
         std::filesystem::create_directories(folder);
+        {
+            // The repository of the files, so the library can name a model whose file has no name in its metadata.
+            std::smatch match;
+            const auto url = job["url"].get<std::string>();
+            if (std::regex_match(url, match, resolve_pattern())) {
+                std::ofstream source(folder / ".spark-edge-source.json", std::ios::binary | std::ios::trunc);
+                source << json({{"repo", match[1].str()}}).dump();
+            }
+        }
         std::string key;
         bool verify;
         {
@@ -327,6 +391,7 @@ struct downloads::impl {
             verify = options.value("verify", true);
         }
         auto urls = download_urls(job["url"].get<std::string>());
+        const auto model_parts = urls.size();
         for (const auto & extra : job.value("extra_urls", json::array())) urls.push_back(extra.get<std::string>());
         uint64_t complete = 0;
         std::filesystem::path first;
@@ -334,10 +399,13 @@ struct downloads::impl {
         auto last_rate = std::chrono::steady_clock::now();
         uint64_t last_bytes = 0;
         double rate = 0;
-        for (const auto & url : urls) {
+        for (size_t index = 0; index < urls.size(); ++index) {
+            const auto & url = urls[index];
             if (stopping || paused) break;
             auto name = url.substr(url.rfind('/') + 1);
             if (name.size() > 220 || name.find('%') != std::string::npos || name.find_first_of("\\:") != std::string::npos) throw std::runtime_error("This filename is not supported. Download it in your browser and add the file.");
+            // The library pairs a file named mtp-*.gguf with the model in its folder, as the MTP file of that model.
+            if (index >= model_parts && mtp_file(name) && lowercase(name).rfind("mtp-", 0) != 0) name = "mtp-" + name;
             const auto target = folder / std::filesystem::u8path(name);
             if (first.empty()) first = target;
             files.emplace_back(url, target);
@@ -435,6 +503,7 @@ struct downloads::impl {
                 checked += size;
             }
         }
+        try { save_maker(folder, job["url"].get<std::string>(), key); } catch (...) {}
         const auto models = discover_models(first);
         if (models.empty() || !models[0].value("available", false)) throw std::runtime_error("Model files are incomplete. Download all model parts.");
         imported(first);
@@ -502,7 +571,7 @@ struct downloads::impl {
             std::smatch match;
             if (std::regex_match(name, match, part)) group_size[match[1].str()] += item.value("size", uint64_t(0));
         }
-        json files = json::array(), projectors = json::array();
+        json files = json::array(), projectors = json::array(), mtp_files = json::array();
         for (const auto & item : model.value("siblings", json::array())) {
             const auto name = item.value("rfilename", "");
             if (name.size() < 5 || lowercase(name.substr(name.size() - 5)) != ".gguf") continue;
@@ -510,7 +579,11 @@ struct downloads::impl {
             const auto lfs = item.value("lfs", json::object());
             const auto sha = lfs.is_object() ? lfs.value("sha256", "") : std::string();
             if (projector_file(name)) {
-                projectors.push_back({{"name", name}, {"url", url}, {"size_bytes", item.value("size", uint64_t(0))}});
+                projectors.push_back({{"name", name}, {"url", url}, {"size_bytes", item.value("size", uint64_t(0))}, {"quant", quant_label(name)}});
+                continue;
+            }
+            if (mtp_file(name) && !std::regex_match(name, part)) {
+                mtp_files.push_back({{"name", name}, {"url", url}, {"size_bytes", item.value("size", uint64_t(0))}, {"quant", quant_label(name)}});
                 continue;
             }
             std::smatch match;
@@ -541,12 +614,16 @@ struct downloads::impl {
         }
         std::smatch active;
         const bool named_active = std::regex_search(repo, active, std::regex(R"([-_.]A([0-9]+(?:\.[0-9]+)?)B(?:[-_.]|$))"));
-        return {{"repo", repo}, {"revision", revision}, {"files", files}, {"projectors", projectors},
+        const auto pipeline = model.value("pipeline_tag", "");
+        return {{"repo", repo}, {"revision", revision}, {"files", files}, {"projectors", projectors}, {"mtp_files", mtp_files},
             {"model_card_url", "https://huggingface.co/" + repo}, {"gated", needs_approval}, {"access", access},
             {"downloads", model.value("downloads", 0)}, {"likes", model.value("likes", 0)}, {"pipeline_tag", model.value("pipeline_tag", "")},
             {"architecture", architecture}, {"params", has_gguf ? gguf.value("total", json(nullptr)) : json(nullptr)},
             {"context_length", has_gguf ? gguf.value("context_length", json(nullptr)) : json(nullptr)},
             {"supports_tools", chat_template.empty() ? json(nullptr) : json(chat_template.find("tools") != std::string::npos)},
+            {"supports_reasoning", chat_template.empty() ? json(nullptr) : json(chat_template.find("<think>") != std::string::npos ||
+                chat_template.find("enable_thinking") != std::string::npos || chat_template.find("reasoning_content") != std::string::npos)},
+            {"supports_audio", pipeline.find("audio") != std::string::npos || pipeline == "any-to-any"},
             {"supports_vision", !projectors.empty() || model.value("pipeline_tag", "") == "image-text-to-text"},
             {"moe", lowercase(architecture).find("moe") != std::string::npos || named_active},
             {"active_params", named_active ? json(static_cast<uint64_t>(std::stod(active[1].str()) * 1e9)) : json(nullptr)}};

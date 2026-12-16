@@ -11,9 +11,10 @@
 	import Steps from '$lib/design-system/components/Steps.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { gib, isLoaded, libraryFit, runtimeStatus, speedOf } from '$lib/features/models/model-info';
+	import { isLoaded, libraryFit, runtimeStatus, speedOf } from '$lib/features/models/model-info';
+	import MemoryBar from '$lib/features/models/MemoryBar.svelte';
 	import { copyText, saveFile } from '$lib/files';
-	import { formatBytes, formatNumber } from '$lib/format';
+	import { formatNumber } from '$lib/format';
 	import { loadFraction } from '$lib/state/engine';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -219,11 +220,7 @@
 				</FormField>
 				{#if fit}
 					<div>
-						<div class="tier" aria-hidden="true"><span class="ram" style:flex={gib(fit.ramBytes)}></span>{#if fit.driveBytes > 0}<span class="ssd" style:flex={gib(fit.driveBytes)}></span>{/if}{#if fit.freeBytes > 0}<span style:flex={gib(fit.freeBytes)}></span>{/if}</div>
-						<div class="legend-row muted">
-							<span><span class="sw ram"></span>{i18n.t('agent.inMemory', { size: formatBytes(i18n.locale, fit.ramBytes) })}</span>
-							{#if fit.driveBytes > 0}<span><span class="sw ssd"></span>{i18n.t('agent.fromDrive', { size: formatBytes(i18n.locale, fit.driveBytes) })}</span>{/if}
-						</div>
+						<MemoryBar {fit} sizeBytes={chosen?.size_bytes ?? 0} memoryBytes={memory} legend="row" />
 					</div>
 				{/if}
 				{#if listsModels(agent)}

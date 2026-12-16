@@ -93,8 +93,6 @@ export const enAgents = {
 	'agent.runsDrive': 'On this computer it runs through the SSD.',
 	'agent.runsDriveSpeed': 'On this computer it runs through the SSD, at about {speed} tokens per second.',
 	'agent.runsSlow': 'It is too large for this computer and will be very slow.',
-	'agent.inMemory': 'Memory {size}',
-	'agent.fromDrive': 'Read from the drive {size}',
 	'agent.favorites': 'Include the favorite models too, so the model can be changed from inside the agent',
 	'agent.favoritesTwo': 'Claude Code shows up to two favorites in its list (/model), when their context is not shorter than that of the model you chose.',
 	'agent.experimentalTitle': 'Experimental connection.',

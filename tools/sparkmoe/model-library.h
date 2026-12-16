@@ -17,5 +17,24 @@ library_json inspect_model(const std::filesystem::path & path);
 // The chat template stored in a GGUF file, or an empty string.
 std::string model_chat_template(const std::filesystem::path & path);
 std::string model_slug(const std::string & name);
+// The name shown for a model: from the GGUF metadata first, else from the file name, else from the download folder.
+std::string clean_model_name(const library_json & metadata, const std::string & file_stem, const std::string & repo);
+// The repository name of a download folder ("models--org--repo" or "repo-GGUF"), or an empty string.
+std::string repo_of_path(const std::filesystem::path & path);
+// The owner of the repository of a download folder, or an empty string.
+std::string owner_of_path(const std::filesystem::path & path);
+// The quantization label in a file name, such as Q4_K_M, or an empty string.
+std::string quant_of_name(const std::string & file_name);
+// The quantization label of a GGUF general.file_type value, or an empty string.
+std::string quant_of_file_type(int64_t file_type);
+// The file name of a model without ".gguf" and without the "-00001-of-0000N" part suffix.
+std::string model_file_stem(const std::filesystem::path & path);
+// An empty string when the engine accepts draft as a draft model for target, else the reason.
+std::string draft_vocab_mismatch(const std::filesystem::path & target, const std::filesystem::path & draft);
+// The maker of a downloaded model, from the note a download leaves in its folder, or an empty string.
+std::string maker_of_path(const std::filesystem::path & path);
+// The image of that maker, saved next to the model by the download, or an empty path.
+std::filesystem::path maker_image_of(const std::filesystem::path & path);
+constexpr size_t maker_image_limit = 512 * 1024;
 void atomic_write(const std::filesystem::path & path, const std::string & content, bool backup = true);
 }

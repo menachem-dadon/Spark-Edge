@@ -7,17 +7,19 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
-	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { formatBytes, formatNumber } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import { useModelActions } from './actions.svelte';
 	import ModelSettings from './ModelSettings.svelte';
 	import ModelSide from './ModelSide.svelte';
-	import { capabilitiesOf, initialOf, isLoaded, libraryFit, paramsOf, quantOf, runtimeStatus } from './model-info';
-	import { profileChanges } from './profile';
+	import { capabilitiesOf, isLoaded, libraryFit, measuredSpeed, paramsOf, quantOf, runtimeStatus } from './model-info';
+	import { makerImage, makerName, vendorOf } from './vendors';
+	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import { contextLabel, profileChanges } from './profile';
+	import { fileNameOf } from './model-names';
 
 	interface Props {
 		id: string;
@@ -25,6 +27,7 @@
 
 	let { id }: Props = $props();
 	const i18n = useI18n();
+	const level = useLevel();
 	const live = useLive();
 	const toast = useToast();
 	const shell = useShell();
@@ -41,11 +44,14 @@
 	const runtime = $derived(live.models.find((entry) => entry.id === id));
 	const status = $derived(runtimeStatus(live.models, id));
 	const loaded = $derived(isLoaded(status));
+	const vendor = $derived(model ? vendorOf(model) : undefined);
+	const measured = $derived(model ? measuredSpeed(model, loaded ? live.metrics?.models[id] : undefined) : undefined);
 	const metrics = $derived(live.metrics?.models[id]);
 	const memory = $derived(live.metrics?.memory.total_bytes ?? 0);
 	const params = $derived(model ? paramsOf(model) : undefined);
 	const caps = $derived(model ? capabilitiesOf(model) : undefined);
-	const quant = $derived(model ? quantOf(model.path) : '');
+	const quant = $derived(model ? model.metadata?.quant || quantOf(model.path) : '');
+	const context = $derived(model?.metadata?.context_length ?? 0);
 	const fit = $derived(model ? libraryFit(model, memory, profile?.recommendation).fit : 'ok');
 	const engine = $derived(profile?.applied_profile?.worker_engine || profile?.profile.worker_engine || live.status?.engine || '');
 
@@ -168,7 +174,7 @@
 			<div class="mhead">
 				<BackLink href="#/models" label={i18n.t('page.back')} />
 				{#if model}
-					<span class={['hex-tile', 'lg', loaded && 'live']} aria-hidden="true">{initialOf(model.display_name)}</span>
+					<span class={['hex-tile', 'lg', loaded && 'live']} title={model ? makerName(model, vendor) : undefined} aria-hidden="true"><VendorMark {vendor} image={model ? makerImage(model) : undefined} live={loaded} /></span>
 					<div class="grow">
 						<h1 class="page-title title-row">
 							<bdi>{model.display_name}</bdi>
@@ -177,17 +183,27 @@
 						<div class="mtags">
 							{#if params?.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}
 							{#if quant}<span class="tag ltr">{quant}</span>{/if}
+							{#if context}<span class="tag">{i18n.t('model.ctxTag', { ctx: contextLabel(context) })}</span>{/if}
 							<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
+							{#if measured}<span class="tag speed-tag" data-speed>{i18n.t(measured.samples ? 'model.speedMeasured' : 'model.speedNow', { speed: formatNumber(i18n.locale, measured.speed), count: measured.samples })}</span>{/if}
 							{#if caps?.vision}<span class="tag">{i18n.t('model.capVision')}</span>{/if}
 							{#if caps?.tools}<span class="tag">{i18n.t('model.capTools')}</span>{/if}
 							{#if caps?.reasoning}<span class="tag">{i18n.t('model.capReasoning')}</span>{/if}
 						</div>
-						<LevelGate min="advanced">
+						<!-- The full file name stays in view, since the shown name is shorter; the advanced level shows the whole path. -->
+						{#if level.atLeast('advanced')}
 							<div class="path-chip"><span>{model.path}</span><IconButton icon="copy" label={i18n.t('page.copyPath')} onclick={() => void actions.copyPath(model.path)} /></div>
-						</LevelGate>
+						{:else}
+							<div class="path-chip file-chip"><span>{fileNameOf(model.path)}</span></div>
+						{/if}
 					</div>
 					<div class="head-actions">
-						<Button icon="refresh" disabled={status === 'loading' || !model.available} onclick={() => void (loaded ? actions.reload(model) : actions.load(model))}>{i18n.t('page.reload')}</Button>
+						<!-- "Reload" only for a loaded model; a model that is not loaded gets "Load" in the same place. -->
+						{#if loaded}
+							<Button icon="refresh" disabled={!model.available} onclick={() => void actions.reload(model)}>{i18n.t('page.reload')}</Button>
+						{:else}
+							<Button icon="power" disabled={status === 'loading' || !model.available} onclick={() => void actions.load(model)}>{i18n.t('model.load')}</Button>
+						{/if}
 						<Button variant="primary" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('page.newChat')}</Button>
 					</div>
 				{:else}
@@ -263,6 +279,7 @@
 	.title-row { display: flex; align-items: center; gap: 10px; }
 	.path-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding-block: 3px; padding-inline: 8px 4px; border-radius: 7px; direction: ltr; margin-top: 8px; }
 	.path-chip :global(.icon-btn) { width: 22px; height: 22px; }
+	.file-chip { padding-inline: 8px; }
 	.path-chip :global(.icon-btn svg.i) { width: 13px; height: 13px; }
 	/* Only the settings scroll. Each column keeps the room of its scroll bar, and a little room for the focus rings. */
 	.page-split { flex: 1; min-height: 0; }

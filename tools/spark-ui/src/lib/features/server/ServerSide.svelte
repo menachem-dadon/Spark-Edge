@@ -7,7 +7,9 @@
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
-	import { initialOf, isLoaded } from '$lib/features/models/model-info';
+	import { isLoaded } from '$lib/features/models/model-info';
+	import { makerImage, vendorOf } from '$lib/features/models/vendors';
+	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { loadFraction, tierOf } from '$lib/state/engine';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -33,7 +35,7 @@
 				const row = live.library?.models.find((item) => item.id === model.id);
 				const tier = tierOf(row, live.metrics?.models[model.id]);
 				const name = row?.display_name ?? model.name ?? model.id;
-				return { id: model.id, name, loading: model.status.value === 'loading', percent: Math.round(loadFraction(model.status.progress) * 100), ram: tier?.ramBytes ?? 0, drive: tier?.driveBytes ?? 0, helper: model.id === helper };
+				return { id: model.id, name, vendor: vendorOf({ display_name: name, path: row?.path ?? '', metadata: row?.metadata }), image: row ? makerImage(row) : undefined, loading: model.status.value === 'loading', percent: Math.round(loadFraction(model.status.progress) * 100), ram: tier?.ramBytes ?? 0, drive: tier?.driveBytes ?? 0, helper: model.id === helper };
 			})
 	);
 	const connected = $derived(clients(live.requests, i18n.t));
@@ -74,7 +76,7 @@
 		<h3>{i18n.t('server.now')}</h3>
 		{#each loaded as model (model.id)}
 			<div class="mini-model">
-				<span class="hex-tile live" aria-hidden="true">{initialOf(model.name)}</span>
+				<span class="hex-tile live" aria-hidden="true"><VendorMark vendor={model.vendor} image={model.image} live /></span>
 				<div>
 					<div class="mname small"><bdi>{model.name}</bdi>{#if model.helper}<span class="pill pill-helper">{i18n.t('server.helperPill')}</span>{/if}</div>
 					{#if model.loading}

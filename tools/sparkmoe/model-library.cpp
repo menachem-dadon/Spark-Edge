@@ -10,6 +10,7 @@
 #include <memory>
 #include <regex>
 #include <stdexcept>
+#include <vector>
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #ifndef NOMINMAX
@@ -52,6 +53,293 @@ std::string model_slug(const std::string & name) {
     return result.empty() ? "model" : result;
 }
 
+namespace {
+std::string lower_ascii(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+std::string string_of(const library_json & metadata, const char * key) {
+    if (!metadata.is_object()) return {};
+    const auto found = metadata.find(key);
+    if (found == metadata.end() || !found->is_string()) return {};
+    return found->get<std::string>();
+}
+
+// Letters and digits only, in lower case: "30B-A3B" and "30b a3b" give the same key.
+std::string name_key(const std::string & text) {
+    std::string key;
+    for (unsigned char c : text) if (c >= 128 || std::isalnum(c)) key.push_back(static_cast<char>(c < 128 ? std::tolower(c) : c));
+    return key;
+}
+
+bool contains_key(const std::string & text, const std::string & part) {
+    const auto key = name_key(part);
+    return !key.empty() && name_key(text).find(key) != std::string::npos;
+}
+
+// A model size such as 4B, 0.8B, 176M, 8x7B, 35B-A3B or E4B, between separators.
+const std::regex & size_pattern() {
+    static const std::regex pattern(R"((^|[-_. ])((?:\d+x)?\d+(?:\.\d+)?[bmt](?:[-_ ]a\d+(?:\.\d+)?b)?|e\d+(?:\.\d+)?b)(?=$|[-_. ]))", std::regex::icase);
+    return pattern;
+}
+
+// "35b-a3b" becomes "35B A3B", "8X7B" becomes "8x7B".
+std::string normal_size(std::string size) {
+    for (auto & c : size) {
+        if (c == '-' || c == '_') c = ' ';
+        else c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    const auto times = size.find('X');
+    if (times != std::string::npos && times > 0 && std::isdigit(static_cast<unsigned char>(size[times - 1]))) size[times] = 'x';
+    return size;
+}
+
+std::string size_in(const std::string & text) {
+    std::smatch match;
+    return std::regex_search(text, match, size_pattern()) ? normal_size(match[2].str()) : std::string();
+}
+
+bool number_run(const std::string & text) {
+    return !text.empty() && std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isdigit(c) || c == '.'; }) &&
+        std::isdigit(static_cast<unsigned char>(text.front()));
+}
+
+// Hyphens and underscores become spaces. A hyphen between two plain numbers stays, as in a date or a version (2024-05).
+std::string spaced(const std::string & text) {
+    auto is_separator = [](char c) { return c == '-' || c == '_' || c == ' '; };
+    std::string result;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (c != '-' && c != '_') { result.push_back(c); continue; }
+        size_t left = i, right = i + 1;
+        while (left > 0 && !is_separator(text[left - 1])) --left;
+        while (right < text.size() && !is_separator(text[right])) ++right;
+        const bool keep = c == '-' && number_run(text.substr(left, i - left)) && number_run(text.substr(i + 1, right - i - 1));
+        result.push_back(keep ? '-' : ' ');
+    }
+    return result;
+}
+
+// Words that most chat models have, so they do not help to tell models apart.
+bool generic_word(const std::string & word) {
+    const auto key = lower_ascii(word);
+    return key == "it" || key == "instruct" || key == "chat" || key == "gguf" || key == "ud" || key == "hf";
+}
+
+const std::regex & quant_pattern() {
+    static const std::regex pattern(R"((?:^|[-_.])((?:UD-)?(?:I?Q[1-8](?:_[0-9])?(?:_K)?(?:_[A-Z]{1,3})?|BF16|F16|F32|MXFP4(?:_MOE)?|TQ[12]_0))(?=[-_.]|$))", std::regex::icase);
+    return pattern;
+}
+
+// Drops quantization labels and generic words, splits on spaces and writes sizes in upper case.
+std::string tidy_words(const std::string & text) {
+    static const std::regex size_word(R"(((?:\d+x)?\d+(?:\.\d+)?[bmt]|a\d+(?:\.\d+)?b|e\d+(?:\.\d+)?b))", std::regex::icase);
+    std::string result, word;
+    auto flush = [&]() {
+        if (word.empty()) return;
+        if (!generic_word(word)) {
+            if (std::regex_match(word, size_word)) word = normal_size(word);
+            if (!result.empty()) result.push_back(' ');
+            result += word;
+        }
+        word.clear();
+    };
+    for (const char c : spaced(std::regex_replace(text, quant_pattern(), ""))) {
+        if (c == ' ' || c == '\t') flush();
+        else word.push_back(c);
+    }
+    flush();
+    return result;
+}
+
+// A stem that says nothing about the model, such as "model" or "ggml-model-f16".
+bool generic_stem(const std::string & name) {
+    const auto key = name_key(tidy_words(name));
+    if (key.empty() || key == "model" || key == "ggmlmodel") return true;
+    return std::none_of(key.begin(), key.end(), [](unsigned char c) { return std::isalpha(c); });
+}
+}
+
+std::string quant_of_name(const std::string & file_name) {
+    std::string found;
+    const auto base = std::filesystem::u8path(file_name).filename().u8string();
+    for (std::sregex_iterator match(base.begin(), base.end(), quant_pattern()), end; match != end; ++match) found = (*match)[1].str();
+    std::transform(found.begin(), found.end(), found.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return found;
+}
+
+std::string quant_of_file_type(int64_t file_type) {
+    static const std::map<int64_t, const char *> names = {{0, "F32"}, {1, "F16"}, {2, "Q4_0"}, {3, "Q4_1"}, {7, "Q8_0"}, {8, "Q5_0"}, {9, "Q5_1"},
+        {10, "Q2_K"}, {11, "Q3_K_S"}, {12, "Q3_K_M"}, {13, "Q3_K_L"}, {14, "Q4_K_S"}, {15, "Q4_K_M"}, {16, "Q5_K_S"}, {17, "Q5_K_M"}, {18, "Q6_K"},
+        {19, "IQ2_XXS"}, {20, "IQ2_XS"}, {21, "Q2_K_S"}, {22, "IQ3_XS"}, {23, "IQ3_XXS"}, {24, "IQ1_S"}, {25, "IQ4_NL"}, {26, "IQ3_S"},
+        {27, "IQ3_M"}, {28, "IQ2_S"}, {29, "IQ2_M"}, {30, "IQ4_XS"}, {31, "IQ1_M"}, {32, "BF16"}, {36, "TQ1_0"}, {37, "TQ2_0"},
+        {38, "MXFP4_MOE"}, {39, "NVFP4"}, {40, "Q1_0"}, {41, "Q2_0"}, {42, "F8_E4M3"}};
+    const auto found = names.find(file_type);
+    return found == names.end() ? std::string() : found->second;
+}
+
+std::string model_file_stem(const std::filesystem::path & path) {
+    const auto stem = path.stem().u8string();
+    const auto shard = stem.rfind("-00001-of-");
+    return shard == std::string::npos ? stem : stem.substr(0, shard);
+}
+
+namespace {
+std::string without_gguf(const std::string & name) {
+    const auto key = lower_ascii(name);
+    if (key.size() > 5 && (key.compare(key.size() - 5, 5, "-gguf") == 0 || key.compare(key.size() - 5, 5, "_gguf") == 0)) return name.substr(0, name.size() - 5);
+    return name;
+}
+
+// "owner/name" of the repository a model came from: the note a download leaves in its folder, a Hugging Face cache
+// folder (models--owner--name), or a folder named like the repository (owner/name-GGUF).
+std::pair<std::string, std::string> repository_of(const std::filesystem::path & path) {
+    std::error_code error;
+    const auto note = path.parent_path() / ".spark-edge-source.json";
+    if (std::filesystem::is_regular_file(note, error)) {
+        std::ifstream input(note, std::ios::binary);
+        const auto source = library_json::parse(input, nullptr, false);
+        const auto repo = source.is_object() ? source.value("repo", std::string()) : std::string();
+        const auto slash = repo.find('/');
+        if (slash != std::string::npos && slash > 0 && slash + 1 < repo.size()) return {repo.substr(0, slash), repo.substr(slash + 1)};
+    }
+    for (auto folder = path.parent_path(); !folder.empty() && folder != folder.root_path(); folder = folder.parent_path()) {
+        const auto name = folder.filename().u8string();
+        if (name.rfind("models--", 0) != 0) continue;
+        const auto last = name.rfind("--");
+        if (last > 8) return {name.substr(8, last - 8), name.substr(last + 2)};
+        return {};
+    }
+    const auto parent = path.parent_path();
+    const auto name = parent.filename().u8string();
+    if (without_gguf(name) == name) return {};
+    const auto owner = parent.parent_path();
+    return {owner.empty() || owner == owner.root_path() ? std::string() : owner.filename().u8string(), name};
+}
+}
+
+std::string repo_of_path(const std::filesystem::path & path) {
+    return without_gguf(repository_of(path).second);
+}
+
+std::string owner_of_path(const std::filesystem::path & path) {
+    return repository_of(path).first;
+}
+
+std::string maker_of_path(const std::filesystem::path & path) {
+    std::error_code error;
+    const auto note = path.parent_path() / ".spark-edge-source.json";
+    if (!std::filesystem::is_regular_file(note, error)) return {};
+    std::ifstream input(note, std::ios::binary);
+    const auto source = library_json::parse(input, nullptr, false);
+    const auto maker = source.is_object() ? source.value("maker", std::string()) : std::string();
+    static const std::regex account(R"([A-Za-z0-9][A-Za-z0-9_.-]{0,95})");
+    return std::regex_match(maker, account) && maker.find("..") == std::string::npos ? maker : std::string();
+}
+
+std::filesystem::path maker_image_of(const std::filesystem::path & path) {
+    for (const char * type : {"png", "jpg", "webp"}) {
+        std::error_code error;
+        const auto image = path.parent_path() / (std::string(".spark-edge-maker.") + type);
+        if (!std::filesystem::is_regular_file(image, error)) continue;
+        const auto size = std::filesystem::file_size(image, error);
+        if (!error && size > 0 && size <= maker_image_limit) return image;
+    }
+    return {};
+}
+
+std::string clean_model_name(const library_json & metadata, const std::string & file_stem, const std::string & repo) {
+    const auto basename = string_of(metadata, "basename");
+    const auto general = string_of(metadata, "name");
+    std::string name;
+    std::vector<std::string> extras;
+    if (!basename.empty()) {
+        name = tidy_words(basename);
+        for (const char * key : {"finetune", "version"}) {
+            const auto part = tidy_words(string_of(metadata, key));
+            if (!part.empty()) extras.push_back(part);
+        }
+    }
+    if (name.empty() && !general.empty()) name = tidy_words(general);
+    if (name.empty() && !generic_stem(file_stem)) name = tidy_words(file_stem);
+    if (name.empty() && !repo.empty()) name = tidy_words(repo);
+    if (name.empty()) name = tidy_words(file_stem);
+    if (name.empty()) return file_stem;
+
+    // The size is part of the name: people know models as "Qwen3.5 4B".
+    std::string size = normal_size(string_of(metadata, "size_label"));
+    for (const auto & source : {general, file_stem, repo}) {
+        if (!size.empty()) break;
+        size = size_in(source);
+    }
+    if (!size.empty() && size_in(name).empty() && !contains_key(name, size)) name += " " + size;
+    for (const auto & part : extras) if (!contains_key(name, part)) name += " " + part;
+
+    // gpt-oss keeps its hyphen, it is a part of the name.
+    static const std::regex gpt_oss(R"(\bgpt oss\b)", std::regex::icase);
+    name = std::regex_replace(name, gpt_oss, "gpt-oss");
+    if (!name.empty() && name[0] >= 'a' && name[0] <= 'z' && lower_ascii(name).rfind("gpt", 0) != 0) name[0] = static_cast<char>(name[0] - 'a' + 'A');
+    if (name.size() > 160) name.resize(160);
+    return name;
+}
+
+namespace {
+struct vocab_info {
+    std::string type;
+    std::vector<std::string> tokens;
+    int64_t bos = -1, eos = -1;
+    int add_bos = -1, add_eos = -1;
+};
+
+vocab_info read_vocab(const std::filesystem::path & path) {
+    const gguf_init_params params{true, nullptr};
+    std::unique_ptr<gguf_context, decltype(&gguf_free)> metadata(gguf_init_from_file(path.u8string().c_str(), params), gguf_free);
+    if (!metadata) throw std::runtime_error("Cannot read model metadata. Check that every model file is complete.");
+    vocab_info vocab;
+    const auto * context = metadata.get();
+    const int64_t type = gguf_find_key(context, "tokenizer.ggml.model");
+    if (type >= 0 && gguf_get_kv_type(context, type) == GGUF_TYPE_STRING) vocab.type = gguf_get_val_str(context, type);
+    const int64_t tokens = gguf_find_key(context, "tokenizer.ggml.tokens");
+    if (tokens >= 0 && gguf_get_kv_type(context, tokens) == GGUF_TYPE_ARRAY && gguf_get_arr_type(context, tokens) == GGUF_TYPE_STRING) {
+        const size_t count = gguf_get_arr_n(context, tokens);
+        vocab.tokens.reserve(count);
+        for (size_t i = 0; i < count; ++i) vocab.tokens.emplace_back(gguf_get_arr_str(context, tokens, i));
+    }
+    auto number = [&](const char * key) -> int64_t {
+        const int64_t id = gguf_find_key(context, key);
+        if (id < 0) return -1;
+        if (gguf_get_kv_type(context, id) == GGUF_TYPE_UINT32) return gguf_get_val_u32(context, id);
+        if (gguf_get_kv_type(context, id) == GGUF_TYPE_INT32) return gguf_get_val_i32(context, id);
+        return -1;
+    };
+    auto flag = [&](const char * key) -> int {
+        const int64_t id = gguf_find_key(context, key);
+        return id >= 0 && gguf_get_kv_type(context, id) == GGUF_TYPE_BOOL ? (gguf_get_val_bool(context, id) ? 1 : 0) : -1;
+    };
+    vocab.bos = number("tokenizer.ggml.bos_token_id");
+    vocab.eos = number("tokenizer.ggml.eos_token_id");
+    vocab.add_bos = flag("tokenizer.ggml.add_bos_token");
+    vocab.add_eos = flag("tokenizer.ggml.add_eos_token");
+    return vocab;
+}
+}
+
+// The same rules as common_speculative_are_compatible in the engine: the same tokenizer kind, the same start and end
+// tokens, at most 128 tokens more or less, and the same token texts from id 5 on.
+std::string draft_vocab_mismatch(const std::filesystem::path & target, const std::filesystem::path & draft) {
+    const auto main = read_vocab(target);
+    const auto other = read_vocab(draft);
+    if (main.tokens.empty() || other.tokens.empty()) return "A model file has no vocabulary.";
+    if (main.type != other.type) return "The tokenizer kinds are different.";
+    if (main.add_bos != other.add_bos || (main.add_bos == 1 && main.bos != other.bos)) return "The start tokens are different.";
+    if (main.add_eos != other.add_eos || (main.add_eos == 1 && main.eos != other.eos)) return "The end tokens are different.";
+    const size_t larger = std::max(main.tokens.size(), other.tokens.size()), smaller = std::min(main.tokens.size(), other.tokens.size());
+    if (larger - smaller > 128) return "The vocabulary sizes are too different.";
+    for (size_t i = 5; i < smaller; ++i) if (main.tokens[i] != other.tokens[i]) return "The vocabularies are different.";
+    return {};
+}
+
 library_json inspect_model(const std::filesystem::path & path) {
     library_json result = library_json::object();
     std::ifstream input(path, std::ios::binary);
@@ -77,17 +365,36 @@ library_json inspect_model(const std::filesystem::path & path) {
             case GGUF_TYPE_UINT64: return gguf_get_val_u64(metadata.get(), id);
             case GGUF_TYPE_INT32: return gguf_get_val_i32(metadata.get(), id);
             case GGUF_TYPE_FLOAT32: return gguf_get_val_f32(metadata.get(), id);
+            case GGUF_TYPE_BOOL: return gguf_get_val_bool(metadata.get(), id);
             default: return nullptr;
         }
     };
     result["architecture"] = value("general.architecture");
     result["name"] = value("general.name");
     result["file_type"] = value("general.file_type");
+    for (const char * key : {"basename", "size_label", "finetune", "version", "organization"}) result[key] = value(std::string("general.") + key);
+    std::string quant = quant_of_name(path.filename().u8string());
+    if (quant.empty() && result["file_type"].is_number_integer()) quant = quant_of_file_type(result["file_type"].get<int64_t>());
+    result["quant"] = quant.empty() ? library_json(nullptr) : library_json(quant);
+    // Enough of the vocabulary to find draft models quickly; draft_vocab_mismatch makes the full check.
+    {
+        const int64_t tokens = gguf_find_key(metadata.get(), "tokenizer.ggml.tokens");
+        result["vocab_type"] = value("tokenizer.ggml.model");
+        result["vocab_size"] = tokens >= 0 && gguf_get_kv_type(metadata.get(), tokens) == GGUF_TYPE_ARRAY ? library_json(gguf_get_arr_n(metadata.get(), tokens)) : library_json(nullptr);
+    }
     const auto arch = result["architecture"].is_string() ? result["architecture"].get<std::string>() : "";
     for (const auto & entry : {"context_length", "embedding_length", "block_count", "expert_count", "expert_used_count", "attention.head_count", "attention.head_count_kv", "attention.key_length", "attention.value_length"}) {
         result[entry] = value(arch + "." + entry);
     }
     result["split_count"] = value("split.count");
+    // The speculative decoding type a draft file runs with, as the engine finds it (src/models/dflash.cpp).
+    if (arch == "eagle3") result["draft_variant"] = "draft-eagle3";
+    else if (arch == "dflash") {
+        if (gguf_find_tensor(metadata.get(), "markov_w1.weight") >= 0) result["draft_variant"] = "draft-dspark";
+        else if (gguf_find_tensor(metadata.get(), "selector_hidden.weight") >= 0) result["draft_variant"] = "draft-dflash2";
+        else if (gguf_find_key(metadata.get(), "lilicorr.hidden_size") >= 0) result["draft_variant"] = "draft-lilicorr";
+        else result["draft_variant"] = "draft-dflash";
+    }
     // A model with a next-token prediction layer can use MTP.
     const auto nextn = value(arch + ".nextn_predict_layers");
     result["supports_mtp"] = nextn.is_number_integer() && nextn.get<int64_t>() > 0;
@@ -188,8 +495,8 @@ library_json discover_models(const std::filesystem::path & source) {
             {"size_bytes", std::filesystem::file_size(model_path)}, {"mmproj", projector}, {"mtp_model", draft}};
         const std::string stem = model_path.stem().u8string();
         const auto shard = stem.rfind("-00001-of-");
-        if (shard != std::string::npos) entry["display_name"] = stem.substr(0, shard);
-        entry["id"] = model_slug(entry["display_name"].get<std::string>());
+        // The id comes from the file name, so it does not change when the shown name gets better.
+        entry["id"] = model_slug(model_file_stem(model_path));
         try {
             auto metadata = inspect_model(model_path);
             entry["files"] = library_json::array({model_path.u8string()});
@@ -244,6 +551,21 @@ library_json discover_models(const std::filesystem::path & source) {
             entry["metadata"] = std::move(metadata);
         }
         catch (const std::exception & error) { entry["metadata"] = library_json::object(); entry["error"] = error.what(); entry["available"] = false; }
+        if (entry["metadata"].is_object()) {
+            auto & metadata = entry["metadata"];
+            if (!metadata.contains("quant") || metadata["quant"].is_null()) {
+                const auto quant = quant_of_name(model_path.filename().u8string());
+                metadata["quant"] = quant.empty() ? library_json(nullptr) : library_json(quant);
+            }
+            const auto owner = owner_of_path(model_path);
+            if (!owner.empty()) metadata["repo_owner"] = owner;
+            const auto maker = maker_of_path(model_path);
+            if (!maker.empty()) metadata["maker"] = maker;
+        }
+        entry["maker_image"] = !maker_image_of(model_path).empty();
+        entry["auto_name"] = clean_model_name(entry["metadata"], model_file_stem(model_path), repo_of_path(model_path));
+        entry["display_name"] = entry["auto_name"];
+        entry["name_custom"] = false;
         result.push_back(std::move(entry));
     }
     if (single && result.empty()) throw std::runtime_error("Select the first GGUF part, or select the folder containing all parts.");

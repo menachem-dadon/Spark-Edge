@@ -93,8 +93,6 @@ export const heAgents = {
 	'agent.runsDrive': 'במחשב הזה הוא רץ דרך SSD.',
 	'agent.runsDriveSpeed': 'במחשב הזה הוא רץ דרך SSD, בכ-{speed} טוקנים לשנייה.',
 	'agent.runsSlow': 'הוא גדול מדי למחשב הזה, ויהיה איטי מאוד.',
-	'agent.inMemory': 'זיכרון {size}',
-	'agent.fromDrive': 'נקרא מהכונן {size}',
 	'agent.favorites': 'לכלול גם את המודלים המועדפים, כדי שאפשר יהיה להחליף מודל מתוך הסוכן',
 	'agent.favoritesTwo': 'Claude Code מציג ברשימה שלו (/model) עד שני מועדפים, שההקשר שלהם לא קצר מזה של המודל שבחרתם.',
 	'agent.experimentalTitle': 'חיבור ניסיוני.',

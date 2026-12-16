@@ -52,6 +52,8 @@ public:
         void finish(bool completed, bool cancelled);
         // One line for the session log.
         std::string summary() const;
+        // The row of the request, as the request list shows it.
+        nlohmann::ordered_json result() const;
     private:
         request_log & log;
         std::shared_ptr<entry> row;

@@ -40,6 +40,13 @@ describe('licenses', () => {
 		expect(heebo?.text).toContain('The Heebo Project Authors');
 	});
 
+	it('lists the logos of the model makers with their MIT license (wave UI-8.4)', () => {
+		const icons = fixedParts(resolve(ui, '../..'), ui).find((part) => part.name.startsWith('LobeHub Icons'));
+		expect(icons?.license).toBe('MIT');
+		expect(icons?.text).toContain('Copyright (c) 2023 LobeHub');
+		expect(icons?.text).toContain('trademarks of their owners');
+	});
+
 	it('keeps the font files of the UI and the prototype the same as the package they come from', () => {
 		const repo = resolve(ui, '../..');
 		for (const subset of ['hebrew', 'latin', 'latin-ext']) {

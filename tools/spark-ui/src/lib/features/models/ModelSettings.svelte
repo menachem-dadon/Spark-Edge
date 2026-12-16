@@ -14,7 +14,8 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import NumberInput from './NumberInput.svelte';
 	import { capabilitiesOf, isMoe, type Fit } from './model-info';
-	import { contextLabel, contextOptions, draftMethods, ngramMethods, ngramValue, ngramWrite, speculativeList, speculativeSave, type NgramField } from './profile';
+	import { fileNameOf } from './model-names';
+	import { contextLabel, contextOptions, draftMethods, ngramMethods, ngramValue, ngramWrite, specChoiceOf, specChoices, specFiles, specMethodOf, speculativeList, speculativeSave, type NgramField, type SpecChoice } from './profile';
 
 	interface Props {
 		model: LibraryModel;
@@ -34,11 +35,80 @@
 	const plan = $derived(settings.recommendation);
 	const caps = $derived(capabilitiesOf(model));
 	const moe = $derived(isMoe(model));
-	// MTP needs prediction layers in the model or an MTP file. Without them the manager turns it off before the load.
-	const mtpSupported = $derived(caps.mtp || plan.supports_mtp || profile.mtp_model.trim() !== '');
+	// Speculative decoding: one choice in a menu (wave UI-8.4). MTP comes from layers in the model file or from a
+	// separate MTP file; the other draft methods need a file that the manager checked for this model.
+	const spec = $derived(settings.speculation);
+	const drafts = $derived(spec?.drafts ?? []);
+	const mtpBuiltin = $derived(spec?.mtp_builtin ?? Boolean(plan.supports_mtp));
 	const methods = $derived(speculativeList(profile));
+	const choice = $derived(specChoiceOf(methods));
+	const choices = $derived(specChoices(spec, choice));
+	const choiceFiles = $derived(specFiles(choice, drafts));
+	const mtpSupported = $derived(mtpBuiltin || specFiles('mtp', drafts).length > 0 || caps.mtp || profile.mtp_model.trim() !== '');
 	// A method that is on can always be turned off, also on a model that cannot run it.
 	const mtpLocked = $derived(!mtpSupported && !methods.includes('draft-mtp'));
+	let specKey = $state(0);
+	const BUILTIN = '<builtin>';
+	const choiceText: Record<SpecChoice, 'spec.off' | 'spec.mtpBuiltin' | 'spec.mtpFile' | 'spec.draft' | 'spec.eagle3' | 'spec.dflash' | 'spec.dflash2' | 'spec.dspark' | 'spec.lilicorr' | 'spec.ngram' | 'spec.combined'> = {
+		off: 'spec.off', mtp: 'spec.mtpBuiltin', draft: 'spec.draft', eagle3: 'spec.eagle3', 'draft-dflash': 'spec.dflash', 'draft-dflash2': 'spec.dflash2',
+		'draft-dspark': 'spec.dspark', 'draft-lilicorr': 'spec.lilicorr', ngram: 'spec.ngram', combined: 'spec.combined'
+	};
+	const choiceDesc: Record<SpecChoice, 'spec.descOff' | 'spec.descMtp' | 'spec.descDraft' | 'spec.descEagle3' | 'spec.descDflash' | 'spec.descNgram' | 'spec.descCombined'> = {
+		off: 'spec.descOff', mtp: 'spec.descMtp', draft: 'spec.descDraft', eagle3: 'spec.descEagle3', 'draft-dflash': 'spec.descDflash', 'draft-dflash2': 'spec.descDflash',
+		'draft-dspark': 'spec.descDflash', 'draft-lilicorr': 'spec.descDflash', ngram: 'spec.descNgram', combined: 'spec.descCombined'
+	};
+	const methodText: Record<string, 'spec.mtpShort' | 'spec.draft' | 'spec.eagle3' | 'spec.dflash' | 'spec.dflash2' | 'spec.dspark' | 'spec.lilicorr' | 'spec.ngramSimple' | 'spec.ngramMapK' | 'spec.ngramMapK4v' | 'spec.ngramMod' | 'spec.ngramCache'> = {
+		'draft-mtp': 'spec.mtpShort', 'draft-simple': 'spec.draft', 'draft-eagle3': 'spec.eagle3', 'draft-dflash': 'spec.dflash', 'draft-dflash2': 'spec.dflash2',
+		'draft-dspark': 'spec.dspark', 'draft-lilicorr': 'spec.lilicorr', 'ngram-simple': 'spec.ngramSimple', 'ngram-map-k': 'spec.ngramMapK',
+		'ngram-map-k4v': 'spec.ngramMapK4v', 'ngram-mod': 'spec.ngramMod', 'ngram-cache': 'spec.ngramCache'
+	};
+	const methodLabel = (method: string) => (methodText[method] ? i18n.t(methodText[method]) : method);
+	const choiceOptions = $derived(choices.map((value) => ({ value, label: value === 'mtp' && !mtpBuiltin ? i18n.t('spec.mtpFile') : i18n.t(choiceText[value]) })));
+	// The files of the chosen method; MTP in the model counts as one source when the model has MTP layers.
+	const fileOptions = $derived.by(() => {
+		const list = choice === 'mtp' && mtpBuiltin ? [{ value: BUILTIN, label: i18n.t('spec.sourceBuiltin') }] : [];
+		for (const file of choiceFiles) list.push({ value: file.path, label: i18n.t('spec.fileOption', { name: file.name, size: formatBytes(i18n.locale, file.size_bytes) }) });
+		if (profile.mtp_model && !list.some((item) => item.value === profile.mtp_model)) list.push({ value: profile.mtp_model, label: fileNameOf(profile.mtp_model) });
+		return list;
+	});
+	const fileValue = $derived(profile.mtp_model || (choice === 'mtp' && mtpBuiltin ? BUILTIN : (fileOptions[0]?.value ?? BUILTIN)));
+	const needsFile = $derived(choice !== 'off' && choice !== 'ngram' && choice !== 'combined' && !(choice === 'mtp' && mtpBuiltin && fileOptions.length < 2));
+	const ngramChoice = $derived(methods.find((method) => method.startsWith('ngram-')) ?? 'ngram-simple');
+	const ngramOptions = $derived(ngramMethods.map((value) => ({ value: value as string, label: methodLabel(value) })));
+
+	async function pickDraftFile(): Promise<string | undefined> {
+		try {
+			const chosen = await api.browseModelFile('model');
+			return chosen.cancelled || !chosen.path ? undefined : chosen.path;
+		} catch (reason) {
+			onError(reason);
+			return undefined;
+		}
+	}
+
+	async function chooseSpec(next: SpecChoice) {
+		if (next === choice || next === 'combined') return;
+		if (next === 'off') return onSave(speculativeSave([]));
+		if (next === 'ngram') return onSave(speculativeSave([ngramChoice]));
+		const method = specMethodOf(next)!;
+		if (next === 'mtp' && mtpBuiltin) return onSave({ ...speculativeSave([method]), mtp_model: '' });
+		const path = specFiles(next, drafts)[0]?.path ?? (await pickDraftFile());
+		if (!path) {
+			specKey++;
+			return;
+		}
+		onSave({ ...speculativeSave([method]), mtp_model: path });
+	}
+
+	async function chooseFile(value: string) {
+		if (value === BUILTIN) return onSave({ mtp_model: '' });
+		onSave({ mtp_model: value });
+	}
+
+	async function browseFile() {
+		const path = await pickDraftFile();
+		if (path) onSave({ mtp_model: path });
+	}
 	// The PLE cache works only for models with a per-layer embedding, such as Gemma 3n.
 	const ple = $derived((model.metadata?.architecture ?? '').toLowerCase().includes('gemma3n'));
 	const MIB = 1024 * 1024;
@@ -313,26 +383,39 @@
 </SettingGroup>
 
 <SettingGroup title={i18n.t('group.speed')}>
-	<SettingRow icon="bolt" title={i18n.t('row.mtp')} description={i18n.t(mtpSupported ? 'row.mtpDesc' : 'row.mtpUnsupported')}>
+	<SettingRow icon="bolt" layout="stack" title={i18n.t('spec.title')} description={i18n.t(choiceDesc[choice])}>
 		{#snippet titleExtra()}
-			{#if mtpSupported && fit === 'ssd'}<span class="warn-chip"><Icon name="alert" />{i18n.t('row.mtpSlow')}</span>{/if}
+			{#if choice === 'mtp' && fit === 'ssd'}<span class="warn-chip"><Icon name="alert" />{i18n.t('row.mtpSlow')}</span>{/if}
 		{/snippet}
 		{#snippet control({ titleId, descId })}
-			<Switch checked={methods.includes('draft-mtp')} disabled={mtpLocked} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => toggleMethod('draft-mtp', event.currentTarget.checked)} />
+			<div class="spec">
+				{#key specKey}
+					<Select options={choiceOptions} value={choice} aria-labelledby={titleId} aria-describedby={descId} onchange={(value) => void chooseSpec(value)} />
+				{/key}
+				{#if needsFile}
+					<div class="input-row">
+						<Select options={fileOptions} value={fileValue} aria-label={i18n.t(choice === 'mtp' ? 'spec.source' : 'spec.file')} onchange={(value) => void chooseFile(value)} />
+						<Button size="sm" icon="folder" onclick={() => void browseFile()}>{i18n.t('spec.browse')}</Button>
+					</div>
+					{#if choice === 'draft'}<p class="muted spec-note">{i18n.t('spec.draftChecked')}</p>{/if}
+				{:else if choice === 'ngram'}
+					<Select options={ngramOptions} value={ngramChoice} aria-label={i18n.t('spec.ngramType')} onchange={(value) => onSave(speculativeSave([value]))} />
+				{/if}
+			</div>
 		{/snippet}
 	</SettingRow>
-	<SettingRow icon="bolt" min="developer" layout="stack" title={i18n.t('row.spec')} description={i18n.t('row.specDesc')}>
+	<SettingRow icon="bolt" min="developer" layout="stack" title={i18n.t('spec.combineTitle')} description={i18n.t('spec.combineDesc')}>
 		{#snippet control()}
 			<div class="check-grid">
 				<span class="check-sub">{i18n.t('row.specDraft')}</span>
 				{#each draftMethods as method (method)}
 					{@const locked = method === 'draft-mtp' && mtpLocked}
-					<label class="check" class:off={locked} title={locked ? i18n.t('row.mtpUnsupported') : undefined}><input type="checkbox" checked={methods.includes(method)} disabled={locked} aria-describedby={locked ? 'spec-mtp-off' : undefined} onchange={(event) => toggleMethod(method, event.currentTarget.checked)} /><bdi>{method}</bdi></label>
+					<label class="check" class:off={locked} title={locked ? i18n.t('row.mtpUnsupported') : undefined}><input type="checkbox" checked={methods.includes(method)} disabled={locked} aria-describedby={locked ? 'spec-mtp-off' : undefined} onchange={(event) => toggleMethod(method, event.currentTarget.checked)} /><span>{methodLabel(method)} <bdi class="muted mono">{method}</bdi></span></label>
 				{/each}
 				{#if mtpLocked}<span class="check-note" id="spec-mtp-off">{i18n.t('row.mtpUnsupported')}</span>{/if}
 				<span class="check-sub">{i18n.t('row.specNgram')}</span>
 				{#each ngramMethods as method (method)}
-					<label class="check"><input type="checkbox" checked={methods.includes(method)} onchange={(event) => toggleMethod(method, event.currentTarget.checked)} /><bdi>{method}</bdi></label>
+					<label class="check"><input type="checkbox" checked={methods.includes(method)} onchange={(event) => toggleMethod(method, event.currentTarget.checked)} /><span>{methodLabel(method)} <bdi class="muted mono">{method}</bdi></span></label>
 				{/each}
 			</div>
 		{/snippet}
@@ -412,7 +495,9 @@
 </SettingGroup>
 
 <style>
-	.mtp-box, .template { display: grid; gap: 8px; }
+	.mtp-box, .template, .spec { display: grid; gap: 8px; justify-items: start; }
+	.spec .input-row { flex-wrap: wrap; align-items: center; }
+	.spec-note { font-size: 12.5px; margin: 0; }
 	.framed { border: 1px solid var(--border); border-radius: 10px; max-height: 320px; overflow: auto; }
 	.mf :global(.select .field) { height: 34px; min-width: 120px; }
 	.mf .wide { width: 340px; max-width: 100%; height: 34px; border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); padding-inline: 12px; }

@@ -168,25 +168,22 @@ export function filterModels(models: readonly LibraryModel[], filter: LibraryFil
 	});
 }
 
-export function sortModels(models: readonly LibraryModel[], sort: LibrarySort, runtime: readonly RuntimeModel[], collator: Intl.Collator): LibraryModel[] {
+// The order does not depend on what is loaded now, so a model that loads does not move the others (wave UI-8.4).
+export function sortModels(models: readonly LibraryModel[], sort: LibrarySort, collator: Intl.Collator): LibraryModel[] {
 	const byName = (a: LibraryModel, b: LibraryModel) => collator.compare(a.display_name, b.display_name);
-	const rank = (model: LibraryModel) => {
-		const status = runtimeStatus(runtime, model.id);
-		if (status === 'loading') return 3;
-		if (isLoaded(status)) return 2;
-		return runtime.find((entry) => entry.id === model.id)?.sparkmoe?.last_loaded ? 1 : 0;
-	};
 	const list = [...models];
 	if (sort === 'name') return list.sort(byName);
 	if (sort === 'size') return list.sort((a, b) => b.size_bytes - a.size_bytes || byName(a, b));
-	// Recent: models in use first, then the last request time, then favorites.
-	return list.sort((a, b) => rank(b) - rank(a) || (b.last_used ?? 0) - (a.last_used ?? 0) || Number(b.favorite) - Number(a.favorite) || byName(a, b));
+	// Recent: the last request time, then favorites.
+	return list.sort((a, b) => (b.last_used ?? 0) - (a.last_used ?? 0) || Number(b.favorite) - Number(a.favorite) || byName(a, b));
 }
 
-// The letter on the hexagon tile.
-export function initialOf(name: string): string {
-	const letter = [...name.trim()].find((char) => /\p{L}|\p{N}/u.test(char));
-	return (letter ?? '?').toLocaleUpperCase();
+// The models that are loaded or loading, for the "Loaded now" area above the list.
+export function inUse(models: readonly LibraryModel[], runtime: readonly RuntimeModel[]): LibraryModel[] {
+	return models.filter((model) => {
+		const status = runtimeStatus(runtime, model.id);
+		return status === 'loading' || isLoaded(status);
+	});
 }
 
 // Loading steps, as far as the engine reports them.
@@ -232,6 +229,34 @@ export function loadSteps(progress: LoadProgress | undefined, moe: boolean): Ste
 // Tokens per second of a loaded model, when the engine measured one.
 export function speedOf(metrics: ModelMetrics | undefined): number | undefined {
 	return metrics && metrics.tokens_per_second > 0 ? metrics.tokens_per_second : undefined;
+}
+
+// Where the model sits: the whole bar is the size of the model (wave UI-8.4). The graphics card part comes from the
+// drive part first, as the expert cache there saves reads from the drive.
+export interface MemoryParts {
+	vram: number;
+	ram: number;
+	drive: number;
+	// Memory left for the rest of the computer after the model loads; 0 when the model reads from the drive.
+	free: number;
+	usable: number;
+}
+
+export function memoryParts(fit: FitView, sizeBytes: number, totalMemoryBytes: number, vramBytes = 0): MemoryParts {
+	const size = Math.max(0, sizeBytes);
+	const vram = Math.min(Math.max(0, vramBytes), size);
+	const drive = Math.min(Math.max(0, fit.driveBytes - vram), size - vram);
+	const ram = size - vram - drive;
+	const usable = usableMemory(totalMemoryBytes);
+	return { vram, ram, drive, usable, free: drive > 0 ? 0 : Math.max(0, usable - ram) };
+}
+
+// The measured writing speed of a model: the average the manager keeps, or the speed of the engine now.
+export function measuredSpeed(model: Pick<LibraryModel, 'speed'>, metrics?: ModelMetrics): { speed: number; samples: number } | undefined {
+	const saved = model.speed;
+	if (saved && saved.tokens_per_second > 0 && saved.samples > 0) return { speed: saved.tokens_per_second, samples: saved.samples };
+	const now = speedOf(metrics);
+	return now ? { speed: now, samples: 0 } : undefined;
 }
 
 export function gib(bytes: number): number {

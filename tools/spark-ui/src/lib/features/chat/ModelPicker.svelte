@@ -6,8 +6,10 @@
 	import Popover from '$lib/design-system/components/Popover.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
-	import { initialOf, isLoaded, libraryFit, runtimeStatus, speedOf, type Fit } from '$lib/features/models/model-info';
-	import { fileNameOf, groupByFamily, nameTags } from '$lib/features/models/model-names';
+	import { isLoaded, libraryFit, runtimeStatus, speedOf, type Fit } from '$lib/features/models/model-info';
+	import { groupByVendor, makerImage, vendorOf } from '$lib/features/models/vendors';
+	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import { fileNameOf, nameTags } from '$lib/features/models/model-names';
 	import { readAppearance } from '$lib/state/appearance';
 	import { formatNumber } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
@@ -55,7 +57,7 @@
 			return words.every((word) => text.includes(word));
 		});
 	});
-	const groups = $derived(names.family ? groupByFamily(found) : [{ family: '', models: found }]);
+	const groups = $derived(names.vendor ? groupByVendor(found) : [{ vendor: undefined, models: found }]);
 	// On the button: the quantization, and MTP when the model guesses ahead (speculative decoding).
 	const chipTags = $derived.by(() => {
 		if (!entry || !names.quantOnPicker) return [];
@@ -143,14 +145,14 @@
 	{/if}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="list" bind:this={list} onkeydown={listKey}>
-	{#each groups as group (group.family + group.models[0]?.id)}
-	{#if group.family && group.models.length > 1}<div class="family" aria-hidden="true"><bdi>{group.family}</bdi></div>{/if}
+	{#each groups as group ((group.vendor?.id ?? '') + group.models[0]?.id)}
+	{#if names.vendor}<div class="family" aria-hidden="true"><bdi>{group.vendor?.name ?? i18n.t('library.vendorOther')}</bdi></div>{/if}
 	{#each group.models as model (model.id)}
 		{@const state = runtimeStatus(live.models, model.id)}
 		{@const fit = fitLabel(model)}
 		{@const tags = nameTags(model, nameOf(model))}
 		<button class="menu-item" aria-pressed={model.id === current} data-model={model.id} onclick={() => void choose(model)}>
-			<span class={['hex-tile', isLoaded(state) && 'live']} aria-hidden="true">{initialOf(model.display_name)}</span>
+			<span class={['hex-tile', isLoaded(state) && 'live']} aria-hidden="true"><VendorMark vendor={vendorOf(model)} image={makerImage(model)} live={isLoaded(state)} /></span>
 			<span
 				><span class="nm"><bdi>{nameOf(model)}</bdi></span>{#if names.quant && tags.quant}<span class="tag-in">{tags.quant}</span>{/if}{#if names.org && tags.org}<span class="tag-in">{tags.org}</span>{/if}<br /><span class={['fit-label', fit.css]}>{fit.text}</span></span
 			>
@@ -160,8 +162,6 @@
 				<span class="pill pill-live">{i18n.t('model.statusLoaded')}</span>
 			{:else if state === 'loading'}
 				<span class="pill pill-info">{i18n.t('model.statusLoading')}</span>
-			{:else}
-				<span class="pill pill-off">{i18n.t('model.statusOff')}</span>
 			{/if}
 		</button>
 	{/each}

@@ -169,3 +169,32 @@ def test_unknown_model_is_an_error_row(manager):
     assert ask(manager, "missing-model").status_code >= 400
     row = finished(manager, before)
     assert row["state"] == "error" and row["model"] == "missing-model" and row["error"].startswith("SE-")
+
+
+def test_each_model_keeps_an_average_writing_speed(manager, models):
+    """The writing speed of a model is an average of its answers of 32 tokens or more, kept in the settings (wave UI-8.4)."""
+    def speed():
+        entry = next(model for model in manager.api("GET", "/api/library")["models"] if model["id"] == models.load)
+        return entry.get("speed") or {}
+
+    samples = speed().get("samples", 0)
+    before = last_id(manager)
+    short = ask(manager, models.load, max_tokens=8, ignore_eos=True)
+    assert short.status_code == 200
+    finished(manager, before)
+    # A short answer is left out: its speed is noise.
+    assert speed().get("samples", 0) == samples
+
+    # Long enough that the writing takes about half a second; the load model goes on past its context.
+    tokens = max(64, int(short.json()["timings"]["predicted_per_second"] * 0.5))
+    for count in (1, 2):
+        before = finished(manager, 0)["id"]
+        assert ask(manager, models.load, max_tokens=tokens, ignore_eos=True).status_code == 200
+        row = finished(manager, before)
+        assert row["output_tokens"] >= 32 and row["tokens_per_second"] > 0, row
+        wait_until(lambda: speed().get("samples", 0) == samples + count, 10, "the speed of the model")
+    value = speed()
+    assert value["tokens_per_second"] > 0 and value["updated_ms"] > 0
+    config = json.loads((manager.state_dir / "config.json").read_text(encoding="utf-8"))
+    saved = next(model for model in config["library"] if model["id"] == models.load)
+    assert saved["speed"] == value

@@ -5,8 +5,8 @@ export type ReadingWidth = 640 | 760 | 920;
 
 // What the model list and the model picker show next to a model name (2.6, 2.7).
 export interface ModelNameOptions {
-	// Models of one family, such as Qwen, under one heading.
-	family: boolean;
+	// Models of one maker, such as Google or Alibaba, under one heading. Off: one flat list in the chosen order.
+	vendor: boolean;
 	// Icons for vision, tools and thinking.
 	capabilities: boolean;
 	// The quantization, such as Q4_K_M.
@@ -44,7 +44,7 @@ export const appearanceDefaults: Appearance = {
 	readingWidth: 760,
 	reduceMotion: false,
 	sidebarPinned: true,
-	names: { family: true, capabilities: true, quant: true, quantOnPicker: false, org: false, allTags: false, fullName: false },
+	names: { vendor: false, capabilities: true, quant: true, quantOnPicker: false, org: false, allTags: false, fullName: false },
 	customCss: ''
 };
 

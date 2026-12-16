@@ -71,11 +71,32 @@ export interface ModelMetadata {
 	supports_tools?: boolean | null;
 	supports_reasoning?: boolean | null;
 	supports_mtp?: boolean;
+	// From the GGUF general.* keys, when the file has them.
+	basename?: string | null;
+	size_label?: string | null;
+	finetune?: string | null;
+	version?: string | null;
+	organization?: string | null;
+	// The quantization, from the file name or from general.file_type.
+	quant?: string | null;
+	// The owner of the Hugging Face repository the file came from.
+	repo_owner?: string;
+	// The owner of the original model, from the model card, when the file was downloaded in the app.
+	maker?: string;
+	vocab_type?: string | null;
+	vocab_size?: number | null;
 }
 
 export interface LibraryModel {
 	id: string;
 	display_name: string;
+	// The name the manager made from the metadata; display_name is this name unless the user gave another one.
+	auto_name?: string;
+	// The writing speed of the model, an average of the newest requests that the manager keeps in the settings.
+	speed?: { tokens_per_second: number; samples: number; updated_ms: number };
+	name_custom?: boolean;
+	// A download saved the image of the maker next to the file (GET /api/model-maker-image).
+	maker_image?: boolean;
 	path: string;
 	files?: string[];
 	size_bytes: number;
@@ -359,12 +380,32 @@ export interface ModelRecommendation {
 	agent_ready?: boolean;
 }
 
+// A file that can guess tokens for a model: an MTP file, a smaller model with the same vocabulary, or an EAGLE-3 or DFlash
+// family file. kind is the speculative decoding type it runs with ("draft-mtp", "draft-simple", "draft-dspark" ...).
+export interface DraftFile {
+	path: string;
+	name: string;
+	file: string;
+	kind: string;
+	size_bytes: number;
+}
+
+// What the speculative decoding menu of a model can offer (wave UI-8.4).
+export interface SpeculationOptions {
+	// The types the engine of the model knows; empty when the manager cannot tell.
+	engine_types: string[];
+	// The model file has MTP layers of its own.
+	mtp_builtin: boolean;
+	drafts: DraftFile[];
+}
+
 export interface ModelProfileState {
 	model: string;
 	is_override: boolean;
 	profile: ModelProfile;
 	revision: number;
 	recommendation: ModelRecommendation;
+	speculation?: SpeculationOptions;
 	applied_profile: ModelProfile | null;
 	// The saved settings differ from the ones the loaded model runs with.
 	pending: boolean;
@@ -400,7 +441,9 @@ export interface Catalog {
 	repo: string;
 	revision: string;
 	files: CatalogFile[];
-	projectors: { name: string; url: string; size_bytes: number }[];
+	projectors: CatalogPart[];
+	// Separate MTP files of the model, which make writing faster (speculative decoding).
+	mtp_files?: CatalogPart[];
 	model_card_url: string;
 	gated: boolean;
 	// Whether this computer may download it: open (no approval needed), ok, account (connect an account), terms (accept the terms), unknown.
@@ -412,9 +455,19 @@ export interface Catalog {
 	params: number | null;
 	context_length: number | null;
 	supports_tools: boolean | null;
+	supports_reasoning?: boolean | null;
 	supports_vision: boolean;
+	supports_audio?: boolean;
 	moe: boolean;
 	active_params: number | null;
+}
+
+// A file that downloads next to the model: a vision projector (mmproj) or an MTP file.
+export interface CatalogPart {
+	name: string;
+	url: string;
+	size_bytes: number;
+	quant?: string;
 }
 
 export interface ModelFolder {

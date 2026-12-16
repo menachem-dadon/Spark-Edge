@@ -382,7 +382,7 @@ export const heChat = {
 	'ap.names': 'שמות המודלים',
 	'ap.namesRow': 'מה מוצג ליד שם המודל',
 	'ap.namesDesc': 'ברשימת המודלים ובבחירת המודל לשיחה.',
-	'ap.nameFamily': 'קיבוץ לפי משפחה, למשל Qwen',
+	'ap.nameVendor': 'קיבוץ לפי יוצר, למשל Google או Alibaba',
 	'ap.nameCaps': 'סמלי יכולות: ראייה, שמע, חשיבה, כלים',
 	'ap.nameQuant': 'סוג הכימות, למשל Q4_K_M (quantization)',
 	'ap.nameQuantPicker': 'הכימות והניחוש מראש גם על כפתור הבחירה',

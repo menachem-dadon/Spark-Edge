@@ -88,13 +88,13 @@ describe('command palette', () => {
 		expect(ctx.go).toHaveBeenLastCalledWith('#/discover');
 	});
 
-	it('lists the models of the library with their state, without draft or broken ones', () => {
+	it('lists the models of the library, marks only a loaded one, without draft or broken ones (wave UI-8.4)', () => {
 		const runtime: RuntimeModel[] = [{ id: 'qwen', status: { value: 'loaded' } }];
 		const ctx = context('basic', { library: [model('qwen', { display_name: 'Qwen4' }), model('gemma'), model('draft', { draft_only: true }), model('broken', { available: false })], runtime });
 		const models = buildCommands(ctx).filter((command) => command.group === 'models' && command.id.startsWith('model.'));
 		expect(models.map((command) => [command.label, command.hint])).toEqual([
 			['Qwen4', 'טעון'],
-			['gemma', 'כבוי']
+			['gemma', undefined]
 		]);
 		models[0]!.run();
 		expect(ctx.go).toHaveBeenCalledWith('#/models/qwen');

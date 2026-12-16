@@ -69,7 +69,6 @@ export const heShell = {
 	'cmd.light': 'מעבר למצב בהיר',
 	'cmd.modelLoaded': 'טעון',
 	'cmd.modelLoading': 'נטען',
-	'cmd.modelOff': 'כבוי',
 	'cmd.download': 'הורדת מודל חדש',
 	'cmd.appearance': 'מראה',
 	'cmd.appearanceHint': 'ערכת נושא, Mica, גודל טקסט',

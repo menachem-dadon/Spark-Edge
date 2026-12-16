@@ -18,6 +18,10 @@ std::string file_sha256(const std::filesystem::path & path, const std::function<
 // The quantization name in a GGUF file name, such as Q4_K_M or UD-IQ4_NL, or an empty string.
 std::string quant_label(const std::string & filename);
 
+// The maker of the model of a Hugging Face repository: the owner of base_model on the model card (model is the answer
+// of /api/models/<repo>), else the owner of the repository. Empty when neither is a valid account name.
+std::string download_maker(const nlohmann::ordered_json & model, const std::string & repo);
+
 // Encrypts a secret for the current Windows user (DPAPI), and decrypts it.
 std::string protect_secret(const std::string & value);
 std::string unprotect_secret(const std::string & value);

@@ -71,7 +71,6 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'cmd.light': 'Switch to light mode',
 	'cmd.modelLoaded': 'Loaded',
 	'cmd.modelLoading': 'Loading',
-	'cmd.modelOff': 'Off',
 	'cmd.download': 'Download a new model',
 	'cmd.appearance': 'Appearance',
 	'cmd.appearanceHint': 'Theme, Mica, text size',

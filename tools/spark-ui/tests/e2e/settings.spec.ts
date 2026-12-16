@@ -45,8 +45,9 @@ test.describe('general', () => {
 
 	test('the backup asks for a folder first, and a cancelled choice saves nothing', async ({ page }) => {
 		await openApp(page, 'settings/privacy');
-		// Backup without a folder: the folder dialog is cancelled, so nothing is saved.
-		await page.getByRole('switch', { name: 'גיבוי אוטומטי' }).check();
+		// Backup without a folder: the folder dialog is cancelled, so nothing is saved. A click and not check(): the
+		// switch goes back off at once, and check() would wait for it to stay on.
+		await page.getByRole('switch', { name: 'גיבוי אוטומטי' }).click();
 		await expect(page.getByRole('switch', { name: 'גיבוי אוטומטי' })).not.toBeChecked();
 		expect((await application(page)).backup_enabled).toBe(false);
 	});
@@ -77,7 +78,7 @@ test.describe('appearance', () => {
 		await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--chat-scale'))).toBe('0.9');
 	});
 
-	test('model names: the family groups, the organization and the full file name', async ({ page }) => {
+	test('model names: groups by maker, the organization and the full file name (wave UI-8.4)', async ({ page }) => {
 		const library = {
 			models: [
 				{ id: 'qwen3-30b-a3b', display_name: 'Qwen3 30B A3B', path: 'C:/Models/unsloth/Qwen3-30B-A3B-GGUF/Qwen3-30B-A3B-Q4_K_M.gguf', size_bytes: 18.6 * 1024 ** 3, favorite: false, available: true, missing: false, draft_only: false, metadata: {} },
@@ -88,16 +89,18 @@ test.describe('appearance', () => {
 			catalog_revision: 1
 		};
 		await openApp(page, 'models', { level: 'advanced', live: { library } });
-		// A family with more than one model has a heading, and its models come together.
-		await expect(page.locator('#models-panel h3.family')).toHaveCount(1);
-		await expect(page.locator('#models-panel h3.family')).toContainText('Qwen');
+		// One flat list by default.
+		await expect(page.locator('#models-panel h3.family')).toHaveCount(0);
 		await page.goto('/next/#/settings/appearance');
-		await page.getByRole('checkbox', { name: 'קיבוץ לפי משפחה, למשל Qwen' }).uncheck();
+		await page.getByRole('checkbox', { name: 'קיבוץ לפי יוצר, למשל Google או Alibaba' }).check();
 		await page.getByRole('checkbox', { name: 'שם הארגון, למשל unsloth' }).check();
 		await page.getByRole('checkbox', { name: 'השם המלא של הקובץ, במקום שם מקוצר' }).check();
-		await expect.poll(async () => (await uiValues(page)).appearance).toEqual({ names: { family: false, org: true, fullName: true } });
+		await expect.poll(async () => (await uiValues(page)).appearance).toEqual({ names: { vendor: true, org: true, fullName: true } });
 		await page.goto('/next/#/models');
-		await expect(page.locator('#models-panel h3.family')).toHaveCount(0);
+		// Every maker has a heading with its logo, and its models come together.
+		await expect(page.locator('#models-panel h3.family')).toHaveText([/Google\s*1/, /Alibaba\s*2/]);
+		await expect(page.locator('#models-panel h3.family img.vendor-mark')).toHaveCount(2);
+		await expect(page.locator('#models-panel .mrow').nth(1)).toHaveAttribute('data-model', 'qwen3-4b');
 		await expect(page.locator('#models-panel')).toContainText('Qwen3-30B-A3B-Q4_K_M.gguf');
 		await expect(page.locator('#models-panel')).toContainText('unsloth');
 	});

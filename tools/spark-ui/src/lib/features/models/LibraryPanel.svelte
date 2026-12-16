@@ -13,8 +13,9 @@
 	import type { ModelActions } from './actions.svelte';
 	import ModelRow from './ModelRow.svelte';
 	import RenameSheet from './RenameSheet.svelte';
-	import { filterModels, runtimeStatus, sortModels, type LibraryFilter, type LibrarySort } from './model-info';
-	import { groupByFamily } from './model-names';
+	import { filterModels, inUse, runtimeStatus, sortModels, type LibraryFilter, type LibrarySort } from './model-info';
+	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import { groupByVendor } from './vendors';
 	import type { IconName } from '$lib/design-system/icons';
 
 	interface Props {
@@ -47,10 +48,13 @@
 
 	const all = $derived((live.library?.models ?? []).filter((model) => !model.draft_only));
 	const collator = $derived(new Intl.Collator(localeInfo[i18n.locale].tag, { numeric: true, sensitivity: 'base' }));
-	const shown = $derived(sortModels(filterModels(all, filter, query, live.models), sort, live.models, collator));
+	const shown = $derived(sortModels(filterModels(all, filter, query, live.models), sort, collator));
 	const names = $derived(readAppearance(live.ui?.values.appearance).names);
-	// With "group by family", a family of two models or more gets a heading. The groups keep the chosen order.
-	const groups = $derived(names.family ? groupByFamily(shown) : [{ family: '', models: shown }]);
+	// A loaded model moves to the "Loaded now" area, alone: the list below keeps its order (wave UI-8.4).
+	const active = $derived(filter === 'loaded' ? [] : inUse(shown, live.models));
+	const rest = $derived(active.length ? shown.filter((model) => !active.includes(model)) : shown);
+	// With "group by maker", every maker gets a heading. The groups keep the chosen order.
+	const groups = $derived(names.vendor ? groupByVendor(rest) : [{ vendor: undefined, models: rest }]);
 	const memory = $derived(live.metrics?.memory.total_bytes ?? 0);
 	const helperId = $derived(live.status?.config?.background_model ?? '');
 </script>
@@ -87,8 +91,26 @@
 	<p class="muted">{i18n.t('library.noMatch')}</p>
 {:else}
 	<div class={view === 'list' ? 'model-list' : 'model-grid'}>
-		{#each groups as group (group.family + group.models[0]?.id)}
-			{#if group.family && group.models.length > 1}<h3 class="family"><bdi>{group.family}</bdi><span class="count">{group.models.length}</span></h3>{/if}
+		{#if active.length}
+			<h3 class="family loaded-head" data-group="loaded">{i18n.t('library.loadedNow')}<span class="count">{active.length}</span></h3>
+			{#each active as model (model.id)}
+				<ModelRow
+					{model}
+					status={runtimeStatus(live.models, model.id)}
+					failure={live.models.find((entry) => entry.id === model.id)?.sparkmoe?.failure}
+					metrics={live.metrics?.models[model.id]}
+					memoryBytes={memory}
+					helper={model.id === helperId}
+					{view}
+					{names}
+					{actions}
+					onRename={(target) => (renaming = target)}
+				/>
+			{/each}
+			{#if rest.length && !names.vendor}<h3 class="family" data-group="all">{i18n.t('library.allModels')}<span class="count">{rest.length}</span></h3>{/if}
+		{/if}
+		{#each groups as group ((group.vendor?.id ?? '') + group.models[0]?.id)}
+			{#if names.vendor}<h3 class="family" data-group={group.vendor?.id ?? 'other'}><span class="head-mark" aria-hidden="true"><VendorMark vendor={group.vendor} /></span><bdi>{group.vendor?.name ?? i18n.t('library.vendorOther')}</bdi><span class="count">{group.models.length}</span></h3>{/if}
 			{#each group.models as model (model.id)}
 				<ModelRow
 					{model}
@@ -118,6 +140,8 @@
 	.seg button[aria-pressed="true"] { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: var(--shadow-sm); }
 	.family { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 10px 4px 2px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
 	.family:first-child { margin-block-start: 0; }
+	.head-mark { width: 22px; height: 22px; display: grid; place-items: center; }
+	.head-mark :global(.vendor-mark) { width: 16px; height: 16px; }
 	.family .count { font-size: 11px; font-weight: 600; min-width: 20px; height: 20px; border-radius: 999px; display: inline-grid; place-items: center; padding-inline: 6px; background: var(--surface-2); }
 	.model-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
 	.empty-lib { display: grid; justify-items: center; gap: 6px; text-align: center; margin-top: 40px; }

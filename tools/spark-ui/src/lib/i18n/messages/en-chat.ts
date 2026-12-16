@@ -385,7 +385,7 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'ap.names': 'Model names',
 	'ap.namesRow': 'What shows next to the model name',
 	'ap.namesDesc': 'In the model list and in the model picker of the chat.',
-	'ap.nameFamily': 'Group by family, such as Qwen',
+	'ap.nameVendor': 'Group by maker, such as Google or Alibaba',
 	'ap.nameCaps': 'Capability icons: vision, audio, reasoning, tools',
 	'ap.nameQuant': 'The quantization type, such as Q4_K_M',
 	'ap.nameQuantPicker': 'Quantization and speculative decoding on the picker button too',

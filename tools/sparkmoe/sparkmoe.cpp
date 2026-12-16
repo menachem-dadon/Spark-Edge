@@ -920,12 +920,18 @@ bool model_folder_present(const json & model) {
     return std::filesystem::is_directory(folder, error) && !error;
 }
 
+json draft_file_metadata(const std::string & path);
+std::string draft_kind(const json & draft, const json & target);
+
 // MTP needs next-token layers in the model or an MTP file. Without them the engine cannot start the method, so it is turned off.
 // Returns true when the profile changed. A model with unknown metadata keeps its setting.
 bool drop_unsupported_mtp(std::string & speculative, bool & mtp_enabled, const std::string & mtp_model, const json & model) {
     const std::string current = speculative.empty() ? (mtp_enabled ? "draft-mtp" : "none") : speculative;
     if (("," + current + ",").find(",draft-mtp,") == std::string::npos || !mtp_model.empty()) return false;
     const json metadata = model.value("metadata", json::object());
+    // An MTP file next to the model runs MTP too: write_preset_locked passes it to the engine.
+    const auto paired = model.value("mtp_model", std::string());
+    if (!paired.empty() && metadata.is_object() && draft_kind(draft_file_metadata(paired), metadata) == "draft-mtp") return false;
     if (!metadata.is_object() || !metadata.contains("supports_mtp") || metadata["supports_mtp"] != false) return false;
     std::istringstream methods(current);
     std::string method, kept;
@@ -936,6 +942,18 @@ bool drop_unsupported_mtp(std::string & speculative, bool & mtp_enabled, const s
     speculative = kept.empty() || kept == "none" ? "" : kept;
     mtp_enabled = false;
     return true;
+}
+
+// MTP comes from the layers in the model file, or from a separate MTP file. The folder scan pairs such a file with the
+// model (mtp-*.gguf next to it); when the settings name no file and the model has no MTP layers, that file is used.
+void use_paired_mtp_file(model_profile & profile, const json & model) {
+    if (!profile.mtp_model.empty() || ("," + speculative_types(profile) + ",").find(",draft-mtp,") == std::string::npos) return;
+    const auto paired = model.value("mtp_model", std::string());
+    const json metadata = model.value("metadata", json::object());
+    if (paired.empty() || !metadata.is_object() || metadata.value("supports_mtp", json(false)) == true) return;
+    if (draft_kind(draft_file_metadata(paired), metadata) != "draft-mtp") return;
+    try { validate_ini_value(paired); } catch (const std::exception &) { return; }
+    profile.mtp_model = paired;
 }
 
 void write_preset_locked(app_state & state) {
@@ -988,6 +1006,7 @@ void write_preset_locked(app_state & state) {
         if (!aliases.empty()) output << "alias = " << aliases << '\n';
         const auto applied = state.applied_profiles.find(id);
         auto profile = applied == state.applied_profiles.end() ? resolved_profile(state, id) : applied->second;
+        use_paired_mtp_file(profile, model);
         if (drop_unsupported_mtp(profile.speculative_types, profile.mtp_enabled, profile.mtp_model, model)) {
             append_log(state, "The model " + id + " has no MTP layers and no MTP file, so it loads without MTP speculative decoding.");
         }
@@ -1487,14 +1506,194 @@ model_profile resolved_profile(const app_state & state, const std::string & id) 
     return profile;
 }
 
+// The metadata of a draft file, read once until the file changes. An unreadable file gives an empty object.
+json draft_file_metadata(const std::string & path) {
+    static std::mutex mutex;
+    static std::map<std::string, std::pair<std::string, json>> cache;
+    std::error_code error;
+    const auto file = native_path(path);
+    const auto size = std::filesystem::file_size(file, error);
+    if (error) return json::object();
+    const auto time = std::filesystem::last_write_time(file, error);
+    if (error) return json::object();
+    const auto stamp = std::to_string(size) + "|" + std::to_string(time.time_since_epoch().count());
+    std::lock_guard<std::mutex> lock(mutex);
+    const auto found = cache.find(path);
+    if (found != cache.end() && found->second.first == stamp) return found->second.second;
+    json metadata = json::object();
+    try { metadata = sparkmoe::inspect_model(file); } catch (const std::exception &) {}
+    cache[path] = {stamp, metadata};
+    return metadata;
+}
+
+// The vocabulary check of the engine for a target and a draft model, kept until one of the files changes.
+std::string draft_vocab_check(const std::string & target, const std::string & draft) {
+    static std::mutex mutex;
+    static std::map<std::string, std::pair<std::string, std::string>> cache;
+    std::string stamp;
+    for (const auto & path : {target, draft}) {
+        std::error_code error;
+        const auto size = std::filesystem::file_size(native_path(path), error);
+        const auto time = error ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(native_path(path), error);
+        if (error) return "Cannot read the model file.";
+        stamp += std::to_string(size) + "|" + std::to_string(time.time_since_epoch().count()) + ";";
+    }
+    const auto key = target + "\n" + draft;
+    std::lock_guard<std::mutex> lock(mutex);
+    const auto found = cache.find(key);
+    if (found != cache.end() && found->second.first == stamp) return found->second.second;
+    std::string reason;
+    try { reason = sparkmoe::draft_vocab_mismatch(native_path(target), native_path(draft)); }
+    catch (const std::exception & error) { reason = error.what(); }
+    cache[key] = {stamp, reason};
+    return reason;
+}
+
+// The engine program that loads a model with these settings.
+std::filesystem::path model_engine_path(const app_state & state, const model_profile & profile) {
+#if defined(_WIN32)
+    const auto & chosen = !profile.worker_engine.empty() ? profile.worker_engine : state.engine_id;
+    if (!chosen.empty()) {
+        try { return sparkmoe::engine_packages(state.data_directory / "engines").executable(chosen); }
+        catch (const std::exception &) {}
+    }
+    return executable_directory() / L"llama-server.exe";
+#else
+    (void) state;
+    (void) profile;
+    return executable_directory() / "llama-server";
+#endif
+}
+
+// The draft file kind for a target model: an MTP file of the same architecture and width, an EAGLE-3 or DFlash
+// family file, or an empty string.
+std::string draft_kind(const json & draft, const json & target) {
+    const auto variant = draft.value("draft_variant", json(nullptr));
+    if (variant.is_string()) return variant.get<std::string>();
+    const auto mtp = draft.value("supports_mtp", json(nullptr));
+    if (mtp != true) return {};
+    if (draft.value("architecture", json(nullptr)) != target.value("architecture", json(nullptr))) return {};
+    const auto width = draft.value("embedding_length", json(nullptr)), target_width = target.value("embedding_length", json(nullptr));
+    if (width.is_number() && target_width.is_number() && width != target_width) return {};
+    return "draft-mtp";
+}
+
+bool vocab_close(const json & target, const json & draft) {
+    const auto type = target.value("vocab_type", json(nullptr)), size = target.value("vocab_size", json(nullptr));
+    const auto other_type = draft.value("vocab_type", json(nullptr)), other_size = draft.value("vocab_size", json(nullptr));
+    if (!type.is_string() || type != other_type || !size.is_number_integer() || !other_size.is_number_integer()) return false;
+    return std::llabs(size.get<int64_t>() - other_size.get<int64_t>()) <= 128;
+}
+
+// What the speculative decoding menu of a model can offer: the types its engine knows, MTP layers in the model, and the
+// draft files that fit it. A draft model must be at most half the size of the model and have the same vocabulary.
+json speculation_options_locked(const app_state & state, const std::string & id, const model_profile & profile) {
+    json result = {{"engine_types", sparkmoe::speculative_types_of(model_engine_path(state, profile))}, {"mtp_builtin", false}, {"drafts", json::array()}};
+    const auto target = std::find_if(state.library.begin(), state.library.end(), [&](const json & model) { return model["id"] == id; });
+    if (target == state.library.end()) return result;
+    const json metadata = target->value("metadata", json::object());
+    result["mtp_builtin"] = metadata.is_object() && metadata.value("supports_mtp", json(false)) == true;
+    const auto target_path = target->value("path", std::string());
+    const auto target_size = target->value("size_bytes", json(0));
+    std::set<std::string> seen = {target_path};
+    auto name_of = [&](const std::string & path) {
+        for (const auto & model : state.library) if (model.value("path", std::string()) == path) return model.value("display_name", path);
+        return native_path(path).filename().u8string();
+    };
+    auto add = [&](const std::string & path, const std::string & kind) {
+        if (kind.empty() || !seen.insert(path).second) return;
+        std::error_code error;
+        const auto size = std::filesystem::file_size(native_path(path), error);
+        result["drafts"].push_back({{"path", path}, {"name", name_of(path)}, {"file", native_path(path).filename().u8string()}, {"kind", kind}, {"size_bytes", error ? 0 : size}});
+    };
+    auto add_draft_model = [&](const std::string & path, const json & draft) {
+        if (seen.count(path) || !vocab_close(metadata, draft) || !draft_vocab_check(target_path, path).empty()) return;
+        add(path, "draft-simple");
+    };
+    // The file next to the model, the file of the settings, then the draft files of the library.
+    std::vector<std::string> files;
+    if (!target->value("mtp_model", std::string()).empty()) files.push_back(target->value("mtp_model", std::string()));
+    if (!profile.mtp_model.empty()) files.push_back(profile.mtp_model);
+    for (const auto & model : state.library) {
+        if (model.value("available", true) && !model.contains("error") && sparkmoe::is_draft_model(model)) files.push_back(model.value("path", std::string()));
+    }
+    for (const auto & path : files) {
+        if (path.empty() || seen.count(path)) continue;
+        const auto draft = draft_file_metadata(path);
+        const auto kind = draft_kind(draft, metadata);
+        if (!kind.empty()) add(path, kind);
+        else add_draft_model(path, draft);
+    }
+    for (const auto & model : state.library) {
+        if (model["id"] == id || model.contains("error") || sparkmoe::is_draft_model(model) || !model_files_present(model)) continue;
+        const auto size = model.value("size_bytes", json(0));
+        if (!size.is_number() || !target_size.is_number() || size.get<double>() * 2 > target_size.get<double>()) continue;
+        add_draft_model(model.value("path", std::string()), model.value("metadata", json::object()));
+    }
+    return result;
+}
+
+// A draft file must suit the method and the model, so the load does not fail later.
+void validate_draft_choice_locked(const app_state & state, const std::string & id, const model_profile & profile) {
+    if (profile.mtp_model.empty()) return;
+    std::string method;
+    std::istringstream methods(speculative_types(profile));
+    for (std::string item; std::getline(methods, item, ',');) if (item.rfind("draft-", 0) == 0) method = item;
+    if (method.empty()) return;
+    const auto target = std::find_if(state.library.begin(), state.library.end(), [&](const json & model) { return model["id"] == id; });
+    if (target == state.library.end()) return;
+    const json metadata = target->value("metadata", json::object());
+    const auto draft = draft_file_metadata(profile.mtp_model);
+    const auto kind = draft_kind(draft, metadata);
+    if (method == "draft-mtp") {
+        if (kind != "draft-mtp") throw std::runtime_error("This file has no MTP layers for this model. Choose the MTP file of this model.");
+    } else if (method == "draft-eagle3") {
+        if (kind != "draft-eagle3") throw std::runtime_error("Choose an EAGLE-3 draft file.");
+    } else if (method == "draft-simple") {
+        const auto reason = draft_vocab_check(target->value("path", std::string()), profile.mtp_model);
+        if (!reason.empty()) throw std::runtime_error("The draft model does not use the same vocabulary as this model. " + reason);
+    } else {
+        if (kind.rfind("draft-dflash", 0) != 0 && kind != "draft-dspark" && kind != "draft-lilicorr") throw std::runtime_error("Choose a DFlash draft file.");
+        if (method != "draft-dflash" && kind != method) throw std::runtime_error("This draft file runs with " + kind + ", not with " + method + ".");
+    }
+}
+
 json model_profile_response(app_state & state, const std::string & requested) {
     const std::string id = canonical_model(state, requested);
     const auto recipe = recipe_locked(state, id);
     const auto applied = state.applied_recipes.find(id);
+    const auto profile = profile_from_json(recipe, state.default_profile);
     return {{"model", id}, {"is_override", state.overrides.count(id) != 0}, {"profile", recipe},
-        {"revision", state.profile_revisions[id]}, {"recommendation", model_recommendation(state, id, profile_from_json(recipe, state.default_profile))},
+        {"revision", state.profile_revisions[id]}, {"recommendation", model_recommendation(state, id, profile)},
+        {"speculation", speculation_options_locked(state, id, profile)},
         {"applied_profile", state.applied_profiles.count(id) ? profile_json(state.applied_profiles.at(id)) : json(nullptr)},
         {"pending", applied != state.applied_recipes.end() && applied->second != recipe}};
+}
+
+// A name the user gave stays; the automatic name follows the metadata. A library saved before wave UI-8.4 has no
+// "auto_name": there, a name other than the file name was given by the user.
+bool custom_model_name(const json & old_entry, const json & entry) {
+    auto text = [](const json & row, const char * key) {
+        const auto found = row.find(key);
+        return found != row.end() && found->is_string() ? found->get<std::string>() : std::string();
+    };
+    const auto name = text(old_entry, "display_name");
+    if (name.empty()) return false;
+    const auto flag = old_entry.find("name_custom");
+    if (flag != old_entry.end() && flag->is_boolean()) return flag->get<bool>();
+    const auto path = native_path(text(entry, "path"));
+    if (name == sparkmoe::model_file_stem(path) || name == path.stem().u8string()) return false;
+    return name != text(old_entry, "auto_name") && name != text(entry, "auto_name");
+}
+
+void keep_model_name(json & entry, const json & old_entry) {
+    if (custom_model_name(old_entry, entry)) {
+        entry["display_name"] = old_entry["display_name"];
+        entry["name_custom"] = true;
+    } else {
+        entry["display_name"] = entry.value("auto_name", entry.value("display_name", entry.value("id", std::string())));
+        entry["name_custom"] = false;
+    }
 }
 
 void merge_library_locked(app_state & state, const json & discovered, bool explicit_import = false) {
@@ -1510,8 +1709,9 @@ void merge_library_locked(app_state & state, const json & discovered, bool expli
         auto existing = std::find_if(state.library.begin(), state.library.end(), [&](const json & model) { return model["path"] == path; });
         if (existing != state.library.end()) {
             entry["id"] = (*existing)["id"];
-            entry["display_name"] = (*existing)["display_name"];
+            keep_model_name(entry, *existing);
             entry["favorite"] = (*existing)["favorite"];
+            if (existing->contains("speed")) entry["speed"] = (*existing)["speed"];
             for (const auto & alias : (*existing)["legacy_ids"]) {
                 if (std::find(entry["legacy_ids"].begin(), entry["legacy_ids"].end(), alias) == entry["legacy_ids"].end()) entry["legacy_ids"].push_back(alias);
             }
@@ -1525,8 +1725,9 @@ void merge_library_locked(app_state & state, const json & discovered, bool expli
             const auto file = native_path(path).filename().u8string();
             for (auto row = state.forgotten_models.begin(); row != state.forgotten_models.end(); ++row) {
                 if (!row->is_object() || row->value("file", "") != file || row->value("size_bytes", json(nullptr)) != entry.value("size_bytes", json(nullptr))) continue;
-                entry["display_name"] = row->value("display_name", entry.value("display_name", id));
+                keep_model_name(entry, *row);
                 entry["favorite"] = row->value("favorite", false);
+                if (row->contains("speed") && (*row)["speed"].is_object()) entry["speed"] = (*row)["speed"];
                 if (row->contains("profile") && (*row)["profile"].is_object()) state.overrides[id] = (*row)["profile"];
                 state.forgotten_models.erase(row);
                 break;
@@ -2606,7 +2807,8 @@ bool prune_missing_models_locked(app_state & state) {
         const auto id = (*model)["id"].get<std::string>();
         const auto name = model->value("display_name", id);
         state.forgotten_models.push_back({{"file", native_path((*model)["path"].get<std::string>()).filename().u8string()},
-            {"size_bytes", model->value("size_bytes", json(nullptr))}, {"display_name", name}, {"favorite", model->value("favorite", false)},
+            {"size_bytes", model->value("size_bytes", json(nullptr))}, {"display_name", name}, {"name_custom", model->value("name_custom", false)},
+            {"favorite", model->value("favorite", false)}, {"speed", model->value("speed", json(nullptr))},
             {"profile", state.overrides.count(id) ? state.overrides.at(id) : json(nullptr)}, {"at_ms", now}});
         state.overrides.erase(id);
         if (state.application.value("default_model", "") == id) { state.application["default_model"] = ""; reset_default = true; }
@@ -3620,6 +3822,31 @@ std::string single_line(const std::string & text, size_t limit) {
     return result;
 }
 
+// The writing speed of each model, as an average that follows the newest requests (EWMA). It is kept with the library
+// entry in the settings, so it stays when the request list is cleaned. Short answers are left out: their speed is noise.
+constexpr double speed_min_tokens = 32;
+constexpr double speed_weight = 0.2;
+
+void record_model_speed(app_state & state, const json & row) {
+    if (row.value("state", "") != "done" || !row.contains("tokens_per_second") || !row["tokens_per_second"].is_number()) return;
+    const double tokens = row.value("output_tokens", 0.0), speed = row["tokens_per_second"].get<double>();
+    const auto id = row.value("model", "");
+    if (tokens < speed_min_tokens || speed <= 0 || speed > 100000 || id.empty()) return;
+    std::lock_guard<std::mutex> lock(state.mutex);
+    auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & entry) { return entry.value("id", "") == id; });
+    if (model == state.library.end()) return;
+    const auto previous = *model;
+    const auto old = model->value("speed", json::object());
+    const double samples = old.is_object() ? old.value("samples", 0.0) : 0.0;
+    const double average = old.is_object() ? old.value("tokens_per_second", 0.0) : 0.0;
+    // The first requests count as a plain average, so the number settles fast; later ones move it by a fifth.
+    const double weight = std::max(speed_weight, 1.0 / (samples + 1));
+    const double next = samples > 0 && average > 0 ? average + weight * (speed - average) : speed;
+    (*model)["speed"] = {{"tokens_per_second", std::round(next * 10) / 10}, {"samples", static_cast<uint64_t>(samples) + 1}, {"updated_ms", now_ms()}};
+    try { save_config_locked(state); }
+    catch (const std::exception &) { *model = previous; }
+}
+
 // Keeps the row of a request in the request list up to date, and writes one line about it to the session log.
 class request_follower : public sparkmoe::proxy_observer {
 public:
@@ -3647,6 +3874,7 @@ public:
     void finish(bool completed, bool cancelled) override {
         if (port_) if (const auto bytes = drive_bytes_read(port_, model_)) row_->drive_end(*bytes);
         row_->finish(completed, cancelled);
+        record_model_speed(state_, row_->result());
         append_log(state_, row_->summary());
         if (content_) append_log(state_, "Content of the answer of " + model_ + ": " + single_line(answer_, content_limit));
         state_.requests_changed();
@@ -4964,8 +5192,9 @@ int run_manager() {
                     if (relocated.size() != 1) throw std::runtime_error("Choose one model file to update its location.");
                     auto replacement = relocated[0];
                     replacement["id"] = (*model)["id"];
-                    replacement["display_name"] = (*model)["display_name"];
+                    keep_model_name(replacement, *model);
                     replacement["favorite"] = (*model)["favorite"];
+                    if (model->contains("speed")) replacement["speed"] = (*model)["speed"];
                     replacement["legacy_ids"] = (*model)["legacy_ids"];
                     *model = replacement;
                 }
@@ -4973,6 +5202,7 @@ int run_manager() {
                     const auto name = input["display_name"].get<std::string>();
                     if (name.empty() || name.size() > 160 || name.find_first_of("\r\n") != std::string::npos) throw std::runtime_error("Enter a model name of up to 160 characters.");
                     (*model)["display_name"] = name;
+                    (*model)["name_custom"] = name != model->value("auto_name", std::string());
                 }
                 if (input.contains("favorite")) (*model)["favorite"] = input["favorite"].get<bool>();
                 ++state.revision;
@@ -5518,6 +5748,30 @@ int run_manager() {
             json_response(response, model_profile_response(state, model));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
+    // The image of the maker of a model, that a download from Hugging Face saved next to it. The window shows it for a
+    // maker it has no logo for.
+    server.Get("/api/model-maker-image", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto requested = request.get_param_value("model");
+            validate_model_id(requested);
+            std::filesystem::path image;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                const auto id = canonical_model(state, requested);
+                const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & entry) { return entry["id"] == id; });
+                if (model != state.library.end()) image = sparkmoe::maker_image_of(native_path(model->value("path", std::string())));
+            }
+            if (image.empty()) { json_response(response, {{"error", "This model has no maker image."}}, 404); return; }
+            std::ifstream input(image, std::ios::binary);
+            std::ostringstream content;
+            content << input.rdbuf();
+            const auto type = image.extension() == ".png" ? "image/png" : image.extension() == ".webp" ? "image/webp" : "image/jpeg";
+            response.set_header("Cache-Control", "private, max-age=3600");
+            response.set_header("X-Content-Type-Options", "nosniff");
+            response.set_content(content.str(), type);
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
     auto save_profile = [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
@@ -5542,7 +5796,9 @@ int run_manager() {
                     if (!recipe.contains(field.key())) throw std::runtime_error("Unknown model setting: " + field.key());
                     recipe[field.key()] = field.value();
                 }
-                validate_profile(profile_from_json(recipe, state.default_profile));
+                const auto checked = profile_from_json(recipe, state.default_profile);
+                validate_profile(checked);
+                validate_draft_choice_locked(state, model, checked);
                 json overrides = state.overrides.count(model) ? state.overrides[model] : json::object();
                 overrides.update(changes);
                 state.overrides[model] = overrides;

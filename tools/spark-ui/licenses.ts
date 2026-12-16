@@ -41,6 +41,8 @@ export function fixedParts(repo: string, ui: string): LicensePart[] {
 		{ name: 'cpp-httplib', license: 'MIT', url: 'https://github.com/yhirose/cpp-httplib', text: licenseIn(join(repo, 'vendor', 'cpp-httplib')) },
 		{ name: 'nlohmann/json', license: 'MIT', url: 'https://github.com/nlohmann/json', text: read(join(repo, 'LICENSES', 'LICENSE-jsonhpp')) },
 		{ name: 'Tabler Icons', license: 'MIT', url: 'https://tabler.io/icons', text: read(join(ui, 'licenses', 'tabler-icons-LICENSE.txt')) },
+		// The logos of the model makers are copied into the UI (src/lib/assets/vendors), so the bundle does not see the package.
+		{ name: 'LobeHub Icons (@lobehub/icons-static-svg)', version: '1.107.0', license: 'MIT', url: 'https://github.com/lobehub/lobe-icons', text: read(join(ui, 'licenses', 'lobe-icons-LICENSE.txt')) },
 		// The font files are copied into the UI (base.css), so the bundle does not see the package.
 		{ name: 'Heebo', license: 'OFL-1.1', url: 'https://github.com/OdedEzer/heebo', text: read(join(ui, 'licenses', 'heebo-OFL.txt')) },
 		{ name: 'nerdamer-prime', license: 'MIT', url: 'https://github.com/together-science/nerdamer-prime', text: licenseIn(join(vendors, 'nerdamer-prime')) },

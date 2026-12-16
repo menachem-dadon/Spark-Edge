@@ -221,7 +221,8 @@ test.describe('command palette', () => {
 		await openApp(page, 'chat', { live: loadedMoe() });
 		await page.keyboard.press('Control+k');
 		const models = page.getByRole('group', { name: 'מודלים' }).getByRole('option');
-		await expect(models).toHaveText([/Qwen3 30B A3B.*טעון/, /Gemma 3 12B.*כבוי/, /הורדת מודל חדש/]);
+		// Only the loaded model has a state word (wave UI-8.4).
+		await expect(models).toHaveText([/Qwen3 30B A3B.*טעון/, /^\s*Gemma 3 12B\s*$/, /הורדת מודל חדש/]);
 		// A draft model is not offered as a model to open.
 		await expect(page.getByRole('option', { name: /Qwen3 0\.6B/ })).toHaveCount(0);
 		await models.first().click();

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
-// The download check (SHA-256 of a file), quant names from file names, and the protected account token.
+// The download check (SHA-256 of a file), quant names from file names, the maker of a model, and the protected
+// account token.
 #include "downloads.h"
+#include "model-library.h"
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -50,6 +52,28 @@ int main() {
     CHECK(sparkmoe::quant_label("DeepSeek-IQ2_XXS.gguf") == "IQ2_XXS");
     CHECK(sparkmoe::quant_label("mmproj-model-f16.gguf") == "F16");
     CHECK(sparkmoe::quant_label("plain-model.gguf").empty());
+
+    // The maker is the owner of the original model on the model card, not the one who made the GGUF files.
+    using json = nlohmann::ordered_json;
+    CHECK(sparkmoe::download_maker(json{{"cardData", {{"base_model", "Qwen/Qwen3-4B"}}}}, "unsloth/Qwen3-4B-GGUF") == "Qwen");
+    CHECK(sparkmoe::download_maker(json{{"cardData", {{"base_model", json::array({"google/gemma-3-4b-it", "x/y"})}}}}, "bartowski/gemma-GGUF") == "google");
+    CHECK(sparkmoe::download_maker(json::object(), "SomeLab/Model-GGUF") == "SomeLab");
+    CHECK(sparkmoe::download_maker(json{{"cardData", {{"base_model", "no-owner"}}}}, "SomeLab/Model-GGUF") == "SomeLab");
+    CHECK(sparkmoe::download_maker(json{{"cardData", {{"base_model", "../evil/x"}}}}, "a/b") == "a");
+    CHECK(sparkmoe::download_maker(json::object(), "bad name/x").empty());
+
+    // The library reads the maker from the note of the folder, and the image of the maker next to the model.
+    const auto model = folder / "Model-Q4_K_M.gguf";
+    CHECK(sparkmoe::maker_of_path(model).empty());
+    CHECK(sparkmoe::maker_image_of(model).empty());
+    { std::ofstream note(folder / ".spark-edge-source.json", std::ios::binary); note << R"({"repo":"a/b","maker":"SomeLab"})"; }
+    CHECK(sparkmoe::maker_of_path(model) == "SomeLab");
+    { std::ofstream note(folder / ".spark-edge-source.json", std::ios::binary | std::ios::trunc); note << R"({"repo":"a/b","maker":"../x"})"; }
+    CHECK(sparkmoe::maker_of_path(model).empty());
+    { std::ofstream image(folder / ".spark-edge-maker.webp", std::ios::binary); image << "RIFF0000WEBPVP8 "; }
+    CHECK(sparkmoe::maker_image_of(model) == folder / ".spark-edge-maker.webp");
+    { std::ofstream image(folder / ".spark-edge-maker.webp", std::ios::binary | std::ios::trunc); image << std::string(sparkmoe::maker_image_limit + 1, 'x'); }
+    CHECK(sparkmoe::maker_image_of(model).empty());
 
 #if defined(_WIN32)
     const std::string secret = "hf_TestTokenValue0123456789";

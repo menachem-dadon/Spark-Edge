@@ -53,7 +53,9 @@ test.describe('library', () => {
 		await expect(rows(page).nth(0)).toContainText('Qwen3 30B A3B');
 		await expect(row(page, 'Qwen3 30B A3B')).toContainText('דרך SSD');
 		await expect(row(page, 'Qwen3 30B A3B')).toContainText('Q4_K_M');
-		await expect(row(page, 'Qwen3 30B A3B')).toContainText('כבוי');
+		// A model that is not loaded gets no state word (wave UI-8.4).
+		await expect(row(page, 'Qwen3 30B A3B').locator('.pill')).toHaveCount(0);
+		await expect(row(page, 'Qwen3 30B A3B')).not.toContainText('כבוי');
 		await expect(row(page, 'Gemma 3 12B')).toContainText('נכנס בנוחות');
 		await expect(page.getByText('Qwen3 0.6B')).toHaveCount(0);
 		await expect(page.getByRole('tab', { name: 'הספרייה שלי' })).toHaveAttribute('aria-selected', 'true');
@@ -91,13 +93,85 @@ test.describe('library', () => {
 
 	test('loads a model and follows its state', async ({ page }) => {
 		await openApp(page, 'models');
-		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'טעינה' }).click();
+		const swap = row(page, 'Gemma 3 12B').locator('.swap-btn');
+		const star = row(page, 'Gemma 3 12B').getByRole('button', { name: 'מועדף' });
+		const before = { swap: await swap.boundingBox(), star: await star.boundingBox() };
+		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'טעינה', exact: true }).click();
 		await expect(toast(page)).toContainText('Gemma 3 12B נטען');
 		await expect(row(page, 'Gemma 3 12B').locator('.pill')).toHaveText('טעון');
+		// "Unload" takes the place and the width of "Load", and the star does not move (wave UI-8.4).
+		await expect(swap).toHaveAccessibleName('פריקה');
+		const after = { swap: await swap.boundingBox(), star: await star.boundingBox() };
+		expect(after.swap?.width).toBe(before.swap?.width);
+		expect(after.swap?.x).toBe(before.swap?.x);
+		expect(after.star?.x).toBe(before.star?.x);
 		// A loaded model offers a chat: a new conversation with this model.
 		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'שיחה' }).click();
 		await expect(page).toHaveURL(/#\/chat$/);
 		await expect(page.locator('.chat-head .model-chip')).toContainText('Gemma 3 12B');
+	});
+
+	test('a model that loads moves alone to "Loaded now", and the list keeps its order (wave UI-8.4)', async ({ page }) => {
+		const GBs = 1024 ** 3;
+		const entry = (id: string, name: string, size: number, lastUsed: number) => ({ id, display_name: name, path: `C:/Models/${id}.gguf`, size_bytes: size * GBs, favorite: false, available: true, missing: false, draft_only: false, last_used: lastUsed, metadata: {} });
+		const library = { models: [entry('qwen3-4b', 'Qwen3 4B', 2.5, 300), entry('gemma-3-4b', 'Gemma 3 4B', 2.4, 200), entry('qwen3-8b', 'Qwen3 8B', 5, 100)], revision: 3, catalog_revision: 1 };
+		const models = { data: library.models.map((model) => ({ id: model.id, status: { value: 'unloaded' } })), stale: false };
+		await openApp(page, 'models', { live: { library, models } });
+		const order = () => page.locator('#models-panel .mrow').evaluateAll((list) => list.map((item) => item.getAttribute('data-model')));
+		await expect.poll(order).toEqual(['qwen3-4b', 'gemma-3-4b', 'qwen3-8b']);
+		await expect(page.locator('#models-panel h3.family')).toHaveCount(0);
+		await row(page, 'Qwen3 8B').getByRole('button', { name: 'טעינה', exact: true }).click();
+		await expect(toast(page)).toContainText('Qwen3 8B נטען');
+		// Only the loaded model moved; the other Qwen model stays in its place.
+		await expect(page.locator('#models-panel h3.family')).toHaveText([/טעון עכשיו\s*1/, /כל המודלים\s*2/]);
+		await expect.poll(order).toEqual(['qwen3-8b', 'qwen3-4b', 'gemma-3-4b']);
+		await row(page, 'Qwen3 8B').getByRole('button', { name: 'פריקה' }).click();
+		await expect(page.locator('#models-panel h3.family')).toHaveCount(0);
+		await expect.poll(order).toEqual(['qwen3-4b', 'gemma-3-4b', 'qwen3-8b']);
+		// The logo of the maker takes the place of the letter.
+		await expect(row(page, 'Gemma 3 4B').locator('.hex-tile img.vendor-mark')).toHaveAttribute('src', /google-color/);
+		await expect(row(page, 'Gemma 3 4B').locator('.hex-tile')).toHaveAttribute('title', 'Google');
+	});
+
+	test('a maker with no logo shows the image that the download saved, and a broken image gives the generic icon (wave UI-8.4)', async ({ page }) => {
+		const GBs = 1024 ** 3;
+		const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+		await page.route('**/api/model-maker-image?*', (route) =>
+			route.request().url().includes('model=lab-7b') ? route.fulfill({ status: 200, contentType: 'image/png', body: png }) : route.fulfill({ status: 404, body: '' })
+		);
+		const entry = (id: string, name: string, maker: string) => ({ id, display_name: name, path: `C:/Models/${id}.gguf`, size_bytes: 4 * GBs, favorite: false, available: true, missing: false, draft_only: false, maker_image: true, metadata: { maker } });
+		const library = { models: [entry('lab-7b', 'Lab 7B', 'SomeLab'), entry('broken-7b', 'Broken 7B', 'OtherLab'), { ...entry('plain-7b', 'Plain 7B', ''), maker_image: false, metadata: {} }], revision: 3, catalog_revision: 1 };
+		const models = { data: library.models.map((model) => ({ id: model.id, status: { value: 'unloaded' } })), stale: false };
+		await openApp(page, 'models', { live: { library, models } });
+		const image = row(page, 'Lab 7B').locator('.hex-tile img.vendor-mark.maker');
+		await expect(image).toHaveAttribute('src', '/api/model-maker-image?model=lab-7b');
+		await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1);
+		await expect(row(page, 'Lab 7B').locator('.hex-tile')).toHaveAttribute('title', 'SomeLab');
+		await expect(row(page, 'Broken 7B').locator('.hex-tile .vendor-mark.generic')).toBeVisible();
+		await expect(row(page, 'Broken 7B').locator('.hex-tile img')).toHaveCount(0);
+		await expect(row(page, 'Plain 7B').locator('.hex-tile .vendor-mark.generic')).toBeVisible();
+		await page.goto('/next/#/models/lab-7b');
+		await expect(page.locator('.hex-tile.lg img.vendor-mark.maker')).toHaveAttribute('src', '/api/model-maker-image?model=lab-7b');
+	});
+
+	test('shows the measured writing speed of each model, also when it is not loaded (wave UI-8.4)', async ({ page }) => {
+		const GBs = 1024 ** 3;
+		const library = {
+			models: [
+				{ id: 'qwen3-4b', display_name: 'Qwen3 4B', path: 'C:/Models/qwen3-4b.gguf', size_bytes: 2.5 * GBs, favorite: false, available: true, missing: false, draft_only: false, metadata: {}, speed: { tokens_per_second: 14.2, samples: 12, updated_ms: 1 } },
+				{ id: 'gemma-3-4b', display_name: 'Gemma 3 4B', path: 'C:/Models/gemma-3-4b.gguf', size_bytes: 2.4 * GBs, favorite: false, available: true, missing: false, draft_only: false, metadata: {} }
+			],
+			revision: 3,
+			catalog_revision: 1
+		};
+		const models = { data: library.models.map((model) => ({ id: model.id, status: { value: 'unloaded' } })), stale: false };
+		await openApp(page, 'models', { live: { library, models } });
+		const label = row(page, 'Qwen3 4B').locator('.fit-label');
+		await expect(label).toContainText('כ-14.2 טוקנים/שנ׳');
+		await expect(label).toHaveAttribute('title', 'נמדד ב-12 בקשות');
+		await expect(row(page, 'Gemma 3 4B').locator('.fit-label')).not.toContainText('טוקנים');
+		await page.goto('/next/#/models/qwen3-4b');
+		await expect(page.locator('[data-speed]')).toHaveText('כ-14.2 טוקנים/שנ׳ · נמדד ב-12 בקשות');
 	});
 
 	test('renames a model, and removes it with an undo', async ({ page }) => {
@@ -133,7 +207,8 @@ test.describe('library', () => {
 		await nextPick(page, 'D:/Moved/gemma-3-12b-it-Q4_K_M.gguf');
 		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'איתור הקובץ' }).click();
 		await expect(toast(page)).toContainText('Gemma 3 12B שוב זמין');
-		await expect(row(page, 'Gemma 3 12B')).toContainText('כבוי');
+		await expect(row(page, 'Gemma 3 12B').locator('.pill')).toHaveCount(0);
+		await expect(row(page, 'Gemma 3 12B').getByRole('button', { name: 'טעינה', exact: true })).toBeEnabled();
 	});
 
 	test('adds a model from a path, and a folder from the picker', async ({ page }) => {
@@ -163,40 +238,111 @@ test.describe('library', () => {
 	});
 });
 
+test.describe('the memory bar (wave UI-8.4)', () => {
+	test('is the whole model, the same in the row, the model page, the chat inspector and the agent sheet', async ({ page }) => {
+		await openApp(page, 'models');
+		const read = async (bar: ReturnType<Page['locator']>) => ({ parts: await bar.getAttribute('data-parts'), label: await bar.locator('.tier').getAttribute('aria-label') });
+		const inRow = await read(row(page, 'Gemma 3 12B').locator('[data-memory-bar]'));
+		expect(inRow.parts).toBe('ram:100');
+		expect(inRow.label).toMatch(/^המודל כולו, 7\.3GB\. זיכרון 7\.3GB\. יישארו פנויים כ-.+ מתוך .+ זיכרון זמין$/);
+		// In the row the sentence is a tooltip; the bar keeps the model as its whole.
+		await expect(row(page, 'Gemma 3 12B').locator('[data-memory-bar] .tier')).toHaveAttribute('title', /יישארו פנויים/);
+		const big = row(page, 'Qwen3 30B A3B').locator('[data-memory-bar]');
+		await expect(big).toHaveAttribute('data-parts', /^ram:\d+ drive:\d+$/);
+		await expect(big.locator('.tier')).toHaveAttribute('title', /נקראים מהכונן לפי הצורך$/);
+
+		await page.goto('/next/#/models/gemma-3-12b');
+		const side = page.locator('.side [data-memory-bar]');
+		await expect(side).toBeVisible();
+		expect(await read(side)).toEqual(inRow);
+		await expect(side.locator('.legend')).toContainText('זיכרון');
+		await expect(side.locator('.mem-note')).toContainText('יישארו פנויים');
+
+		await page.goto('/next/#/chat');
+		await page.locator('.chat-head .model-chip').click();
+		await page.getByRole('dialog', { name: 'בחירת מודל לשיחה' }).locator('[data-model="gemma-3-12b"]').click();
+		const inspector = page.locator('.insp-model [data-memory-bar]');
+		await expect(inspector).toBeVisible();
+		expect(await read(inspector)).toEqual(inRow);
+
+		await page.goto('/next/#/agents');
+		await page.locator('[data-agent="claude-code"] .btn-primary').click();
+		await page.locator('.sheet').getByRole('combobox', { name: 'המודל שהסוכן ישתמש בו' }).selectOption('gemma-3-12b');
+		const sheet = page.locator('.sheet [data-memory-bar]');
+		await expect(sheet).toHaveAttribute('data-parts', 'ram:100');
+		expect(await read(sheet)).toEqual(inRow);
+	});
+});
+
 test.describe('discover and downloads', () => {
-	test('searches Hugging Face, recommends a file and starts its download', async ({ page }) => {
+	test('searches Hugging Face, recommends a quantization and downloads it with its parts (wave UI-8.4)', async ({ page }) => {
 		await openApp(page, 'discover');
 		await expect(page.getByRole('tab', { name: 'גילוי והורדה' })).toHaveAttribute('aria-selected', 'true');
-		await page.getByRole('textbox', { name: 'חיפוש ב-Hugging Face' }).or(page.getByRole('searchbox', { name: 'חיפוש ב-Hugging Face' })).fill('qwen4');
+		// Inside discover the header has no button that leads to discover.
+		await expect(page.locator('.head-actions').getByRole('button', { name: 'הורדת מודלים' })).toHaveCount(0);
+		const box = page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ });
+		await box.fill('qwen4');
 		const result = page.locator('.result[data-repo="unsloth/Qwen4-35B-A3B-GGUF"]');
-		await expect(result.locator('.file-opt')).toHaveCount(3);
-		await expect(result).toContainText('412K downloads');
-		const recommended = result.locator('.file-opt[aria-pressed="true"]');
-		await expect(recommended).toContainText('UD-IQ4_NL · 17.6GB');
-		await expect(recommended).toContainText('מומלץ');
-		await expect(recommended).toContainText('דרך SSD');
-		const small = page.locator('.result[data-repo="Qwen/Qwen4-4B-Instruct-GGUF"] .file-opt[aria-pressed="true"]');
-		await expect(small).toContainText('Q4_K_M · 2.6GB');
-		await expect(small).toContainText('נכנס בנוחות');
+		const quant = result.getByRole('combobox', { name: 'כימות', exact: true });
+		await expect(quant.locator('option')).toHaveCount(3);
+		await expect(quant.locator('option:checked')).toHaveText(/UD-IQ4_NL · 17\.6GB · דרך SSD · מומלץ/);
+		// A model in two files is one choice.
+		await expect(quant.locator('option').nth(2)).toHaveText(/Q8_0 · 36\.9GB · 2 קבצים/);
+		await expect(result.locator('.fit-sum')).toContainText('דרך SSD: 3');
+		await expect(result.locator('.cap[title="ראייה"]')).toHaveCount(1);
+		await expect(result.locator('.cap[title="חשיבה"]')).toHaveCount(1);
+		await expect(result.locator('.cap[title="MTP"]')).toHaveCount(1);
+		const small = page.locator('.result[data-repo="Qwen/Qwen4-4B-Instruct-GGUF"]').getByRole('combobox', { name: 'כימות', exact: true });
+		await expect(small.locator('option:checked')).toHaveText(/Q4_K_M · 2\.6GB · נכנס בנוחות · מומלץ/);
 
-		await result.getByRole('button', { name: /Q3_K_M/ }).click();
-		await expect(result.getByRole('button', { name: /Q3_K_M/ })).toHaveAttribute('aria-pressed', 'true');
+		await quant.selectOption({ label: 'Q3_K_M · 15.1GB · דרך SSD' });
+		const vision = result.getByRole('switch', { name: 'רכיב ראייה' });
+		await expect(vision).toBeChecked();
+		await result.getByRole('combobox', { name: 'כימות רכיב הראייה' }).selectOption({ label: 'Q8_0 · 460MB' });
+		const mtp = result.getByRole('switch', { name: 'רכיב MTP' });
+		await expect(mtp).not.toBeChecked();
+		await mtp.check();
+		await expect(result.locator('.total')).toContainText('סך הכול 15.9GB');
 		await result.getByRole('button', { name: 'הורדה' }).click();
 		await expect(toast(page)).toContainText('ההורדה התחילה');
 		await expect(page.getByRole('tab', { name: /הורדות/ })).toContainText('1');
 		const downloads = await (await page.request.get('/api/downloads')).json();
 		expect(downloads.jobs[0].url).toContain('Qwen4-35B-A3B-Q3_K_M.gguf');
+		expect(downloads.jobs[0].extra_urls).toEqual([
+			'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-Q8_0.gguf',
+			'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-MTP-Q8_0.gguf'
+		]);
+		// Without the vision part, only the model downloads.
+		await vision.uncheck();
+		await mtp.uncheck();
+		await result.getByRole('button', { name: 'הורדה' }).click();
+		const again = await (await page.request.get('/api/downloads')).json();
+		expect(again.jobs[1].extra_urls).toEqual([]);
+		await expect(page.locator('.result').first()).toHaveCSS('max-height', '360px');
 	});
 
-	test('downloads from a direct link, and explains a bad one', async ({ page }) => {
+	test('one box opens a repository, downloads a file link, and explains a bad one (wave UI-8.4)', async ({ page }) => {
 		await openApp(page, 'discover');
-		const link = page.getByRole('textbox', { name: 'או הורדה מקישור ישיר' });
-		await link.fill('https://example.com/model.bin');
-		await page.locator('.fld.link').getByRole('button', { name: 'הורדה' }).click();
+		const box = page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ });
+		await box.fill('https://hf.co/Qwen/Qwen4-4B-Instruct-GGUF');
+		await expect(page.locator('.result[data-repo]')).toHaveCount(1);
+		await expect(page.locator('.result[data-repo="Qwen/Qwen4-4B-Instruct-GGUF"]').getByRole('combobox', { name: 'כימות', exact: true })).toBeVisible();
+		await box.fill('Qwen/Qwen4-4B-Instruct-GGUF');
+		await expect(page.locator('.result[data-repo]')).toHaveCount(1);
+
+		await box.fill('https://example.com/model.bin');
+		const card = page.locator('[data-link]');
+		await expect(card).toContainText('model.bin');
+		await card.getByRole('button', { name: 'הורדה' }).click();
 		await expect(page.locator('.toast.error')).toContainText('Hugging Face');
-		await link.fill('https://huggingface.co/Qwen/Qwen4-4B-Instruct-GGUF/resolve/main/Qwen4-4B-Instruct-Q8_0.gguf');
-		await link.press('Enter');
+		await box.fill('https://huggingface.co/Qwen/Qwen4-4B-Instruct-GGUF/blob/main/Qwen4-4B-Instruct-Q8_0.gguf');
+		await expect(card).toContainText('Qwen4-4B-Instruct-Q8_0.gguf');
+		await box.press('Enter');
 		await expect(toast(page)).toContainText('ההורדה התחילה');
+		await expect(box).toHaveValue('');
+		const downloads = await (await page.request.get('/api/downloads')).json();
+		expect(downloads.jobs.at(-1).url).toBe('https://huggingface.co/Qwen/Qwen4-4B-Instruct-GGUF/resolve/main/Qwen4-4B-Instruct-Q8_0.gguf');
+		expect(await axe(page)).toEqual([]);
 	});
 
 	test('when Hugging Face is off, says so and links to the setting', async ({ page }) => {
@@ -204,7 +350,7 @@ test.describe('discover and downloads', () => {
 		await page.request.post('/api/downloads/settings', { data: { huggingface: false } });
 		await page.goto('/next/#/discover');
 		await expect(page.getByText('החיפוש ב-Hugging Face כבוי בהגדרות')).toBeVisible();
-		await expect(page.getByRole('textbox', { name: 'חיפוש ב-Hugging Face' }).or(page.getByRole('searchbox', { name: 'חיפוש ב-Hugging Face' }))).toBeDisabled();
+		await expect(page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ })).toBeDisabled();
 		await page.getByRole('button', { name: 'הפעלה בהגדרות' }).click();
 		await expect(page).toHaveURL(/#\/settings\/storage$/);
 		await expect(page.locator('h2')).toHaveText('מודלים ואחסון');
@@ -212,7 +358,7 @@ test.describe('discover and downloads', () => {
 
 	test('a gated model says how to get access, before and after a download', async ({ page }) => {
 		await openApp(page, 'discover');
-		await page.getByRole('textbox', { name: 'חיפוש ב-Hugging Face' }).or(page.getByRole('searchbox', { name: 'חיפוש ב-Hugging Face' })).fill('gemma-5');
+		await page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ }).fill('gemma-5');
 		const result = page.locator('.result[data-repo="google/gemma-5-1b-it-GGUF"]');
 		const callout = result.locator('[data-access="account"]');
 		await expect(callout).toContainText('המודל הזה דורש אישור באתר Hugging Face.');
@@ -274,6 +420,65 @@ test.describe('discover and downloads', () => {
 });
 
 test.describe('model page', () => {
+	test('speculative decoding is one menu: MTP from a file, a checked draft model, and n-gram kinds (wave UI-8.4)', async ({ page }) => {
+		await openApp(page, 'models/qwen3-30b-a3b');
+		const menu = page.getByRole('combobox', { name: 'פיענוח ספקולטיבי' });
+		await expect(menu.locator('option')).toHaveText(['כבוי', 'MTP (קובץ נפרד)', 'מודל טיוטה (Draft model)', 'EAGLE-3', 'DFlash', 'DFlash 2', 'DSpark', 'LiliCorr', 'N-gram (בלי מודל נוסף)']);
+		// The old switches and the "draft-" names are gone from the basic level.
+		await expect(page.getByText('draft-mtp')).toHaveCount(0);
+
+		await menu.selectOption({ label: 'מודל טיוטה (Draft model)' });
+		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.speculative_types).toBe('draft-simple');
+		expect((await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_model).toBe('C:/Models/Qwen3-0.6B-Q8_0.gguf');
+		await expect(page.getByRole('combobox', { name: 'קובץ הטיוטה' })).toContainText('Qwen3 0.6B');
+		await expect(page.getByText('ברשימה רק מודלים קטנים שאוצר המילים שלהם זהה')).toBeVisible();
+
+		// MTP from a separate file next to the model: the file is chosen by itself.
+		await menu.selectOption({ label: 'MTP (קובץ נפרד)' });
+		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_enabled).toBe(true);
+		const mtp = (await profileOf(page, 'qwen3-30b-a3b')).profile;
+		expect(mtp.speculative_types).toBe('');
+		expect(mtp.mtp_model).toBe('C:/Models/mtp-Qwen3-30B-A3B.gguf');
+
+		await menu.selectOption({ label: 'N-gram (בלי מודל נוסף)' });
+		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.speculative_types).toBe('ngram-simple');
+		await page.getByRole('combobox', { name: 'סוג ה-N-gram' }).selectOption({ label: 'N-gram משתנה (mod)' });
+		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.speculative_types).toBe('ngram-mod');
+		await expect(page.getByText('טוב לעריכת קוד ולהעתקה')).toBeVisible();
+
+		// EAGLE-3 needs its own file: with no file and the picker closed, nothing changes.
+		await menu.selectOption({ label: 'EAGLE-3' });
+		await expect(menu).toHaveValue('ngram');
+		expect((await profileOf(page, 'qwen3-30b-a3b')).profile.speculative_types).toBe('ngram-mod');
+		await nextPick(page, 'D:/Drafts/eagle3-qwen3.gguf');
+		await menu.selectOption({ label: 'EAGLE-3' });
+		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.speculative_types).toBe('draft-eagle3');
+		expect((await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_model).toBe('D:/Drafts/eagle3-qwen3.gguf');
+	});
+
+	test('MTP in the model file and in a separate file are both offered (wave UI-8.4)', async ({ page }) => {
+		await openApp(page, 'models');
+		const library = await (await page.request.get('/api/library')).json();
+		const models = library.models.map((model: { id: string; metadata: object }) => (model.id === 'qwen3-30b-a3b' ? { ...model, metadata: { ...model.metadata, supports_mtp: true } } : model));
+		await pushLive(page, { library: { ...library, models } });
+		await go(page, 'models/qwen3-30b-a3b');
+		const menu = page.getByRole('combobox', { name: 'פיענוח ספקולטיבי' });
+		await menu.selectOption({ label: 'MTP (מובנה במודל)' });
+		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_enabled).toBe(true);
+		expect((await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_model).toBe('');
+		const source = page.getByRole('combobox', { name: 'מקור ה-MTP' });
+		await expect(source.locator('option')).toHaveText(['מובנה בקובץ המודל', /mtp-Qwen3-30B-A3B\.gguf/]);
+		await source.selectOption({ index: 1 });
+		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_model).toBe('C:/Models/mtp-Qwen3-30B-A3B.gguf');
+		await source.selectOption({ index: 0 });
+		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_model).toBe('');
+
+		// A model with no MTP and no draft file does not offer them.
+		await go(page, 'models/gemma-3-12b');
+		await expect(page.getByRole('combobox', { name: 'פיענוח ספקולטיבי' }).locator('option', { hasText: 'MTP' })).toHaveCount(0);
+		await expect(page.getByRole('combobox', { name: 'פיענוח ספקולטיבי' }).locator('option', { hasText: 'מודל טיוטה' })).toHaveCount(0);
+	});
+
 	test('opens from the library with its details, fit and state', async ({ page }) => {
 		await openApp(page, 'models', { level: 'advanced', live: loaded() });
 		await row(page, 'Qwen3 30B A3B').getByRole('link', { name: 'Qwen3 30B A3B' }).click();
@@ -346,8 +551,11 @@ test.describe('model page', () => {
 
 	test('a change to a loaded model offers to reload now, or to discard it', async ({ page }) => {
 		await openApp(page, 'models/gemma-3-12b', { level: 'advanced' });
-		await page.getByRole('button', { name: 'טעינה מחדש' }).click();
+		// "Reload" is only there for a loaded model (wave UI-8.4).
+		await expect(page.getByRole('button', { name: 'טעינה מחדש' })).toHaveCount(0);
+		await page.locator('.head-actions').getByRole('button', { name: 'טעינה', exact: true }).click();
 		await expect(page.locator('.side .live-dot, .side .pill-live').first()).toBeVisible();
+		await expect(page.getByRole('button', { name: 'טעינה מחדש' })).toBeVisible();
 		await page.getByRole('combobox', { name: 'עומק חשיבה כברירת מחדל' }).selectOption('high');
 		await expect(page.locator('.banner')).toContainText('הם ייכנסו לתוקף בטעינה הבאה');
 		await page.getByRole('button', { name: 'ביטול השינויים' }).click();
@@ -531,8 +739,8 @@ test.describe('accessibility of the models screens (axe, WCAG 2.2 AA)', () => {
 			expect(await axe(page), 'add sheet').toEqual([]);
 			await page.keyboard.press('Escape');
 			await page.goto('/next/#/discover');
-			await page.getByRole('textbox', { name: 'חיפוש ב-Hugging Face' }).or(page.getByRole('searchbox', { name: 'חיפוש ב-Hugging Face' })).fill('qwen4');
-			await expect(page.locator('.file-opt').first()).toBeVisible();
+			await page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ }).fill('qwen4');
+			await expect(page.locator('.result .pick').first()).toBeVisible();
 			expect(await axe(page), 'discover').toEqual([]);
 			await page.goto('/next/#/discover/downloads');
 			await expect(page.locator('.dl-row')).toHaveCount(2);

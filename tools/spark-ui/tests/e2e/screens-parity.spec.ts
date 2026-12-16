@@ -75,21 +75,15 @@ const libraryCases: FrameCase[] = [
 	{ name: 'fit bar drive', theirs: `${M} .mrow .tier .ssd`, ours: '#models-panel .mrow .tier .ssd', props: ['background-color', 'background-image'] },
 	{ name: 'fit label', theirs: `${M} .mrow .fit-label.fit-ssd`, ours: '#models-panel .mrow .fit-label.fit-ssd', props: ['display', 'align-items', 'column-gap', 'font-size', 'font-weight', 'color'] },
 	{ name: 'live state', theirs: `${M} .mrow .pill-live`, ours: '#models-panel .mrow .pill-live', props: ['display', 'height', ...box, ...paint, 'font-size', 'font-weight', 'column-gap'] },
-	{ name: 'off state', theirs: `${M} .mrow .pill-off`, ours: '#models-panel .mrow .pill-off', props: ['height', ...box, ...paint, 'font-size', 'font-weight'] },
 	{ name: 'row actions', theirs: `${M} .mrow .mrow-actions`, ours: '#models-panel .mrow .mrow-actions', props: ['display', 'column-gap', 'justify-content'] },
 	{ name: 'favorite', theirs: `${M} .mrow .star-btn.on`, ours: '#models-panel .mrow .star-btn.on', props: ['color'] },
 	{ name: 'not favorite', theirs: `${M} .mrow .star-btn:not(.on)`, ours: '#models-panel .mrow .star-btn:not(.on)', props: ['color'] }
 ];
 
+// Wave UI-8.4 changed the discover screen on purpose: one box for search, a repository or a link, and one menu of
+// quantizations in each card. The card itself keeps the look of the prototype.
 const discoverCases: FrameCase[] = [
-	{ name: 'discover search', theirs: `${M} [data-tabpanel="discover"] .search`, ours: '#models-panel .toolbar .search', props: ['width'] },
-	{ name: 'discover note', theirs: `${M} [data-tabpanel="discover"] .toolbar .muted`, ours: '#models-panel .toolbar .muted', props: ['font-size', 'color'] },
-	{ name: 'link field', theirs: `${M} [data-tabpanel="discover"] .fld`, ours: '#models-panel .fld', props: ['max-width', 'margin-bottom', 'display', 'row-gap'] },
-	{ name: 'link row', theirs: `${M} [data-tabpanel="discover"] .input-row`, ours: '#models-panel .input-row', props: ['display', 'column-gap'] },
-	{ name: 'result', theirs: `${M} .result`, ours: '#models-panel .result', props: ['display', 'grid-template-columns', 'align-items', 'column-gap', ...box, 'background-color'] },
-	{ name: 'files', theirs: `${M} .result .files`, ours: '#models-panel .result .files', props: ['display', 'column-gap', 'row-gap', 'margin-top', 'flex-wrap'] },
-	{ name: 'chosen file', theirs: `${M} .file-opt[aria-pressed="true"]`, ours: '#models-panel .file-opt[aria-pressed="true"]', props: ['height', ...box, ...paint, 'font-size', 'column-gap', 'box-shadow'] },
-	{ name: 'other file', theirs: `${M} .file-opt[aria-pressed="false"]`, ours: '#models-panel .file-opt[aria-pressed="false"]', props: ['height', ...box, ...paint, 'font-size'] }
+	{ name: 'result', theirs: `${M} .result`, ours: '#models-panel .result', props: ['display', 'grid-template-columns', 'align-items', 'column-gap', ...box, 'background-color'] }
 ];
 
 const downloadsCases: FrameCase[] = [
@@ -182,8 +176,8 @@ for (const theme of ['light', 'dark'] as const) {
 
 		await prototype.locator(`${M} [data-tab="discover"]`).click();
 		await page.goto('/next/#/discover');
-		await page.getByRole('textbox', { name: 'חיפוש ב-Hugging Face' }).or(page.getByRole('searchbox', { name: 'חיפוש ב-Hugging Face' })).fill('qwen4');
-		await expect(page.locator('.file-opt').first()).toBeVisible();
+		await page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ }).fill('qwen4');
+		await expect(page.locator('.result .pick').first()).toBeVisible();
 		problems.push(...(await compare(prototype, page, discoverCases)));
 
 		await prototype.locator(`${M} [data-tab="downloads"]`).click();

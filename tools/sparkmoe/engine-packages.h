@@ -4,12 +4,18 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 #include <nlohmann/json.hpp>
 
 namespace sparkmoe {
 // The releases of Spark Edge on GitHub, newest first: [{tag, name, url, published}].
 // Pre-releases count only when prerelease is true. SPARKMOE_RELEASES_URL replaces the address, for tests.
 nlohmann::ordered_json app_releases(bool prerelease);
+
+// The speculative decoding types that an engine build knows, such as "draft-eagle3". They are found by their names in
+// the engine program and in llama-common.dll next to it. The result is kept until the files change. An engine whose
+// files cannot be read or show no type names gives an empty list: the caller does not know, and hides nothing.
+std::vector<std::string> speculative_types_of(const std::filesystem::path & executable);
 
 class engine_packages {
 public:
