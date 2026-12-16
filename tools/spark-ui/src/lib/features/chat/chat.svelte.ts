@@ -9,7 +9,7 @@ import { conversationOff } from '$lib/features/tools/settings';
 import type { ToolsStore } from '$lib/features/tools/tools.svelte';
 import type { LiveState } from '$lib/state/live.svelte';
 import * as engine from './engine';
-import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles, readOldDatabase } from './import';
+import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles, readOldDatabase, type OldData, type PendingFile } from './import';
 import { buildPreEncode, buildRequest } from './request';
 import { chatDefaults, effectiveSettings, importOldSettings, readSettings, type ChatSettings } from './settings';
 import { mergeToolCalls, readChat, readSse, textChunks, type StreamEvent } from './stream';
@@ -65,7 +65,17 @@ export interface ImportResult {
 	expectedConversations: number;
 	expectedMessages: number;
 	failed: number;
+	// Messages written in the old UI after the first import, added to their conversations here.
+	added?: number;
+	// The folder of the copy of the old conversations that was made before the import.
+	backup?: string;
+	version?: number;
 }
+
+// 2: wave UI-9. A copy of the old conversations first, and the messages written in the old UI since the first import are added.
+const IMPORT_VERSION = 2;
+// Each file of the copy stays well under the 64 MiB that the manager takes in one request.
+const BACKUP_PART_BYTES = 48 * 1024 * 1024;
 
 // What the one viewer of the chat screen shows: an HTML preview, an enlarged diagram, or an attached file.
 export type Viewer = { kind: 'html'; code: string; online?: boolean } | { kind: 'diagram'; svg: string } | { kind: 'file'; attachment: Attachment };
@@ -1113,11 +1123,13 @@ export class ChatStore {
 	// The one-time import of the conversations of the old UI (3.2). The old database is only read.
 	async importOld(): Promise<ImportResult | null> {
 		const flag = this.live.ui?.values.chatImport;
-		if (flag && typeof flag === 'object') return null;
+		if (flag && typeof flag === 'object' && (flag as ImportResult).version === IMPORT_VERSION) return null;
 		this.importing = true;
 		try {
 			const old = await readOldDatabase();
-			const result: ImportResult = { conversations: 0, messages: 0, expectedConversations: old?.conversations.length ?? 0, expectedMessages: old ? countOldMessages(old.messages) : 0, failed: 0 };
+			const result: ImportResult = { conversations: 0, messages: 0, expectedConversations: old?.conversations.length ?? 0, expectedMessages: old ? countOldMessages(old.messages) : 0, failed: 0, version: IMPORT_VERSION };
+			let added = 0;
+			if (old && old.conversations.length > 0) result.backup = await this.#backupOld(old);
 			for (const item of old?.conversations ?? []) {
 				const { conversation, files } = mapConversation(
 					item,
@@ -1136,13 +1148,19 @@ export class ChatStore {
 				} catch (reason) {
 					if (reason instanceof ApiError && reason.status === 409) {
 						// Already imported, by this window before or by another one.
-						result.conversations += 1;
-						result.messages += conversation.messages.length;
+						try {
+							added += await this.#addMissing(conversation, files);
+							result.conversations += 1;
+							result.messages += conversation.messages.length;
+						} catch {
+							result.failed += 1;
+						}
 					} else {
 						result.failed += 1;
 					}
 				}
 			}
+			result.added = added;
 			const settings = this.#oldSettings();
 			const values: Record<string, unknown> = { chatImport: { at: Date.now(), ...result } };
 			const stored = this.live.ui?.values.chat;
@@ -1157,6 +1175,60 @@ export class ChatStore {
 		} finally {
 			this.importing = false;
 		}
+	}
+
+	// Writes the old conversations as they are, in the export format of the old UI, to the backups folder of the manager.
+	// Settings > Privacy > Import reads the files back. The import does not start when the copy fails.
+	async #backupOld(old: OldData): Promise<string> {
+		let folder = '';
+		let part: unknown[] = [];
+		let bytes = 0;
+		let number = 0;
+		const flush = async () => {
+			if (part.length === 0) return;
+			number += 1;
+			folder = (await api.backupLegacyConversations(part, number)).folder;
+			part = [];
+			bytes = 0;
+		};
+		for (const conv of old.conversations) {
+			const item = { conv, messages: old.messages.filter((message) => message.convId === conv.id) };
+			const size = new Blob([JSON.stringify(item)]).size;
+			if (bytes > 0 && bytes + size > BACKUP_PART_BYTES) await flush();
+			part.push(item);
+			bytes += size;
+		}
+		await flush();
+		return folder;
+	}
+
+	// A conversation that came over before: the messages written in the old UI since then are added to it, in their places in the tree.
+	// Returns how many were added. A conversation deleted here for good stays deleted.
+	async #addMissing(conversation: Omit<Conversation, 'revision'>, files: readonly PendingFile[]): Promise<number> {
+		let stored: Conversation;
+		try {
+			stored = await api.getConversation(conversation.id);
+		} catch (reason) {
+			if (reason instanceof ApiError && reason.status === 404) return 0;
+			throw reason;
+		}
+		const have = new Set(stored.messages.map((message) => message.id));
+		const missing = conversation.messages.filter((message) => !have.has(message.id));
+		if (missing.length === 0) return 0;
+		const needed = files.filter((file) => missing.some((message) => message.id === file.message));
+		const ids: string[] = [];
+		for (const file of needed) ids.push((await api.uploadAttachment(blobOf(file.dataUrl), file.name)).id);
+		placeFiles({ ...conversation, messages: missing }, needed, ids);
+		const mapped = new Map(conversation.messages.map((message) => [message.id, message]));
+		const messages = stored.messages.map((message) => {
+			const children = (mapped.get(message.id)?.children ?? []).filter((child) => !message.children.includes(child));
+			return children.length ? { ...message, children: [...message.children, ...children] } : message;
+		});
+		messages.push(...missing);
+		const { revision, ...rest } = stored;
+		const current = missing.some((message) => message.id === conversation.current) ? conversation.current : stored.current;
+		await api.saveConversation(stored.id, { ...rest, messages, current, updated_at: Math.max(stored.updated_at, conversation.updated_at) }, revision);
+		return missing.length;
 	}
 
 	// Settings > Privacy: the import of the old UI once more. A conversation that came over before keeps its id, so it is not doubled.

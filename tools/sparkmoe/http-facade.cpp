@@ -12,8 +12,36 @@
 #include <utility>
 
 namespace sparkmoe {
-bool serve_ui_asset(const httplib::Request & request, httplib::Response & response) {
-    const std::string name = request.path == "/" ? "index.html" : request.path.substr(1);
+namespace {
+// The address after a prefix, for a redirect: always one leading slash, so it cannot point to another site.
+std::string redirect_target(const std::string & target, size_t prefix_size, const std::string & base) {
+    std::string rest = target.size() > prefix_size ? target.substr(prefix_size) : "";
+    const auto start = rest.find_first_not_of("/\\");
+    return base + (start == std::string::npos ? "" : rest.substr(start));
+}
+
+// Before wave UI-9 the old UI was at / with a service worker that kept a copy of it. This one takes its place:
+// it removes the copy and itself, and loads the open pages again from the manager.
+const char * const retired_service_worker = R"js(self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+	event.waitUntil((async () => {
+		for (const key of await caches.keys()) if (!key.includes('/legacy/')) await caches.delete(key);
+		await self.registration.unregister();
+		for (const client of await self.clients.matchAll({ type: 'window' })) client.navigate(client.url);
+	})());
+});
+)js";
+}
+
+bool serve_legacy_ui(const httplib::Request & request, httplib::Response & response) {
+    if (request.path == "/legacy") {
+        response.status = 308;
+        response.set_header("Location", redirect_target(request.target, 7, "/legacy/"));
+        return true;
+    }
+    static const std::string prefix = "/legacy/";
+    if (request.path.compare(0, prefix.size(), prefix) != 0) return false;
+    const std::string name = request.path.size() == prefix.size() ? "index.html" : request.path.substr(prefix.size());
     const auto * asset = llama_ui_find_asset(name);
     if (!asset) return false;
     const bool refresh = name == "index.html" || name == "sw.js" || name.find("manifest") != std::string::npos || name == "version.json";
@@ -42,24 +70,30 @@ bool serve_ui_asset(const httplib::Request & request, httplib::Response & respon
 const char * const preview_policy_offline = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const char * const preview_policy_online = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src https:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
-bool serve_next_ui(const httplib::Request & request, httplib::Response & response) {
-    if (request.path == "/next") {
+bool serve_spark_ui(const httplib::Request & request, httplib::Response & response) {
+    // Saved addresses from before wave UI-9, when the UI was under /next/.
+    if (request.path == "/next" || request.path.compare(0, 6, "/next/") == 0) {
         response.status = 308;
-        response.set_header("Location", "/next/");
+        response.set_header("Location", redirect_target(request.target, 5, "/"));
         return true;
     }
-    static const std::string prefix = "/next/";
-    if (request.path.compare(0, prefix.size(), prefix) != 0) return false;
-    response.set_header("X-Content-Type-Options", "nosniff");
-    response.set_header("Referrer-Policy", "same-origin");
-    // The routes of the new UI are after the # in the address, so every file has an exact name.
-    const std::string name = request.path.size() == prefix.size() ? "index.html" : request.path.substr(prefix.size());
+    if (request.path == "/sw.js") {
+        response.set_header("Cache-Control", "no-cache");
+        response.set_content(retired_service_worker, "text/javascript; charset=utf-8");
+        return true;
+    }
+    // The routes of the UI are after the # in the address, so every file has an exact name.
+    // Any other path is the API, so it goes on to the next handler.
+    const std::string name = request.path == "/" ? "index.html" : request.path.substr(1);
     const auto * asset = spark_ui_find_asset(name);
     if (!asset) {
+        if (request.path != "/") return false;
         response.status = 404;
-        response.set_content(spark_ui_asset_count() == 0 ? "The new interface is not part of this build." : "Not found.", "text/plain; charset=utf-8");
+        response.set_content("The interface is not part of this build.", "text/plain; charset=utf-8");
         return true;
     }
+    response.set_header("X-Content-Type-Options", "nosniff");
+    response.set_header("Referrer-Policy", "same-origin");
     // Files under _app/immutable have a hash in the name and never change. The others can change with the next build.
     const bool immutable = name.compare(0, 15, "_app/immutable/") == 0;
     response.set_header("Cache-Control", immutable ? "public, max-age=31536000, immutable" : "no-cache");

@@ -172,7 +172,7 @@ for (const theme of ['light', 'dark'] as const) {
 		test.setTimeout(120_000);
 		await openApp(page, 'models', { theme, level: 'advanced', live: live() });
 		const id = await seed(page);
-		await page.goto(`/next/#/chat/${id}`);
+		await page.goto(`/#/chat/${id}`);
 		// A new address reloads the page, so the style goes in only after the screen is there.
 		await expect(page.locator('.msg-ai .engine-card')).toBeVisible();
 		await expect(page.locator('.conv[aria-current="true"]')).toBeVisible();
@@ -184,7 +184,7 @@ for (const theme of ['light', 'dark'] as const) {
 
 		await prototype.locator('#newChat').click();
 		await expect(prototype.locator('#newChatView')).toBeVisible();
-		await page.goto('/next/#/chat');
+		await page.goto('/#/chat');
 		await expect(page.locator('.new-chat .suggest').first()).toBeVisible();
 		await page.addStyleTag({ content: still });
 		await rest(page);

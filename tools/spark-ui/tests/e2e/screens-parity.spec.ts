@@ -175,13 +175,13 @@ for (const theme of ['light', 'dark'] as const) {
 		const problems = await compare(prototype, page, libraryCases);
 
 		await prototype.locator(`${M} [data-tab="discover"]`).click();
-		await page.goto('/next/#/discover');
+		await page.goto('/#/discover');
 		await page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ }).fill('qwen4');
 		await expect(page.locator('.result .pick').first()).toBeVisible();
 		problems.push(...(await compare(prototype, page, discoverCases)));
 
 		await prototype.locator(`${M} [data-tab="downloads"]`).click();
-		await page.goto('/next/#/discover/downloads');
+		await page.goto('/#/discover/downloads');
 		await expect(page.locator('.dl-row')).toHaveCount(2);
 		problems.push(...(await compare(prototype, page, downloadsCases)));
 		expect(problems).toEqual([]);

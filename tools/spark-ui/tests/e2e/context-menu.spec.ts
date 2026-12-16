@@ -116,7 +116,7 @@ test('the menu key and Shift+F10 open the menu of a field from the keyboard', as
 test('selected text: the menu copies it, also inside an answer', async ({ page }) => {
 	await openApp(page, 'chat');
 	const id = await seedConversation(page);
-	await page.goto(`/next/#/chat/${id}`);
+	await page.goto(`/#/chat/${id}`);
 	const paragraph = page.locator('.msg-ai .md p').first();
 	await expect(paragraph).toBeVisible();
 	await paragraph.evaluate((element) => {
@@ -136,7 +136,7 @@ test('selected text: the menu copies it, also inside an answer', async ({ page }
 test('a chat message: its actions, as the buttons under it', async ({ page }) => {
 	await openApp(page, 'chat', { level: 'advanced' });
 	const id = await seedConversation(page);
-	await page.goto(`/next/#/chat/${id}`);
+	await page.goto(`/#/chat/${id}`);
 	await expect(page.locator('.msg-ai .md p').first()).toBeVisible();
 	await page.locator('.msg-ai').first().click({ button: 'right', position: { x: 30, y: 8 } });
 	await expect(menu(page)).toHaveAccessibleName('פעולות על התשובה');
@@ -158,7 +158,7 @@ test('a link: open it or copy it', async ({ page }) => {
 	await expect(items(page)).toHaveText(['פתיחת הקישור', 'העתקת הקישור']);
 	await items(page).filter({ hasText: 'העתקת הקישור' }).click();
 	await expect(page.locator('.toast')).toContainText('הקישור הועתק.');
-	expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/next\/#\/models$/);
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/#\/models$/);
 	await link.click({ button: 'right' });
 	await items(page).filter({ hasText: 'פתיחת הקישור' }).click();
 	await expect(page).toHaveURL(/#\/models$/);

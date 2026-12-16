@@ -1,4 +1,4 @@
-// Test server: serves the built UI under /next/, as the Spark Edge manager does, and a stand-in for the manager API
+// Test server: serves the built UI under /, as the Spark Edge manager does, and a stand-in for the manager API
 // the UI uses: application settings, UI preferences, status, and the live event stream (/api/events).
 // Routes under /api/test/ let a test set the state, push events, drop the stream or make the manager refuse it.
 import { createServer } from 'node:http';
@@ -182,7 +182,7 @@ createServer(async (req, res) => {
 		const answer = await settings.handle(req.method, url, req.method === 'GET' ? {} : ((await readBody(req)) ?? {}));
 		if (answer) return send(res, answer[0], answer[1]);
 	}
-	if (/^\/(api\/conversations|api\/attachments|api\/test\/chat|v1\/|props$)/.test(url.pathname)) {
+	if (/^\/(api\/conversations|api\/attachments|api\/legacy-ui\/|api\/test\/chat|v1\/|props$)/.test(url.pathname)) {
 		const body = req.method === 'GET' || req.method === 'DELETE' ? {} : route === 'POST /api/attachments' ? await readRaw(req) : await readBody(req);
 		const answer = await chat.handle(req.method, url, body, req, res);
 		if (answer === 'sent') return;
@@ -280,12 +280,12 @@ createServer(async (req, res) => {
 		const data = await readFile(join(dirname(prototype), 'fonts', font[1])).catch(() => null);
 		return data ? send(res, 200, data, types['.woff2']) : send(res, 404, 'Not found', 'text/plain');
 	}
-	if (url.pathname === '/next') {
-		res.writeHead(308, { Location: '/next/' });
+	// The addresses of the UI before wave UI-9 (/next/...) go to the same place under /.
+	if (url.pathname === '/next' || url.pathname.startsWith('/next/')) {
+		res.writeHead(308, { Location: (url.pathname.slice('/next'.length) || '/') + url.search });
 		return res.end();
 	}
-	if (!url.pathname.startsWith('/next/')) return send(res, 404, 'Not found', 'text/plain');
-	const relative = decodeURIComponent(url.pathname.slice('/next/'.length)) || 'index.html';
+	const relative = decodeURIComponent(url.pathname.slice(1)) || 'index.html';
 	const file = normalize(join(root, relative));
 	if (!file.startsWith(root + sep)) return send(res, 403, 'Forbidden', 'text/plain');
 	// The page that runs the code of a model is closed by its header, as in the manager (http-facade.cpp).
@@ -295,4 +295,4 @@ createServer(async (req, res) => {
 	} catch {
 		return send(res, 200, await readFile(join(root, 'index.html')), types['.html']);
 	}
-}).listen(port, '127.0.0.1', () => console.log(`spark-ui test server on http://127.0.0.1:${port}/next/`));
+}).listen(port, '127.0.0.1', () => console.log(`spark-ui test server on http://127.0.0.1:${port}/`));

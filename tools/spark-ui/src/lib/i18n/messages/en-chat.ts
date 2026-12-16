@@ -251,6 +251,12 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'chat.importing': 'Moving the conversations from the previous UI...',
 	'chat.imported': { one: '1 conversation moved from the previous UI. The original stays as it is.', other: '{count} conversations moved from the previous UI. The originals stay as they are.' },
 	'chat.importPartial': '{done} of {total} conversations moved. {failed} did not move, and their originals stay as they are in the previous UI.',
+	'chat.importChecked': {
+		one: '1 conversation and {messages} messages from the previous UI are here, as in the original. A copy of them was saved in the backups folder before the move.',
+		other: '{count} conversations and {messages} messages from the previous UI are here, as in the original. A copy of them was saved in the backups folder before the move.'
+	},
+	'chat.importMessagesDiffer': '{done} of {total} messages moved from the previous UI. The original stays as it is, and a copy of it was saved in the backups folder.',
+	'chat.importBackupShow': 'Show the backup',
 	'chat.importFailed': 'Moving from the previous UI did not work: {error}. The original stays as it is.',
 
 	'cs.sub': 'The defaults for every new chat. Each conversation can change them in its "Conversation settings" panel.',

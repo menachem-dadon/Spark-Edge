@@ -56,7 +56,7 @@ test.describe('Mermaid diagrams (8.3.2)', () => {
 		test(`flowchart, sequence, class and Gantt diagrams draw with Hebrew and English labels (${theme})`, async ({ page }) => {
 			await openChat(page, { theme });
 			const id = await seed(page, 'תרשימים', [FLOW, SEQUENCE, CLASSES, GANTT].join('\n\nעוד:\n\n'));
-			await page.goto(`/next/#/chat/${id}`);
+			await page.goto(`/#/chat/${id}`);
 			const blocks = page.locator('.msg-ai .mermaid-block');
 			await expect(blocks).toHaveCount(4);
 			for (let index = 0; index < 4; index++) await expect(blocks.nth(index).locator('svg')).toBeVisible();
@@ -94,7 +94,7 @@ test.describe('Mermaid diagrams (8.3.2)', () => {
 	test('a new theme draws the diagram again in its colors', async ({ page }) => {
 		await openChat(page);
 		const id = await seed(page, 'תרשים', FLOW);
-		await page.goto(`/next/#/chat/${id}`);
+		await page.goto(`/#/chat/${id}`);
 		const block = page.locator('.msg-ai .mermaid-block');
 		await expect(block.locator('svg')).toBeVisible();
 		await expect(block).toHaveAttribute('data-drawn', 'default');
@@ -110,12 +110,12 @@ test.describe('HTML preview in the chat (8.3.3)', () => {
 	test('a closed HTML block shows as a page in place of its code, with Code / Preview and Open large', async ({ page }) => {
 		await openChat(page);
 		const id = await seed(page, 'דף', `הנה דף:\n\n${PAGE}\n\nזהו.`);
-		await page.goto(`/next/#/chat/${id}`);
+		await page.goto(`/#/chat/${id}`);
 		const block = page.locator('.msg-ai .codeblock[data-page]');
 		const frame = block.locator('iframe');
 		await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
 		await expect(frame).toHaveAttribute('csp', /connect-src 'none'/);
-		await expect(frame).toHaveAttribute('src', '/next/preview.html');
+		await expect(frame).toHaveAttribute('src', '/preview.html');
 		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('#out')).toHaveText('הקוד רץ 5');
 		await expect(block.locator('pre')).toBeHidden();
 		// The frame takes the height of its page.
@@ -150,7 +150,7 @@ test.describe('HTML preview in the chat (8.3.3)', () => {
 			'</script>'
 		].join('\n');
 		const id = await seed(page, 'בדיקה', '```html\n' + probe + '\n```');
-		await page.goto(`/next/#/chat/${id}`);
+		await page.goto(`/#/chat/${id}`);
 		const inner = page.frameLocator('.msg-ai .page-view iframe');
 		await expect(inner.locator('#parent')).toHaveText('blocked');
 		await expect(inner.locator('#storage')).toHaveText('blocked');
@@ -162,7 +162,7 @@ test.describe('HTML preview in the chat (8.3.3)', () => {
 		const block = page.locator('.msg-ai .codeblock[data-page]');
 		await expect(block.locator('.page-net')).toContainText('הדף ניסה לטעון קבצים מהאינטרנט');
 		await block.getByRole('button', { name: 'לאפשר טעינה מהאינטרנט לתצוגה הזו' }).click();
-		await expect(block.locator('iframe')).toHaveAttribute('src', '/next/preview.html?net=1');
+		await expect(block.locator('iframe')).toHaveAttribute('src', '/preview.html?net=1');
 		await expect(block.locator('iframe')).toHaveAttribute('csp', /connect-src https:/);
 		await expect(block.locator('.page-net')).toHaveCount(0);
 		// Even then the page has no origin and cannot reach the manager.
@@ -492,7 +492,7 @@ test.describe('The list and the settings over the conversation (8.3.4)', () => {
 			const page = await context.newPage();
 			await openChat(page);
 			const id = await seed(page, 'שיחה', 'תשובה');
-			await page.goto(`/next/#/chat/${id}`);
+			await page.goto(`/#/chat/${id}`);
 			await expect(answers(page)).toContainText('תשובה');
 			const chat = page.locator('[data-chat]');
 			const listToggle = '.chat-head [data-toggle="list"]';
@@ -562,7 +562,7 @@ test.describe('Code blocks and the thinking (8.3.5)', () => {
 	test('a long code block has its full height by default, and a button collapses it and gives it back', async ({ page }) => {
 		await openChat(page);
 		const id = await seed(page, 'קוד', CODE);
-		await page.goto(`/next/#/chat/${id}`);
+		await page.goto(`/#/chat/${id}`);
 		const block = page.locator('.msg-ai .codeblock');
 		await expect(block).toHaveAttribute('data-folded', 'false');
 		const pre = block.locator('pre');
@@ -579,7 +579,7 @@ test.describe('Code blocks and the thinking (8.3.5)', () => {
 		await expect(block).toHaveAttribute('data-folded', 'false');
 		// A short block has nothing to collapse.
 		const short = await seed(page, 'קצר', '```js\nlet a = 1;\n```');
-		await page.goto(`/next/#/chat/${short}`);
+		await page.goto(`/#/chat/${short}`);
 		await expect(page.locator('.msg-ai .codeblock [data-fold]')).toBeHidden();
 	});
 
@@ -589,7 +589,7 @@ test.describe('Code blocks and the thinking (8.3.5)', () => {
 		await expect(toggle).toBeChecked();
 		await toggle.uncheck();
 		await expect(toggle).not.toBeChecked();
-		await page.goto('/next/#/chat');
+		await page.goto('/#/chat');
 		await expect(composer(page)).toBeVisible();
 		await script(page, { reply: CODE, chunk: 8, delayMs: 30 });
 		await send(page, 'כתוב קוד ארוך');
@@ -654,7 +654,7 @@ test.describe('The experts and the drive only for a model made of experts (8.3.1
 			if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
 		};
 
-		await page.goto(`/next/#/chat/${moe}`);
+		await page.goto(`/#/chat/${moe}`);
 		await expect(card).toContainText('10');
 		await expect(card).toContainText('מהכונן');
 		await expect(card).toContainText('75% מומחים בזיכרון');
@@ -662,7 +662,7 @@ test.describe('The experts and the drive only for a model made of experts (8.3.1
 		await expect(page.locator('.inspector')).toContainText('מומחים בזיכרון');
 		await expect(page.locator('.inspector')).toContainText('קריאה מהכונן');
 
-		await page.goto(`/next/#/chat/${dense}`);
+		await page.goto(`/#/chat/${dense}`);
 		await expect(page.locator('.chat-head .model-chip')).toContainText('Gemma 3 12B');
 		await expect(card).toContainText('10');
 		await expect(card).not.toContainText('מהכונן');

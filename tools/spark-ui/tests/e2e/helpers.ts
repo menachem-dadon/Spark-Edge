@@ -30,7 +30,7 @@ export async function openApp(page: Page, route: string, options: OpenOptions = 
 		sessionStorage.setItem('spark-ui.seeded', '1');
 		localStorage.setItem('spark-ui.preferences', value);
 	}, JSON.stringify({ ...values, locale: options.locale ?? 'he' }));
-	await page.goto(`/next/#/${route}`);
+	await page.goto(`/#/${route}`);
 	await expect(page.locator('h1')).toBeVisible();
 	// The live stream is open: the engine strip shows the state of Spark Edge.
 	await expect(page.locator('.engine-strip')).not.toHaveAttribute('data-state', 'offline');

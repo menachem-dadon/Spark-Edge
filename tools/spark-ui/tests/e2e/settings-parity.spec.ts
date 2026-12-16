@@ -108,7 +108,7 @@ async function compare(prototype: Page, page: Page, cases: FrameCase[]): Promise
 }
 
 async function topic(prototype: Page, page: Page, id: string) {
-	await page.goto(`/next/#/settings/${id}`);
+	await page.goto(`/#/settings/${id}`);
 	await expect(page.locator(`[data-panel="${id}"]`)).toBeVisible();
 	await prototype.locator(`${S} .snav-item[data-spanel="${id}"]`).click();
 	await expect(prototype.locator(`${S} [data-panel="${id}"]`)).toBeVisible();

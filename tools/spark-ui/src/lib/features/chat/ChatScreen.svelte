@@ -2,6 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { afterNavigate, goto } from '$app/navigation';
+	import { api } from '$lib/api/client';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { runtimeStatus } from '$lib/features/models/model-info';
@@ -170,7 +171,11 @@
 		const result = chat.imported;
 		if (!result) return;
 		chat.imported = null;
-		if (result.failed > 0) toast.show(i18n.t('chat.importPartial', { done: result.conversations, total: result.expectedConversations, failed: result.failed }), { tone: 'error' });
+		const folder = result.backup;
+		const reveal = folder ? { action: { label: i18n.t('chat.importBackupShow'), run: () => void api.reveal(folder) } } : {};
+		if (result.failed > 0) toast.show(i18n.t('chat.importPartial', { done: result.conversations, total: result.expectedConversations, failed: result.failed }), { tone: 'error', ...reveal });
+		else if (result.messages !== result.expectedMessages) toast.show(i18n.t('chat.importMessagesDiffer', { done: result.messages, total: result.expectedMessages }), { tone: 'error', ...reveal });
+		else if (folder) toast.show(i18n.t('chat.importChecked', { count: result.conversations, messages: result.messages }), reveal);
 		else if (result.conversations > 0) toast.show(i18n.t('chat.imported', { count: result.conversations }));
 	});
 

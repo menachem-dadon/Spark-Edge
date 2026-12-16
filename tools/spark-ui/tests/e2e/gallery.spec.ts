@@ -184,9 +184,11 @@ test.describe('toast', () => {
 });
 
 test.describe('page', () => {
-	test('serves under /next/ and redirects /next', async ({ page }) => {
+	test('serves under / and sends the old addresses under /next/ there', async ({ page }) => {
 		await page.goto('/next');
-		await expect(page).toHaveURL(/\/next\/#\/chat$/);
+		await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/#\/chat$/);
+		await page.goto('/next/#/models');
+		await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/#\/models$/);
 	});
 
 	test('shows no errors in the console', async ({ page }) => {

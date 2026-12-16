@@ -188,6 +188,9 @@ export const api = {
 	applySettingsImport: (token: string) => post<Omit<SettingsPreview, 'token' | 'name' | 'created'>>('/api/settings/import/apply', { token }),
 	resetSettings: () => post<{ ok: boolean; restart: boolean }>('/api/settings/reset', { confirm: 'reset' }),
 	deleteAllConversations: () => post<{ ok: boolean }>('/api/conversations/delete-all', { confirm: 'delete-all' }),
+	// A copy of the conversations of the old UI, in its export format, before they move (wave UI-9). part numbers the files of a large one.
+	backupLegacyConversations: (items: unknown[], part: number) =>
+		post<{ path: string; folder: string; name: string; conversations: number; bytes: number }>('/api/legacy-ui/backup?' + query({ part }), items),
 
 	// Downloads from Hugging Face.
 	getDownloads: () => request<DownloadsState>('/api/downloads'),

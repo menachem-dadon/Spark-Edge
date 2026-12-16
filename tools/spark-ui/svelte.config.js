@@ -3,8 +3,8 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
 // CMake sets SPARK_UI_OUT_DIR to a folder in the build tree. A manual build writes to ./dist.
 const outDir = process.env.SPARK_UI_OUT_DIR ?? './dist';
-// The manager serves the preview UI under /next/. The hash router cannot use relative asset URLs, so the base is fixed here.
-const base = process.env.SPARK_UI_BASE ?? '/next';
+// The manager serves the UI under /. The hash router cannot use relative asset URLs, so the base is fixed here.
+const base = process.env.SPARK_UI_BASE ?? '';
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {

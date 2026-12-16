@@ -150,7 +150,7 @@ test.describe('library', () => {
 		await expect(row(page, 'Broken 7B').locator('.hex-tile .vendor-mark.generic')).toBeVisible();
 		await expect(row(page, 'Broken 7B').locator('.hex-tile img')).toHaveCount(0);
 		await expect(row(page, 'Plain 7B').locator('.hex-tile .vendor-mark.generic')).toBeVisible();
-		await page.goto('/next/#/models/lab-7b');
+		await page.goto('/#/models/lab-7b');
 		await expect(page.locator('.hex-tile.lg img.vendor-mark.maker')).toHaveAttribute('src', '/api/model-maker-image?model=lab-7b');
 	});
 
@@ -170,7 +170,7 @@ test.describe('library', () => {
 		await expect(label).toContainText('כ-14.2 טוקנים/שנ׳');
 		await expect(label).toHaveAttribute('title', 'נמדד ב-12 בקשות');
 		await expect(row(page, 'Gemma 3 4B').locator('.fit-label')).not.toContainText('טוקנים');
-		await page.goto('/next/#/models/qwen3-4b');
+		await page.goto('/#/models/qwen3-4b');
 		await expect(page.locator('[data-speed]')).toHaveText('כ-14.2 טוקנים/שנ׳ · נמדד ב-12 בקשות');
 	});
 
@@ -251,21 +251,21 @@ test.describe('the memory bar (wave UI-8.4)', () => {
 		await expect(big).toHaveAttribute('data-parts', /^ram:\d+ drive:\d+$/);
 		await expect(big.locator('.tier')).toHaveAttribute('title', /נקראים מהכונן לפי הצורך$/);
 
-		await page.goto('/next/#/models/gemma-3-12b');
+		await page.goto('/#/models/gemma-3-12b');
 		const side = page.locator('.side [data-memory-bar]');
 		await expect(side).toBeVisible();
 		expect(await read(side)).toEqual(inRow);
 		await expect(side.locator('.legend')).toContainText('זיכרון');
 		await expect(side.locator('.mem-note')).toContainText('יישארו פנויים');
 
-		await page.goto('/next/#/chat');
+		await page.goto('/#/chat');
 		await page.locator('.chat-head .model-chip').click();
 		await page.getByRole('dialog', { name: 'בחירת מודל לשיחה' }).locator('[data-model="gemma-3-12b"]').click();
 		const inspector = page.locator('.insp-model [data-memory-bar]');
 		await expect(inspector).toBeVisible();
 		expect(await read(inspector)).toEqual(inRow);
 
-		await page.goto('/next/#/agents');
+		await page.goto('/#/agents');
 		await page.locator('[data-agent="claude-code"] .btn-primary').click();
 		await page.locator('.sheet').getByRole('combobox', { name: 'המודל שהסוכן ישתמש בו' }).selectOption('gemma-3-12b');
 		const sheet = page.locator('.sheet [data-memory-bar]');
@@ -348,7 +348,7 @@ test.describe('discover and downloads', () => {
 	test('when Hugging Face is off, says so and links to the setting', async ({ page }) => {
 		await openApp(page, 'models');
 		await page.request.post('/api/downloads/settings', { data: { huggingface: false } });
-		await page.goto('/next/#/discover');
+		await page.goto('/#/discover');
 		await expect(page.getByText('החיפוש ב-Hugging Face כבוי בהגדרות')).toBeVisible();
 		await expect(page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ })).toBeDisabled();
 		await page.getByRole('button', { name: 'הפעלה בהגדרות' }).click();
@@ -606,7 +606,7 @@ test.describe('model page', () => {
 
 	test('an unknown model says so and leads back to the library', async ({ page }) => {
 		await openApp(page, 'models');
-		await page.goto('/next/#/models/not-a-model');
+		await page.goto('/#/models/not-a-model');
 		await expect(page.getByText('המודל לא נמצא בספרייה')).toBeVisible();
 		await page.getByRole('link', { name: 'חזרה לספרייה' }).click();
 		await expect(page).toHaveURL(/#\/models$/);
@@ -717,7 +717,7 @@ test.describe('settings: models and storage', () => {
 		await openApp(page, 'settings/storage');
 		await page.getByRole('switch', { name: 'חיפוש ופרטים מ-Hugging Face' }).or(page.getByRole('checkbox', { name: 'חיפוש ופרטים מ-Hugging Face' })).click({ force: true });
 		await expect.poll(async () => (await (await page.request.get('/api/downloads/settings')).json()).huggingface).toBe(false);
-		await page.goto('/next/#/discover');
+		await page.goto('/#/discover');
 		await expect(page.getByText('החיפוש ב-Hugging Face כבוי בהגדרות')).toBeVisible();
 	});
 });
@@ -738,17 +738,17 @@ test.describe('accessibility of the models screens (axe, WCAG 2.2 AA)', () => {
 			await expect(page.getByRole('dialog')).toBeVisible();
 			expect(await axe(page), 'add sheet').toEqual([]);
 			await page.keyboard.press('Escape');
-			await page.goto('/next/#/discover');
+			await page.goto('/#/discover');
 			await page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ }).fill('qwen4');
 			await expect(page.locator('.result .pick').first()).toBeVisible();
 			expect(await axe(page), 'discover').toEqual([]);
-			await page.goto('/next/#/discover/downloads');
+			await page.goto('/#/discover/downloads');
 			await expect(page.locator('.dl-row')).toHaveCount(2);
 			expect(await axe(page), 'downloads').toEqual([]);
-			await page.goto('/next/#/models/qwen3-30b-a3b');
+			await page.goto('/#/models/qwen3-30b-a3b');
 			await expect(page.getByRole('heading', { name: /הזרמת מומחים/ })).toBeVisible();
 			expect(await axe(page), 'model page').toEqual([]);
-			await page.goto('/next/#/settings/storage');
+			await page.goto('/#/settings/storage');
 			await expect(page.locator('h2')).toHaveText('מודלים ואחסון');
 			expect(await axe(page), 'storage').toEqual([]);
 		});
@@ -758,7 +758,7 @@ test.describe('accessibility of the models screens (axe, WCAG 2.2 AA)', () => {
 		await openApp(page, 'models/qwen3-30b-a3b', { locale: 'en', level: 'developer' });
 		await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 		expect(await axe(page), 'model page').toEqual([]);
-		await page.goto('/next/#/settings/storage');
+		await page.goto('/#/settings/storage');
 		await expect(page.locator('h2')).toHaveText('Models and storage');
 		await expect(page.locator('.drive h3')).toHaveText('Space on drive C:');
 		expect(await axe(page), 'storage').toEqual([]);

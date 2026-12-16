@@ -274,7 +274,7 @@ struct app_state {
     std::function<void()> maintenance_wakeup;
     std::function<void()> open_ui;
     std::function<void()> open_main_ui;
-    std::function<void()> open_next_ui;
+    std::function<void()> open_legacy_ui;
     std::function<void *()> native_window;
     // Ends the live event streams. Set by run_manager and called before every stop of the HTTP server.
     std::function<void()> stop_events;
@@ -2299,7 +2299,7 @@ constexpr UINT tray_command_open = 1001;
 constexpr UINT tray_command_start = 1002;
 constexpr UINT tray_command_stop = 1003;
 constexpr UINT tray_command_exit = 1004;
-constexpr UINT tray_command_next = 1005;
+constexpr UINT tray_command_legacy = 1005;
 
 // Ends the HTTP server, so the application exits. An open event stream keeps a server thread busy, so the streams end first.
 void stop_http_server(app_state & state, httplib::Server & server) {
@@ -2474,7 +2474,8 @@ private:
             return;
         }
         AppendMenuW(menu, MF_STRING | MF_DEFAULT, tray_command_open, state_.hebrew ? L"פתיחת Spark Edge" : L"Open Spark Edge");
-        AppendMenuW(menu, MF_STRING, tray_command_next, state_.hebrew ? L"ממשק חדש (תצוגה מקדימה)" : L"New interface (preview)");
+        // "The old interface", until it is removed one version after wave UI-9.
+        AppendMenuW(menu, MF_STRING, tray_command_legacy, state_.hebrew ? L"\u05d4\u05de\u05de\u05e9\u05e7 \u05d4\u05d9\u05e9\u05df" : L"Old interface");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         const std::wstring status = value.running ?
             L"Router: Running on port " + std::to_wstring(value.port) : L"Router: Stopped";
@@ -2501,8 +2502,8 @@ private:
             case tray_command_open:
                 if (state_.open_main_ui) state_.open_main_ui();
                 break;
-            case tray_command_next:
-                if (state_.open_next_ui) state_.open_next_ui();
+            case tray_command_legacy:
+                if (state_.open_legacy_ui) state_.open_legacy_ui();
                 break;
             case tray_command_start:
                 start_router();
@@ -4666,6 +4667,29 @@ int run_manager() {
         if (!authorize(request, response)) return;
         conversation_action(response, [&]() { return conversations.restore(request.matches[1]); }, true);
     });
+    // A copy of the conversations of the old UI, as the window read them from the browser, before they move here (wave UI-9).
+    // The file is the export format of the old UI, so Settings > Privacy > Import reads it back.
+    server.Post("/api/legacy-ui/backup", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() {
+            const auto input = json::parse(request.body);
+            if (!input.is_array()) throw sparkmoe::conversation_error(400, "Send the conversations of the old UI as a JSON list.");
+            const auto folder = state.data_directory / "backups";
+            std::filesystem::create_directories(folder);
+            // A large database comes in parts, one file each.
+            const auto part = request.get_param_value("part");
+            const bool numbered = !part.empty() && part.size() <= 4 && part.find_first_not_of("0123456789") == std::string::npos;
+            const auto name = "legacy-ui-conversations-" + timestamp_string(true) + (numbered ? "-" + part : "") + ".json";
+            const auto partial = folder / (name + ".partial");
+            {
+                std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+                out.write(request.body.data(), static_cast<std::streamsize>(request.body.size()));
+                if (!out) throw std::runtime_error("Spark Edge could not write the backup.");
+            }
+            std::filesystem::rename(partial, folder / name);
+            return json{{"path", utf8_path(folder / name)}, {"folder", utf8_path(folder)}, {"name", name}, {"conversations", input.size()}, {"bytes", request.body.size()}};
+        }, false);
+    });
     // A file attached to a message: the raw bytes, with the name in X-File-Name (percent-encoded UTF-8).
     server.Post("/api/attachments", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
@@ -4991,7 +5015,7 @@ int run_manager() {
                 for (const auto & existing : model_folders(state.router)) if (path_key(existing) == key) known = folder = true;
             }
             if (!known && path_key(downloads.dispatch("settings", json::object())["directory"].get<std::string>()) == key) known = folder = true;
-            for (const auto & own : {state.data_directory / "prompt-cache", state.logs_directory, executable_directory() / "licenses"}) if (!known && path_key(utf8_path(own)) == key) known = folder = true;
+            for (const auto & own : {state.data_directory / "prompt-cache", state.data_directory / "backups", state.logs_directory, executable_directory() / "licenses"}) if (!known && path_key(utf8_path(own)) == key) known = folder = true;
             {
                 // The backups and the settings export are files that Spark Edge wrote, so it can show them too.
                 std::lock_guard<std::mutex> lock(state.mutex);
@@ -6200,8 +6224,8 @@ int run_manager() {
             return;
         }
         set_cors_headers(request, response);
-        if (request.method == "GET" && sparkmoe::serve_next_ui(request, response)) return;
-        if (request.method == "GET" && sparkmoe::serve_ui_asset(request, response)) return;
+        if (request.method == "GET" && sparkmoe::serve_spark_ui(request, response)) return;
+        if (request.method == "GET" && sparkmoe::serve_legacy_ui(request, response)) return;
         if (request.path.rfind("/api/", 0) == 0) { json_response(response, {{"error", "Unknown management endpoint."}}, 404); return; }
         auto token = request_token(request);
         // A program that cannot send a key has it in its address: /connect/<key>/v1/...
@@ -6215,12 +6239,20 @@ int run_manager() {
             const auto target_end = request.target.find('/', prefix.size());
             direct->target = target_end == std::string::npos ? "/" : request.target.substr(target_end);
         }
+        // The old UI under /legacy/ asks for the API next to its own page.
+        const std::string legacy_prefix = "/legacy/";
+        std::optional<httplib::Request> legacy;
+        if (!direct && request.path.rfind(legacy_prefix, 0) == 0) {
+            legacy = request;
+            legacy->path = request.path.substr(legacy_prefix.size() - 1);
+            legacy->target = request.target.rfind(legacy_prefix, 0) == 0 ? request.target.substr(legacy_prefix.size() - 1) : legacy->path;
+        }
         const auto grant = state.access->check(token);
         if (direct && !grant) { refuse_key(request, response); return; }
         // With a key, programs on this computer must show it too. A health check says nothing about the models.
         const bool health = request.method == "GET" && (request.path == "/health" || request.path == "/v1/health");
         if (!grant && state.access->required() && !health && !from_own_page(request)) { refuse_key(request, response); return; }
-        forward(direct ? *direct : request, response, grant, false);
+        forward(direct ? *direct : legacy ? *legacy : request, response, grant, false);
     };
     server.Get(R"(/.*)", proxy);
     server.Post(R"(/.*)", proxy);
@@ -6235,12 +6267,13 @@ int run_manager() {
         }
     });
 
-    const std::string initial_route = state.library.empty() ? "/#/sparkmoe" : "/";
+    // With no models the UI opens its setup wizard by itself.
+    const std::string initial_route = "/";
     state.native_window = [&]() { return desktop.native_handle(); };
     state.open_ui = [&]() { if (!desktop_ready || !desktop.show()) open_browser(manager_port(), initial_route); };
-    // The Open item of the tray menu shows the main UI, also when the window is on the new UI.
+    // The Open item of the tray menu shows the UI, also when the window is on the old UI.
     state.open_main_ui = [&]() { if (!desktop_ready || !desktop.show_page(initial_route)) open_browser(manager_port(), initial_route); };
-    state.open_next_ui = [&]() { if (!desktop_ready || !desktop.show_page("/next/")) open_browser(manager_port(), "/next/"); };
+    state.open_legacy_ui = [&]() { if (!desktop_ready || !desktop.show_page("/legacy/")) open_browser(manager_port(), "/legacy/"); };
     if (!server.bind_to_port("127.0.0.1", manager_port())) {
         append_log(state, "The Spark Edge application port is already in use.");
         std::lock_guard<std::mutex> lock(state.mutex);

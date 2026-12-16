@@ -19,7 +19,7 @@ export default defineConfig({
 	},
 	webServer: {
 		command: 'npm run build && node tests/e2e/server.mjs',
-		url: `http://127.0.0.1:${port}/next/`,
+		url: `http://127.0.0.1:${port}/`,
 		reuseExistingServer: false,
 		timeout: 180_000,
 		env: { SPARK_UI_TEST_PORT: String(port) }

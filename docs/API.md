@@ -33,6 +33,8 @@ The normal OpenAI-compatible `/v1/chat/completions` and `/v1/responses` endpoint
 
 ## Local manager API
 
+The manager serves the interface (`tools/spark-ui`) at `/`, so a GET for a path that is not one of its files goes on to the routes below and to the Router. `/next` and `/next/<path>` answer 308 to `/<path>` (the preview address before wave UI-9). The previous interface (`tools/ui`) is at `/legacy/` for one more version: its files come from there, and its API requests under `/legacy/` go to the same route without the prefix. `/sw.js` is a service worker that removes the copy of the old interface that its own service worker kept at `/`, and then itself.
+
 The hidden manager exposes a loopback-only API on `127.0.0.1:7272` (18080 in earlier builds: a saved 18080 moves to 7272 once, and a port that the user chose stays). `manager_port` in `/api/config` changes the port at the next `/api/restart`; `endpoint.json` in the data folder has the port in use. `SPARKMOE_MANAGER_PORT` in the environment wins over the saved port.
 
 - `GET /api/status`, `/api/config`, `/api/recommendation`, `/api/diagnostics`
@@ -45,6 +47,7 @@ The hidden manager exposes a loopback-only API on `127.0.0.1:7272` (18080 in ear
 - `GET /api/requests?limit=<n>` for the newest generation requests, and `POST /api/activity/reset` to start the engine counters and the charts from zero
 - `GET /api/access`, `POST /api/access/keys`, `/api/access/keys/remove`, and `/api/access/network` for the access keys
 - `GET /api/connections` and `POST /api/connections/{preview,configure,launch,remove,test}` for agents. See [INTEGRATIONS.md](INTEGRATIONS.md)
+- `POST /api/legacy-ui/backup[?part=<n>]` with a JSON list in the export format of the old UI (`[{conv, messages}]`) writes it as `backups/legacy-ui-conversations-<date>[-<n>].json` in the data folder and returns `{path, folder, name, conversations, bytes}`. The UI calls it before it moves the conversations of the old UI (wave UI-9). Only JSON lists, at most 64 MiB a request; a larger database comes in numbered parts. `POST /api/reveal` can show that folder.
 - `GET /api/application` and `POST /api/application` for the application settings, `GET /api/hardware` and `POST /api/hardware/measure`, `POST /api/updates/check`, `GET /api/about`, `POST /api/conversations/delete-all`, and `POST /api/settings/{export,import,import/apply,reset}`. See [Settings, hardware and backups](#settings-hardware-and-backups)
 
 The directory browser uses the native Windows folder picker, opens at the saved models directory, and uses the foreground browser as its owner so it stays in front. With `{"purpose":"backup"}` it asks for the folder of the conversation backups instead. `/api/stop` keeps the manager alive; `/api/shutdown` exits the complete application after its response is sent. Requests with a browser `Origin` header are accepted only from the manager or the current/previous configured loopback Web UI port.

@@ -60,7 +60,7 @@ if (-not $EngineOnly) {
     } finally {
         Pop-Location
     }
-    # The new UI, served under /next/ (tools/spark-ui).
+    # The UI, served under / (tools/spark-ui).
     Push-Location (Join-Path $repo 'tools/spark-ui')
     try {
         & $npmPath ci

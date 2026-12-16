@@ -91,12 +91,12 @@ test.describe('appearance', () => {
 		await openApp(page, 'models', { level: 'advanced', live: { library } });
 		// One flat list by default.
 		await expect(page.locator('#models-panel h3.family')).toHaveCount(0);
-		await page.goto('/next/#/settings/appearance');
+		await page.goto('/#/settings/appearance');
 		await page.getByRole('checkbox', { name: 'קיבוץ לפי יוצר, למשל Google או Alibaba' }).check();
 		await page.getByRole('checkbox', { name: 'שם הארגון, למשל unsloth' }).check();
 		await page.getByRole('checkbox', { name: 'השם המלא של הקובץ, במקום שם מקוצר' }).check();
 		await expect.poll(async () => (await uiValues(page)).appearance).toEqual({ names: { vendor: true, org: true, fullName: true } });
-		await page.goto('/next/#/models');
+		await page.goto('/#/models');
 		// Every maker has a heading with its logo, and its models come together.
 		await expect(page.locator('#models-panel h3.family')).toHaveText([/Google\s*1/, /Alibaba\s*2/]);
 		await expect(page.locator('#models-panel h3.family img.vendor-mark')).toHaveCount(2);
@@ -124,9 +124,9 @@ test.describe('appearance', () => {
 		await expect(page.locator('.conv-list')).toBeHidden();
 		await page.getByRole('button', { name: 'רשימת השיחות' }).click();
 		await expect(page.locator('.conv-list')).toBeVisible();
-		await page.goto('/next/#/settings/appearance');
+		await page.goto('/#/settings/appearance');
 		await page.getByRole('switch', { name: 'סרגל השיחות תמיד פתוח' }).uncheck();
-		await page.goto('/next/#/chat');
+		await page.goto('/#/chat');
 		await expect(page.locator('.conv-list')).toBeHidden();
 	});
 });
@@ -461,7 +461,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await openApp(page, 'settings/general', { theme, level: 'developer' });
 		const problems: string[] = [];
 		for (const topic of ['general', 'appearance', 'chat', 'voice', 'storage', 'engine', 'privacy', 'keys', 'about']) {
-			await page.goto(`/next/#/settings/${topic}`);
+			await page.goto(`/#/settings/${topic}`);
 			await expect(page.locator(`[data-panel="${topic}"]`)).toBeVisible();
 			await page.waitForTimeout(150);
 			problems.push(...(await axe(page)).map((item) => `${topic}: ${item}`));

@@ -14,6 +14,8 @@ const roles = new Set(['system', 'user', 'assistant', 'tool']);
 export function createChat({ publish }) {
 	let conversations;
 	let trash;
+	// The copies of the old UI database that the import sent before it started (wave UI-9).
+	let backups;
 	let files;
 	let revision;
 	let script;
@@ -24,6 +26,7 @@ export function createChat({ publish }) {
 	function reset() {
 		conversations = new Map();
 		trash = new Map();
+		backups = [];
 		files = new Map();
 		revision = 1;
 		sessions = new Map();
@@ -189,7 +192,13 @@ export function createChat({ publish }) {
 			script = { ...script, ...rest };
 			return [200, script];
 		}
-		if (route === 'GET /api/test/chat') return [200, { requests, conversations: [...conversations.values()], trash: [...trash.values()], files: files.size }];
+		if (route === 'GET /api/test/chat') return [200, { requests, conversations: [...conversations.values()], trash: [...trash.values()], files: files.size, backups }];
+		if (route === 'POST /api/legacy-ui/backup') {
+			if (!Array.isArray(body)) return [400, { error: 'Send the conversations of the old UI as a JSON list.' }];
+			const name = `legacy-ui-conversations-20261216-120000-${url.searchParams.get('part') ?? '1'}.json`;
+			backups.push({ name, items: body });
+			return [200, { path: `C:\\SparkEdge\\backups\\${name}`, folder: 'C:\\SparkEdge\\backups', name, conversations: body.length, bytes: JSON.stringify(body).length }];
+		}
 		if (route === 'GET /api/conversations') return [200, list(url.searchParams.get('q') ?? '', url.searchParams.get('trash') === '1')];
 		// Settings > Privacy and data: every conversation, its files and the recycle bin go away at once.
 		if (route === 'POST /api/conversations/delete-all') {

@@ -32,6 +32,7 @@ async function state(page: Page) {
 		requests: { body: { messages: { role: string; content: unknown }[]; model: string; stream: boolean; continue_final_message?: boolean; [key: string]: unknown } }[];
 		conversations: { id: string; name: string; messages: unknown[]; settings: Record<string, unknown> }[];
 		trash: unknown[];
+		backups: { name: string; items: { conv: { id: string }; messages: unknown[] }[] }[];
 	};
 }
 
@@ -46,6 +47,35 @@ async function send(page: Page, text: string) {
 }
 
 // A conversation stored before the page opens, with one question and one answer.
+// The database of the old UI in this browser, with one conversation "old-1" and these messages under its root.
+async function oldDatabase(page: Page, messages: Record<string, unknown>[], current = 'm2') {
+	await page.evaluate(
+		async ({ messages, current }) => {
+			await new Promise<void>((resolve, reject) => {
+				const request = indexedDB.open('LlamaUi', 1);
+				request.onupgradeneeded = () => {
+					request.result.createObjectStore('conversations', { keyPath: 'id' });
+					request.result.createObjectStore('messages', { keyPath: 'id' });
+				};
+				request.onsuccess = () => {
+					const db = request.result;
+					const tx = db.transaction(['conversations', 'messages'], 'readwrite');
+					tx.objectStore('conversations').put({ id: 'old-1', name: 'שיחה מהממשק הקודם', lastModified: Date.now() - 1000, currNode: current });
+					tx.objectStore('messages').put({ id: 'root', convId: 'old-1', type: 'root', role: 'system', content: '', parent: null, children: ['m1'], timestamp: 1 });
+					for (const message of messages) tx.objectStore('messages').put({ ...message, convId: 'old-1' });
+					tx.oncomplete = () => {
+						db.close();
+						resolve();
+					};
+					tx.onerror = () => reject(tx.error);
+				};
+				request.onerror = () => reject(request.error);
+			});
+		},
+		{ messages, current }
+	);
+}
+
 async function seed(page: Page, name: string, question = 'שאלה', answer = 'תשובה', extra: Record<string, unknown> = {}) {
 	const user = { id: `u${Math.random().toString(16).slice(2, 10)}`, parent: null, children: [] as string[], role: 'user', content: question, created_at: Date.now() };
 	const reply = { id: `a${Math.random().toString(16).slice(2, 10)}`, parent: user.id, children: [], role: 'assistant', content: answer, model: 'qwen3-30b-a3b', created_at: Date.now(), finish: 'stop', timings: { predicted_n: 20, predicted_per_second: 3.1, prompt_n: 30, cache_n: 10 } };
@@ -284,7 +314,7 @@ test.describe('the list of conversations', () => {
 		await openApp(page, 'models', { live: loaded() });
 		await seed(page, 'תכנון זיכרון');
 		await seed(page, 'סיכום מסמך');
-		await page.goto('/next/#/chat');
+		await page.goto('/#/chat');
 		const item = page.locator('.conv-row').filter({ hasText: 'סיכום מסמך' });
 		await expect(item).toBeVisible();
 		await item.hover();
@@ -316,7 +346,7 @@ test.describe('the list of conversations', () => {
 		await openApp(page, 'models', { live: loaded() });
 		await seed(page, 'מתכון לעוגה', 'איך מכינים עוגת בננה?', 'מערבבים בננה, קמח וביצים.');
 		await seed(page, 'תכנון טיול', 'לאן לטייל בצפון?', 'לגליל העליון.');
-		await page.goto('/next/#/chat');
+		await page.goto('/#/chat');
 		await expect(page.locator('.conv-row')).toHaveCount(2);
 		await page.getByRole('searchbox', { name: 'חיפוש בשיחות' }).or(page.getByRole('textbox', { name: 'חיפוש בשיחות' })).fill('בננה');
 		const results = page.getByRole('region', { name: 'תוצאות החיפוש' });
@@ -329,7 +359,7 @@ test.describe('the list of conversations', () => {
 	test('the palette lists the conversations, and a conversation deleted elsewhere closes', async ({ page }) => {
 		await openApp(page, 'models', { live: loaded() });
 		const id = await seed(page, 'שיחה בלוח הפקודות');
-		await page.goto('/next/#/chat');
+		await page.goto('/#/chat');
 		await expect(page.locator('.conv-row')).toHaveCount(1);
 		await page.keyboard.press('Control+k');
 		await page.getByRole('option', { name: /שיחה בלוח הפקודות/ }).click();
@@ -347,42 +377,63 @@ test.describe('the list of conversations', () => {
 		await expect(page).toHaveURL(/#\/chat$/);
 	});
 
-	test('the conversations of the old UI move over once, and the old copy stays', async ({ page }) => {
+	test('the conversations of the old UI move over once, after a backup, and the old copy stays', async ({ page }) => {
 		await openApp(page, 'models', { live: loaded() });
-		await page.evaluate(async () => {
-			await new Promise<void>((resolve, reject) => {
-				const request = indexedDB.open('LlamaUi', 1);
-				request.onupgradeneeded = () => {
-					request.result.createObjectStore('conversations', { keyPath: 'id' });
-					request.result.createObjectStore('messages', { keyPath: 'id' });
-				};
-				request.onsuccess = () => {
-					const db = request.result;
-					const tx = db.transaction(['conversations', 'messages'], 'readwrite');
-					tx.objectStore('conversations').put({ id: 'old-1', name: 'שיחה מהממשק הקודם', lastModified: Date.now() - 1000, currNode: 'm2' });
-					tx.objectStore('messages').put({ id: 'root', convId: 'old-1', type: 'root', role: 'system', content: '', parent: null, children: ['m1'], timestamp: 1 });
-					tx.objectStore('messages').put({ id: 'm1', convId: 'old-1', type: 'text', role: 'user', content: 'שאלה ישנה', parent: 'root', children: ['m2'], timestamp: 2 });
-					tx.objectStore('messages').put({ id: 'm2', convId: 'old-1', type: 'text', role: 'assistant', content: 'תשובה ישנה', parent: 'm1', children: [], timestamp: 3, model: 'qwen3-30b-a3b' });
-					tx.oncomplete = () => {
-						db.close();
-						resolve();
-					};
-					tx.onerror = () => reject(tx.error);
-				};
-				request.onerror = () => reject(request.error);
-			});
-		});
-		await page.goto('/next/#/chat');
-		await expect(toast(page)).toContainText('שיחה אחת הועברה מהממשק הקודם');
+		await oldDatabase(page, [
+			{ id: 'm1', type: 'text', role: 'user', content: 'שאלה ישנה', parent: 'root', children: ['m2'], timestamp: 2 },
+			{ id: 'm2', type: 'text', role: 'assistant', content: 'תשובה ישנה', parent: 'm1', children: [], timestamp: 3, model: 'qwen3-30b-a3b' }
+		]);
+		await page.goto('/#/chat');
+		await expect(toast(page)).toContainText('שיחה אחת ו-2 הודעות מהממשק הקודם נמצאות כאן, כמו במקור');
+		const backups = (await state(page)).backups;
+		expect(backups.map((backup) => backup.items.map((item) => [item.conv.id, item.messages.length]))).toEqual([[['old-1', 3]]]);
 		await page.locator('.conv-row').filter({ hasText: 'שיחה מהממשק הקודם' }).click();
 		await expect(userMessages(page)).toHaveText('שאלה ישנה');
 		await expect(answers(page)).toContainText('תשובה ישנה');
 		// Opening the chat again does not import twice.
 		await page.reload();
 		await expect(page.locator('.conv-row')).toHaveCount(1);
-		const ui = (await (await page.request.get('/api/ui-preferences')).json()) as { values: { chatImport?: { conversations: number } } };
-		expect(ui.values.chatImport?.conversations).toBe(1);
+		const ui = (await (await page.request.get('/api/ui-preferences')).json()) as { values: { chatImport?: { conversations: number; messages: number; expectedMessages: number; version: number } } };
+		expect(ui.values.chatImport).toMatchObject({ conversations: 1, messages: 2, expectedMessages: 2, version: 2 });
+		expect((await state(page)).backups).toHaveLength(1);
 		expect(await page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === 'LlamaUi'))).toBe(true);
+	});
+
+	test('at the switch, what was written in the old UI after the first import is added to its conversation', async ({ page }) => {
+		await openApp(page, 'models', { live: loaded() });
+		// The import of wave UI-4 brought the first question and answer.
+		const first = { id: 'm1', parent: null, children: ['m2'], role: 'user', content: 'שאלה ישנה', created_at: 2 };
+		const answer = { id: 'm2', parent: 'm1', children: [], role: 'assistant', content: 'תשובה ישנה', created_at: 3, model: 'qwen3-30b-a3b' };
+		await page.request.post('/api/conversations', { data: { id: 'old-1', name: 'שיחה מהממשק הקודם', model: 'qwen3-30b-a3b', settings: {}, messages: [first, answer], current: 'm2', created_at: 2, updated_at: 3 } });
+		await page.request.post('/api/ui-preferences', { data: { values: { chatImport: { at: 1, conversations: 1, messages: 2, expectedConversations: 1, expectedMessages: 2, failed: 0 } } } });
+		// Then the old UI went on with the same conversation.
+		await oldDatabase(page, [
+			{ id: 'm1', type: 'text', role: 'user', content: 'שאלה ישנה', parent: 'root', children: ['m2'], timestamp: 2 },
+			{ id: 'm2', type: 'text', role: 'assistant', content: 'תשובה ישנה', parent: 'm1', children: ['m3'], timestamp: 3, model: 'qwen3-30b-a3b' },
+			{ id: 'm3', type: 'text', role: 'user', content: 'עוד שאלה מהממשק הישן', parent: 'm2', children: ['m4'], timestamp: 4 },
+			{ id: 'm4', type: 'text', role: 'assistant', content: 'עוד תשובה מהממשק הישן', parent: 'm3', children: [], timestamp: 5, model: 'qwen3-30b-a3b' }
+		], 'm4');
+		await page.goto('/#/chat');
+		await expect(toast(page)).toContainText('שיחה אחת ו-4 הודעות מהממשק הקודם נמצאות כאן, כמו במקור');
+		const stored = (await state(page)).conversations;
+		expect(stored).toHaveLength(1);
+		expect(stored[0]?.messages.map((message) => (message as { id: string }).id)).toEqual(['m1', 'm2', 'm3', 'm4']);
+		expect((stored[0]?.messages[1] as { children: string[] }).children).toEqual(['m3']);
+		await page.locator('.conv-row').filter({ hasText: 'שיחה מהממשק הקודם' }).click();
+		await expect(userMessages(page)).toHaveText(['שאלה ישנה', 'עוד שאלה מהממשק הישן']);
+		await expect(answers(page).last()).toContainText('עוד תשובה מהממשק הישן');
+		expect((await state(page)).backups).toHaveLength(1);
+	});
+
+	test('the import does not start when the backup fails', async ({ page }) => {
+		await openApp(page, 'models', { live: loaded() });
+		await page.route('**/api/legacy-ui/backup**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Spark Edge could not write the backup.' }) }));
+		await oldDatabase(page, [{ id: 'm1', type: 'text', role: 'user', content: 'שאלה ישנה', parent: 'root', children: [], timestamp: 2 }]);
+		await page.goto('/#/chat');
+		await expect(toast(page)).toContainText('ההעברה מהממשק הקודם לא הצליחה');
+		expect((await state(page)).conversations).toHaveLength(0);
+		const ui = (await (await page.request.get('/api/ui-preferences')).json()) as { values: { chatImport?: unknown } };
+		expect(ui.values.chatImport ?? null).toBeNull();
 	});
 });
 
@@ -436,7 +487,7 @@ test.describe('settings of the conversation and of the chat', () => {
 		await expect(page.getByText('זה לא JSON תקין')).toHaveCount(0);
 		await expect.poll(async () => ((await (await page.request.get('/api/ui-preferences')).json()) as { values: { chat?: Record<string, unknown> } }).values.chat).toMatchObject({ systemPrompt: 'תמיד בעברית.', sendKey: 'ctrl-enter', customJson: '{ "seed": 42 }' });
 
-		await page.goto('/next/#/chat');
+		await page.goto('/#/chat');
 		await composer(page).fill('שורה ראשונה');
 		await composer(page).press('Enter');
 		expect((await state(page)).requests).toHaveLength(0);
@@ -450,10 +501,10 @@ test.describe('settings of the conversation and of the chat', () => {
 	test('with formatting while writing, every line but the current one shows as it will look', async ({ page }) => {
 		await openChat(page, { level: 'advanced' });
 		await expect(page.locator('.composer .live')).toHaveCount(0);
-		await page.goto('/next/#/settings/chat');
+		await page.goto('/#/settings/chat');
 		await page.getByRole('switch', { name: 'עיצוב Markdown תוך כדי כתיבה' }).click();
 		await expect(page.locator('.saved')).toHaveText('נשמר');
-		await page.goto('/next/#/chat');
+		await page.goto('/#/chat');
 		const box = composer(page);
 		await box.click();
 		await page.keyboard.type('# כותרת');
@@ -490,7 +541,7 @@ test.describe('settings of the conversation and of the chat', () => {
 		const first = await seed(page, 'שיחה ראשונה');
 		const second = await seed(page, 'שיחה שנייה');
 		await page.getByRole('switch', { name: 'לשוניות לשיחות פתוחות' }).or(page.getByRole('checkbox', { name: 'לשוניות לשיחות פתוחות' })).check();
-		await page.goto(`/next/#/chat/${first}`);
+		await page.goto(`/#/chat/${first}`);
 		await expect(answers(page)).toContainText('תשובה');
 		await page.locator('.conv-row').filter({ hasText: 'שיחה שנייה' }).locator('.conv').click();
 		await expect(page).toHaveURL(new RegExp(`#/chat/${second}$`));
@@ -546,10 +597,10 @@ test.describe('accessibility of the chat (axe, WCAG 2.2 AA)', () => {
 			await page.locator('.chat-head .model-chip').click();
 			expect(await axe(page), 'model picker').toEqual([]);
 			await page.keyboard.press('Escape');
-			await page.goto('/next/#/settings/chat');
+			await page.goto('/#/settings/chat');
 			await expect(page.locator('[data-panel="chat"]')).toBeVisible();
 			expect(await axe(page), 'settings chat').toEqual([]);
-			await page.goto('/next/#/settings/appearance');
+			await page.goto('/#/settings/appearance');
 			await expect(page.locator('[data-panel="appearance"]')).toBeVisible();
 			expect(await axe(page), 'settings appearance').toEqual([]);
 		});

@@ -237,7 +237,7 @@ test.describe('windows', () => {
 		await expect(cards(page)).toContainText('מחכה לאישור שלך');
 		await page.waitForTimeout(400);
 		// A new address in the bar loads the page again.
-		await page.goto('/next/#/models');
+		await page.goto('/#/models');
 		await toast(page).getByRole('button', { name: 'מעבר לשיחה' }).click();
 		await cards(page).getByRole('button', { name: 'אישור', exact: true }).click();
 		await expect(answers(page)).toContainText('סיימתי.');
@@ -426,7 +426,7 @@ test.describe('one choice of tools, and a choice of its own for one conversation
 		await expect(chip).toHaveText('כלים: 8');
 		await expect(chip.locator('.own-dot')).toHaveCount(0);
 		// The choice comes back from the manager after a reload, and "off" makes the conversation follow the Tools screen again.
-		await page.goto(`/next/#/chat/${first}`);
+		await page.goto(`/#/chat/${first}`);
 		await expect(answers(page)).toContainText('ראשונה');
 		await expect(chip.locator('.own-dot')).toBeVisible();
 		await expect(chip).toHaveText(/כלים: 7/);
@@ -443,7 +443,7 @@ test.describe('one choice of tools, and a choice of its own for one conversation
 		const reply = { id: 'a1', parent: 'u1', children: [], role: 'assistant', content: 'תשובה', model: 'qwen3-30b-a3b', created_at: Date.now(), finish: 'stop' };
 		const response = await page.request.post('/api/conversations', { data: { name: 'ישנה', model: 'qwen3-30b-a3b', settings: { toolsOff: ['builtin:current_time'] }, messages: [user, reply], current: 'a1' } });
 		const { id } = (await response.json()) as { id: string };
-		await page.goto(`/next/#/chat/${id}`);
+		await page.goto(`/#/chat/${id}`);
 		const chip = page.getByRole('button', { name: /^כלים:/ });
 		await expect(chip.locator('.own-dot')).toBeVisible();
 		await expect(chip).toHaveText(/כלים: 7/);

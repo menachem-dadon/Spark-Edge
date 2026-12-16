@@ -58,7 +58,7 @@ function sparkMath(): Plugin {
 			if (this.environment.name === 'client') this.emitFile({ type: 'asset', fileName: 'nerdamer.js', source: await text() });
 		},
 		configureServer(server) {
-			server.middlewares.use('/next/nerdamer.js', (_request, response) => {
+			server.middlewares.use('/nerdamer.js', (_request, response) => {
 				response.setHeader('Content-Type', 'text/javascript');
 				void text().then((source) => response.end(source));
 			});
@@ -79,7 +79,7 @@ function sparkLicenses(): Plugin {
 			this.emitFile({ type: 'asset', fileName: 'licenses.json', source: JSON.stringify({ parts: [...fixed(), ...bundleParts(this.getModuleIds())] }) });
 		},
 		configureServer(server) {
-			server.middlewares.use('/next/licenses.json', (_request, response) => {
+			server.middlewares.use('/licenses.json', (_request, response) => {
 				response.setHeader('Content-Type', 'application/json');
 				response.end(JSON.stringify({ parts: fixed() }));
 			});

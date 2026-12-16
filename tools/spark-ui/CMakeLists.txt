@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
-# Puts the new Spark Edge UI into SparkMoE, which serves it under /next/.
+# Puts the Spark Edge UI into SparkMoE, which serves it under /.
 # scripts/build-windows.ps1 and scripts/build-linux.sh run "npm run build" here first.
-# Without a build, the library is empty and /next/ says that the UI is not part of the build.
+# Without a build, the library is empty and / says that the UI is not part of the build.
 
 set(SPARK_UI_DIST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/dist" CACHE PATH "Built files of the new Spark Edge UI (npm run build in tools/spark-ui)")
 

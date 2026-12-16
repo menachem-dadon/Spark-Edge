@@ -64,7 +64,7 @@ test.describe('navigation rail', () => {
 	test('a screen inside an area marks that area', async ({ page }) => {
 		await openApp(page, 'discover');
 		await expect(rail(page).getByRole('link', { name: 'מודלים' })).toHaveAttribute('aria-current', 'page');
-		await page.goto('/next/#/settings/privacy');
+		await page.goto('/#/settings/privacy');
 		await expect(rail(page).getByRole('link', { name: 'הגדרות' })).toHaveAttribute('aria-current', 'page');
 	});
 
@@ -76,7 +76,7 @@ test.describe('navigation rail', () => {
 
 	test('an unknown address shows a clear message', async ({ page }) => {
 		await page.request.post('/api/test/reset');
-		await page.goto('/next/#/no-such-screen');
+		await page.goto('/#/no-such-screen');
 		await expect(page.getByRole('heading', { name: 'המסך לא נמצא' })).toBeVisible();
 		await page.getByRole('link', { name: 'חזרה לשיחות' }).click();
 		await expect(page).toHaveURL(/#\/chat$/);
@@ -333,7 +333,7 @@ test.describe('connection to Spark Edge', () => {
 		await openApp(page, 'chat');
 		await expect.poll(async () => (await managerState(page)).streams).toBe(1);
 		const second = await context.newPage();
-		await second.goto('/next/#/chat');
+		await second.goto('/#/chat');
 		await expect.poll(async () => (await managerState(page)).streams).toBe(2);
 		await second.close();
 		await expect.poll(async () => (await managerState(page)).streams).toBe(1);
@@ -377,7 +377,7 @@ test('shows no errors in the console', async ({ page }) => {
 	});
 	page.on('pageerror', (error) => errors.push(error.message));
 	await openApp(page, 'chat', { level: 'advanced', live: loadedMoe() });
-	for (const route of ['models', 'agents', 'tools', 'server', 'activity', 'settings', 'gallery']) await page.goto(`/next/#/${route}`);
+	for (const route of ['models', 'agents', 'tools', 'server', 'activity', 'settings', 'gallery']) await page.goto(`/#/${route}`);
 	await page.keyboard.press('Control+k');
 	await page.keyboard.press('Escape');
 	expect(errors).toEqual([]);
