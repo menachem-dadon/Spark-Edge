@@ -51,8 +51,10 @@
 </script>
 
 <div class="spanel-inner" data-panel="general">
-	<h2>{i18n.t('settings.general')}</h2>
-	<div class="page-sub">{i18n.t('general.sub')}</div>
+	<header class="spanel-head">
+		<h2>{i18n.t('settings.general')}</h2>
+		<div class="page-sub">{i18n.t('general.sub')}</div>
+	</header>
 
 	<SettingGroup title={i18n.t('general.interface')}>
 		<SettingRow icon="lang" title={i18n.t('general.language')} description={i18n.t('general.languageDesc')}>

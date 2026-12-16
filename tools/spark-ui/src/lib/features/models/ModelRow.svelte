@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import type { LibraryModel, LoadFailure, ModelMetrics, RuntimeStatus } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import ContextMenu from '$lib/design-system/components/ContextMenu.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
@@ -53,7 +54,20 @@
 	const label = $derived(speed ? i18n.t('model.fitSpeed', { fit: i18n.t(fitText[fit.fit]), speed: formatNumber(i18n.locale, speed) }) : i18n.t(fitText[fit.fit]));
 </script>
 
-<div class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id}>
+<!-- The actions of the "..." menu, also on a right click on the row (wave UI-8.2). -->
+{#snippet items()}
+	{#if !model.missing}<MenuItem icon="settings" onSelect={() => void goto(href)}>{i18n.t('model.menuPage')}</MenuItem>{/if}
+	<MenuItem icon="edit" onSelect={() => onRename(model)}>{i18n.t('model.menuRename')}</MenuItem>
+	{#if loaded}<MenuItem icon="power" onSelect={() => void actions.unload(model)}>{i18n.t('side.unload')}</MenuItem>{/if}
+	{#if !model.missing}<MenuItem icon="folder" onSelect={() => void actions.reveal(model.path)}>{i18n.t('model.menuReveal')}</MenuItem>{/if}
+	<MenuItem icon="copy" onSelect={() => void actions.copyPath(model.path)}>{i18n.t('model.menuCopyPath')}</MenuItem>
+	<MenuSeparator />
+	<MenuItem icon="trash" danger onSelect={() => void actions.remove(model)}>{i18n.t('model.menuRemove')}</MenuItem>
+{/snippet}
+
+<ContextMenu label={i18n.t('model.moreFor', { model: model.display_name })} focusable={false}>
+{#snippet target({ props })}
+<div {...props} class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id}>
 	<span class={['hex-tile', loaded && 'live']} aria-hidden="true">{initialOf(model.display_name)}</span>
 	<div class="who">
 		<div class="mname">
@@ -116,16 +130,13 @@
 		{/if}
 		<Menu label={i18n.t('model.moreFor', { model: model.display_name })}>
 			{#snippet trigger({ props })}<IconButton {...props} size="sm" icon="dots" label={i18n.t('model.more')} />{/snippet}
-			{#if !model.missing}<MenuItem icon="settings" onSelect={() => void goto(href)}>{i18n.t('model.menuPage')}</MenuItem>{/if}
-			<MenuItem icon="edit" onSelect={() => onRename(model)}>{i18n.t('model.menuRename')}</MenuItem>
-			{#if loaded}<MenuItem icon="power" onSelect={() => void actions.unload(model)}>{i18n.t('side.unload')}</MenuItem>{/if}
-			{#if !model.missing}<MenuItem icon="folder" onSelect={() => void actions.reveal(model.path)}>{i18n.t('model.menuReveal')}</MenuItem>{/if}
-			<MenuItem icon="copy" onSelect={() => void actions.copyPath(model.path)}>{i18n.t('model.menuCopyPath')}</MenuItem>
-			<MenuSeparator />
-			<MenuItem icon="trash" danger onSelect={() => void actions.remove(model)}>{i18n.t('model.menuRemove')}</MenuItem>
+			{@render items()}
 		</Menu>
 	</div>
 </div>
+{/snippet}
+{@render items()}
+</ContextMenu>
 
 <style>
 	.mrow { position: relative; display: grid; grid-template-columns: 44px minmax(240px, 1.6fr) 128px minmax(150px, 1fr) 104px auto; align-items: center; gap: 16px; padding-block: 12px; padding-inline: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; text-align: start; width: 100%; transition: border-color var(--m-fast), box-shadow var(--m-fast); }

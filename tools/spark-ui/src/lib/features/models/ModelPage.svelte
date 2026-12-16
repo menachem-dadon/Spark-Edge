@@ -3,6 +3,7 @@
 	import { api, ApiError } from '$lib/api/client';
 	import type { ModelProfile, ModelProfileState } from '$lib/api/types';
 	import { describeError, errorText } from '$lib/api/errors';
+	import BackLink from '$lib/design-system/components/BackLink.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
@@ -159,53 +160,61 @@
 	}
 </script>
 
-<section class="page">
-	<div class="page-inner">
-		<nav class="crumbs" aria-label={i18n.t('page.crumbs')}>
-			<a href="#/models">{i18n.t('screen.models')}</a><Icon name="next" flip />{#if model}<bdi>{model.display_name}</bdi>{/if}
-		</nav>
-		{#if !model}
-			{#if live.library}
-				<div class="callout info"><Icon name="info" /><div class="grow">{i18n.t('page.notFound')}</div><a class="back" href="#/models">{i18n.t('page.backToLibrary')}</a></div>
-			{:else}
-				<p class="muted">{i18n.t('library.loading')}</p>
-			{/if}
-		{:else}
+<!-- The head stays in place: the way back, the name, the tags, the path and the buttons. The settings scroll, and the
+	 column of how the model loads stays next to them (wave UI-8.2). -->
+<section class="page model-page">
+	<div class="page-top">
+		<div class="page-inner">
 			<div class="mhead">
-				<span class={['hex-tile', 'lg', loaded && 'live']} aria-hidden="true">{initialOf(model.display_name)}</span>
-				<div class="grow">
-					<h1 class="page-title title-row">
-						<bdi>{model.display_name}</bdi>
-						<IconButton icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
-					</h1>
-					<div class="mtags">
-						{#if params?.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}
-						{#if quant}<span class="tag ltr">{quant}</span>{/if}
-						<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
-						{#if caps?.vision}<span class="tag">{i18n.t('model.capVision')}</span>{/if}
-						{#if caps?.tools}<span class="tag">{i18n.t('model.capTools')}</span>{/if}
-						{#if caps?.reasoning}<span class="tag">{i18n.t('model.capReasoning')}</span>{/if}
+				<BackLink href="#/models" label={i18n.t('page.back')} />
+				{#if model}
+					<span class={['hex-tile', 'lg', loaded && 'live']} aria-hidden="true">{initialOf(model.display_name)}</span>
+					<div class="grow">
+						<h1 class="page-title title-row">
+							<bdi>{model.display_name}</bdi>
+							<IconButton icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
+						</h1>
+						<div class="mtags">
+							{#if params?.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}
+							{#if quant}<span class="tag ltr">{quant}</span>{/if}
+							<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
+							{#if caps?.vision}<span class="tag">{i18n.t('model.capVision')}</span>{/if}
+							{#if caps?.tools}<span class="tag">{i18n.t('model.capTools')}</span>{/if}
+							{#if caps?.reasoning}<span class="tag">{i18n.t('model.capReasoning')}</span>{/if}
+						</div>
+						<LevelGate min="advanced">
+							<div class="path-chip"><span>{model.path}</span><IconButton icon="copy" label={i18n.t('page.copyPath')} onclick={() => void actions.copyPath(model.path)} /></div>
+						</LevelGate>
 					</div>
-					<LevelGate min="advanced">
-						<div class="path-chip"><span>{model.path}</span><IconButton icon="copy" label={i18n.t('page.copyPath')} onclick={() => void actions.copyPath(model.path)} /></div>
-					</LevelGate>
-				</div>
-				<div class="head-actions">
-					<Button icon="refresh" disabled={status === 'loading' || !model.available} onclick={() => void (loaded ? actions.reload(model) : actions.load(model))}>{i18n.t('page.reload')}</Button>
-					<Button variant="primary" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('page.newChat')}</Button>
-				</div>
+					<div class="head-actions">
+						<Button icon="refresh" disabled={status === 'loading' || !model.available} onclick={() => void (loaded ? actions.reload(model) : actions.load(model))}>{i18n.t('page.reload')}</Button>
+						<Button variant="primary" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('page.newChat')}</Button>
+					</div>
+				{:else}
+					<h1 class="page-title grow">{i18n.t('screen.models')}</h1>
+				{/if}
 			</div>
-
-			{#if model.missing}
-				<div class="callout err missing">
-					<Icon name="alert" />
-					<div class="grow"><b>{i18n.t('missing.title', { model: model.display_name })}</b><br />{i18n.t('missing.body')}</div>
-					<Button size="sm" icon="folder" onclick={() => void actions.locate(model)}>{i18n.t('model.locate')}</Button>
-				</div>
-			{/if}
-
-			<div class="mgrid">
-				<div>
+		</div>
+	</div>
+	<div class="page-split">
+		{#if !model}
+			<div class="page-inner one">
+				{#if live.library}
+					<div class="callout info"><Icon name="info" /><div class="grow">{i18n.t('page.notFound')}</div><a class="back" href="#/models">{i18n.t('page.backToLibrary')}</a></div>
+				{:else}
+					<p class="muted">{i18n.t('library.loading')}</p>
+				{/if}
+			</div>
+		{:else}
+			<div class="page-inner mgrid">
+				<div class="mcol">
+					{#if model.missing}
+						<div class="callout err missing">
+							<Icon name="alert" />
+							<div class="grow"><b>{i18n.t('missing.title', { model: model.display_name })}</b><br />{i18n.t('missing.body')}</div>
+							<Button size="sm" icon="folder" onclick={() => void actions.locate(model)}>{i18n.t('model.locate')}</Button>
+						</div>
+					{/if}
 					{#if profile?.pending && loaded}
 						<div class="banner" role="status">
 							<Icon name="info" /><span class="grow">{i18n.t('page.dirty')}</span>
@@ -224,44 +233,57 @@
 						<p class="muted">{i18n.t('library.loading')}</p>
 					{/if}
 				</div>
-				<ModelSide
-					{model}
-					{runtime}
-					{status}
-					{metrics}
-					settings={profile}
-					memoryBytes={memory}
-					{engine}
-					{loadStartedAt}
-					{loadedAt}
-					{loadSeconds}
-					onCancel={() => void actions.unload(model).then((ok) => ok && toast.show(i18n.t('page.cancelled')))}
-					onLoad={() => void actions.load(model)}
-					onUnload={() => void actions.unload(model)}
-				/>
+				<div class="side-col">
+					<ModelSide
+						{model}
+						{runtime}
+						{status}
+						{metrics}
+						settings={profile}
+						memoryBytes={memory}
+						{engine}
+						{loadStartedAt}
+						{loadedAt}
+						{loadSeconds}
+						onCancel={() => void actions.unload(model).then((ok) => ok && toast.show(i18n.t('page.cancelled')))}
+						onLoad={() => void actions.load(model)}
+						onUnload={() => void actions.unload(model)}
+					/>
+				</div>
 			</div>
 		{/if}
 	</div>
 </section>
 
 <style>
-	.crumbs { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); margin-bottom: 14px; }
-	.crumbs a { color: var(--text-2); padding: 2px 4px; border-radius: 6px; text-decoration: none; }
-	.crumbs a:hover { color: var(--accent); }
-	.crumbs :global(svg.i) { width: 14px; height: 14px; }
-	.mhead { display: flex; gap: 18px; align-items: flex-start; margin: 4px 0 22px; }
+	.mhead { display: flex; gap: 18px; align-items: flex-start; margin: 0 0 18px; }
+	/* The arrow sits on the line of the name. */
+	.mhead :global(.back-link) { margin-top: -1px; margin-inline-end: -8px; }
 	.grow { flex: 1; min-width: 0; }
 	.title-row { display: flex; align-items: center; gap: 10px; }
 	.path-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding-block: 3px; padding-inline: 8px 4px; border-radius: 7px; direction: ltr; margin-top: 8px; }
 	.path-chip :global(.icon-btn) { width: 22px; height: 22px; }
 	.path-chip :global(.icon-btn svg.i) { width: 13px; height: 13px; }
-	.mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+	/* Only the settings scroll. Each column keeps the room of its scroll bar, and a little room for the focus rings. */
+	.page-split { flex: 1; min-height: 0; }
+	.page-split > .page-inner { height: 100%; padding-block: 0; }
+	.one { padding-top: 4px; }
+	.mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; }
+	.mcol, .side-col { min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 4px 4px 56px; margin-inline: -4px; }
 	.defaults { margin-top: 20px; }
 	.missing { margin-bottom: 16px; align-items: center; }
 	.back { color: var(--accent); font-weight: 600; }
-	/* A narrow window (200% zoom): one column, the load card under the settings, and the buttons under the name. */
+	/* A narrow window (200% zoom): one column, the load card under the settings, and the buttons under the name. The two scroll as one. */
 	@media (max-width: 999px) {
 		.mhead { flex-wrap: wrap; }
+		.page-split { overflow: auto; scrollbar-gutter: stable; }
+		.page-split > .page-inner { height: auto; padding-bottom: 40px; }
 		.mgrid { grid-template-columns: minmax(0, 1fr); }
+		.mcol, .side-col { overflow: visible; scrollbar-gutter: auto; padding-bottom: 0; }
+	}
+	@media (max-height: 539px) {
+		.page-split, .mcol, .side-col { overflow: visible; scrollbar-gutter: auto; }
+		.page-split > .page-inner { height: auto; padding-bottom: 40px; }
+		.mcol, .side-col { padding-bottom: 0; }
 	}
 </style>

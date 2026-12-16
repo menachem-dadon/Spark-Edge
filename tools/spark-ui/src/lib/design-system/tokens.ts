@@ -91,8 +91,9 @@ export const palettes = {
 } as const;
 
 export const foundations = {
-	font: '"Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif',
-	fontDisplay: '"Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
+	// Heebo for Hebrew and Latin (wave UI-8.2, base.css loads it). Other scripts and symbols fall back to the Windows fonts.
+	font: 'Heebo, "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif',
+	fontDisplay: 'Heebo, "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
 	fontMono: '"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',
 	fsCaption: '12.5px',
 	fsControl: '14px',

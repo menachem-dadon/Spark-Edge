@@ -8,6 +8,7 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { sourceName } from '$lib/features/server/server';
 	import AreaTabs from '$lib/features/shell/AreaTabs.svelte';
+	import Page from '$lib/design-system/components/Page.svelte';
 	import { saveLink } from '$lib/files';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -33,7 +34,7 @@
 
 	const active = $derived(live.requests?.active ?? []);
 	const requests = $derived(merged(saved, active));
-	const head = $derived(headline(active));
+	const lead = $derived(headline(active));
 	const tabs = $derived([
 		{ id: 'engine' as const, href: '#/activity', label: i18n.t('activity.tabEngine') },
 		{ id: 'requests' as const, href: '#/activity/requests', label: i18n.t('activity.tabRequests') },
@@ -76,8 +77,8 @@
 	}
 </script>
 
-<div class="page">
-	<div class="page-inner">
+<Page scrollKey={tab}>
+	{#snippet head()}
 		<div class="page-head">
 			<div>
 				<h1 class="page-title">{i18n.t('screen.activity')}</h1>
@@ -90,19 +91,20 @@
 		</div>
 		<AreaTabs area="activity" {tabs} current={tab} label={i18n.t('activity.areas')}>
 			{#snippet end()}
-				{#if head}
-					{@const params = { state: i18n.t(nowKey(head.state)), source: sourceName(head.source, i18n.t) }}
+				{#if lead}
+					{@const params = { state: i18n.t(nowKey(lead.state)), source: sourceName(lead.source, i18n.t) }}
 					<span class="pill pill-live" role="status"><span class="d"></span>{active.length > 1 ? i18n.t('activity.nowMore', { ...params, count: active.length - 1 }) : i18n.t('activity.now', params)}</span>
 				{:else}
 					<span class="muted quiet">{i18n.t('activity.quiet')}</span>
 				{/if}
 			{/snippet}
 		</AreaTabs>
-		<div id="activity-panel" role="tabpanel" aria-labelledby="activity-tab-{tab}">
-			{#if tab === 'requests'}<RequestsTab {requests} {loading} {error} />{:else if tab === 'logs'}<LogsTab />{:else}<EngineBoard {requests} />{/if}
-		</div>
+	{/snippet}
+
+	<div id="activity-panel" role="tabpanel" aria-labelledby="activity-tab-{tab}">
+		{#if tab === 'requests'}<RequestsTab {requests} {loading} {error} />{:else if tab === 'logs'}<LogsTab />{:else}<EngineBoard {requests} />{/if}
 	</div>
-</div>
+</Page>
 
 <style>
 	.quiet { font-size: 12.5px; }

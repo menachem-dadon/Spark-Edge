@@ -2,6 +2,7 @@
 	import { AlertDialog } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
+	import { keepOnTitlebar } from '../frame';
 	import Button from './Button.svelte';
 
 	// Asks before an action that cannot be undone. Esc and "cancel" close it, and nothing happens.
@@ -22,7 +23,7 @@
 
 <AlertDialog.Root bind:open>
 	<AlertDialog.Portal to={scope.portal}>
-		<AlertDialog.Content>
+		<AlertDialog.Content onInteractOutside={keepOnTitlebar}>
 			{#snippet child({ props })}
 				<div class="dialog-overlay" dir={scope.dir} lang={scope.locale}>
 					<div {...props} class="dialog">
@@ -46,7 +47,7 @@
 </AlertDialog.Root>
 
 <style>
-	.dialog-overlay { position: fixed; inset: 0; z-index: 80; background: var(--overlay); display: grid; place-items: center; animation: fade var(--m-dialog) var(--ease); }
+	.dialog-overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 80; background: var(--overlay); display: grid; place-items: center; animation: fade var(--m-dialog) var(--ease); }
 	.dialog { width: 440px; max-width: calc(100vw - 80px); padding: 20px; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); display: grid; gap: 10px; animation: rise var(--m-dialog) var(--ease); }
 	.dialog h2 { font: 600 18px/1.3 var(--font-display); margin: 0; overflow-wrap: anywhere; }
 	@media (max-height: 560px) { .dialog { max-height: calc(100vh - 32px); overflow: auto; } }

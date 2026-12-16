@@ -3,7 +3,7 @@
 // Routes under /api/test/ let a test set the state, push events, drop the stream or make the manager refuse it.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize, resolve, sep } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAgents } from './agents-server.mjs';
 import { createChat } from './chat-server.mjs';
@@ -271,6 +271,12 @@ createServer(async (req, res) => {
 	}
 	// The approved prototype, for the style comparison tests.
 	if (url.pathname === '/prototype/') return send(res, 200, await readFile(prototype), types['.html']);
+	// Its font files (wave UI-8.2), by name only.
+	const font = /^\/prototype\/fonts\/([a-z-]+\.woff2)$/.exec(url.pathname);
+	if (font) {
+		const data = await readFile(join(dirname(prototype), 'fonts', font[1])).catch(() => null);
+		return data ? send(res, 200, data, types['.woff2']) : send(res, 404, 'Not found', 'text/plain');
+	}
 	if (url.pathname === '/next') {
 		res.writeHead(308, { Location: '/next/' });
 		return res.end();

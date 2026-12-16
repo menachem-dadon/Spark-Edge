@@ -162,7 +162,7 @@
 										{#if item.pinned}<Icon name="pin" class="pin" />{/if}
 										<span class="t"><bdi>{item.name || i18n.t('chat.untitled')}</bdi></span>
 										<span class="when">{whenLabel(item.updated_at, now, i18n.locale, words)}</span>
-										{#if chat.isRunning(item.id)}<span class="spark-line" aria-hidden="true"></span>{/if}
+										{#if chat.isRunning(item.id)}<span class="gen-dot run" aria-hidden="true"></span>{/if}
 									</a>
 								{/snippet}
 								<ConversationMenu id={item.id} pinned={item.pinned} {onRename} />
@@ -197,7 +197,8 @@
 	.conv .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.conv .when { font-size: 11.5px; color: var(--text-2); font-weight: 400; }
 	.conv :global(svg.pin) { width: 14px; height: 14px; color: var(--text-2); }
-	.conv .spark-line { position: absolute; inset-inline: 10px; bottom: 3px; }
+	/* A conversation whose answer is still being written: the small working dot, which does not run across the row. */
+	.conv .run { width: 7px; height: 7px; }
 	.conv-row :global(.more) { position: absolute; inset-inline-end: 3px; top: 3px; opacity: 0; background: var(--fill-hover); }
 	.conv-row:hover :global(.more), .conv-row:focus-within :global(.more), .conv-row :global(.more[aria-expanded="true"]) { opacity: 1; }
 	.conv-row:hover .when, .conv-row:focus-within .when { visibility: hidden; }

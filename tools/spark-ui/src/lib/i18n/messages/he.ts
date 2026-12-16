@@ -112,7 +112,7 @@ export const he = {
 	'gallery.groupReading': 'קריאה',
 	'gallery.rowTextSizeDesc': 'משנה רק את טקסט ההודעות, לא את התפריטים.',
 	'gallery.rowWidthDesc': 'כמה רחבה עמודת ההודעות במסך רחב.',
-	'gallery.rowMotionDesc': 'מכבה אנימציות, כולל קו הניצוץ. נדלק לבד אם Windows מבקש פחות תנועה.',
+	'gallery.rowMotionDesc': 'מכבה אנימציות. נדלק לבד אם Windows מבקש פחות תנועה.',
 	'gallery.groupModelNames': 'שמות המודלים',
 	'gallery.rowTabs': 'לשוניות לשיחות פתוחות',
 	'gallery.rowTabsDesc': 'כל שיחה שפותחים נשארת כלשונית מעל השיחה, כמו בדפדפן, ועוברים ביניהן בלחיצה.',
@@ -126,6 +126,12 @@ export const he = {
 	'gallery.sheetTitle': 'חיבור Claude Code',
 	'gallery.sheetModel': 'המודל שהסוכן ישתמש בו',
 	'gallery.sheetModelHint': 'לסוכן מומלץ מודל עם כלים והקשר ארוך.',
+
+	'gallery.page': 'מסגרת של מסך',
+	'gallery.pageDesc': 'הכותרת והכפתורים נשארים במקום, ורק התוכן נגלל. בעמוד פנימי יש חץ חזרה בתחילת הכותרת, ו-Alt עם החץ לאותו כיוון חוזר.',
+	'gallery.pageTitle': 'Qwen3 30B A3B',
+	'gallery.pageBack': 'חזרה לגלריה',
+	'gallery.pageRow': 'הגדרה {n}',
 
 	'gallery.menus': 'תפריטים',
 	'gallery.menusDesc': 'תפריט פעולות נפתח מכפתור, מלחיצה ימנית או מ-Shift+F10. חלון בחירה מציג אפשרויות עם הסבר.',

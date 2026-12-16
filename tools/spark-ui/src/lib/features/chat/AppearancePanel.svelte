@@ -72,8 +72,10 @@
 </script>
 
 <div class="spanel-inner" data-panel="appearance">
-	<h2>{i18n.t('settings.appearance')}</h2>
-	<div class="page-sub">{i18n.t('ap.sub')}</div>
+	<header class="spanel-head">
+		<h2>{i18n.t('settings.appearance')}</h2>
+		<div class="page-sub">{i18n.t('ap.sub')}</div>
+	</header>
 
 	<SettingGroup title={i18n.t('ap.theme')}>
 		<SettingRow icon="sun" title={i18n.t('ap.themeRow')} description={i18n.t('ap.themeDesc')}>

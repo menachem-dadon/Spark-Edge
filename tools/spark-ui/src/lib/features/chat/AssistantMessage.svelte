@@ -1,14 +1,17 @@
 <script lang="ts">
 	import Button from '$lib/design-system/components/Button.svelte';
+	import ContextMenu from '$lib/design-system/components/ContextMenu.svelte';
+	import { generalFirst, linkOf } from '$lib/design-system/context-place';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
+	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useTools } from '$lib/features/tools/tools.svelte';
 	import { formatBytes, formatNumber } from '$lib/format';
 	import { translateParts, type MessageKey } from '$lib/i18n';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import AnswerPart from './AnswerPart.svelte';
 	import { useChat, type Running } from './chat.svelte';
 	import type { ChatSettings } from './settings';
@@ -30,6 +33,7 @@
 	const tools = useTools();
 	const i18n = useI18n();
 	const toast = useToast();
+	const level = useLevel();
 	let editing = $state(false);
 	let raw = $state(false);
 
@@ -69,7 +73,10 @@
 	<span class="ec" title={i18n.t(title)}><Icon name={icon} />{#each parts(key, value) as part, index (index)}{#if part.param}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
 {/snippet}
 
-<div class={['msg-ai', writing && 'streaming']} data-message={answer.id} aria-busy={writing}>
+<!-- A right click on the answer: its actions, as the buttons under it (wave UI-8.2). Selected text and links get the menu of the app. -->
+<ContextMenu label={i18n.t('chat.answerMenu')} disabled={writing || editing} focusable={false} skip={(event) => generalFirst(event) || linkOf(event.target) !== null}>
+{#snippet target({ props })}
+<div {...props} class={['msg-ai', writing && 'streaming']} data-message={answer.id} aria-busy={writing}>
 	{#each answer.parts as part (part.message.id)}
 		<AnswerPart {part} {settings} {running} {raw} editing={editing && part.message.id === edited} onEdited={() => (editing = false)} />
 	{/each}
@@ -126,6 +133,13 @@
 		</div>
 	{/if}
 </div>
+{/snippet}
+<MenuItem icon="copy" onSelect={() => void copy()}>{i18n.t('chat.copy')}</MenuItem>
+<MenuItem icon="refresh" disabled={busy} onSelect={() => void chat.regenerate(answer.id)}>{i18n.t('chat.regenerate')}</MenuItem>
+{#if cut && settings.continueButton}<MenuItem icon="next" disabled={busy} onSelect={() => void chat.continueAnswer(answer.last.id)}>{i18n.t('chat.continue')}</MenuItem>{/if}
+{#if level.atLeast('advanced')}<MenuItem icon="edit" disabled={busy} onSelect={() => (editing = true)}>{i18n.t('chat.edit')}</MenuItem>{/if}
+{#if settings.rawSwitch}<MenuItem icon="code" onSelect={() => (raw = !raw)}>{raw ? i18n.t('chat.rendered') : i18n.t('chat.raw')}</MenuItem>{/if}
+</ContextMenu>
 
 <style>
 	.msg-ai { line-height: 1.8; min-width: 0; }

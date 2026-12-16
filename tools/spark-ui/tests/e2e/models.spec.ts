@@ -1,7 +1,7 @@
 // Wave UI-3: the models area (library, discover, downloads), the model page and the "Models and storage" settings,
 // against the test manager in server.mjs and models-server.mjs.
 import { expect, test, type Page } from '@playwright/test';
-import { axe, openApp, pushLive, type Level } from './helpers';
+import { axe, go, openApp, pushLive, type Level } from './helpers';
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -279,14 +279,40 @@ test.describe('model page', () => {
 		await row(page, 'Qwen3 30B A3B').getByRole('link', { name: 'Qwen3 30B A3B' }).click();
 		await expect(page).toHaveURL(/#\/models\/qwen3-30b-a3b$/);
 		await expect(page.locator('h1')).toContainText('Qwen3 30B A3B');
-		await expect(page.getByRole('navigation', { name: 'מיקום' })).toContainText('מודלים');
 		await expect(page.locator('.path-chip')).toContainText('C:/Models/Qwen3-30B-A3B-Q4_K_M.gguf');
 		await expect(page.getByText('הקשר וזיכרון')).toBeVisible();
 		await expect(page.getByRole('heading', { name: /הזרמת מומחים/ })).toBeVisible();
 		await expect(page.getByText('איך המודל ייטען')).toBeVisible();
-		await expect(page.locator('.crumbs')).toContainText('Qwen3 30B A3B');
 		// The title bar names the model too.
 		await expect(page.locator('.titlebar')).toContainText('Qwen3 30B A3B');
+	});
+
+	test('the back arrow in the title goes back to the models, and points to the start of the line (wave UI-8.2)', async ({ page }) => {
+		await openApp(page, 'models/qwen3-30b-a3b', { live: loaded() });
+		const back = page.locator('.mhead').getByRole('link', { name: 'חזרה למודלים' });
+		await expect(back).toBeVisible();
+		// Hebrew reads from the right, so the arrow points right: the icon is mirrored.
+		await expect(back.locator('svg')).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)');
+		// The arrow is the first thing in the head: to the right of the title in Hebrew.
+		const [arrow, title] = await Promise.all([back.boundingBox(), page.locator('.mhead h1').boundingBox()]);
+		expect(arrow!.x).toBeGreaterThan(title!.x + title!.width - 1);
+		await back.click();
+		await expect(page).toHaveURL(/#\/models$/);
+	});
+
+	test('Alt and the arrow to the start of the line go back, by key position, in Hebrew and in English (wave UI-8.2)', async ({ page }) => {
+		await openApp(page, 'models/qwen3-30b-a3b', { live: loaded() });
+		// The left arrow does nothing in Hebrew: it points forward.
+		await page.keyboard.press('Alt+ArrowLeft');
+		await expect(page).toHaveURL(/#\/models\/qwen3-30b-a3b$/);
+		await page.keyboard.press('Alt+ArrowRight');
+		await expect(page).toHaveURL(/#\/models$/);
+		await openApp(page, 'models/qwen3-30b-a3b', { live: loaded(), locale: 'en' });
+		await expect(page.locator('.mhead').getByRole('link', { name: 'Back to models' })).toBeVisible();
+		await page.keyboard.press('Alt+ArrowRight');
+		await expect(page).toHaveURL(/#\/models\/qwen3-30b-a3b$/);
+		await page.keyboard.press('Alt+ArrowLeft');
+		await expect(page).toHaveURL(/#\/models$/);
 	});
 
 	for (const [level, gpu, threads] of [
@@ -389,14 +415,14 @@ test.describe('model page', () => {
 });
 
 test.describe('settings: models and storage', () => {
-	test('the settings open on Appearance, and every topic has its settings', async ({ page }) => {
+	test('the settings open on General, and every topic has its settings (wave UI-8.2)', async ({ page }) => {
 		await openApp(page, 'settings');
-		await expect(page.getByRole('link', { name: 'מראה' })).toHaveAttribute('aria-current', 'page');
-		await expect(page.locator('h2')).toHaveText('מראה');
-		await expect(page.getByText('גודל הטקסט בשיחה')).toBeVisible();
-		await page.getByRole('link', { name: 'כללי' }).click();
+		await expect(page.getByRole('link', { name: 'כללי' })).toHaveAttribute('aria-current', 'page');
 		await expect(page.locator('h2')).toHaveText('כללי');
 		await expect(page.getByText('רמת פירוט', { exact: true })).toBeVisible();
+		await page.getByRole('link', { name: 'מראה' }).click();
+		await expect(page.locator('h2')).toHaveText('מראה');
+		await expect(page.getByText('גודל הטקסט בשיחה')).toBeVisible();
 		await page.getByRole('link', { name: 'מודלים ואחסון' }).click();
 		await expect(page).toHaveURL(/#\/settings\/storage$/);
 		await expect(page.getByRole('link', { name: 'מודלים ואחסון' })).toHaveAttribute('aria-current', 'page');
@@ -538,9 +564,18 @@ test('the models screens show no errors in the console', async ({ page }) => {
 	});
 	page.on('pageerror', (error) => errors.push(error.message));
 	await openApp(page, 'models', { level: 'developer', live: loaded() });
-	for (const route of ['discover', 'discover/downloads', 'models/qwen3-30b-a3b', 'models/gemma-3-12b', 'settings/storage', 'settings/about']) {
-		await page.goto(`/next/#/${route}`);
-		await expect(page.locator('h1')).toBeVisible();
+	// Moves as a link in the app does: an address set by hand can meet the router while it still handles the last one.
+	const ready: [string, string][] = [
+		['discover', '#models-tab-discover[aria-selected="true"]'],
+		['discover/downloads', '#models-tab-downloads[aria-selected="true"]'],
+		['models/qwen3-30b-a3b', '.mhead h1:has-text("Qwen3 30B A3B")'],
+		['models/gemma-3-12b', '.mhead h1:has-text("Gemma 3 12B")'],
+		['settings/storage', '[data-panel="storage"]'],
+		['settings/about', '[data-panel="about"]']
+	];
+	for (const [route, shown] of ready) {
+		await go(page, route);
+		await expect(page.locator(shown), route).toBeVisible();
 	}
 	expect(errors).toEqual([]);
 });

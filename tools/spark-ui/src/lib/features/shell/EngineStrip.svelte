@@ -27,8 +27,8 @@
 	);
 	const hasModel = $derived(view.modelId !== undefined);
 	const dot = $derived(view.state === 'loading' || view.state === 'reloading' ? 'busy' : view.state === 'failed' ? 'bad' : view.state === 'loaded' || view.state === 'generating' ? '' : 'off');
-	// The spark line runs faster when the model writes faster, between 0.6 and 3 seconds per pass.
-	const sparkSeconds = $derived(view.tokensPerSecond ? Math.min(3, Math.max(0.6, 4.5 / view.tokensPerSecond)).toFixed(2) + 's' : '1.5s');
+	// While a model loads: how much of it, in whole percent (wave UI-8.2). Nothing else moves in the strip.
+	const percent = $derived(view.state === 'loading' || view.state === 'reloading' ? Math.floor((view.progress ?? 0) * 100) : undefined);
 	const stateText = $derived.by(() => {
 		switch (view.state) {
 			case 'offline':
@@ -40,9 +40,9 @@
 			case 'idle':
 				return i18n.t('strip.idle');
 			case 'loading':
-				return i18n.t('strip.loading', { percent: Math.floor((view.progress ?? 0) * 100) });
+				return i18n.t('strip.loading', { percent: percent ?? 0 });
 			case 'reloading':
-				return i18n.t('strip.reloading', { percent: Math.floor((view.progress ?? 0) * 100) });
+				return i18n.t('strip.reloading', { percent: percent ?? 0 });
 			case 'generating':
 				return i18n.t('strip.generating');
 			case 'failed':
@@ -75,8 +75,11 @@
 	}
 </script>
 
-<footer class="engine-strip" data-state={view.state} class:gen={view.state === 'generating' || view.state === 'loading' || view.state === 'reloading' || view.state === 'starting'} style:--spark-dur={sparkSeconds} aria-label={i18n.t('strip.label')}>
-	<span class="spark-line strip-spark" aria-hidden="true"></span>
+<footer class="engine-strip" data-state={view.state} aria-label={i18n.t('strip.label')}>
+	{#if percent !== undefined}
+		<!-- A thin bar of one color along the top of the strip. The text next to the model says the same percent. -->
+		<span class="strip-progress" role="progressbar" aria-label={stateText} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style:width="{percent}%"></i></span>
+	{/if}
 	<span class="es-item" data-strip="state">
 		{#if view.state === 'starting'}<span class="gen-dot" aria-hidden="true"></span>{:else}<span class={['live-dot', dot]} aria-hidden="true"></span>{/if}
 		{#if hasModel}<b><bdi>{view.modelName}</bdi></b>{/if}
@@ -114,10 +117,6 @@
 			<span>{#each parts('strip.memory', { used: formatGigabytes(i18n.locale, view.memoryUsedBytes ?? 0), total: formatGigabytes(i18n.locale, view.memoryTotalBytes) + 'GB' }) as part, i (i)}{#if part.param === 'used'}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
 		</span>
 	{/if}
-	<span class="es-spacer"></span>
-	{#if level.atLeast('advanced')}
-		<a class="es-link" href="#/activity">{i18n.t('strip.activity')}<Icon name="next" flip /></a>
-	{/if}
 </footer>
 
 <style>
@@ -128,13 +127,12 @@
 	.es-item b { color: var(--text); font-weight: 600; }
 	.more { color: var(--text-2); }
 	.reason { color: var(--text); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-	.es-spacer { flex: 1; }
 	.es-link { display: flex; align-items: center; gap: 4px; height: 24px; padding-inline: 8px; border-radius: 6px; color: var(--text-2); font-size: 12.5px; text-decoration: none; }
 	.es-link:hover { background: var(--fill); color: var(--text); }
 	.es-link:disabled { opacity: 0.6; cursor: default; }
 	.es-link :global(svg.i) { width: 14px; height: 14px; }
-	.strip-spark { position: absolute; inset-inline: 0; top: 0; display: none; border-radius: 0; }
-	.gen .strip-spark { display: block; }
+	.strip-progress { position: absolute; inset-inline: 0; top: 0; height: 2px; background: var(--fill); }
+	.strip-progress > i { display: block; height: 100%; background: var(--accent); transition: width .25s linear; }
 	/* A narrow window (200% zoom): the numbers that the activity screen also shows give way first. */
 	.engine-strip { overflow: hidden; }
 	[data-strip='state'] { min-width: 0; flex-shrink: 1; }

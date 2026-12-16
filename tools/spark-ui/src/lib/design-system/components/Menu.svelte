@@ -2,6 +2,7 @@
 	import { DropdownMenu } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import { useUiScope } from '$lib/state/ui-scope';
+	import { floatingPadding } from '../frame';
 	import MenuSurface from './MenuSurface.svelte';
 
 	// An action menu that opens from a button. Arrow keys, Home, End and Escape work inside it.
@@ -23,7 +24,7 @@
 		{#snippet child({ props })}{@render trigger({ props })}{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Portal to={scope.portal}>
-		<DropdownMenu.Content align="start" sideOffset={4} collisionPadding={8} aria-label={label}>
+		<DropdownMenu.Content align="start" sideOffset={4} collisionPadding={floatingPadding} aria-label={label}>
 			<!-- The menu part mounts this only while the menu is open (and while it closes). -->
 			{#snippet child({ wrapperProps, props })}
 				<div {...wrapperProps}><MenuSurface {props}>{@render children()}</MenuSurface></div>

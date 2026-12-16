@@ -2,6 +2,7 @@
 	import { Popover } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import { useUiScope } from '$lib/state/ui-scope';
+	import { floatingPadding } from '../frame';
 
 	// A picker panel that opens from a button: option rows with an explanation, actions and a footer.
 	interface Props {
@@ -28,7 +29,7 @@
 		{#snippet child({ props })}{@render trigger({ props })}{/snippet}
 	</Popover.Trigger>
 	<Popover.Portal to={scope.portal}>
-		<Popover.Content align="end" sideOffset={6} collisionPadding={8} aria-label={label}>
+		<Popover.Content align="end" sideOffset={6} collisionPadding={floatingPadding} aria-label={label}>
 			<!-- The popover part mounts this only while the panel is open (and while it closes). -->
 			{#snippet child({ wrapperProps, props })}
 				<div {...wrapperProps}>
@@ -44,7 +45,8 @@
 </Popover.Root>
 
 <style>
-	.menu { width: 360px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; animation: fade var(--m-menu) var(--ease); }
+	/* Above the page, sheets and dialogs. The menu part gives this layer to its wrapper too. */
+	.menu { position: relative; z-index: 90; width: 360px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; animation: fade var(--m-menu) var(--ease); }
 	.menu:focus { outline: none; }
 	.menu-sep { height: 1px; background: var(--border); margin: 6px 4px; }
 	.menu-foot { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 2px; }

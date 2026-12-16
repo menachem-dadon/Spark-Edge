@@ -152,7 +152,7 @@ export const heModels = {
 	'downloads.retry': 'ניסיון חוזר',
 	'downloads.today': 'היום {time}',
 
-	'page.crumbs': 'מיקום',
+	'page.back': 'חזרה למודלים',
 	'page.reload': 'טעינה מחדש',
 	'page.newChat': 'שיחה חדשה',
 	'page.copyPath': 'העתקת הנתיב',

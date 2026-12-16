@@ -146,7 +146,7 @@
 </Dialog.Root>
 
 <style>
-	.overlay { position: fixed; inset: 0; z-index: 80; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: 11vh; animation: fade var(--m-dialog) var(--ease); }
+	.overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 80; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: max(12px, calc(11vh - var(--title-h))); animation: fade var(--m-dialog) var(--ease); }
 	.palette { width: 620px; max-width: calc(100vw - 48px); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow); overflow: hidden; }
 	.pal-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
 	.pal-input :global(svg.i) { color: var(--text-2); }
@@ -156,7 +156,8 @@
 	/* A short window (200% zoom): the list takes what is left between the field and the keys line, so the whole palette fits. */
 	@media (max-height: 560px) {
 		.overlay { padding-top: 4vh; }
-		.palette { display: flex; flex-direction: column; max-height: 92vh; }
+		/* The overlay starts under the title bar: the palette takes the room left in it. */
+		.palette { display: flex; flex-direction: column; max-height: calc(100% - 8px); }
 		.pal-list { flex: 1 1 auto; min-height: 0; max-height: none; }
 	}
 	.pal-list:focus-visible { outline-offset: -2px; border-radius: 0; }

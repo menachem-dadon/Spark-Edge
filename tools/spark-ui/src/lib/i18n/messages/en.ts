@@ -111,7 +111,7 @@ export const en: Messages = {
 	'gallery.groupReading': 'Reading',
 	'gallery.rowTextSizeDesc': 'Changes only the message text, not the menus.',
 	'gallery.rowWidthDesc': 'How wide the message column is on a wide screen.',
-	'gallery.rowMotionDesc': 'Turns off animations, including the spark line. Turns on by itself when Windows asks for less motion.',
+	'gallery.rowMotionDesc': 'Turns off animations. Turns on by itself when Windows asks for less motion.',
 	'gallery.groupModelNames': 'Model names',
 	'gallery.rowTabs': 'Tabs for open conversations',
 	'gallery.rowTabsDesc': 'Every conversation you open stays as a tab above the conversation, like in a browser, and you switch between them with a click.',
@@ -125,6 +125,12 @@ export const en: Messages = {
 	'gallery.sheetTitle': 'Connect Claude Code',
 	'gallery.sheetModel': 'The model the agent uses',
 	'gallery.sheetModelHint': 'An agent works best with a model that has tools and a long context.',
+
+	'gallery.page': 'Screen frame',
+	'gallery.pageDesc': 'The title and the buttons stay in place, and only the content scrolls. An inner page has a back arrow at the start of its title, and Alt with the arrow the same way goes back.',
+	'gallery.pageTitle': 'Qwen3 30B A3B',
+	'gallery.pageBack': 'Back to the gallery',
+	'gallery.pageRow': 'Setting {n}',
 
 	'gallery.menus': 'Menus',
 	'gallery.menusDesc': 'An action menu opens from a button, a right click or Shift+F10. A picker shows options with an explanation.',

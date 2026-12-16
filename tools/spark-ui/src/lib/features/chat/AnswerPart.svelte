@@ -41,7 +41,6 @@
 	}
 </script>
 
-{#if writing && !message.content && !message.reasoning && !message.tool_calls?.length}<span class="spark-line" aria-hidden="true"></span>{/if}
 {#if message.reasoning}
 	<div class="think-row">
 		<button class="think" aria-expanded={showThink} aria-controls="{uid}-think" onclick={() => (thinkOpen = !showThink)}>
@@ -76,7 +75,6 @@
 {/each}
 
 <style>
-	.spark-line { display: block; margin: 2px 0 12px; }
 	.think-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 	.think { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding-inline: 10px 8px; border-radius: 999px; background: var(--layer); border: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
 	.think:hover { color: var(--text); }

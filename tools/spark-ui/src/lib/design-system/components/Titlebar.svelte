@@ -56,7 +56,9 @@
 </header>
 
 <style>
-	.titlebar { height: var(--title-h); background: var(--mica); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; -webkit-app-region: drag; user-select: none; }
+	/* An open sheet or dialog turns off the clicks of the page. The title bar keeps them, so the window buttons always work
+	   (wave UI-8.2); a sheet stays open when the title bar is clicked. */
+	.titlebar { height: var(--title-h); background: var(--mica); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; -webkit-app-region: drag; user-select: none; pointer-events: auto; }
 	.tb-start { display: flex; align-items: center; gap: 10px; padding-inline-start: 18px; min-width: 0; }
 	.tb-center { -webkit-app-region: no-drag; }
 	.logo-mark { width: 22px; height: 22px; border-radius: 7px; background: var(--logo-bg); display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--logo-ring); flex: none; }

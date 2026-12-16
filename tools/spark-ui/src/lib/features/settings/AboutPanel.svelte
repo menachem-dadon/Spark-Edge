@@ -47,7 +47,9 @@
 </script>
 
 <div class="spanel-inner" data-panel="about">
-	<h2>{i18n.t('settings.about')}</h2>
+	<header class="spanel-head">
+		<h2>{i18n.t('settings.about')}</h2>
+	</header>
 	<div class="card about-hero">
 		<span class="logo-lg"><Hive rings={2} size={7.2} gap={1.3} lit="ambient" width={64} height={58} /></span>
 		<div>

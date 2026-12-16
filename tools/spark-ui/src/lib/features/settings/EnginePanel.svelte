@@ -182,8 +182,10 @@
 </script>
 
 <div class="spanel-inner" data-panel="engine">
-	<h2>{i18n.t('settings.engine')}</h2>
-	<div class="page-sub">{i18n.t('engine.sub')}</div>
+	<header class="spanel-head">
+		<h2>{i18n.t('settings.engine')}</h2>
+		<div class="page-sub">{i18n.t('engine.sub')}</div>
+	</header>
 
 	<div class="card hw" data-hardware>
 		<h3>{i18n.t('engine.hardware')}<span class="end"><Button size="sm" icon="gauge" disabled={measuring || !hardware} onclick={() => void measure()}>{measuring ? i18n.t('engine.measuring') : i18n.t('engine.measure')}</Button></span></h3>

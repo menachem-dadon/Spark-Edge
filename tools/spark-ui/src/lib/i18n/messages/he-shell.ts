@@ -111,7 +111,6 @@ export const heShell = {
 	'strip.drive': '{value} מהכונן',
 	'strip.memory': 'זיכרון {used} מתוך {total}',
 	'strip.more': { one: 'ועוד מודל אחד טעון', other: 'ועוד {count} מודלים טעונים' },
-	'strip.activity': 'פעילות',
 
 	'connection.connecting': 'מתחבר ל-Spark Edge',
 	'connection.reconnecting': 'החיבור ל-Spark Edge נותק. מתחבר מחדש.',
@@ -129,5 +128,18 @@ export const heShell = {
 	'errors.busy': 'Spark Edge עסוק כרגע. נסו שוב בעוד רגע.',
 	'errors.failed': 'הפעולה לא הצליחה.',
 	'errors.offline': 'אין חיבור ל-Spark Edge.',
-	'errors.details': 'פרטים'
+	'errors.details': 'פרטים',
+
+	'ctx.fieldMenu': 'עריכת הטקסט',
+	'ctx.textMenu': 'הטקסט המסומן',
+	'ctx.linkMenu': 'הקישור',
+	'ctx.cut': 'גזירה',
+	'ctx.copy': 'העתקה',
+	'ctx.paste': 'הדבקה',
+	'ctx.selectAll': 'בחירת הכול',
+	'ctx.openLink': 'פתיחת הקישור',
+	'ctx.copyLink': 'העתקת הקישור',
+	'ctx.linkCopied': 'הקישור הועתק.',
+	'ctx.pasteFailed': 'ההדבקה לא הצליחה. אפשר להדביק עם Ctrl+V.',
+	'ctx.copyFailed': 'ההעתקה לא הצליחה. אפשר להעתיק עם Ctrl+C.'
 } as const;

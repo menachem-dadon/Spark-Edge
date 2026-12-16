@@ -2,6 +2,7 @@
 	import { Dialog } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
+	import { keepOnTitlebar } from '../frame';
 	import IconButton from './IconButton.svelte';
 
 	interface Props {
@@ -30,7 +31,7 @@
 
 <Dialog.Root bind:open {onOpenChange}>
 	<Dialog.Portal to={scope.portal}>
-		<Dialog.Content onOpenAutoFocus={focusFirstField}>
+		<Dialog.Content onOpenAutoFocus={focusFirstField} onInteractOutside={keepOnTitlebar}>
 			{#snippet child({ props })}
 				<div class="sheet-overlay" dir={scope.dir} lang={scope.locale}>
 					<div {...props} class="sheet">
@@ -51,7 +52,8 @@
 </Dialog.Root>
 
 <style>
-	.sheet-overlay { position: fixed; inset: 0; z-index: 75; background: var(--overlay); display: flex; justify-content: flex-end; animation: fade var(--m-dialog) var(--ease); }
+	/* Under the title bar: the window buttons stay in sight and work. */
+	.sheet-overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 75; background: var(--overlay); display: flex; justify-content: flex-end; animation: fade var(--m-dialog) var(--ease); }
 	.sheet { width: 540px; max-width: calc(100vw - 80px); height: 100%; background: var(--surface); color: var(--text); box-shadow: var(--shadow); display: flex; flex-direction: column; animation: sheet-in var(--m-panel) var(--ease); }
 	.sheet:dir(rtl) { animation-name: sheet-in-rtl; }
 	@keyframes sheet-in { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }

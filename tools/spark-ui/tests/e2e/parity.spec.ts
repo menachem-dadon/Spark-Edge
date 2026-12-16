@@ -243,7 +243,6 @@ const frameCases: FrameCase[] = [
 	{ name: 'engine strip', theirs: '#strip', ours: '.engine-strip', props: ['height', 'display', 'align-items', 'padding-inline-start', 'padding-inline-end', 'font-size', 'color'] },
 	{ name: 'engine strip item', theirs: '#strip .es-item + .es-item', ours: '.engine-strip .es-item + .es-item', props: ['height', 'padding-inline-start', 'padding-inline-end', 'column-gap', 'border-inline-start-width', 'border-inline-start-color', 'white-space'] },
 	{ name: 'engine strip value', theirs: '#strip .es-item b', ours: '.engine-strip .es-item b', props: ['color', 'font-weight'] },
-	{ name: 'engine strip link', theirs: '#strip .es-link', ours: '.engine-strip .es-link', props: ['height', 'padding-inline-start', 'border-top-left-radius', 'color', 'font-size', 'column-gap'] },
 	{ name: 'live dot', theirs: '#stripDot', ours: '.engine-strip .live-dot', props: ['width', 'height', 'border-top-left-radius', 'background-color', 'box-shadow'] }
 ];
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Page from '$lib/design-system/components/Page.svelte';
 	import { useModelActions } from './actions.svelte';
 	import AddModelSheet from './AddModelSheet.svelte';
 	import DiscoverPanel from './DiscoverPanel.svelte';
@@ -17,19 +18,17 @@
 </script>
 
 <!-- The models area: the library, discover and downloads, as tabs of one page. -->
-<section class="page">
-	<div class="page-inner">
-		<ModelsHead {tab} onAdd={() => (adding = true)} />
-		<div id="models-panel" role="tabpanel" aria-labelledby="models-tab-{tab}">
-			{#if tab === 'library'}
-				<LibraryPanel {actions} onAdd={() => (adding = true)} />
-			{:else if tab === 'discover'}
-				<DiscoverPanel {actions} />
-			{:else}
-				<DownloadsPanel {actions} />
-			{/if}
-		</div>
+<Page section scrollKey={tab}>
+	{#snippet head()}<ModelsHead {tab} onAdd={() => (adding = true)} />{/snippet}
+	<div id="models-panel" role="tabpanel" aria-labelledby="models-tab-{tab}">
+		{#if tab === 'library'}
+			<LibraryPanel {actions} onAdd={() => (adding = true)} />
+		{:else if tab === 'discover'}
+			<DiscoverPanel {actions} />
+		{:else}
+			<DownloadsPanel {actions} />
+		{/if}
 	</div>
-</section>
+</Page>
 
 <AddModelSheet bind:open={adding} {actions} />

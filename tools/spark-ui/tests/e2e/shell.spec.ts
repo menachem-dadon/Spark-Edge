@@ -257,7 +257,9 @@ test.describe('engine strip', () => {
 		await expect(strip(page).locator('[data-strip="speed"]')).toHaveText('3.1 טוקנים/שנ׳');
 		await expect(strip(page).locator('[data-strip="drive"]')).toHaveText('182MB/s מהכונן');
 		await expect(strip(page).locator('[data-strip="memory"]')).toHaveText('זיכרון 11.2 מתוך 16GB');
-		await expect(strip(page).locator('.strip-spark')).toBeHidden();
+		await expect(strip(page).getByRole('progressbar')).toHaveCount(0);
+		// No link to Activity in the strip: the rail has one (wave UI-8.2, note 58).
+		await expect(strip(page).getByRole('link', { name: 'פעילות' })).toHaveCount(0);
 	});
 
 	test('the basic level hides the drive and memory numbers', async ({ page }) => {
@@ -267,22 +269,31 @@ test.describe('engine strip', () => {
 		await expect(strip(page).getByRole('link', { name: 'פעילות' })).toHaveCount(0);
 	});
 
-	test('the spark line runs while the model writes, faster when it writes faster', async ({ page }) => {
+	test('while the model writes, nothing runs across the strip: the state and the speed say it (wave UI-8.2)', async ({ page }) => {
 		await openApp(page, 'chat', { live: loadedMoe() });
 		await pushLive(page, { metrics: loadedMoe({ generating: true, tokensPerSecond: 3 }).metrics });
 		await expect(strip(page)).toHaveAttribute('data-state', 'generating');
-		await expect(strip(page).locator('.strip-spark')).toBeVisible();
-		await expect(strip(page)).toHaveCSS('--spark-dur', '1.50s');
-		await pushLive(page, { metrics: loadedMoe({ generating: true, tokensPerSecond: 30 }).metrics });
-		await expect(strip(page)).toHaveCSS('--spark-dur', '0.60s');
 		await expect(strip(page).locator('[data-strip="state"]')).toContainText('מייצר');
+		await expect(strip(page).locator('[data-strip="speed"]')).toHaveText('3 טוקנים/שנ׳');
+		await expect(strip(page).getByRole('progressbar')).toHaveCount(0);
+		await expect(page.locator('.spark-line')).toHaveCount(0);
 	});
 
-	test('shows the load progress', async ({ page }) => {
+	test('shows the load progress as a thin bar of one color, with the percent (wave UI-8.2)', async ({ page }) => {
 		await openApp(page, 'chat');
 		await pushLive(page, { models: { data: [{ id: 'gemma-3-12b', status: { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0.42 } } }], stale: false } });
 		await expect(strip(page)).toHaveAttribute('data-state', 'loading');
 		await expect(strip(page).locator('[data-strip="state"]')).toHaveText(/Gemma 3 12B\s*נטען 42%/);
+		const bar = strip(page).getByRole('progressbar');
+		await expect(bar).toHaveAttribute('aria-valuenow', '42');
+		const fill = bar.locator('i');
+		await expect.poll(async () => fill.evaluate((element) => Math.round((element.getBoundingClientRect().width / element.parentElement!.getBoundingClientRect().width) * 100))).toBe(42);
+		// One color, not a gradient, and no animation that runs.
+		await expect(fill).toHaveCSS('background-image', 'none');
+		await expect(fill).toHaveCSS('animation-name', 'none');
+		expect(await bar.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThanOrEqual(3);
+		await pushLive(page, { models: { data: [{ id: 'gemma-3-12b', status: { value: 'loaded' } }], stale: false } });
+		await expect(strip(page).getByRole('progressbar')).toHaveCount(0);
 	});
 
 	test('a stopped model server can be started from the strip', async ({ page }) => {

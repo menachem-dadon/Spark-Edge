@@ -153,8 +153,10 @@
 </script>
 
 <div class="spanel-inner" data-panel="privacy">
-	<h2>{i18n.t('settings.privacy')}</h2>
-	<div class="page-sub">{i18n.t('data.sub')}</div>
+	<header class="spanel-head">
+		<h2>{i18n.t('settings.privacy')}</h2>
+		<div class="page-sub">{i18n.t('data.sub')}</div>
+	</header>
 	<div class="callout ok local"><Icon name="lock" /><div><b>{i18n.t('data.localTitle')}</b>{' '}{i18n.t('data.local')}</div></div>
 
 	<SettingGroup title={i18n.t('data.conversations')}>

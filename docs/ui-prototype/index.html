@@ -11,9 +11,13 @@
   Not production code: the production UI is built in tools/spark-ui from wave UI-1.
 -->
 <style>
+/* Heebo (wave UI-8.2), SIL Open Font License 1.1 (fonts/OFL.txt). The same files and ranges as the UI (base.css). */
+@font-face { font-family: 'Heebo'; font-style: normal; font-weight: 100 900; font-display: block; src: url('fonts/heebo-hebrew-wght-normal.woff2') format('woff2'); unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: 'Heebo'; font-style: normal; font-weight: 100 900; font-display: block; src: url('fonts/heebo-latin-ext-wght-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Heebo'; font-style: normal; font-weight: 100 900; font-display: block; src: url('fonts/heebo-latin-wght-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 :root {
-  --font: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font: Heebo, "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: Heebo, "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace;
   --fs-caption: 12.5px; --fs-control: 14px; --fs-body: 15.5px; --fs-heading: 20px; --fs-title: 28px;
   --r-control: 10px; --r-card: 16px; --r-composer: 24px; --r-pane: 12px;
@@ -122,19 +126,13 @@ kbd { font: 11px/1.4 var(--font); padding: 1px 6px; border-radius: 5px; border: 
 .es-item + .es-item { border-inline-start: 1px solid var(--border); }
 .es-item svg.i { width: 14px; height: 14px; }
 .es-item b { color: var(--text); font-weight: 600; }
-.es-spacer { flex: 1; }
 .es-link { display: flex; align-items: center; gap: 4px; height: 24px; padding-inline: 8px; border-radius: 6px; color: var(--text-2); font-size: 12.5px; }
 .es-link:hover { background: var(--fill); color: var(--text); }
 .es-link svg.i { width: 14px; height: 14px; }
-/* ---------- signature: spark line, hive, tiers ---------- */
-/* The spark line: a light pulse that runs in reading direction. Its speed follows the real tokens per second. */
-.spark-line { position: relative; display: block; height: 2px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--spark-a) 16%, transparent); }
-.spark-line::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 45%; border-radius: inherit; background: linear-gradient(90deg, transparent, var(--spark-a), var(--spark-b), transparent); animation: spark-ltr var(--spark-dur, 1.5s) linear infinite; }
-[dir="rtl"] .spark-line::after { background: linear-gradient(270deg, transparent, var(--spark-a), var(--spark-b), transparent); animation-name: spark-rtl; }
-@keyframes spark-ltr { from { transform: translateX(-100%); } to { transform: translateX(223%); } }
-@keyframes spark-rtl { from { transform: translateX(100%); } to { transform: translateX(-223%); } }
-.engine-strip .strip-spark { position: absolute; inset-inline: 0; top: 0; display: none; border-radius: 0; }
-.engine-strip.gen .strip-spark { display: block; }
+/* ---------- signature: working dot, hive, tiers ---------- */
+/* No spark line runs across the screen (wave UI-8.2, note 20). A load shows a thin bar of one color, with its percent. */
+.engine-strip .strip-progress { position: absolute; inset-inline: 0; top: 0; height: 2px; background: var(--fill); }
+.engine-strip .strip-progress > i { display: block; height: 100%; background: var(--accent); transition: width .25s linear; }
 .gen-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: linear-gradient(135deg, var(--spark-a), var(--spark-b)); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .35; transform: scale(.75); } }
 
@@ -247,7 +245,7 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .conv .more { position: absolute; inset-inline-end: 3px; top: 3px; opacity: 0; background: inherit; }
 .conv:hover .more, .conv:focus-visible .more { opacity: 1; }
 .conv:hover .when, .conv:focus-visible .when { visibility: hidden; }
-.conv .spark-line { position: absolute; inset-inline: 10px; bottom: 3px; }
+.conv .run { width: 7px; height: 7px; }
 
 .chat-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
 .chat-head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding-inline: 20px 10px; border-bottom: 1px solid var(--border); }
@@ -294,7 +292,6 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .branch { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--text-2); margin-inline-start: 6px; }
 .branch .icon-btn { width: 24px; height: 24px; }
 .branch .icon-btn svg.i { width: 14px; height: 14px; }
-.streaming .spark-line { margin: 2px 0 12px; }
 .caret { display: inline-block; width: 8px; height: 1em; margin-inline-start: 2px; vertical-align: -2px; border-radius: 3px; background: linear-gradient(180deg, var(--spark-a), var(--spark-b)); animation: blink 1s steps(2, start) infinite; }
 @keyframes blink { to { visibility: hidden; } }
 
@@ -344,8 +341,20 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .stack { display: grid; gap: 14px; }
 
 /* ---------- pages ---------- */
-.page { height: 100%; overflow: auto; }
+.page { height: 100%; display: flex; flex-direction: column; }
+/* The head (title, buttons, tabs) stays in place and only the body scrolls (wave UI-8.2). Every scroll area keeps the room
+   of its scroll bar, so nothing moves when a bar comes or goes; the head keeps the same room, so it lines up. */
+.page-top { flex: none; position: relative; z-index: 1; overflow: hidden; scrollbar-gutter: stable; transition: box-shadow var(--m-fast); }
+.page[data-scrolled] > .page-top { box-shadow: 0 1px 0 var(--border); }
+.page-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 .page-inner { max-width: 1180px; margin: 0 auto; padding: 28px 32px 56px; }
+.page-top > .page-inner { padding-bottom: 4px; }
+.page-scroll > .page-inner { padding-top: 0; }
+@media (max-height: 539px) {
+  .page { display: block; overflow: auto; scrollbar-gutter: stable; }
+  .page-top, .page-scroll { overflow: visible; scrollbar-gutter: auto; }
+  .page[data-scrolled] > .page-top { box-shadow: none; }
+}
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .page-title { font: 600 var(--fs-title)/1.25 var(--font-display); margin: 0; }
 .page-sub { color: var(--text-2); margin-top: 4px; font-size: 13.5px; }
@@ -381,15 +390,22 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .mrow-actions { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
 .star-btn.on svg.i { color: var(--star); fill: var(--star); }
 
-.mhead { display: flex; gap: 18px; align-items: flex-start; margin: 4px 0 22px; }
+.mhead { display: flex; gap: 18px; align-items: flex-start; margin: 0 0 18px; }
 .mhead .grow { flex: 1; min-width: 0; }
-.crumbs { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); margin-bottom: 14px; }
-.crumbs button { color: var(--text-2); padding: 2px 4px; border-radius: 6px; }
-.crumbs button:hover { color: var(--accent); }
-.crumbs svg.i { width: 14px; height: 14px; }
+/* The back arrow of an inner page (wave UI-8.2). It points to the start of the line; Alt and that arrow key go back. */
+.back-link { width: 36px; height: 36px; border-radius: var(--r-control); display: grid; place-items: center; flex: none; color: var(--text-2); transition: background var(--m-fast), color var(--m-fast); }
+.back-link:hover { background: var(--fill); color: var(--text); }
+.back-link svg.i { width: 20px; height: 20px; }
+.mhead .back-link { margin-top: -1px; margin-inline-end: -8px; }
+/* The model page: the head stays, and the settings and the side column scroll each by itself. */
+.page-split { flex: 1; min-height: 0; }
+.page-split > .page-inner { height: 100%; padding-block: 0; }
+.mcol, .side-col { min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 4px 4px 56px; margin-inline: -4px; }
 .path-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding: 3px 4px 3px 8px; border-radius: 7px; direction: ltr; margin-top: 8px; }
 .path-chip .icon-btn { width: 22px; height: 22px; } .path-chip .icon-btn svg.i { width: 13px; height: 13px; }
 .mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+/* On the model page the two columns fill the height, and each one scrolls by itself (wave UI-8.2). */
+.page-split > .mgrid { align-items: normal; }
 .side { position: sticky; top: 0; display: grid; gap: 16px; }
 .legend { display: grid; gap: 8px; margin-top: 14px; font-size: 13px; }
 .legend > div { display: flex; align-items: center; gap: 8px; }
@@ -452,8 +468,11 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .snav-item[aria-current="page"] { background: var(--fill); font-weight: 600; }
 .snav-item[aria-current="page"] svg.i { color: var(--accent); }
 .snav-item[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: 0; top: 50%; width: 3px; height: 16px; translate: 0 -50%; border-radius: 3px; background: var(--accent); }
-.spanel { overflow: auto; }
-.spanel-inner { max-width: 1000px; padding: 28px 32px 56px; }
+.spanel { overflow: auto; scrollbar-gutter: stable; }
+.snav { scrollbar-gutter: stable; }
+.spanel-inner { max-width: 1000px; padding: 0 32px 56px; }
+/* The head of a topic stays at the top while its settings scroll (wave UI-8.2). */
+.spanel-head { position: sticky; top: 0; z-index: 2; margin-inline: -32px; padding-block: 28px 4px; padding-inline: 32px; background: var(--layer); }
 .spanel h2 { font: 600 var(--fs-heading)/1.3 var(--font-display); margin: 0 0 4px; }
 .about-hero { display: flex; align-items: center; gap: 20px; padding: 24px; }
 .about-hero .logo-lg { width: 84px; height: 84px; border-radius: 22px; background: #0B1020; display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(103, 232, 249, .35); }
@@ -469,7 +488,7 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .new-chat h2 { font: 600 24px/1.3 var(--font-display); margin: 18px 0 6px; }
 
 /* ---------- command palette ---------- */
-.overlay { position: fixed; inset: 0; z-index: 80; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: 11vh; animation: fade var(--m-dialog) var(--ease); }
+.overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 80; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: max(12px, calc(11vh - var(--title-h))); animation: fade var(--m-dialog) var(--ease); }
 .palette { width: 620px; max-width: calc(100vw - 48px); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow); overflow: hidden; }
 .pal-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
 .pal-input svg.i { color: var(--text-2); }
@@ -583,7 +602,7 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .inline-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
 /* ---------- sheet (side panel dialog) ---------- */
-.sheet-overlay { position: fixed; inset: 0; z-index: 75; background: var(--overlay); display: flex; justify-content: flex-end; animation: fade var(--m-dialog) var(--ease); }
+.sheet-overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 75; background: var(--overlay); display: flex; justify-content: flex-end; animation: fade var(--m-dialog) var(--ease); }
 .sheet { width: 540px; max-width: calc(100vw - 80px); height: 100%; background: var(--surface); box-shadow: var(--shadow); display: flex; flex-direction: column; animation: sheet-in var(--m-panel) var(--ease); }
 @keyframes sheet-in { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }
 [dir="rtl"] .sheet { animation-name: sheet-in-rtl; }
@@ -606,7 +625,7 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 
 /* ---------- popover menu ---------- */
 .menu-anchor { position: relative; }
-.menu { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 30; width: 360px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; animation: fade var(--m-menu) var(--ease); }
+.menu { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 90; width: 360px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; animation: fade var(--m-menu) var(--ease); }
 .menu-item { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: start; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--fill-hover); }
 .menu-item[aria-pressed="true"] { background: var(--accent-soft); }
@@ -715,11 +734,12 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .ll.err { background: color-mix(in srgb, var(--danger-soft) 60%, transparent); }
 
 /* ---------- onboarding ---------- */
-.onboard { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; background: var(--wall); animation: fade var(--m-dialog) var(--ease); }
-.ob-card { width: 820px; max-width: calc(100vw - 48px); min-height: 540px; background: var(--surface); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+.onboard { position: fixed; inset: var(--title-h) 0 0; z-index: 85; display: grid; place-items: center; background: var(--wall); animation: fade var(--m-dialog) var(--ease); }
+/* One height for every step, so the steps bar stays in one place; a long step scrolls inside (wave UI-8.2). */
+.ob-card { width: 820px; max-width: calc(100vw - 48px); height: 560px; max-height: calc(100% - 32px); background: var(--surface); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
 .ob-top { display: flex; align-items: center; gap: 14px; padding: 16px 20px; }
 .ob-top .wsteps { flex: 1; }
-.ob-body { flex: 1; padding: 8px 48px 24px; display: grid; align-content: center; }
+.ob-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 8px 48px 24px; display: grid; align-content: center; }
 .ob-body h2 { font: 600 28px/1.3 var(--font-display); margin: 0 0 8px; }
 .ob-body > div > p.lead { color: var(--text-2); font-size: 15px; line-height: 1.7; margin: 0 0 20px; max-width: 560px; }
 .ob-foot { display: flex; align-items: center; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
@@ -771,7 +791,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 .sres-empty { padding: 28px 12px; text-align: center; color: var(--text-2); font-size: 13px; line-height: 1.6; }
 
 /* context menu */
-.ctx { position: fixed; z-index: 80; width: 240px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; animation: fade var(--m-menu) var(--ease); }
+.ctx { position: fixed; z-index: 90; width: 240px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; animation: fade var(--m-menu) var(--ease); }
 .ctx [role="menuitem"] { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding-inline: 10px; border-radius: 8px; font-size: 13.5px; text-align: start; color: var(--text); }
 .ctx [role="menuitem"]:hover, .ctx [role="menuitem"]:focus-visible { background: var(--fill); }
 .ctx [role="menuitem"]:focus-visible { outline-offset: -2px; }
@@ -940,6 +960,9 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
   .art-panel { grid-column: 3; }
   .proj-grid { grid-template-columns: minmax(0, 1fr); }
   .mgrid { grid-template-columns: minmax(0, 1fr); }
+  .page-split { overflow: auto; scrollbar-gutter: stable; }
+  .page-split > .page-inner { height: auto; padding-bottom: 40px; }
+  .mcol, .side-col { overflow: visible; scrollbar-gutter: auto; padding-bottom: 0; }
   .side { position: static; }
   .charts, .experts { grid-template-columns: minmax(0, 1fr); }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1026,6 +1049,10 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
   <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6M9 11h4"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
   <symbol id="i-diagram" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v4a2 2 0 0 0 2 2H14"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M5 12h14M5 12l6 6M5 12l6-6"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6L19 19M8.6 15.4L19 5"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="2"/></symbol>
+  <symbol id="i-select" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1"/><path d="M4 4v.01M8 4v.01M12 4v.01M16 4v.01M20 4v.01M20 8v.01M20 12v.01M20 16v.01M20 20v.01M16 20v.01M12 20v.01M8 20v.01M4 20v.01M4 16v.01M4 12v.01M4 8v.01"/></symbol>
 </svg>
 
 <div class="app" id="app">
@@ -1079,7 +1106,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="conv-group">מוצמדות</div>
             <button class="conv" data-conv="agents" data-pinned="1"><svg class="i pin"><use href="#i-pin"/></svg><span class="t">הגדרות Spark Edge לסוכנים</span></button>
             <div class="conv-group">היום</div>
-            <button class="conv" aria-current="true" id="convActive" data-conv="mem"><span class="t">תכנון זיכרון ל-Qwen4</span><span class="when">עכשיו</span><span class="spark-line" id="convSpark"></span></button>
+            <button class="conv" aria-current="true" id="convActive" data-conv="mem"><span class="t">תכנון זיכרון ל-Qwen4</span><span class="when">עכשיו</span><span class="gen-dot run" id="convSpark" aria-hidden="true"></span></button>
             <button class="conv" data-conv="pdf"><span class="t">סיכום מסמך PDF על שבבים</span><span class="when">11:20</span></button>
             <button class="conv" data-conv="art"><span class="t">דף נחיתה ותרשים ל-Spark Edge</span><span class="when">10:40</span></button>
             <button class="conv" data-conv="py"><span class="t">תיקון פונקציה ב-Python</span><span class="when">09:05</span></button>
@@ -1162,7 +1189,6 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               </div>
 
               <div class="msg-ai streaming" id="streamMsg">
-                <span class="spark-line" id="streamSpark"></span>
                 <p id="streamText"></p>
               </div>
             </div>
@@ -1291,7 +1317,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 
     <!-- ================= MODELS ================= -->
     <section class="screen page" id="screen-models" data-title="מודלים" hidden>
-      <div class="page-inner">
+      <div class="page-top"><div class="page-inner">
         <div class="page-head">
           <div><h1 class="page-title">מודלים</h1><div class="page-sub">6 מודלים · 117GB בכונן · מודל עזר לכותרות: <bdi>Qwen3.5-2B</bdi></div></div>
           <div class="head-actions">
@@ -1306,6 +1332,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <button role="tab" aria-selected="false" data-tab="downloads">הורדות<span class="count">1</span></button>
           </div>
         </div>
+      </div></div>
+      <div class="page-scroll"><div class="page-inner">
 
         <div role="tabpanel" data-tabpanel="library">
           <div class="toolbar">
@@ -1418,14 +1446,14 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             </div>
           </div>
         </div>
-      </div>
+      </div></div>
     </section>
 
     <!-- ================= MODEL PAGE ================= -->
     <section class="screen page" id="screen-model" data-title="מודלים · Qwen4-35B-A3B" hidden>
-      <div class="page-inner">
-        <nav class="crumbs" aria-label="מיקום"><button data-go="models">מודלים</button><svg class="i flip-rtl"><use href="#i-next"/></svg><bdi>Qwen4-35B-A3B</bdi></nav>
+      <div class="page-top"><div class="page-inner">
         <div class="mhead">
+          <button class="back-link" data-go="models" data-back aria-label="חזרה למודלים" title="חזרה למודלים"><svg class="i flip-rtl"><use href="#i-back"/></svg></button>
           <span class="hex-tile lg live">Q</span>
           <div class="grow">
             <h1 class="page-title" style="display:flex;align-items:center;gap:10px"><bdi>Qwen4-35B-A3B</bdi><button class="icon-btn star-btn on" aria-label="מועדף" aria-pressed="true"><svg class="i"><use href="#i-star"/></svg></button></h1>
@@ -1437,9 +1465,9 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <button class="btn btn-primary" data-go="chat"><svg class="i"><use href="#i-chat"/></svg>שיחה חדשה</button>
           </div>
         </div>
-
-        <div class="mgrid">
-          <div>
+      </div></div>
+      <div class="page-split"><div class="page-inner mgrid">
+          <div class="mcol">
             <div class="banner" id="dirtyBanner" data-dirty-banner hidden><svg class="i"><use href="#i-info"/></svg><span class="grow">השינויים נשמרו. הם ייכנסו לתוקף בטעינה הבאה של המודל.</span><button class="btn btn-sm btn-ghost" data-action="discard">ביטול השינויים</button><button class="btn btn-sm btn-primary" data-action="reload">לטעון מחדש עכשיו</button></div>
 
             <div class="sgroup-title">הקשר וזיכרון</div>
@@ -1513,8 +1541,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             </div>
             <div class="inline-actions" style="margin-top:20px"><button class="btn btn-ghost" id="modelDefaults"><svg class="i"><use href="#i-undo"/></svg>חזרה לברירות המחדל</button></div>
           </div>
-
-          <div class="side">
+          <div class="side-col"><div class="side">
             <div class="card loading" id="loadCard" hidden>
               <h3>טוען את המודל</h3>
               <svg class="hive" id="loadHive" data-rings="2" data-size="12" data-gap="2.2" width="150" height="132" aria-hidden="true"></svg>
@@ -1553,9 +1580,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="mrow-actions" style="justify-content:flex-start;margin-top:14px"><button class="btn btn-sm"><svg class="i"><use href="#i-power"/></svg>פריקה</button></div>
             </div>
 
-          </div>
-        </div>
-      </div>
+          </div></div>
+      </div></div>
     </section>
 
     <!-- ================= SETTINGS ================= -->
@@ -1564,8 +1590,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
         <nav class="snav" aria-label="נושאי הגדרות">
           <h1 class="page-title">הגדרות</h1>
           <label class="search"><svg class="i"><use href="#i-search"/></svg><input class="field" placeholder="חיפוש הגדרה" aria-label="חיפוש הגדרה"></label>
-          <button class="snav-item" data-spanel="general"><svg class="i"><use href="#i-settings"/></svg>כללי</button>
-          <button class="snav-item" data-spanel="appearance" aria-current="page"><svg class="i"><use href="#i-palette"/></svg>מראה</button>
+          <button class="snav-item" data-spanel="general" aria-current="page"><svg class="i"><use href="#i-settings"/></svg>כללי</button>
+          <button class="snav-item" data-spanel="appearance"><svg class="i"><use href="#i-palette"/></svg>מראה</button>
           <button class="snav-item" data-spanel="chat"><svg class="i"><use href="#i-chat"/></svg>צ'אט</button>
           <button class="snav-item" data-spanel="voice"><svg class="i"><use href="#i-mic"/></svg>קול</button>
           <button class="snav-item" data-spanel="storage"><svg class="i"><use href="#i-folder"/></svg>מודלים ואחסון</button>
@@ -1576,9 +1602,9 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
         </nav>
 
         <div class="spanel" role="region" aria-label="תוכן ההגדרות">
-          <div class="spanel-inner" data-panel="appearance">
-            <h2>מראה</h2>
-            <div class="page-sub">איך Spark Edge נראה. השינויים חלים מיד.</div>
+          <div class="spanel-inner" data-panel="appearance" hidden>
+            <header class="spanel-head"><h2>מראה</h2>
+            <div class="page-sub">איך Spark Edge נראה. השינויים חלים מיד.</div></header>
             <div class="sgroup-title">ערכת נושא</div>
             <div class="sgroup">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-sun"/></svg></span><div><div class="srow-title">בהיר או כהה</div><div class="srow-desc">"לפי Windows" עובר אוטומטית יחד עם המחשב.</div></div><div class="srow-ctrl"><div class="seg" id="themeSeg"><button data-theme-set="light" aria-pressed="false"><svg class="i"><use href="#i-sun"/></svg>בהיר</button><button data-theme-set="dark" aria-pressed="false"><svg class="i"><use href="#i-moon"/></svg>כהה</button><button data-theme-set="system" aria-pressed="true">לפי Windows</button></div></div></div>
@@ -1605,9 +1631,9 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             </div>
           </div>
 
-          <div class="spanel-inner" data-panel="general" hidden>
-            <h2>כללי</h2>
-            <div class="page-sub">שפה, רמת פירוט ואיך Spark Edge מתנהג במחשב.</div>
+          <div class="spanel-inner" data-panel="general">
+            <header class="spanel-head"><h2>כללי</h2>
+            <div class="page-sub">שפה, רמת פירוט ואיך Spark Edge מתנהג במחשב.</div></header>
             <div class="sgroup-title">ממשק</div>
             <div class="sgroup">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-lang"/></svg></span><div><div class="srow-title">שפה</div><div class="srow-desc">שפת הממשק. השיחות עצמן בכל שפה.</div></div><div class="srow-ctrl"><select class="field" aria-label="שפה"><option>עברית</option><option>English</option></select></div></div>
@@ -1624,7 +1650,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           </div>
 
           <div class="spanel-inner" data-panel="about" hidden>
-            <h2>אודות</h2>
+            <header class="spanel-head"><h2>אודות</h2></header>
             <div class="card about-hero" style="margin-top:16px">
               <span class="logo-lg"><svg class="hive" data-rings="2" data-size="7.2" data-gap="1.3" data-lit="ambient" width="64" height="58"></svg></span>
               <div><div style="font:600 24px var(--font-display)"><span class="spark-text">Spark Edge</span></div><div class="muted">כל מודל, על כל מחשב. מקומי, פרטי, ושקוף.</div>
@@ -1634,8 +1660,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           </div>
 
           <div class="spanel-inner" data-panel="chat" hidden>
-            <h2>צ'אט</h2>
-            <div class="page-sub">ברירות המחדל לכל שיחה חדשה. בכל שיחה אפשר לשנות אותן בלוח "הגדרות השיחה".</div>
+            <header class="spanel-head"><h2>צ'אט</h2>
+            <div class="page-sub">ברירות המחדל לכל שיחה חדשה. בכל שיחה אפשר לשנות אותן בלוח "הגדרות השיחה".</div></header>
             <div class="sgroup-title">שיחה חדשה</div>
             <div class="sgroup">
               <div class="srow stack-row"><span class="srow-icon"><svg class="i"><use href="#i-edit"/></svg></span><div><div class="srow-title">הנחיית מערכת</div><div class="srow-desc">הוראות קבועות שהמודל מקבל בתחילת כל שיחה, למשל באיזו שפה ובאיזה סגנון לענות.</div></div><div class="srow-ctrl"><textarea class="field" aria-label="הנחיית מערכת כברירת מחדל">עונים בעברית, בקצרה ובדיוק. כשיש מספרים, מסבירים מה הם אומרים.</textarea></div></div>
@@ -1699,8 +1725,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           </div>
 
           <div class="spanel-inner" data-panel="voice" hidden>
-            <h2>קול</h2>
-            <div class="page-sub">מדברים במקום להקליד. ההקלטה והתמלול נעשים במחשב שלך, בלי לשלוח קול החוצה.</div>
+            <header class="spanel-head"><h2>קול</h2>
+            <div class="page-sub">מדברים במקום להקליד. ההקלטה והתמלול נעשים במחשב שלך, בלי לשלוח קול החוצה.</div></header>
             <div class="sgroup-title">הקלטה</div>
             <div class="sgroup">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-mic"/></svg></span><div><div class="srow-title">מה קורה כשמדברים</div><div class="srow-desc">אוטומטי: למודל ששומע קול (audio) נשלחת הודעה קולית, ולמודל אחר הדיבור הופך לטקסט. תמיד הכתבה: הדיבור תמיד הופך לטקסט בתיבת הכתיבה, ואפשר לתקן לפני השליחה.</div></div><div class="srow-ctrl"><div class="seg"><button aria-pressed="true">אוטומטי</button><button aria-pressed="false">תמיד הכתבה</button></div></div></div>
@@ -1723,8 +1749,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           </div>
 
           <div class="spanel-inner" data-panel="storage" hidden>
-            <h2>מודלים ואחסון</h2>
-            <div class="page-sub">איפה המודלים נמצאים, לאן הם יורדים, וכמה מקום Spark Edge תופס בכונן.</div>
+            <header class="spanel-head"><h2>מודלים ואחסון</h2>
+            <div class="page-sub">איפה המודלים נמצאים, לאן הם יורדים, וכמה מקום Spark Edge תופס בכונן.</div></header>
             <div class="card" style="margin-top:20px">
               <h3>מקום בכונן D:</h3>
               <div class="kv-rows">
@@ -1755,8 +1781,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           </div>
 
           <div class="spanel-inner" data-panel="engine" hidden>
-            <h2>מנוע וחומרה</h2>
-            <div class="page-sub">מה Spark Edge מצא במחשב, ואיזה מנוע מריץ את המודלים.</div>
+            <header class="spanel-head"><h2>מנוע וחומרה</h2>
+            <div class="page-sub">מה Spark Edge מצא במחשב, ואיזה מנוע מריץ את המודלים.</div></header>
             <div class="card" style="margin-top:20px">
               <h3>החומרה שזוהתה<span class="end" style="margin-inline-start:auto"><button class="btn btn-sm" data-toast="המדידה הושלמה: הכונן קורא 2,150MB/s, כמו קודם."><svg class="i"><use href="#i-gauge"/></svg>מדידה מחדש</button></span></h3>
               <div class="kv">
@@ -1783,8 +1809,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           </div>
 
           <div class="spanel-inner" data-panel="privacy" hidden>
-            <h2>פרטיות ונתונים</h2>
-            <div class="page-sub">השיחות שלך, הגיבויים, היומנים, ומה יוצא מהמחשב.</div>
+            <header class="spanel-head"><h2>פרטיות ונתונים</h2>
+            <div class="page-sub">השיחות שלך, הגיבויים, היומנים, ומה יוצא מהמחשב.</div></header>
             <div class="callout ok" style="margin-top:20px"><svg class="i"><use href="#i-lock"/></svg><div><b>הכול נשאר במחשב שלך.</b> Spark Edge לא שולח שיחות, קבצים או נתוני שימוש החוצה. חיבור לאינטרנט נעשה רק כשמורידים מודל, ובבדיקת עדכונים אם היא פועלת.</div></div>
             <div class="sgroup-title">שיחות</div>
             <div class="sgroup">
@@ -1811,8 +1837,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           </div>
 
           <div class="spanel-inner" data-panel="keys" hidden>
-            <h2>קיצורי מקלדת</h2>
-            <div class="page-sub">כל פעולה חשובה זמינה גם מהמקלדת. Ctrl+K פותח חיפוש של כל הפעולות.</div>
+            <header class="spanel-head"><h2>קיצורי מקלדת</h2>
+            <div class="page-sub">כל פעולה חשובה זמינה גם מהמקלדת. Ctrl+K פותח חיפוש של כל הפעולות.</div></header>
             <div class="sgroup-title">כללי</div>
             <div class="sgroup">
               <div class="krow"><span>חיפוש ופקודות</span><span class="keys"><kbd>Ctrl</kbd><kbd>K</kbd></span></div>
@@ -1841,7 +1867,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
     <!-- ================= PLACEHOLDER ================= -->
     <!-- ================= AGENTS ================= -->
     <section class="screen page" id="screen-agents" data-title="סוכנים" hidden>
-      <div class="page-inner">
+      <div class="page-top"><div class="page-inner">
         <div class="page-head">
           <div><h1 class="page-title">סוכנים</h1><div class="page-sub">חיבור כלי תכנות וסוכנים למודלים שלך. Spark Edge מכין את ההגדרות, מפעיל ובודק שהחיבור עובד.</div></div>
           <div class="head-actions"><button class="btn" data-toast="נבדק מחדש: 4 סוכנים מותקנים במחשב."><svg class="i"><use href="#i-refresh"/></svg>בדיקה מחדש</button></div>
@@ -1852,6 +1878,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <button role="tab" aria-selected="false" data-tab="saved">חיבורים שמורים<span class="count">2</span></button>
           </div>
         </div>
+      </div></div>
+      <div class="page-scroll"><div class="page-inner">
 
         <div role="tabpanel" data-tabpanel="all">
           <div class="section-title">מותקנים במחשב</div>
@@ -1915,12 +1943,12 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           </div>
           <div class="callout info" style="margin-top:12px"><svg class="i"><use href="#i-info"/></svg><div>ההגדרות של כל חיבור נשמרות אצל Spark Edge. הסרה מחזירה את ההגדרות הקודמות של הסוכן מגיבוי, וקבצי הפרויקט לא נמחקים.</div></div>
         </div>
-      </div>
+      </div></div>
     </section>
 
     <!-- ================= TOOLS ================= -->
     <section class="screen page" id="screen-tools" data-title="כלים ו-MCP" hidden>
-      <div class="page-inner">
+      <div class="page-top"><div class="page-inner">
         <div class="page-head">
           <div><h1 class="page-title">כלים ו-MCP</h1><div class="page-sub">כלים שהמודל יכול להפעיל בזמן שיחה, כמו קריאת קבצים או חיפוש. אתם קובעים מה מותר.</div></div>
           <div class="head-actions">
@@ -1935,6 +1963,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <button role="tab" aria-selected="false" data-tab="behavior">התנהגות</button>
           </div>
         </div>
+      </div></div>
+      <div class="page-scroll"><div class="page-inner">
 
         <div role="tabpanel" data-tabpanel="servers">
           <div class="callout info" style="margin:16px 0 12px"><svg class="i"><use href="#i-info"/></svg><div><b>מה זה MCP?</b> שיטה סטנדרטית לחבר למודל כלים חיצוניים (Model Context Protocol). כל שרת מוסיף כמה כלים, ולכל כלי אפשר לקבוע: לשאול אותי לפני, לאשר תמיד, או לחסום.</div></div>
@@ -2025,12 +2055,12 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-tool"/></svg></span><div><div class="srow-title">הפרמטר שמוצג בשורת הכלי</div><div class="srow-desc">בשורה המקופלת של קריאת כלי יוצג הערך של הפרמטר הזה, למשל הנתיב של קובץ. לכלי מסוים אפשר לקבוע פרמטר אחר בעריכת השרת שלו.</div></div><div class="srow-ctrl"><input class="field mono" value="path" placeholder="ללא" aria-label="הפרמטר שמוצג בשורת הכלי" style="width:140px"></div></div>
           </div>
         </div>
-      </div>
+      </div></div>
     </section>
 
     <!-- ================= SERVER ================= -->
     <section class="screen page" id="screen-server" data-title="שרת ו-API" hidden>
-      <div class="page-inner">
+      <div class="page-top"><div class="page-inner">
         <div class="page-head">
           <div><h1 class="page-title">שרת ו-API</h1><div class="page-sub">Spark Edge מגיש את המודלים שלך לתוכנות אחרות דרך API מקומי, שתואם OpenAI ו-Anthropic.</div></div>
           <div class="head-actions">
@@ -2038,6 +2068,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <button class="btn" id="srvStop"><svg class="i"><use href="#i-stop"/></svg>עצירה</button>
           </div>
         </div>
+      </div></div>
+      <div class="page-scroll"><div class="page-inner">
 
         <div class="mgrid" style="margin-top:20px">
           <div>
@@ -2130,12 +2162,12 @@ reply = client.chat.completions.create(
             </div>
           </div>
         </div>
-      </div>
+      </div></div>
     </section>
 
     <!-- ================= ACTIVITY ================= -->
     <section class="screen page" id="screen-activity" data-title="פעילות" hidden>
-      <div class="page-inner">
+      <div class="page-top"><div class="page-inner">
         <div class="page-head">
           <div><h1 class="page-title">פעילות</h1><div class="page-sub">מה המנוע עושה עכשיו, במילים ובמספרים. הנתונים מתעדכנים בזמן אמת.</div></div>
           <div class="head-actions">
@@ -2151,6 +2183,8 @@ reply = client.chat.completions.create(
           </div>
           <span class="pill pill-live"><span class="d"></span>כותב עכשיו · Claude Code</span>
         </div>
+      </div></div>
+      <div class="page-scroll"><div class="page-inner">
 
         <div role="tabpanel" data-tabpanel="engine">
           <div class="toolbar" style="margin-bottom:0"><label class="muted" for="actModel" style="font-size:12.5px">הנתונים של</label><select class="field" id="actModel" style="height:32px;min-width:240px;font-size:13px"><option>כל המודלים הטעונים</option><option>Qwen4-35B-A3B</option><option>Qwen3.5-2B (מודל עזר)</option></select></div>
@@ -2263,19 +2297,16 @@ reply = client.chat.completions.create(
           </div>
           <div class="logview" id="logView" role="log" aria-label="יומן המנוע" tabindex="0"></div>
         </div>
-      </div>
+      </div></div>
     </section>
   </main>
 
   <footer class="engine-strip" id="strip" aria-label="פס המנוע">
-    <span class="spark-line strip-spark" aria-hidden="true"></span>
     <span class="es-item"><span class="live-dot" id="stripDot"></span><b><bdi>Qwen4-35B-A3B</bdi></b><span id="stripState">טעון</span></span>
     <span class="es-item" title="זיכרון וכונן"><span class="tier mini"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></span>דרך SSD</span>
     <span class="es-item"><svg class="i"><use href="#i-bolt"/></svg><span><b id="stripSpeed">3.1</b> טוקנים/שנ׳</span></span>
     <span class="es-item" data-min="advanced"><svg class="i"><use href="#i-drive"/></svg><span><b id="stripSsd">182MB/s</b> מהכונן</span></span>
     <span class="es-item" data-min="advanced"><svg class="i"><use href="#i-cpu"/></svg><span>זיכרון <b>11.2</b> מתוך 16GB</span></span>
-    <span class="es-spacer"></span>
-    <button class="es-link" data-go="activity" data-min="advanced">פעילות<svg class="i flip-rtl"><use href="#i-next"/></svg></button>
   </footer>
 </div>
 
@@ -2683,10 +2714,21 @@ api-server/   local API experiments</pre>
   $('#scaleRange').addEventListener('input', (e) => root.style.setProperty('--chat-scale', e.target.value / 100));
   $$('#widthSeg button').forEach((b) => b.addEventListener('click', () => { $$('#widthSeg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); root.style.setProperty('--read-w', b.dataset.w); }));
 
+  /* ---------- page frame (wave UI-8.2) ---------- */
+  // The head of a screen gets a thin line under it once its body scrolls.
+  $$('.page-scroll').forEach((el) => el.addEventListener('scroll', () => el.closest('.page').toggleAttribute('data-scrolled', el.scrollTop > 0)));
+  // Alt and the arrow that points to the start of the line go back from an inner page, by key position.
+  document.addEventListener('keydown', (e) => {
+    if (!e.altKey || e.ctrlKey || e.shiftKey || e.code !== (document.documentElement.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft')) return;
+    const back = [...document.querySelectorAll('[data-back]')].find((el) => el.offsetParent !== null);
+    if (back) { e.preventDefault(); back.click(); }
+  });
+
   /* ---------- settings panels ---------- */
   $$('.snav-item').forEach((b) => b.addEventListener('click', () => {
     $$('.snav-item').forEach((x) => (x === b ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
     $$('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== b.dataset.spanel));
+    $('.spanel').scrollTop = 0;
     // a panel with nothing to tab to (the shortcut list) makes the scroll area itself reachable by keyboard
     const shown = $('[data-panel]:not([hidden])');
     const plain = shown && !shown.querySelector('button, input, select, textarea, a[href], [tabindex="0"]');
@@ -2703,7 +2745,7 @@ api-server/   local API experiments</pre>
   let timer = null, streaming = false;
   const answer1 = 'כן. רכיב הראייה של Qwen4 תופס כ-861MB, ולכן Spark Edge מקטין מעט את מטמון המומחים כדי לפנות לו מקום. בפועל הכתיבה עלולה להיות איטית בכ-10%. אם שולחים תמונות רק לפעמים, אפשר לכבות את הרכיב בעמוד המודל, תחת "ראייה", ולהדליק אותו כשצריך. תמונה גדולה כמו הצילום הזה מוקטנת אוטומטית לפי מגבלת הטוקנים, והקידוד שלה ייקח במחשב הזה בערך 30 עד 60 שניות. בזמן הזה יופיע כאן "מקודד תמונה", ולא אחוז תקוע.';
   const answer2 = 'זו תשובת הדגמה של אב-הטיפוס. בממשק האמיתי התשובה תגיע מהמודל הטעון, ותחת כל תשובה יופיע כרטיס המנוע עם המהירות, הפגיעה במטמון והקריאה מהכונן.';
-  const setSpeed = (v) => { $('#stripSpeed').textContent = v; $('#insSpeed').textContent = v; root.style.setProperty('--spark-dur', Math.min(3, Math.max(0.6, 4.5 / v)).toFixed(2) + 's'); };
+  const setSpeed = (v) => { $('#stripSpeed').textContent = v; $('#insSpeed').textContent = v; };
   function setSendMode(stop) {
     sendBtn.innerHTML = `<svg class="i"><use href="#i-${stop ? 'stop' : 'up'}"/></svg>`;
     sendBtn.setAttribute('aria-label', stop ? 'עצירה' : 'שליחה');
@@ -2725,10 +2767,7 @@ api-server/   local API experiments</pre>
     clearInterval(timer);
     streaming = true;
     setSendMode(true);
-    strip.classList.add('gen');
     $('#convSpark').hidden = false;
-    const spark = msgEl.querySelector('.spark-line');
-    if (spark) spark.hidden = false;
     textEl.textContent = '';
     let read = 0;
     status.innerHTML = `<svg class="i gs-ico"><use href="#i-file"/></svg>קורא את ההודעה <b id="gsRead">0</b> מתוך <b>${promptTokens.toLocaleString('he-IL')}</b> טוקנים<span class="mini-progress"><i id="gsBar"></i></span>`;
@@ -2763,11 +2802,9 @@ api-server/   local API experiments</pre>
     clearInterval(timer);
     streaming = false;
     setSendMode(false);
-    strip.classList.remove('gen');
     $('#convSpark').hidden = true;
     status.textContent = '';
     msgEl.querySelector('.caret')?.remove();
-    const spark = msgEl.querySelector('.spark-line'); if (spark) spark.hidden = true;
     msgEl.classList.remove('streaming');
     msgEl.querySelectorAll('.engine-card, .msg-tools').forEach((n) => n.remove());
     msgEl.append(...engineCard(stopped));
@@ -2789,7 +2826,7 @@ api-server/   local API experiments</pre>
     if (!$('#projectView').hidden) pendingProj = curProj;
     if (!$('#newChatView').hidden || !$('#projectView').hidden) startNewConversation(text);
     const u = document.createElement('div'); u.className = 'msg-user'; u.innerHTML = '<div class="bubble"></div>'; u.firstChild.textContent = text;
-    const a = document.createElement('div'); a.className = 'msg-ai streaming'; a.innerHTML = '<span class="spark-line"></span><p></p>';
+    const a = document.createElement('div'); a.className = 'msg-ai streaming'; a.innerHTML = '<p></p>';
     $('#msgsInner').append(u, a);
     input.value = ''; input.style.height = '';
     stream(a, a.querySelector('p'), answer2, 96 + text.length);
@@ -2806,7 +2843,9 @@ api-server/   local API experiments</pre>
     $('#screen-model').scrollTop = 0;
     $('#reloadBtn').disabled = true;
     $('#stateCard').hidden = true; $('#loadCard').hidden = false; $('#dirtyBanner').hidden = true;
-    $('#stripState').textContent = 'נטען 0%'; $('#stripDot').style.background = 'var(--accent)'; strip.classList.add('gen');
+    $('#stripState').textContent = 'נטען 0%'; $('#stripDot').style.background = 'var(--accent)';
+    $('#stripProgress')?.remove();
+    strip.insertAdjacentHTML('afterbegin', '<span class="strip-progress" id="stripProgress" role="progressbar" aria-label="נטען" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i style="width:0"></i></span>');
     const stages = $$('#stages li'), bounds = [0, 6, 18, 74, 92, 100];
     let v = 0;
     clearInterval(loadTimer);
@@ -2816,6 +2855,7 @@ api-server/   local API experiments</pre>
       $('#loadPct').textContent = Math.floor(v) + '%';
       $('#loadEta').textContent = v >= 100 ? 'מוכן' : 'כ-' + Math.max(1, Math.ceil((100 - v) / 100 * 13)) + ' שניות';
       $('#stripState').textContent = 'נטען ' + Math.floor(v) + '%';
+      $('#stripProgress i').style.width = Math.floor(v) + '%'; $('#stripProgress').setAttribute('aria-valuenow', Math.floor(v));
       lightHive($('#loadHive'), v / 100);
       stages.forEach((li, i) => {
         li.classList.toggle('done', v >= bounds[i + 1]);
@@ -2829,7 +2869,7 @@ api-server/   local API experiments</pre>
     clearInterval(loadTimer);
     $('#reloadBtn').disabled = false;
     $('#loadCard').hidden = true; $('#stateCard').hidden = false;
-    $('#stripState').textContent = 'טעון'; $('#stripDot').style.background = ''; strip.classList.remove('gen');
+    $('#stripState').textContent = 'טעון'; $('#stripDot').style.background = ''; $('#stripProgress')?.remove();
     if (ok) toast('המודל נטען מחדש תוך 12.7 שניות. ההגדרות החדשות פעילות.');
     else { $('#dirtyBanner').hidden = false; toast('הטעינה בוטלה. המודל הקודם נשאר טעון.'); }
   }
@@ -3053,7 +3093,6 @@ api-server/   local API experiments</pre>
     $('#msgsInner').innerHTML = savedConv;
     const sm = $('#streamMsg');
     $('#streamText').textContent = answer1; sm.classList.remove('streaming');
-    const sl = sm.querySelector('.spark-line'); if (sl) sl.hidden = true;
     sm.querySelectorAll('.engine-card, .msg-tools, .caret').forEach((n) => n.remove());
     sm.append(...engineCard(false));
     showView('msgs');
@@ -3572,7 +3611,7 @@ api-server/   local API experiments</pre>
   function dupRow(row) {
     const copy = row.cloneNode(true);
     copy.removeAttribute('id'); copy.removeAttribute('aria-current'); delete copy.dataset.pinned; copy.dataset.copy = '1';
-    ['svg.pin', '.spark-line'].forEach((s) => { const x = $(s, copy); if (x) x.remove(); });
+    ['svg.pin', '.gen-dot'].forEach((s) => { const x = $(s, copy); if (x) x.remove(); });
     $('.t', copy).textContent = 'עותק של ' + $('.t', row).textContent;
     if ($('.when', copy)) $('.when', copy).textContent = 'עכשיו';
     else $('.t', copy).insertAdjacentHTML('afterend', '<span class="when">עכשיו</span>');

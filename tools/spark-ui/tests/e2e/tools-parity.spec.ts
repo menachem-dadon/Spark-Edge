@@ -26,7 +26,8 @@ const servers = [
 ];
 
 const serverCases: FrameCase[] = [
-	{ name: 'page', theirs: `${T} > .page-inner`, ours: '.page > .page-inner', props: ['max-width', 'padding-top', 'padding-inline-start', 'padding-bottom'] },
+	{ name: 'page head inner', theirs: `${T} > .page-top > .page-inner`, ours: '.page > .page-top > .page-inner', props: ['max-width', 'padding-top', 'padding-inline-start', 'padding-bottom'] },
+	{ name: 'page body inner', theirs: `${T} > .page-scroll > .page-inner`, ours: '.page > .page-scroll > .page-inner', props: ['max-width', 'padding-top', 'padding-inline-start', 'padding-bottom'] },
 	{ name: 'page title', theirs: `${T} .page-title`, ours: '.page .page-title', props: [...text, 'line-height', 'margin-top', 'margin-bottom', 'color'] },
 	{ name: 'tab list', theirs: `${T} [role="tablist"]`, ours: '.page [role="tablist"]', props: ['display', ...box, 'background-color', 'column-gap', 'height'] },
 	{ name: 'chosen tab', theirs: `${T} [role="tab"][aria-selected="true"]`, ours: '.page [role="tab"][aria-selected="true"]', props: ['height', ...box, ...paint, ...text, 'box-shadow', 'text-decoration-line'] },

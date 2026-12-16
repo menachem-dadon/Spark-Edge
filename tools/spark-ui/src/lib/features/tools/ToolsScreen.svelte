@@ -4,6 +4,7 @@
 	import { ApiError } from '$lib/api/client';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import Page from '$lib/design-system/components/Page.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -82,8 +83,8 @@
 	}
 </script>
 
-<div class="page">
-	<div class="page-inner">
+<Page scrollKey={tab}>
+	{#snippet head()}
 		<div class="page-head">
 			<div>
 				<h1 class="page-title">{i18n.t('screen.tools')}</h1>
@@ -105,32 +106,32 @@
 				{/each}
 			</div>
 		</div>
+	{/snippet}
 
-		<div id="tools-panel" role="tabpanel" aria-labelledby="tools-tab-{tab}" data-tab={tab}>
-			{#if tab === 'builtin'}
-				<BuiltinPanel />
-			{:else if tab === 'behavior'}
-				<BehaviorPanel />
+	<div id="tools-panel" role="tabpanel" aria-labelledby="tools-tab-{tab}" data-tab={tab}>
+		{#if tab === 'builtin'}
+			<BuiltinPanel />
+		{:else if tab === 'behavior'}
+			<BehaviorPanel />
+		{:else}
+			<div class="callout info what"><Icon name="info" /><div><b>{i18n.t('tools.whatTitle')}</b>{' '}{i18n.t('tools.what')}</div></div>
+			{#if !tools.settings.behavior.mcp}<div class="callout note"><Icon name="alert" /><div>{i18n.t('tools.mcpOff')}</div></div>{/if}
+			{#if live.mcp === null && loadError}
+				<div class="callout err"><Icon name="alert" /><div>{i18n.t('tools.loadFailed', { error: loadError })}</div></div>
+			{:else if live.mcp === null}
+				<p class="muted" role="status">{i18n.t('tools.loading')}</p>
+			{:else if tools.servers.length === 0}
+				<div class="none"><h2>{i18n.t('tools.empty')}</h2><p>{i18n.t('tools.emptyText')}</p></div>
 			{:else}
-				<div class="callout info what"><Icon name="info" /><div><b>{i18n.t('tools.whatTitle')}</b>{' '}{i18n.t('tools.what')}</div></div>
-				{#if !tools.settings.behavior.mcp}<div class="callout note"><Icon name="alert" /><div>{i18n.t('tools.mcpOff')}</div></div>{/if}
-				{#if live.mcp === null && loadError}
-					<div class="callout err"><Icon name="alert" /><div>{i18n.t('tools.loadFailed', { error: loadError })}</div></div>
-				{:else if live.mcp === null}
-					<p class="muted" role="status">{i18n.t('tools.loading')}</p>
-				{:else if tools.servers.length === 0}
-					<div class="none"><h2>{i18n.t('tools.empty')}</h2><p>{i18n.t('tools.emptyText')}</p></div>
-				{:else}
-					<div class="srv-list" role="list" aria-label={i18n.t('tools.tabServers')}>
-						{#each tools.servers as server (server.id)}
-							<div role="listitem"><ServerCard {server} onEdit={() => edit(server)} onResources={() => (resources = server.id)} /></div>
-						{/each}
-					</div>
-				{/if}
+				<div class="srv-list" role="list" aria-label={i18n.t('tools.tabServers')}>
+					{#each tools.servers as server (server.id)}
+						<div role="listitem"><ServerCard {server} onEdit={() => edit(server)} onResources={() => (resources = server.id)} /></div>
+					{/each}
+				</div>
 			{/if}
-		</div>
+		{/if}
 	</div>
-</div>
+</Page>
 <McpSheet bind:open={sheet} server={edited} />
 <ResourceSheet open={resources !== null} server={resources ?? ''} onOpenChange={(open) => !open && (resources = null)} />
 

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { bundleParts, fixedParts } from '../../licenses';
 
@@ -30,5 +31,25 @@ describe('licenses', () => {
 			expect(fixed.find((part) => part.name === name)?.text.length, name).toBeGreaterThan(200);
 		}
 		expect(fixed.find((part) => part.name === 'Tabler Icons')?.text).toContain('Copyright (c) 2020-2026');
+	});
+
+	it('lists the Heebo font with its Open Font License (wave UI-8.2)', () => {
+		const heebo = fixedParts(resolve(ui, '../..'), ui).find((part) => part.name === 'Heebo');
+		expect(heebo?.license).toBe('OFL-1.1');
+		expect(heebo?.text).toContain('SIL OPEN FONT LICENSE Version 1.1');
+		expect(heebo?.text).toContain('The Heebo Project Authors');
+	});
+
+	it('keeps the font files of the UI and the prototype the same as the package they come from', () => {
+		const repo = resolve(ui, '../..');
+		for (const subset of ['hebrew', 'latin', 'latin-ext']) {
+			const file = `heebo-${subset}-wght-normal.woff2`;
+			const source = readFileSync(resolve(modules, '@fontsource-variable/heebo/files', file));
+			expect(readFileSync(resolve(ui, 'src/lib/design-system/fonts', file)).equals(source), file).toBe(true);
+			expect(readFileSync(resolve(repo, 'docs/ui-prototype/fonts', file)).equals(source), `prototype ${file}`).toBe(true);
+		}
+		const license = readFileSync(resolve(modules, '@fontsource-variable/heebo/LICENSE'), 'utf8');
+		expect(readFileSync(resolve(ui, 'licenses/heebo-OFL.txt'), 'utf8')).toBe(license);
+		expect(readFileSync(resolve(repo, 'docs/ui-prototype/fonts/OFL.txt'), 'utf8')).toBe(license);
 	});
 });

@@ -1,5 +1,8 @@
 <script lang="ts">
+	import ContextMenu from '$lib/design-system/components/ContextMenu.svelte';
+	import { generalFirst, linkOf } from '$lib/design-system/context-place';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import AttachmentChip from './AttachmentChip.svelte';
@@ -38,7 +41,10 @@
 	}
 </script>
 
-<div class={['msg-user', editing && 'editing']} data-message={message.id}>
+<!-- A right click on the message: its actions, as the buttons under it (wave UI-8.2). Selected text and links get the menu of the app. -->
+<ContextMenu label={i18n.t('chat.messageMenu')} disabled={editing} focusable={false} skip={(event) => generalFirst(event) || linkOf(event.target) !== null}>
+{#snippet target({ props })}
+<div {...props} class={['msg-user', editing && 'editing']} data-message={message.id}>
 	{#if message.extra?.length}
 		<div class="files" role="list" aria-label={i18n.t('chat.attachments')}>
 			{#each message.extra as file, index (index)}
@@ -73,6 +79,10 @@
 		</div>
 	{/if}
 </div>
+{/snippet}
+<MenuItem icon="copy" onSelect={() => void copy()}>{i18n.t('chat.copy')}</MenuItem>
+<MenuItem icon="edit" disabled={busy} onSelect={() => (editing = true)}>{i18n.t('chat.edit')}</MenuItem>
+</ContextMenu>
 
 <style>
 	.msg-user { position: relative; align-self: flex-end; max-width: 80%; display: grid; gap: 8px; justify-items: end; }

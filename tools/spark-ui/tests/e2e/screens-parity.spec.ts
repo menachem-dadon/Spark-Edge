@@ -40,7 +40,10 @@ const text = ['font-family', 'font-size', 'font-weight'];
 
 const M = '#screen-models';
 const libraryCases: FrameCase[] = [
-	{ name: 'page', theirs: `${M} > .page-inner`, ours: '.page > .page-inner', props: ['max-width', 'padding-top', 'padding-inline-start', 'padding-inline-end', 'padding-bottom'] },
+	{ name: 'page head', theirs: `${M} > .page-top`, ours: '.page > .page-top', props: ['position', 'z-index', 'overflow-y', 'scrollbar-gutter'] },
+	{ name: 'page head inner', theirs: `${M} > .page-top > .page-inner`, ours: '.page > .page-top > .page-inner', props: ['max-width', 'padding-top', 'padding-inline-start', 'padding-inline-end', 'padding-bottom'] },
+	{ name: 'page body', theirs: `${M} > .page-scroll`, ours: '.page > .page-scroll', props: ['overflow-y', 'scrollbar-gutter'] },
+	{ name: 'page body inner', theirs: `${M} > .page-scroll > .page-inner`, ours: '.page > .page-scroll > .page-inner', props: ['max-width', 'padding-top', 'padding-inline-start', 'padding-inline-end', 'padding-bottom'] },
 	{ name: 'page head', theirs: `${M} .page-head`, ours: '.page .page-head', props: ['display', 'align-items', 'justify-content', 'column-gap', 'margin-bottom'] },
 	{ name: 'page title', theirs: `${M} .page-title`, ours: '.page .page-title', props: [...text, 'line-height', 'margin-top', 'margin-bottom', 'color'] },
 	{ name: 'page sub', theirs: `${M} .page-sub`, ours: '.page .page-sub', props: ['font-size', 'color', 'margin-top', 'line-height'] },
@@ -101,8 +104,11 @@ const downloadsCases: FrameCase[] = [
 
 const P = '#screen-model';
 const pageCases: FrameCase[] = [
-	{ name: 'crumbs', theirs: `${P} .crumbs`, ours: '.page .crumbs', props: ['display', 'align-items', 'column-gap', 'font-size', 'color', 'margin-bottom'] },
-	{ name: 'crumb link', theirs: `${P} .crumbs button`, ours: '.page .crumbs a', props: ['color', 'font-size', 'font-weight', 'text-decoration-line', ...box] },
+	{ name: 'back arrow', theirs: `${P} .mhead .back-link`, ours: '.page .mhead .back-link', props: ['width', 'height', 'border-top-left-radius', 'color', 'margin-top', 'margin-inline-end'] },
+	{ name: 'back arrow icon', theirs: `${P} .mhead .back-link svg`, ours: '.page .mhead .back-link svg', props: ['width', 'height', 'transform'] },
+	{ name: 'model page body', theirs: `${P} .page-split > .page-inner`, ours: '.page .page-split > .page-inner', props: ['max-width', 'padding-top', 'padding-inline-start', 'padding-bottom'] },
+	{ name: 'model settings column', theirs: `${P} .mcol`, ours: '.page .mcol', props: ['overflow-y', 'scrollbar-gutter', ...box] },
+	{ name: 'model side column', theirs: `${P} .side-col`, ours: '.page .side-col', props: ['overflow-y', 'scrollbar-gutter', ...box] },
 	{ name: 'model head', theirs: `${P} .mhead`, ours: '.page .mhead', props: ['display', 'align-items', 'column-gap', 'margin-bottom'] },
 	{ name: 'large tile', theirs: `${P} .hex-tile.lg`, ours: '.page .hex-tile.lg', props: ['width', 'height', 'font-size', ...paint, 'background-image'] },
 	{ name: 'title', theirs: `${P} h1.page-title`, ours: '.page h1.page-title', props: ['display', 'align-items', 'column-gap', ...text] },

@@ -47,8 +47,10 @@
 {/snippet}
 
 <div class="spanel-inner" data-panel="keys">
-	<h2>{i18n.t('settings.keys')}</h2>
-	<div class="page-sub">{i18n.t('keys.sub')}</div>
+	<header class="spanel-head">
+		<h2>{i18n.t('settings.keys')}</h2>
+		<div class="page-sub">{i18n.t('keys.sub')}</div>
+	</header>
 	<SettingGroup title={i18n.t('keys.general')}>{@render rows(general)}</SettingGroup>
 	<SettingGroup title={i18n.t('keys.chat')}>{@render rows(inChat)}</SettingGroup>
 </div>

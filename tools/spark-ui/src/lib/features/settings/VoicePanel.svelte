@@ -14,8 +14,10 @@
 </script>
 
 <div class="spanel-inner" data-panel="voice" data-soon="UI-11">
-	<h2>{i18n.t('settings.voice')}</h2>
-	<div class="page-sub">{i18n.t('voice.sub')}</div>
+	<header class="spanel-head">
+		<h2>{i18n.t('settings.voice')}</h2>
+		<div class="page-sub">{i18n.t('voice.sub')}</div>
+	</header>
 	<div class="callout info soon"><Icon name="clock" /><div class="grow">{i18n.t('voice.soon')}</div></div>
 
 	<SettingGroup title={i18n.t('voice.recording')}>

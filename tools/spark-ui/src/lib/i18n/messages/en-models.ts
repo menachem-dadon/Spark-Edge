@@ -155,7 +155,7 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'downloads.retry': 'Try again',
 	'downloads.today': 'Today {time}',
 
-	'page.crumbs': 'Location',
+	'page.back': 'Back to models',
 	'page.reload': 'Reload',
 	'page.newChat': 'New chat',
 	'page.copyPath': 'Copy the path',

@@ -40,6 +40,7 @@ struct desktop_window::implementation {
     static constexpr UINT move_message = WM_APP + 14;
     static constexpr UINT_PTR startup_timer = 1;
     static constexpr const wchar_t * class_name = L"SparkMoE.Desktop";
+    static constexpr const wchar_t * edge_class_name = L"SparkMoE.DesktopEdge";
     using create_environment_fn = HRESULT (STDAPICALLTYPE *)(PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions *, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler *);
     using runtime_version_fn = HRESULT (STDAPICALLTYPE *)(PCWSTR, LPWSTR *);
 
@@ -55,6 +56,8 @@ struct desktop_window::implementation {
     bool failed = false;
     bool recovered = false;
     bool custom_frame = false;
+    // An invisible strip over the top of the page. It lets the top edge resize the window while the page reaches that edge.
+    HWND top_edge = nullptr;
     bool reveal_pending = false;
     // The Windows 11 Mica material is behind the page. Only the new UI asks for it.
     bool mica = false;
@@ -66,6 +69,7 @@ struct desktop_window::implementation {
     ComPtr<ICoreWebView2Environment> environment;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> webview;
+    ComPtr<ICoreWebView2Settings> settings;
     std::shared_ptr<int> callbacks;
     std::wstring url;
     std::wstring origin;
@@ -142,6 +146,66 @@ struct desktop_window::implementation {
             GetClientRect(window.load(), &bounds);
             controller->put_Bounds(bounds);
             controller->NotifyParentWindowPositionChanged();
+        }
+        place_top_edge();
+    }
+
+    // The height of the top resize border, as Windows gives it to a normal window.
+    static int resize_border(HWND hwnd) {
+        const UINT dpi = GetDpiForWindow(hwnd);
+        return GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+    }
+
+    // True when the page reaches the top edge of the window, as in a window that is not maximized.
+    bool page_at_top(HWND hwnd) const { return custom_frame && top_edge && !IsZoomed(hwnd); }
+
+    void place_top_edge() {
+        const HWND hwnd = window.load();
+        if (!top_edge) return;
+        if (!page_at_top(hwnd) || IsIconic(hwnd)) {
+            ShowWindow(top_edge, SW_HIDE);
+            return;
+        }
+        RECT client{};
+        GetClientRect(hwnd, &client);
+        // Above the page in the order of windows, so the strip gets the mouse first.
+        SetWindowPos(top_edge, HWND_TOP, 0, 0, client.right, resize_border(hwnd), SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+
+    void create_top_edge(HWND hwnd, HINSTANCE instance) {
+        WNDCLASSEXW definition{sizeof(definition)};
+        definition.lpfnWndProc = edge_proc;
+        definition.hInstance = instance;
+        definition.lpszClassName = edge_class_name;
+        RegisterClassExW(&definition);
+        // Layered with no bitmap: nothing is drawn, yet the strip still gets the mouse. Windows 8 and later allow it for a child window.
+        top_edge = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP, edge_class_name, L"", WS_CHILD,
+            0, 0, 0, 0, hwnd, nullptr, instance, nullptr);
+        if (top_edge && !SetLayeredWindowAttributes(top_edge, 0, 255, LWA_ALPHA)) {
+            DestroyWindow(top_edge);
+            top_edge = nullptr;
+        }
+        if (!top_edge) log("top edge strip unavailable; the window keeps a border on top");
+    }
+
+    // The strip answers as the top border of the window and hands the clicks to the window, which then resizes as usual.
+    static LRESULT CALLBACK edge_proc(HWND edge, UINT message, WPARAM wparam, LPARAM lparam) {
+        switch (message) {
+            case WM_NCHITTEST: {
+                POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+                ScreenToClient(edge, &point);
+                RECT area{};
+                GetClientRect(edge, &area);
+                const int corner = 2 * area.bottom;
+                if (point.x < corner) return HTTOPLEFT;
+                if (point.x >= area.right - corner) return HTTOPRIGHT;
+                return HTTOP;
+            }
+            case WM_NCLBUTTONDOWN:
+            case WM_NCLBUTTONDBLCLK:
+                return SendMessageW(GetParent(edge), message, wparam, lparam);
+            default:
+                return DefWindowProcW(edge, message, wparam, lparam);
         }
     }
 
@@ -252,6 +316,7 @@ struct desktop_window::implementation {
 
     void close_webview() {
         callbacks.reset();
+        settings.Reset();
         webview.Reset();
         if (controller) {
             controller->Close();
@@ -265,7 +330,6 @@ struct desktop_window::implementation {
         if (FAILED(result)) {
             return result;
         }
-        ComPtr<ICoreWebView2Settings> settings;
         result = webview->get_Settings(&settings);
         if (FAILED(result)) {
             return result;
@@ -323,7 +387,11 @@ struct desktop_window::implementation {
                 args->get_IsUserInitiated(&user_initiated);
                 if (user_initiated) { open_external(candidate); }
                 log("blocked navigation outside manager origin");
-            } else if (!next_ui(candidate)) {
+            } else if (next_ui(candidate)) {
+                // The new UI has a right-click menu of its own (wave UI-8.2), so the window shows none of Edge.
+                settings->put_AreDefaultContextMenusEnabled(FALSE);
+            } else {
+                settings->put_AreDefaultContextMenusEnabled(TRUE);
                 // Mica and the theme belong to the page of the new UI. The main UI uses the plain window.
                 if (mica) backdrop(false);
                 if (page_theme >= 0) { page_theme = -1; theme(); }
@@ -518,9 +586,9 @@ struct desktop_window::implementation {
                     auto & client = reinterpret_cast<NCCALCSIZE_PARAMS *>(lparam)->rgrc[0];
                     const LONG top = client.top;
                     DefWindowProcW(hwnd, message, wparam, lparam);
-                    const UINT dpi = GetDpiForWindow(hwnd);
-                    client.top = top + GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
-                        GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+                    // Not maximized, the page starts at the top edge, as in Windows 11, and the strip keeps that edge resizable.
+                    // Maximized, the window reaches past the screen by its border, so the page starts below the border.
+                    client.top = self->page_at_top(hwnd) ? top : top + resize_border(hwnd);
                     return 0;
                 }
                 break;
@@ -660,6 +728,7 @@ struct desktop_window::implementation {
             RegisterClassExW(&definition);
             const HWND hwnd = CreateWindowExW(0, class_name, L"Spark Edge", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1200, 800, nullptr, nullptr, definition.hInstance, this);
             if (hwnd) {
+                create_top_edge(hwnd, definition.hInstance);
                 theme();
                 initialize_webview();
                 if (stop_requested) { PostMessageW(hwnd, stop_message, 0, 0); }
@@ -672,6 +741,7 @@ struct desktop_window::implementation {
                 fail("window creation", HRESULT_FROM_WIN32(GetLastError()));
             }
             UnregisterClassW(class_name, definition.hInstance);
+            UnregisterClassW(edge_class_name, definition.hInstance);
         } else {
             fail("Runtime detection", FAILED(runtime_result) ? runtime_result : E_FAIL);
             log("WebView2 loader or Runtime unavailable; use browser fallback");

@@ -15,6 +15,7 @@
 	import SwapDialog from '$lib/features/models/SwapDialog.svelte';
 	import { provideSwapAsk } from '$lib/features/models/swap.svelte';
 	import { ChatStore, setChat } from '$lib/features/chat/chat.svelte';
+	import AppContextMenu from '$lib/features/shell/AppContextMenu.svelte';
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
 	import CommandTrigger from '$lib/features/shell/CommandTrigger.svelte';
@@ -172,6 +173,17 @@
 			void goto('#/settings');
 			return;
 		}
+		// Alt and the arrow that points back follow the back arrow of an inner page: the right arrow in Hebrew. With no back
+		// arrow on the screen, or with the other arrow, the window goes through its history as usual.
+		if (event.altKey && !ctrl && !event.shiftKey && (event.code === 'ArrowLeft' || event.code === 'ArrowRight')) {
+			const back = document.querySelector<HTMLAnchorElement>('main a[data-back]');
+			const toward = localeInfo[prefs.locale].dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+			if (back && event.code === toward && !document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+				event.preventDefault();
+				void goto(back.getAttribute('href') ?? '#/');
+			}
+			return;
+		}
 		if (event.altKey && !ctrl && /^[1-7]$/.test(event.key)) {
 			const target = visibleAreas(prefs.level)[Number(event.key) - 1];
 			if (!target) return;
@@ -300,6 +312,7 @@
 <Onboarding />
 <ToastHost {toaster} />
 <SwapDialog ask={swap} />
+<AppContextMenu />
 
 <style>
 	.app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: var(--title-h) minmax(0, 1fr) var(--strip-h); height: 100vh; min-width: 1000px; background: var(--chrome); }

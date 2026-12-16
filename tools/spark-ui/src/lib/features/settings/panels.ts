@@ -38,7 +38,7 @@ export const settingPanels: readonly SettingsTopic[] = [
 	{ id: 'about', label: 'settings.about', keywords: ['about.version', 'about.check', 'about.licenses'] }
 ];
 
-// The topic of a route, such as #/settings/storage. Without one, the screen opens on Appearance as in the prototype.
+// The topic of a route, such as #/settings/storage. Without one, the screen opens on General, the first topic.
 export function panelOf(value: string | undefined): SettingsPanel {
-	return settingPanels.find((item) => item.id === value)?.id ?? 'appearance';
+	return settingPanels.find((item) => item.id === value)?.id ?? 'general';
 }

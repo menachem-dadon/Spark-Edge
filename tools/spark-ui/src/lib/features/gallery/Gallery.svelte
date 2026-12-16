@@ -11,6 +11,7 @@
 	import GalleryFrame from './GalleryFrame.svelte';
 	import ButtonsDemo from './demos/ButtonsDemo.svelte';
 	import FieldsDemo from './demos/FieldsDemo.svelte';
+	import PageDemo from './demos/PageDemo.svelte';
 	import LevelsDemo from './demos/LevelsDemo.svelte';
 	import MenusDemo from './demos/MenusDemo.svelte';
 	import RowsDemo from './demos/RowsDemo.svelte';
@@ -42,6 +43,7 @@
 		{ id: 'rows', title: 'gallery.rows', description: 'gallery.rowsDesc', demo: RowsDemo, wide: true },
 		{ id: 'sheet', title: 'gallery.sheets', description: 'gallery.sheetsDesc', demo: SheetDemo, tall: true },
 		{ id: 'menus', title: 'gallery.menus', description: 'gallery.menusDesc', demo: MenusDemo, tall: true },
+		{ id: 'page', title: 'gallery.page', description: 'gallery.pageDesc', demo: PageDemo, tall: true },
 		{ id: 'toast', title: 'gallery.toasts', description: 'gallery.toastsDesc', demo: ToastDemo },
 		{ id: 'levels', title: 'gallery.levels', description: 'gallery.levelsDesc', demo: LevelsDemo },
 		{ id: 'signature', title: 'gallery.signature', description: 'gallery.signatureDesc', demo: SignatureDemo, wide: true },

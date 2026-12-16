@@ -359,21 +359,22 @@
 </Dialog.Root>
 
 <style>
-	.onboard { position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; background: var(--wall); animation: fade var(--m-dialog) var(--ease); }
-	.ob-card { width: 820px; max-width: calc(100vw - 48px); min-height: 540px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+	.onboard { position: fixed; inset: var(--title-h) 0 0; z-index: 85; display: grid; place-items: center; background: var(--wall); animation: fade var(--m-dialog) var(--ease); }
+	/* One height for every step, so the steps bar stays in one place; a long step scrolls inside (wave UI-8.2). */
+	.ob-card { width: 820px; max-width: calc(100vw - 48px); height: 560px; max-height: calc(100% - 32px); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
 	.ob-top { display: flex; align-items: center; gap: 14px; padding: 16px 20px; }
 	.ob-top :global(.wsteps) { flex: 1; }
 	.logo-mark { width: 22px; height: 22px; border-radius: 7px; background: var(--logo-bg); display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--logo-ring); flex: none; }
-	.ob-body { flex: 1; padding: 8px 48px 24px; display: grid; align-content: center; }
+	.ob-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 8px 48px 24px; display: grid; align-content: center; }
 	.ob-body h2 { font: 600 28px/1.3 var(--font-display); margin: 0 0 8px; }
 	.lead { color: var(--text-2); font-size: 15px; line-height: 1.7; margin: 0 0 20px; max-width: 560px; }
 	.lead.small { margin-top: 18px; font-size: 14px; }
 	.ob-foot { display: flex; align-items: center; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
 	.ob-foot .grow { flex: 1; }
 	/* A narrow or short window (200% zoom): the card starts at the top and the page scrolls, so no part of it is cut. */
-	@media (max-width: 999px), (max-height: 600px) {
+	@media (max-width: 999px), (max-height: 640px) {
 		.onboard { place-items: start center; overflow: auto; padding-block: 16px; }
-		.ob-card { min-height: 0; }
+		.ob-card { height: auto; max-height: none; }
 		.ob-body { padding: 8px 24px 20px; }
 	}
 	.ob-hero { text-align: center; }

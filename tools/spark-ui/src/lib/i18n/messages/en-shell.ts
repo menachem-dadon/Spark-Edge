@@ -113,7 +113,6 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'strip.drive': '{value} from the drive',
 	'strip.memory': 'Memory {used} of {total}',
 	'strip.more': { one: 'and one more model loaded', other: 'and {count} more models loaded' },
-	'strip.activity': 'Activity',
 
 	'connection.connecting': 'Connecting to Spark Edge',
 	'connection.reconnecting': 'The connection to Spark Edge was lost. Reconnecting.',
@@ -131,5 +130,18 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'errors.busy': 'Spark Edge is busy right now. Try again shortly.',
 	'errors.failed': 'The action did not work.',
 	'errors.offline': 'No connection to Spark Edge.',
-	'errors.details': 'Details'
+	'errors.details': 'Details',
+
+	'ctx.fieldMenu': 'Edit text',
+	'ctx.textMenu': 'Selected text',
+	'ctx.linkMenu': 'Link',
+	'ctx.cut': 'Cut',
+	'ctx.copy': 'Copy',
+	'ctx.paste': 'Paste',
+	'ctx.selectAll': 'Select all',
+	'ctx.openLink': 'Open link',
+	'ctx.copyLink': 'Copy link',
+	'ctx.linkCopied': 'The link was copied.',
+	'ctx.pasteFailed': 'Paste did not work. You can paste with Ctrl+V.',
+	'ctx.copyFailed': 'Copy did not work. You can copy with Ctrl+C.'
 };

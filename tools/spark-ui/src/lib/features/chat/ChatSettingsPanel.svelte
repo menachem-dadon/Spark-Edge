@@ -97,8 +97,10 @@
 {/snippet}
 
 <div class="spanel-inner" data-panel="chat">
-	<div class="head"><h2>{i18n.t('settings.chat')}</h2><span class="saved" role="status">{#if saved}<Icon name="check" />{i18n.t('cs.saved')}{/if}</span></div>
-	<div class="page-sub">{i18n.t('cs.sub')}</div>
+	<header class="spanel-head">
+		<div class="head"><h2>{i18n.t('settings.chat')}</h2><span class="saved" role="status">{#if saved}<Icon name="check" />{i18n.t('cs.saved')}{/if}</span></div>
+		<div class="page-sub">{i18n.t('cs.sub')}</div>
+	</header>
 
 	<SettingGroup title={i18n.t('cs.newChat')}>
 		<SettingRow icon="edit" layout="stack" title={i18n.t('cs.system')} description={i18n.t('cs.systemDesc')}>

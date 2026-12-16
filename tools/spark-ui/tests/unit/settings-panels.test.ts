@@ -7,11 +7,13 @@ describe('settings topics', () => {
 		expect(settingPanels.map((item) => item.id)).toEqual(['general', 'appearance', 'chat', 'voice', 'storage', 'engine', 'privacy', 'keys', 'about']);
 	});
 
-	it('opens the topic of the address, and Appearance without one or for an unknown one', () => {
+	// Wave UI-8.2 (note 21): the screen opens on General, the first topic, and a link to a topic still opens it.
+	it('opens the topic of the address, and General without one or for an unknown one', () => {
 		expect(panelOf('storage')).toBe('storage');
 		expect(panelOf('about')).toBe('about');
-		expect(panelOf(undefined)).toBe('appearance');
-		expect(panelOf('nothing')).toBe('appearance');
+		expect(panelOf('appearance')).toBe('appearance');
+		expect(panelOf(undefined)).toBe('general');
+		expect(panelOf('nothing')).toBe('general');
 	});
 
 	it('every name and search word has a text in both languages', () => {
