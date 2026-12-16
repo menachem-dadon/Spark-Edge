@@ -119,6 +119,10 @@ endif()
 if (WIN32)
     target_link_libraries(${TARGET} PRIVATE shell32 ole32 advapi32 winhttp crypt32 iphlpapi ws2_32 dxgi)
 endif()
+if (MSVC)
+    # merged into the manifest that the linker writes: Common Controls 6 and per-monitor DPI
+    target_sources(${TARGET} PRIVATE sparkmoe.manifest)
+endif()
 
 if (LLAMA_TOOLS_INSTALL)
     install(TARGETS ${TARGET} RUNTIME)

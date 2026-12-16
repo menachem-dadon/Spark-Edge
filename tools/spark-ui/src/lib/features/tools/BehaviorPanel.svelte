@@ -37,12 +37,12 @@
 	</SettingRow>
 	<SettingRow icon="refresh" title={i18n.t('behavior.rounds')} description={i18n.t('behavior.roundsDesc')}>
 		{#snippet control(ids)}
-			<NumberInput value={behavior.max_rounds} min={toolLimits.max_rounds[0]} max={toolLimits.max_rounds[1]} label={i18n.t('behavior.roundsLabel')} describedby={ids.descId} onCommit={(value) => save({ max_rounds: value })} />
+			<NumberInput value={behavior.max_rounds} min={toolLimits.max_rounds[0]} max={toolLimits.max_rounds[1]} auto={0} autoText={i18n.t('behavior.unlimited')} label={i18n.t('behavior.roundsLabel')} describedby={ids.descId} onCommit={(value) => save({ max_rounds: value })} />
 		{/snippet}
 	</SettingRow>
 	<SettingRow icon="clock" title={i18n.t('behavior.timeout')} description={i18n.t('behavior.timeoutDesc')}>
 		{#snippet control(ids)}
-			<NumberInput value={behavior.timeout} min={toolLimits.timeout[0]} max={toolLimits.timeout[1]} label={i18n.t('behavior.timeoutLabel')} describedby={ids.descId} onCommit={(value) => save({ timeout: value })} /><span class="muted">{i18n.t('behavior.seconds')}</span>
+			<NumberInput value={behavior.timeout} min={toolLimits.timeout[0]} max={toolLimits.timeout[1]} auto={0} autoText={i18n.t('behavior.unlimited')} label={i18n.t('behavior.timeoutLabel')} describedby={ids.descId} onCommit={(value) => save({ timeout: value })} /><span class="muted">{i18n.t('behavior.seconds')}</span>
 		{/snippet}
 	</SettingRow>
 	<SettingRow icon="tool" title={i18n.t('behavior.showContent')} description={i18n.t('behavior.showContentDesc')}>

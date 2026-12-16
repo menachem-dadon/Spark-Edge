@@ -7,6 +7,7 @@ import { useToast } from '$lib/design-system/toast.svelte';
 import { useChat } from '$lib/features/chat/chat.svelte';
 import { useLive } from '$lib/state/live.svelte';
 import { useI18n } from '$lib/state/ui-scope';
+import { swapQuestion, useSwapAsk } from './swap.svelte';
 
 export interface ModelActions {
 	error(error: unknown): void;
@@ -28,6 +29,7 @@ export function useModelActions(): ModelActions {
 	const i18n = useI18n();
 	const live = useLive();
 	const chats = useChat();
+	const swap = useSwapAsk();
 
 	const error = (reason: unknown) => toast.show(errorText(describeError(reason, i18n.locale)), { tone: 'error' });
 	// A library answer applies at once, so the screen does not wait for the next live event.
@@ -43,13 +45,34 @@ export function useModelActions(): ModelActions {
 		}
 	}
 
+	// An explicit choice always swaps: when the other model answers now, the user is asked first. False when the user said no.
+	async function loadChosen(model: LibraryModel): Promise<boolean> {
+		try {
+			await api.loadModel(model.id);
+			return true;
+		} catch (reason) {
+			const question = swapQuestion(reason, model.id);
+			if (!question || !swap) throw reason;
+			if (!(await swap.ask(question))) return false;
+			// the answers of this window on that model stop first, so they keep the text written so far
+			for (const [id, running] of Object.entries(chats.running)) if (running.model === question.busyModel) chats.stop(id);
+			await api.loadModel(model.id, true);
+			return true;
+		}
+	}
+
 	return {
 		error,
-		load: (model) =>
-			attempt(async () => {
-				await api.loadModel(model.id);
+		load: async (model) => {
+			try {
+				if (!(await loadChosen(model))) return false;
 				toast.show(i18n.t('model.loadStarted', { model: model.display_name }));
-			}),
+				return true;
+			} catch (reason) {
+				error(reason);
+				return false;
+			}
+		},
 		unload: (model) =>
 			attempt(async () => {
 				await api.unloadModel(model.id);
@@ -59,7 +82,7 @@ export function useModelActions(): ModelActions {
 		reload: (model) =>
 			attempt(async () => {
 				await api.unloadModel(model.id);
-				await api.loadModel(model.id);
+				if (!(await loadChosen(model))) return;
 				toast.show(i18n.t('model.loadStarted', { model: model.display_name }));
 			}),
 		favorite: async (model, value) => {

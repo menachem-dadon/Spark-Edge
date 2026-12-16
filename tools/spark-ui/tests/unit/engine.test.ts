@@ -44,10 +44,25 @@ describe('engine strip', () => {
 		expect(engineView({ online: true, status: ready, models: settled, library: lib, metrics: metrics() })).toMatchObject({ state: 'loaded', modelId: 'b', otherLoaded: 1 });
 	});
 
-	it('reports a failed load', () => {
-		const failed = runtime('a', 'unloaded');
+	it('reports the failed load that the user asked for, with its reason', () => {
+		const failure = { code: 'architecture' as const, detail: 'sensenova_loop', text: 'unknown model architecture', lines: ['E llama_model_load: error'] };
+		const failed = runtime('a', 'unloaded', { sparkmoe: { favorite: false, is_default: false, last_loaded: false, failure } });
 		failed.status.failed = true;
-		expect(engineView({ online: true, status: ready, models: [failed], library: [library('a')], metrics: metrics() })).toMatchObject({ state: 'failed', modelId: 'a', tier: undefined });
+		const asked = { ...ready, last_failure: 'a' };
+		expect(engineView({ online: true, status: asked, models: [failed], library: [library('a')], metrics: metrics() })).toMatchObject({ state: 'failed', modelId: 'a', tier: undefined, failure });
+		// A failure that no action of the user asked for now does not take the strip, and a loaded model still shows.
+		expect(engineView({ online: true, status: ready, models: [failed], library: [library('a')], metrics: metrics() }).state).toBe('idle');
+		expect(engineView({ online: true, status: ready, models: [failed, runtime('b', 'loaded')], library: [library('a'), library('b')], metrics: metrics() })).toMatchObject({ state: 'loaded', modelId: 'b' });
+	});
+
+	it('says which model loads again after a restart, also before its load begins', () => {
+		const status = { ...ready, reloading: 'b' };
+		const lib = [library('a'), library('b')];
+		expect(engineView({ online: true, status, models: [runtime('a', 'unloaded'), runtime('b', 'unloaded')], library: lib, metrics: metrics() })).toMatchObject({ state: 'reloading', modelId: 'b', progress: 0 });
+		const loading = runtime('b', 'loading');
+		loading.status.progress = { current: 'text_model', value: 0.5 };
+		expect(engineView({ online: true, status, models: [runtime('a', 'unloaded'), loading], library: lib, metrics: metrics() })).toMatchObject({ state: 'reloading', progress: 0.5 });
+		expect(engineView({ online: true, status, models: [runtime('a', 'unloaded'), runtime('b', 'loaded')], library: lib, metrics: metrics() })).toMatchObject({ state: 'loaded', modelId: 'b' });
 	});
 
 	it('splits a paging model between memory and the drive', () => {

@@ -116,7 +116,8 @@ def test_drive_test_measures_and_cleans_up(settings):
 
 def test_new_application_settings_have_defaults_and_checks(settings):
     current = application(settings)
-    assert current["process_priority"] == "normal"
+    # Above normal by default, so the engine keeps its speed next to other programs.
+    assert current["process_priority"] == "high"
     assert current["memory_reserve_mib"] == 0
     assert current["memory_reserve_auto_mib"] >= 1024
     assert current["backup_enabled"] is False
@@ -155,12 +156,14 @@ def test_high_priority_reaches_the_engine(settings):
         command = f"(Get-Process -Id {pid}).PriorityClass.ToString()"
         return subprocess.run(["powershell", "-NoProfile", "-Command", command], capture_output=True, text=True, timeout=30).stdout.strip()
 
+    # High is the default, so the engine starts above normal; a change applies without a restart.
+    wait_until(lambda: priority() == "AboveNormal", 15, "above normal priority at the start")
     try:
-        save_application(settings, process_priority="high")
-        wait_until(lambda: priority() == "AboveNormal", 15, "above normal priority")
-    finally:
         save_application(settings, process_priority="normal")
-    wait_until(lambda: priority() == "Normal", 15, "normal priority")
+        wait_until(lambda: priority() == "Normal", 15, "normal priority")
+    finally:
+        save_application(settings, process_priority="high")
+    wait_until(lambda: priority() == "AboveNormal", 15, "above normal priority")
 
 
 def test_backup_writes_a_conversation_file_and_keeps_seven(settings):
@@ -342,7 +345,7 @@ def test_settings_import_shows_changes_before_it_applies_them(settings):
         # A preview applies once.
         assert status(settings, "POST", "/api/settings/import/apply", {"token": preview["token"]}) == 409
     finally:
-        save_application(settings, keepalive_seconds=30, process_priority="normal")
+        save_application(settings, keepalive_seconds=30, process_priority="high")
         settings.api("POST", "/api/ui-preferences", {"values": {"theme": None, "level": None}})
         for row in settings.api("GET", "/api/mcp")["servers"]:
             settings.call("DELETE", "/api/mcp/servers/" + row["id"])
@@ -385,7 +388,7 @@ def test_delete_all_conversations_needs_the_word(settings):
 
 def test_settings_reset_keeps_what_is_not_a_setting(settings):
     settings.api("POST", "/api/ui-preferences", {"values": {"theme": "dark", "onboarding": "done"}})
-    save_application(settings, keepalive_seconds=90, locale="en", process_priority="high")
+    save_application(settings, keepalive_seconds=90, locale="en", process_priority="normal")
     key = settings.api("POST", "/api/access/keys", {"name": "stays"})
     try:
         assert status(settings, "POST", "/api/settings/reset", {}) == 400
@@ -393,7 +396,7 @@ def test_settings_reset_keeps_what_is_not_a_setting(settings):
         assert result["ok"] is True
         current = application(settings)
         assert current["keepalive_seconds"] == 30
-        assert current["process_priority"] == "normal"
+        assert current["process_priority"] == "high"
         # The language stays, so the window does not change under the user.
         assert current["locale"] == "en"
         values = settings.api("GET", "/api/ui-preferences")["values"]

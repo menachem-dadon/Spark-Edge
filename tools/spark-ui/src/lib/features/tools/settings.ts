@@ -35,14 +35,15 @@ export interface ToolSettings {
 }
 
 export const toolDefaults: ToolSettings = {
-	builtin: { computer: true, conversations: false, time: true, javascript: 'always', attachments: true, math: true },
+	builtin: { computer: true, conversations: true, time: true, javascript: 'always', attachments: true, math: true },
 	folder: { path: '', read: true, write: false, shell: false, depth: 4, full_path: false },
-	behavior: { mcp: true, approve_changes: true, max_rounds: 10, timeout: 30, show_content: false, round_stats: false, row_param: 'path' },
+	behavior: { mcp: true, approve_changes: true, max_rounds: 0, timeout: 60, show_content: false, round_stats: false, row_param: 'path' },
 	custom: ''
 };
 
 // The lowest and the highest value of each number, the same as on the manager.
-export const toolLimits = { depth: [1, 20], max_rounds: [1, 100], timeout: [1, 3600] } as const;
+// 0 rounds and 0 seconds mean no limit; the stop button still ends the answer.
+export const toolLimits = { depth: [1, 20], max_rounds: [0, 100], timeout: [0, 3600] } as const;
 
 type Section = 'builtin' | 'folder' | 'behavior';
 export interface ToolPatch {

@@ -698,7 +698,8 @@ export class ChatStore {
 		const { signal } = running.controller;
 		const settings = effectiveSettings(this.defaults, conversation.settings);
 		let kit: ToolKit | null = null;
-		let allowed = this.tools.settings.behavior.max_rounds;
+		// 0: no limit on tool rounds
+		let allowed = this.tools.settings.behavior.max_rounds || Infinity;
 		let answerNow = false;
 		let step = first;
 		try {

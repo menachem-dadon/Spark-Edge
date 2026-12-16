@@ -77,8 +77,12 @@ class Manager:
         env.update(SPARKMOE_NO_BROWSER="1", SPARKMOE_NO_TRAY="1", SPARKMOE_DATA_DIR=str(self.state_dir),
                    SPARKMOE_MANAGER_PORT=str(self.port), SPARKMOE_SERVER_PORT=str(self.router_port),
                    # The daily check for a new version never asks GitHub during tests.
-                   SPARKMOE_NO_UPDATE_CHECK="1")
+                   SPARKMOE_NO_UPDATE_CHECK="1",
+                   # the default working folder of the tools, instead of Documents
+                   SPARKMOE_DEFAULT_WORK_DIR=str(self.state_dir.parent / (self.state_dir.name + "-work")))
         env.update(self.env)
+        # None removes a variable, for a start on the saved ports
+        env = {key: value for key, value in env.items() if value is not None}
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self.log = log = self.log_path.open("ab")
         self.proc = proc = subprocess.Popen([str(self.bin_dir / ("SparkMoE" + EXE))], cwd=self.bin_dir, env=env,

@@ -155,7 +155,8 @@
         ],
         "tools/server/server-context.cpp": [
           "init_sparkmoe_routes(",
-          "prompt_cache->on_resize"
+          "prompt_cache->on_resize",
+          "sparkmoe_drop_draft_methods(params_base.speculative)"
         ],
         "tools/server/server-slot-sched.h": [
           "std::function<void(size_t)> on_resize"
@@ -170,7 +171,8 @@
           "Expected explicit unlimited reasoning budget"
         ],
         "tools/sparkmoe/server-api.cpp": [
-          "common_json"
+          "common_json",
+          "void sparkmoe_drop_draft_methods("
         ]
       }
     },
@@ -239,7 +241,11 @@
           "The directory is scanned recursively"
         ],
         "tools/server/server-models.cpp": [
-          "server_exec_path.u8string()"
+          "server_exec_path.u8string()",
+          "load_failed ? exit_code : 0"
+        ],
+        "tools/server/server-models.h": [
+          "spark edge: keep this field last"
         ],
         "tools/sparkmoe/sparkmoe.cpp": [
           "CREATE_NO_WINDOW",

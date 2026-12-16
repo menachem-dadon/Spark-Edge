@@ -30,8 +30,15 @@ namespace sparkmoe {
 using json = nlohmann::ordered_json;
 namespace {
 const char * const huggingface_off = "Hugging Face is turned off. Turn it on in Settings, Models and storage.";
-const char * const access_needed = "This model needs a Hugging Face account with access. Connect your account in Settings, "
-    "Models and storage, and accept the model terms on its Hugging Face page.";
+// Hugging Face refused a file of a model that needs approval (gated): without an account (access-account), or the account has no access yet (access-terms).
+struct access_error : std::runtime_error {
+    explicit access_error(bool account)
+        : std::runtime_error(account ? "Your Hugging Face account has no access to this model yet. Accept the model terms on its Hugging Face page, then try again."
+                                     : "This model needs approval on Hugging Face. Connect your Hugging Face account in Settings, Models and storage, "
+                                       "and accept the model terms on its Hugging Face page."),
+          code(account ? "access-terms" : "access-account") {}
+    std::string code;
+};
 
 std::string encode(const std::string & value, bool slash = false) {
     std::string result;
@@ -133,8 +140,8 @@ void get_https(std::string, const std::string &,
 #endif
 json remote_json(const std::string & url, const std::string & token = {}) {
     std::string content;
-    get_https(url, "Accept: application/json\r\n", [](int status, const auto &, const auto &, const auto &) {
-        if (status == 401 || status == 403) throw std::runtime_error(access_needed);
+    get_https(url, "Accept: application/json\r\n", [&](int status, const auto &, const auto &, const auto &) {
+        if (status == 401 || status == 403) throw access_error(!token.empty());
         if (status != 200) throw std::runtime_error("Hugging Face returned HTTP " + std::to_string(status) + ". Check the repository and access requirements.");
         return true;
     }, [&](const char * data, size_t size) {
@@ -358,7 +365,7 @@ struct downloads::impl {
                         restart = true;
                         return false;
                     }
-                    if (status == 401 || status == 403) throw std::runtime_error(access_needed);
+                    if (status == 401 || status == 403) throw access_error(!key.empty());
                     if (status != 200 && status != 206) throw std::runtime_error("Download returned HTTP " + std::to_string(status) + ". Check access or resume later.");
                     if (status == 200) offset = received = 0;
                     if (status == 206 && (offset == 0 || range.rfind("bytes " + std::to_string(offset) + "-", 0) != 0 || (!etag.empty() && version != etag))) { restart = true; return false; }
@@ -447,7 +454,12 @@ struct downloads::impl {
             }
             try { download(job); }
             catch (const std::exception & error) {
-                try { update(job["id"].get<std::string>(), {{"status", stopping || paused ? "paused" : "failed"}, {"error", error.what()}, {"bytes_per_second", 0}}, true); } catch (...) {}
+                // the window shows a refused gated model with the way to get access
+                const auto * access = dynamic_cast<const access_error *>(&error);
+                try {
+                    update(job["id"].get<std::string>(), {{"status", stopping || paused ? "paused" : "failed"}, {"error", error.what()},
+                        {"error_code", access ? access->code : std::string()}, {"bytes_per_second", 0}}, true);
+                } catch (...) {}
             }
             std::lock_guard<std::mutex> lock(mutex);
             active.clear();
@@ -480,7 +492,8 @@ struct downloads::impl {
     }
     json catalog(const std::string & repo) {
         validate_repo(repo);
-        const auto model = remote_json("https://huggingface.co/api/models/" + repo + "?blobs=true", key());
+        const auto token = key();
+        const auto model = remote_json("https://huggingface.co/api/models/" + repo + "?blobs=true", token);
         const auto revision = model.value("sha", "main");
         static const std::regex part(R"(^(.*)-([0-9]{5})-of-([0-9]{5})\.gguf$)", std::regex::icase);
         std::map<std::string, uint64_t> group_size;
@@ -515,10 +528,21 @@ struct downloads::impl {
         const auto architecture = has_gguf ? gguf.value("architecture", "") : std::string();
         const auto chat_template = has_gguf ? gguf.value("chat_template", "") : std::string();
         const auto gated = model.value("gated", json(false));
+        const bool needs_approval = !(gated.is_boolean() && !gated.get<bool>());
+        // A model that needs approval: one byte of its first file tells whether this computer may download it.
+        std::string access = needs_approval ? "unknown" : "open";
+        if (needs_approval && !files.empty()) {
+            try {
+                get_https(files[0]["url"].get<std::string>(), "Range: bytes=0-0\r\nAccept-Encoding: identity\r\n", [&](int status, const auto &, const auto &, const auto &) {
+                    access = status == 401 || status == 403 ? (token.empty() ? "account" : "terms") : status == 200 || status == 206 ? "ok" : "unknown";
+                    return false;
+                }, [](const char *, size_t) { return false; }, token);
+            } catch (const std::exception &) {}
+        }
         std::smatch active;
         const bool named_active = std::regex_search(repo, active, std::regex(R"([-_.]A([0-9]+(?:\.[0-9]+)?)B(?:[-_.]|$))"));
         return {{"repo", repo}, {"revision", revision}, {"files", files}, {"projectors", projectors},
-            {"model_card_url", "https://huggingface.co/" + repo}, {"gated", !(gated.is_boolean() && !gated.get<bool>())},
+            {"model_card_url", "https://huggingface.co/" + repo}, {"gated", needs_approval}, {"access", access},
             {"downloads", model.value("downloads", 0)}, {"likes", model.value("likes", 0)}, {"pipeline_tag", model.value("pipeline_tag", "")},
             {"architecture", architecture}, {"params", has_gguf ? gguf.value("total", json(nullptr)) : json(nullptr)},
             {"context_length", has_gguf ? gguf.value("context_length", json(nullptr)) : json(nullptr)},
@@ -613,7 +637,7 @@ json downloads::dispatch(const std::string & action, const json & input) {
         const auto id = "download-" + std::to_string(++state->sequence);
         state->jobs.push_back({{"id", id}, {"url", url}, {"filename", urls[0].substr(urls[0].rfind('/') + 1)}, {"quant", quant_label(urls[0])},
             {"extra_urls", extra}, {"folder", (state->directory() / id).u8string()}, {"status", "queued"}, {"downloaded_bytes", 0},
-            {"total_bytes", 0}, {"verified_bytes", 0}, {"bytes_per_second", 0}, {"verify", ""}, {"error", ""}, {"path", ""},
+            {"total_bytes", 0}, {"verified_bytes", 0}, {"bytes_per_second", 0}, {"verify", ""}, {"error", ""}, {"error_code", ""}, {"path", ""},
             {"created_at", unix_now()}, {"completed_at", nullptr}});
         try { state->save(); } catch (...) { state->jobs.erase(state->jobs.end() - 1); throw; }
         state->changed.notify_all();
@@ -625,7 +649,7 @@ json downloads::dispatch(const std::string & action, const json & input) {
             else job["status"] = "paused";
         } else {
             if (state->active == job["id"]) throw std::runtime_error("Wait for the download to pause before resuming.");
-            job["status"] = "queued"; job["error"] = "";
+            job["status"] = "queued"; job["error"] = ""; job["error_code"] = "";
             state->changed.notify_all();
         }
         state->save();

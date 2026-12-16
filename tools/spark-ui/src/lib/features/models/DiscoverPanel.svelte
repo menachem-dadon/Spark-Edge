@@ -171,6 +171,16 @@
 						<span class="tag ltr">{i18n.t('discover.downloads', { count: compact.format(model.downloads) })}</span>
 						{#if info?.state === 'ready' && info.catalog.gated}<span class="tag gated" title={i18n.t('discover.gatedHint')}><Icon name="lock" />{i18n.t('discover.gated')}</span>{/if}
 					</div>
+					{#if info?.state === 'ready' && (info.catalog.access === 'account' || info.catalog.access === 'terms')}
+						<div class="callout warn access" data-access={info.catalog.access}>
+							<Icon name="lock" />
+							<div class="grow">{i18n.t(info.catalog.access === 'account' ? 'access.account' : 'access.terms')}</div>
+							<div class="access-actions">
+								<Button size="sm" href={info.catalog.model_card_url}>{i18n.t('access.page')}</Button>
+								{#if info.catalog.access === 'account'}<Button size="sm" onclick={() => void goto('#/settings/storage')}>{i18n.t('access.connect')}</Button>{/if}
+							</div>
+						</div>
+					{/if}
 					{#if !info || info.state === 'loading'}
 						<div class="muted small">{i18n.t('discover.loadingFiles')}</div>
 					{:else if info.state === 'failed'}
@@ -193,7 +203,7 @@
 				</div>
 				{#if info?.state === 'ready' && info.catalog.files.length > 0}
 					{@const file = selected(model, info.catalog)}
-					<Button variant="primary" icon="download" disabled={!file} onclick={() => file && void download(file.url, projectorOf(info.catalog))}>{i18n.t('discover.download')}</Button>
+					<Button variant="primary" icon="download" disabled={!file || info.catalog.access === 'account' || info.catalog.access === 'terms'} onclick={() => file && void download(file.url, projectorOf(info.catalog))}>{i18n.t('discover.download')}</Button>
 				{:else}
 					<span></span>
 				{/if}
@@ -213,4 +223,6 @@
 	.off { margin-top: 16px; align-items: center; }
 	.gated { display: inline-flex; align-items: center; gap: 4px; color: var(--warning); }
 	.gated :global(svg.i) { width: 13px; height: 13px; }
+	.access { margin-top: 8px; align-items: center; flex-wrap: wrap; }
+	.access-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 </style>

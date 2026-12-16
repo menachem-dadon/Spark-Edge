@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { api } from '$lib/api/client';
 	import type { DownloadJob } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
@@ -11,7 +12,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
 	import { initialOf, quantOf } from './model-info';
-	import { downloadName, timeLeft } from './downloads';
+	import { downloadName, modelPageOf, timeLeft } from './downloads';
 
 	interface Props {
 		actions: ModelActions;
@@ -80,6 +81,13 @@
 					{#if job.status === 'completed'}
 						{@const verifiedOk = job.verify === 'passed'}
 						<div class="prog-meta done"><span class={['fit-label', verifiedOk ? 'fit-ok' : 'fit-ssd']}><Icon name={verifiedOk ? 'check' : 'info'} />{done(job)}</span><span>{finishedAt(job)}</span></div>
+					{:else if job.status === 'failed' && (job.error_code === 'access-account' || job.error_code === 'access-terms')}
+						{@const page = modelPageOf(job.url)}
+						<div class="prog-meta done access" data-access={job.error_code}><span class="fit-label fit-tight"><Icon name="lock" />{i18n.t(job.error_code === 'access-account' ? 'access.account' : 'access.terms')}</span></div>
+						<div class="access-actions">
+							{#if page}<Button size="sm" href={page}>{i18n.t('access.page')}</Button>{/if}
+							{#if job.error_code === 'access-account'}<Button size="sm" onclick={() => void goto('#/settings/storage')}>{i18n.t('access.connect')}</Button>{/if}
+						</div>
 					{:else if job.status === 'failed'}
 						<div class="prog-meta done"><span class="fit-label fit-tight"><Icon name="alert" />{job.verify === 'failed' ? i18n.t('downloads.verifyFailed') : i18n.t('downloads.failed', { error: job.error })}</span></div>
 					{:else}
@@ -123,5 +131,6 @@
 	.first { margin-top: 16px; }
 	.quant { font-weight: 400; font-size: 12px; }
 	.done { margin-top: 6px; }
+	.access-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 	.done .fit-label { font-weight: 600; }
 </style>

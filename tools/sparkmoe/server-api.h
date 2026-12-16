@@ -17,3 +17,5 @@ struct common_speculative;
 // needs_checkpoints: the model cannot cut its state at any token (recurrent or SWA), a cut needs a checkpoint.
 void sparkmoe_attach_prompt_disk(server_prompt_cache & cache, const common_params & params, llama_context * ctx_tgt, llama_context * ctx_dft,
         common_speculative * spec, bool has_mtmd, bool needs_checkpoints, int32_t n_ctx_slot);
+// Remove the speculative methods that need a draft context and the draft model, keep the n-gram methods.
+void sparkmoe_drop_draft_methods(common_params_speculative & speculative);

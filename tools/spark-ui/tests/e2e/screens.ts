@@ -25,7 +25,7 @@ export const screens: readonly Screen[] = [
 	{ name: 'downloads', route: 'discover/downloads', min: 'basic', ready: (page) => page.locator('#models-tab-downloads[aria-selected="true"]') },
 	{ name: 'agents', route: 'agents', min: 'basic', ready: (page) => page.locator('#agents-panel[data-tab="all"]') },
 	{ name: 'saved agents', route: 'agents/saved', min: 'basic', ready: (page) => page.locator('#agents-panel[data-tab="saved"]') },
-	{ name: 'mcp servers', route: 'tools', min: 'advanced', ready: (page) => page.locator('#tools-panel[data-tab="servers"]') },
+	{ name: 'mcp servers', route: 'tools/servers', min: 'advanced', ready: (page) => page.locator('#tools-panel[data-tab="servers"]') },
 	{ name: 'built-in tools', route: 'tools/builtin', min: 'advanced', ready: (page) => page.locator('#tools-panel[data-tab="builtin"]') },
 	{ name: 'tool behavior', route: 'tools/behavior', min: 'advanced', ready: (page) => page.locator('#tools-panel[data-tab="behavior"]') },
 	{ name: 'server', route: 'server', min: 'advanced', ready: (page) => page.locator('.page-title') },

@@ -359,6 +359,9 @@ const connector & find_connector(const std::string & id) {
 
 // These two keep their model in a settings file of their own, so Spark Edge changes that file and not the start of the program.
 bool changes_settings(const std::string & id) { return id == "smartiai" || id == "openclaw"; }
+// The address of Spark Edge is in files that these connectors write once, so a new port needs a new save.
+// The others get the address when they open.
+bool keeps_address(const std::string & id) { return changes_settings(id) || id == "continue"; }
 
 struct connector_state {
     program app;
@@ -957,12 +960,31 @@ json connections_dispatch(const std::string & action, const json & input, const 
         for (const auto & entry : connectors) { infos.push_back(inspect_connector(entry.id).info); }
         for (const auto & record : saved_records(root, &warnings)) {
             auto row = public_record(record);
-            // The address of Spark Edge is in the settings of the program, so a new port needs a new save. The others get the address when they open.
-            const auto connector = record.value("connector", "");
-            row["outdated"] = (changes_settings(connector) || connector == "continue") && record.value("api_base_url", "") != context.api_base_url;
+            row["outdated"] = keeps_address(record.value("connector", "")) && record.value("api_base_url", "") != context.api_base_url;
             saved.push_back(row);
         }
         return {{"connectors", infos}, {"connections", saved}, {"warnings", warnings}, {"api_base_url", context.api_base_url}};
+    }
+    if (action == "refresh") {
+        // Saves again each connection with an old address of Spark Edge. A program that is open now, or a model that is gone, keeps it.
+        json updated = json::array(), failed = json::array();
+        for (const auto & record : saved_records(root)) {
+            const auto connector = record.value("connector", "");
+            if (!keeps_address(connector) || record.value("api_base_url", "") == context.api_base_url) continue;
+            json again = {{"id", record.at("id")}, {"connector", connector}, {"model_id", record.value("model_id", "")}};
+            for (const char * key : {"project_dir", "include_favorites", "experimental", "launch_arguments"}) {
+                if (record.contains(key)) again[key] = record.at(key);
+            }
+            try {
+                save_connection(again, context);
+                updated.push_back(record.at("id"));
+            } catch (const connection_error & error) {
+                failed.push_back({{"id", record.at("id")}, {"code", error.code}, {"error", error.what()}});
+            } catch (const std::exception & error) {
+                failed.push_back({{"id", record.at("id")}, {"error", error.what()}});
+            }
+        }
+        return {{"updated", updated}, {"failed", failed}};
     }
     if (action == "launch") {
         const auto record = saved_record(root, input.value("id", ""));

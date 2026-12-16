@@ -20,7 +20,7 @@ async function saved(page: Page) {
 
 test.describe('MCP servers', () => {
 	test('each server shows its state, its tools and what went wrong', async ({ page }) => {
-		await open(page, 'tools', { servers });
+		await open(page, 'tools/servers', { servers });
 		await expect(page.getByRole('tab', { name: /שרתי MCP/ }).locator('.count')).toHaveText('3');
 		const files = card(page, 'filesystem');
 		await expect(files.getByRole('status')).toHaveText('מחובר · 3 כלים');
@@ -39,7 +39,7 @@ test.describe('MCP servers', () => {
 	});
 
 	test('the permission of a tool, the switch, refresh and the log', async ({ page }) => {
-		await open(page, 'tools', { servers });
+		await open(page, 'tools/servers', { servers });
 		const files = card(page, 'filesystem');
 		await files.getByRole('button', { name: 'הצגת הכלים של filesystem' }).click();
 		await files.getByRole('radiogroup', { name: 'הרשאה לMove a file' }).or(files.getByRole('group', { name: 'הרשאה לMove a file' })).getByText('תמיד').click();
@@ -59,7 +59,7 @@ test.describe('MCP servers', () => {
 	});
 
 	test('a deleted server comes back with undo', async ({ page }) => {
-		await open(page, 'tools', { servers });
+		await open(page, 'tools/servers', { servers });
 		await card(page, 'SQLite').getByRole('button', { name: 'עוד פעולות על SQLite' }).click();
 		await page.getByRole('menuitem', { name: 'מחיקת השרת' }).click();
 		await expect(card(page, 'SQLite')).toHaveCount(0);
@@ -69,7 +69,7 @@ test.describe('MCP servers', () => {
 	});
 
 	test('adds a local server after a test, and edits it without showing its secrets', async ({ page }) => {
-		await open(page, 'tools', { servers: [] });
+		await open(page, 'tools/servers', { servers: [] });
 		await expect(page.getByRole('heading', { name: 'עוד אין שרתי MCP' })).toBeVisible();
 		await page.getByRole('button', { name: 'הוספת שרת MCP' }).click();
 		const sheet = page.getByRole('dialog', { name: 'הוספת שרת MCP' });
@@ -99,7 +99,7 @@ test.describe('MCP servers', () => {
 	});
 
 	test('a failed test says why, with what the server wrote', async ({ page }) => {
-		await open(page, 'tools', { servers: [] });
+		await open(page, 'tools/servers', { servers: [] });
 		await page.request.post('/api/test/tools', { data: { test: { ok: false, reason: 'missing', detail: "'npx' is not recognized", lines: [{ at: 1, level: 'error', text: 'line one' }] } } });
 		await page.getByRole('button', { name: 'הוספת שרת MCP' }).click();
 		const sheet = page.getByRole('dialog');
@@ -114,7 +114,7 @@ test.describe('MCP servers', () => {
 	});
 
 	test('pasted JSON fills the form, or adds several servers that stay off', async ({ page }) => {
-		await open(page, 'tools', { servers: [] });
+		await open(page, 'tools/servers', { servers: [] });
 		await page.getByRole('button', { name: 'הוספת שרת MCP' }).click();
 		const sheet = page.getByRole('dialog');
 		await sheet.getByRole('button', { name: 'הדבקת הגדרות JSON' }).click();
@@ -132,7 +132,7 @@ test.describe('MCP servers', () => {
 	});
 
 	test('reads the servers of another program from its file', async ({ page }) => {
-		await open(page, 'tools', { servers });
+		await open(page, 'tools/servers', { servers });
 		const file = page.locator('.page-head input[type="file"]');
 		await file.setInputFiles({ name: 'mcp.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ mcpServers: { filesystem: { command: 'a' }, memory: { command: 'npx', args: ['mem'] } } })) });
 		await expect(toast(page)).toContainText('נוסף שרת אחד מהקובץ mcp.json. הוא כבוי עד שתפעילו אותו. שרת אחד לא נוסף: filesystem.');
@@ -145,8 +145,15 @@ test.describe('MCP servers', () => {
 test.describe('built-in tools and behavior', () => {
 	test('the switches are saved for the manager, and the folder is chosen in Windows', async ({ page }) => {
 		await open(page, 'tools/builtin');
-		await page.getByRole('switch', { name: 'חיפוש בשיחות הקודמות' }).click();
-		await expect.poll(async () => (await saved(page)).builtin?.conversations).toBe(true);
+		// The search in earlier conversations is on by default (it reads only this computer).
+		const search = page.getByRole('switch', { name: 'חיפוש בשיחות הקודמות' });
+		await expect(search).toBeChecked();
+		await search.click();
+		await expect.poll(async () => (await saved(page)).builtin?.conversations).toBe(false);
+		await search.click();
+		// Back on: the default again, so nothing of its own is kept.
+		await expect(search).toBeChecked();
+		await expect.poll(async () => (await saved(page)).builtin?.conversations ?? true).toBe(true);
 		await expect(page.locator('#tools-panel')).toContainText('עוד לא נבחרה');
 		await page.request.post('/api/test/browse', { data: { cancelled: false, path: 'D:\\Projects\\spark-site' } });
 		await page.getByRole('button', { name: 'בחירת תיקייה' }).click();
@@ -184,11 +191,13 @@ test.describe('built-in tools and behavior', () => {
 	test('the behavior of the tools, with numbers inside their limits', async ({ page }) => {
 		await open(page, 'tools/behavior');
 		const rounds = page.getByRole('spinbutton', { name: 'מספר סבבי כלים' }).or(page.getByRole('textbox', { name: 'מספר סבבי כלים' }));
-		await expect(rounds).toHaveValue('10');
+		// No limit by default: the field is empty and says so.
+		await expect(rounds).toHaveValue('');
+		await expect(rounds).toHaveAttribute('placeholder', 'ללא הגבלה');
 		// A number outside the limits goes back to the saved one.
 		await rounds.fill('500');
 		await rounds.blur();
-		await expect(rounds).toHaveValue('10');
+		await expect(rounds).toHaveValue('');
 		await rounds.fill('25');
 		await rounds.blur();
 		await expect.poll(async () => (await saved(page)).behavior?.max_rounds).toBe(25);
@@ -197,20 +206,24 @@ test.describe('built-in tools and behavior', () => {
 		await page.getByRole('tab', { name: /שרתי MCP/ }).click();
 		await expect(page.locator('.callout.note')).toContainText('שרתי MCP כבויים לכל השיחות');
 		await page.locator('.rail [data-area="chat"]').click();
-		await expect(page.getByRole('button', { name: /^כלים:/ })).toHaveText('כלים: 4');
+		// The computer, the time, the search in conversations, JavaScript and the math; no MCP.
+		await expect(page.getByRole('button', { name: /^כלים:/ })).toHaveText('כלים: 5');
 	});
 
 	test('the arrows move between the tabs, and the dark theme is readable', async ({ page }) => {
-		await open(page, 'tools', { servers, theme: 'dark', level: 'developer' });
+		await open(page, 'tools/servers', { servers, theme: 'dark', level: 'developer' });
+		// The order: built-in tools, MCP servers, behavior.
 		await page.getByRole('tab', { name: /שרתי MCP/ }).focus();
 		await page.keyboard.press('ArrowLeft');
-		await expect(page.getByRole('tab', { name: 'כלים מובנים' })).toBeFocused();
-		await expect(page).toHaveURL(/#\/tools\/builtin$/);
-		expect(await axe(page)).toEqual([]);
-		await page.keyboard.press('ArrowLeft');
+		await expect(page.getByRole('tab', { name: 'התנהגות' })).toBeFocused();
 		await expect(page).toHaveURL(/#\/tools\/behavior$/);
 		expect(await axe(page)).toEqual([]);
 		await page.keyboard.press('ArrowLeft');
+		await expect(page.getByRole('tab', { name: 'כלים מובנים' })).toBeFocused();
+		await expect(page).toHaveURL(/#\/tools$/);
+		expect(await axe(page)).toEqual([]);
+		await page.keyboard.press('ArrowLeft');
+		await expect(page.getByRole('tab', { name: /שרתי MCP/ })).toBeFocused();
 		await expect(page.locator('[data-server]')).toHaveCount(3);
 		expect(await axe(page)).toEqual([]);
 	});
@@ -339,7 +352,7 @@ test.describe('export and import of conversations', () => {
 });
 
 test('a change of the servers in another window shows here', async ({ page }) => {
-	await open(page, 'tools', { servers });
+	await open(page, 'tools/servers', { servers });
 	await expect(page.locator('[data-server]')).toHaveCount(3);
 	await page.request.post('/api/test/tools', { data: { servers: [filesServer] } });
 	await expect(page.locator('[data-server]')).toHaveCount(1);

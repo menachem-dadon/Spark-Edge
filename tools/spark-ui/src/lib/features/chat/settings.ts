@@ -113,9 +113,9 @@ export const chatDefaults: ChatSettings = {
 	statsOnAll: false,
 	autoScroll: true,
 	fullHeight: false,
-	userMarkdown: false,
+	userMarkdown: true,
 	continueButton: true,
-	thinkingMarkdown: false,
+	thinkingMarkdown: true,
 	showSystem: false,
 	titleMode: 'first-line',
 	titleTemplate: '',
@@ -186,6 +186,7 @@ export function effectiveSettings(defaults: ChatSettings, overrides: Record<stri
 }
 
 // The old UI kept its chat settings in this browser (localStorage "LlamaUi.config"). Their names, mapped to ours.
+// Markdown in user messages and in thinking is not taken: it was off in the old UI by default, and is on by default now (wave UI-8.1).
 const oldNames: Record<string, keyof ChatSettings> = {
 	systemMessage: 'systemPrompt',
 	temperature: 'temperature',
@@ -212,8 +213,6 @@ const oldNames: Record<string, keyof ChatSettings> = {
 	pdfAsImage: 'pdfAsImage',
 	maxImageMPixels: 'maxImageMegapixels',
 	showThoughtInProgress: 'showThinking',
-	renderUserContentAsMarkdown: 'userMarkdown',
-	renderThinkingAsMarkdown: 'thinkingMarkdown',
 	fullHeightCodeBlocks: 'fullHeight',
 	enableContinueGeneration: 'continueButton',
 	showSystemMessage: 'showSystem',

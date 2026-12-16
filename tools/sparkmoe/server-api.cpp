@@ -216,3 +216,19 @@ void server_routes::init_sparkmoe_routes(std::function<server_http_res_ptr()> ma
     };
 
 }
+
+void sparkmoe_drop_draft_methods(common_params_speculative & speculative) {
+    auto & types = speculative.types;
+    types.erase(std::remove_if(types.begin(), types.end(), [](common_speculative_type type) {
+        return type == COMMON_SPECULATIVE_TYPE_DRAFT_SIMPLE || type == COMMON_SPECULATIVE_TYPE_DRAFT_EAGLE3 ||
+               type == COMMON_SPECULATIVE_TYPE_DRAFT_MTP    || type == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH ||
+               type == COMMON_SPECULATIVE_TYPE_DRAFT_DSPARK || type == COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2 ||
+               type == COMMON_SPECULATIVE_TYPE_DRAFT_LILICORR;
+    }), types.end());
+    if (types.empty()) {
+        types.push_back(COMMON_SPECULATIVE_TYPE_NONE);
+    }
+    speculative.draft.mparams = common_params_model();
+    speculative.draft.ctx_tgt = nullptr;
+    speculative.draft.ctx_dft = nullptr;
+}

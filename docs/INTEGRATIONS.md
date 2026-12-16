@@ -3,7 +3,7 @@
 
 # Agent connections
 
-Spark Edge exposes a stable local API at `http://127.0.0.1:18080/v1` by default. The port is a saved setting (`manager_port`). A connection selects the model's stable API ID and, for agents that work on a project, a project directory. Launch starts loading the model and opens the external agent at once; its first request waits for the load. The manager must be running while the agent uses the API.
+Spark Edge exposes a stable local API at `http://127.0.0.1:7272/v1` by default. The port is a saved setting (`manager_port`). When the port changes, Spark Edge writes the new address into the settings it wrote for SmartiAI, OpenClaw and Continue; a program that is open at that moment keeps the old address, and its connection shows as one to save again. A connection selects the model's stable API ID and, for agents that work on a project, a project directory. Launch starts loading the model and opens the external agent at once; its first request waits for the load. The manager must be running while the agent uses the API.
 
 ## Supported connections
 
@@ -45,7 +45,7 @@ SmartiAI and OpenClaw keep their model in one settings file of their own, so eac
 Every connector has a credential of its own (`sk-spark-local-...`). It is made on first use, kept encrypted for the Windows user (`secrets.cpp`, DPAPI) and never returned by the management API or shown in a preview. With it the request list knows which agent sends a request. It works only on this computer.
 
 - An automatic launch passes it in the environment of the new process: `SPARKMOE_API_KEY`, and `ANTHROPIC_AUTH_TOKEN` for Claude Code. Existing cloud credentials are never copied into the local provider configuration.
-- OpenClaw gets it as the `apiKey` of its provider. SmartiAI sends no key to a local server, so its address has the credential in it: `http://127.0.0.1:18080/connect/<credential>/v1`.
+- OpenClaw gets it as the `apiKey` of its provider. SmartiAI sends no key to a local server, so its address has the credential in it: `http://127.0.0.1:7272/connect/<credential>/v1`.
 - `launch.cmd` and the files of Continue hold a placeholder. When access keys exist, the user puts a key there.
 
 Access keys (`/api/access/keys`) are for programs that the user connects by hand. A key is shown once; the manager keeps its SHA-256 and its last characters. While at least one key exists, every request to the API of the manager must show a key or a connector credential. The screens of Spark Edge do not need one. Without keys, programs on this computer connect without a key, as before.

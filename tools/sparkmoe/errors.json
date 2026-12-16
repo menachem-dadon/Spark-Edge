@@ -101,6 +101,14 @@
     "en": "All model slots are busy. Try again when a request finishes.",
     "he": "כל המקומות למודלים תפוסים. נסו שוב כשבקשה תסתיים."
   },
+  "SE-BUSY-SWAP": {
+    "http": 409,
+    "openai_type": "invalid_request_error",
+    "openai_code": "model_busy",
+    "anthropic_type": "invalid_request_error",
+    "en": "The model '{busy_model}' is answering now. Stop it to load '{model}' instead.",
+    "he": "המודל '{busy_model}' עונה עכשיו. צריך לעצור אותו כדי לטעון את '{model}' במקומו."
+  },
   "SE-BUSY-UNLOADING": {
     "http": 503,
     "anthropic_http": 529,

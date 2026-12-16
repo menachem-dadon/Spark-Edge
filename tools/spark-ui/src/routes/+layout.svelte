@@ -12,6 +12,8 @@
 	import Titlebar from '$lib/design-system/components/Titlebar.svelte';
 	import ToastHost from '$lib/design-system/components/ToastHost.svelte';
 	import { provideToaster } from '$lib/design-system/toast.svelte';
+	import SwapDialog from '$lib/features/models/SwapDialog.svelte';
+	import { provideSwapAsk } from '$lib/features/models/swap.svelte';
 	import { ChatStore, setChat } from '$lib/features/chat/chat.svelte';
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
@@ -19,6 +21,7 @@
 	import Onboarding from '$lib/features/onboarding/Onboarding.svelte';
 	import { buildCommands } from '$lib/features/shell/commands';
 	import ConnectionNotice from '$lib/features/shell/ConnectionNotice.svelte';
+	import PortNotice from '$lib/features/shell/PortNotice.svelte';
 	import EngineStrip from '$lib/features/shell/EngineStrip.svelte';
 	import NavRail from '$lib/features/shell/NavRail.svelte';
 	import { restartServer } from '$lib/features/server/restart';
@@ -60,6 +63,7 @@
 		portal: undefined
 	});
 	const toaster = provideToaster();
+	const swap = provideSwapAsk();
 	const tools = setTools(new ToolsStore(live));
 	// The conversations live for the whole window, so an answer keeps writing while another screen is open.
 	const chat = setChat(new ChatStore(live, tools, storage()));
@@ -74,7 +78,7 @@
 	});
 	// The page title names the screen: the screen reader says it after each move (SvelteKit reads the title out).
 	const title = $derived(crumb ? `${crumb} - Spark Edge` : 'Spark Edge');
-	const managerPort = $derived(live.status?.manager_port ?? ((typeof location !== 'undefined' && Number(location.port)) || 18080));
+	const managerPort = $derived(live.status?.manager_port ?? ((typeof location !== 'undefined' && Number(location.port)) || 7272));
 	const apiUrl = $derived(`http://127.0.0.1:${managerPort}/v1`);
 
 	async function setTheme(theme: ThemeChoice) {
@@ -222,6 +226,18 @@
 		return () => style.remove();
 	});
 
+	// A model whose file was deleted left the library: a short notice in the open windows, once (wave UI-8.1).
+	let noticeShown = Date.now();
+	$effect(() => {
+		const notice = live.library?.removed_notice;
+		if (!notice?.at_ms || !notice.models?.length || notice.at_ms <= noticeShown) return;
+		noticeShown = notice.at_ms;
+		const parts = [t('model.removedDeleted', { models: notice.models.join(', '), count: notice.models.length })];
+		if (notice.default) parts.push(t('model.removedDefault'));
+		if (notice.helper) parts.push(t('model.removedHelper'));
+		toaster.show(parts.join(' '));
+	});
+
 	// The moment the first screen shows the state of Spark Edge, for the speed checks of the app (wave UI-8).
 	$effect(() => {
 		if (live.ready && performance.getEntriesByName('spark:ready').length === 0) performance.mark('spark:ready');
@@ -276,12 +292,14 @@
 	<main class="content">
 		{@render children()}
 		<ConnectionNotice />
+		<PortNotice url={apiUrl} onCopy={() => void copyApiUrl()} />
 	</main>
 	<EngineStrip />
 </div>
 <CommandPalette bind:open={shell.paletteOpen} {commands} />
 <Onboarding />
 <ToastHost {toaster} />
+<SwapDialog ask={swap} />
 
 <style>
 	.app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: var(--title-h) minmax(0, 1fr) var(--strip-h); height: 100vh; min-width: 1000px; background: var(--chrome); }

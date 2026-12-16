@@ -127,6 +127,13 @@ export function createModels({ live, publish }) {
 			],
 			projectors: [{ name: 'mmproj-F16.gguf', url: 'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-F16.gguf', size_bytes: 861 * MB }]
 		},
+		// Gated: Hugging Face asks for an account and the terms of the model (wave UI-8.1).
+		'google/gemma-5-1b-it-GGUF': {
+			repo: 'google/gemma-5-1b-it-GGUF', revision: 'main', gated: true, access: 'account', downloads: 52000, likes: 120, pipeline_tag: 'text-generation', architecture: 'gemma3',
+			params: 1e9, context_length: 32768, supports_tools: false, supports_vision: false, moe: false, active_params: null, model_card_url: 'https://huggingface.co/google/gemma-5-1b-it-GGUF',
+			files: [{ name: 'gemma-5-1b-it-Q4_0.gguf', url: 'https://huggingface.co/google/gemma-5-1b-it-GGUF/resolve/main/gemma-5-1b-it-Q4_0.gguf', size_bytes: 0.7 * GB, parts: 1, quant: 'Q4_0', sha256: '' }],
+			projectors: []
+		},
 		'Qwen/Qwen4-4B-Instruct-GGUF': {
 			repo: 'Qwen/Qwen4-4B-Instruct-GGUF', revision: 'main', gated: false, downloads: 96000, likes: 300, pipeline_tag: 'text-generation', architecture: 'qwen3',
 			params: 4e9, context_length: 32768, supports_tools: true, supports_vision: false, moe: false, active_params: null, model_card_url: 'https://huggingface.co/Qwen/Qwen4-4B-Instruct-GGUF',

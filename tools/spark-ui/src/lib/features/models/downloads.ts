@@ -7,6 +7,12 @@ export function downloadName(filename: string): string {
 	return base.replace(/\.gguf$/i, '').replace(/-\d{5}-of-\d{5}$/i, '') || base;
 }
 
+// "https://huggingface.co/owner/repo/resolve/..." -> the page of the model, where its terms are accepted.
+export function modelPageOf(url: string): string | undefined {
+	const match = /^https:\/\/huggingface\.co\/([A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+)\/resolve\//.exec(url);
+	return match ? `https://huggingface.co/${match[1]}` : undefined;
+}
+
 export interface TimeLeft {
 	unit: 'seconds' | 'minutes' | 'hours';
 	count: number;

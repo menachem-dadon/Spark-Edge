@@ -45,10 +45,10 @@ Base: `7258196bf3df9cd7d78e8a00111f5412cf8c55da`. Generated from the manifest an
 | `tools/server/CMakeLists.txt` | 5 | 1 |
 | `tools/server/README.md` | 1 | 1 |
 | `tools/server/server-common.cpp` | 2 | 1 |
-| `tools/server/server-context.cpp` | 30 | 2 |
+| `tools/server/server-context.cpp` | 44 | 13 |
 | `tools/server/server-context.h` | 7 | 0 |
-| `tools/server/server-models.cpp` | 67 | 5 |
-| `tools/server/server-models.h` | 5 | 1 |
+| `tools/server/server-models.cpp` | 70 | 6 |
+| `tools/server/server-models.h` | 7 | 1 |
 | `tools/server/server-slot-sched.cpp` | 30 | 4 |
 | `tools/server/server-slot-sched.h` | 33 | 0 |
 | `tools/server/server.cpp` | 10 | 0 |

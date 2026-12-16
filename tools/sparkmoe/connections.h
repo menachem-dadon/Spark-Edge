@@ -14,7 +14,7 @@ namespace sparkmoe {
 struct connection_context {
     std::filesystem::path data_directory;
     nlohmann::ordered_json models = nlohmann::ordered_json::array();
-    std::string api_base_url = "http://127.0.0.1:18080/v1";
+    std::string api_base_url = "http://127.0.0.1:7272/v1";
     // The local credential of a connector. Called only when an agent needs it, and never part of an answer to the UI.
     std::function<std::string(const std::string & connector)> credential;
     // Model ID for background requests (titles, summaries); empty without a background model.

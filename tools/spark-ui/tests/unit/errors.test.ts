@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ApiError, errorFromBody } from '$lib/api/client';
 import { codeMessage, describeError, errorText } from '$lib/api/errors';
+import { SwapAsk, swapQuestion } from '$lib/features/models/swap.svelte';
 import { formatBytes, formatGigabytes, formatRate } from '$lib/format';
 import { translateParts } from '$lib/i18n';
 
@@ -15,6 +16,32 @@ describe('manager errors', () => {
 		const api = errorFromBody(503, { error: { message: 'Too many windows', spark_edge_code: 'SE-BUSY-EVENTS' } }, 'x');
 		expect([api.status, api.message, api.code]).toEqual([503, 'Too many windows', 'SE-BUSY-EVENTS']);
 		expect(errorFromBody(500, null, 'Internal Server Error').message).toBe('Internal Server Error');
+	});
+
+	it('keeps the values of an API error and fills its message with them (wave UI-8.1)', () => {
+		const body = { error: { message: 'x', spark_edge_code: 'SE-BUSY-SWAP', busy_model: 'ling-3', model: 'lfm3', kind: 'chat' } };
+		const error = errorFromBody(409, body, 'Conflict');
+		expect(error.details).toMatchObject({ busy_model: 'ling-3', kind: 'chat' });
+		expect(describeError(error, 'he').message).toBe("המודל 'ling-3' עונה עכשיו. צריך לעצור אותו כדי לטעון את 'lfm3' במקומו.");
+		expect(describeError(error, 'en').message).toBe("The model 'ling-3' is answering now. Stop it to load 'lfm3' instead.");
+	});
+
+	it('turns a refused swap into a question, and nothing else (wave UI-8.1)', () => {
+		const refused = errorFromBody(409, { error: { message: 'x', spark_edge_code: 'SE-BUSY-SWAP', busy_model: 'a', kind: 'agent', name: 'Claude Code' } }, 'Conflict');
+		expect(swapQuestion(refused, 'b')).toEqual({ model: 'b', busyModel: 'a', kind: 'agent', name: 'Claude Code' });
+		expect(swapQuestion(errorFromBody(503, { error: { message: 'x', spark_edge_code: 'SE-BUSY-LIMIT' } }, 'x'), 'b')).toBeUndefined();
+		expect(swapQuestion(new Error('x'), 'b')).toBeUndefined();
+	});
+
+	it('answers an open swap question with no when a new one comes', async () => {
+		const ask = new SwapAsk();
+		const first = ask.ask({ model: 'b', busyModel: 'a', kind: 'chat', name: '' });
+		const second = ask.ask({ model: 'c', busyModel: 'a', kind: 'chat', name: '' });
+		expect(await first).toBe(false);
+		expect(ask.question?.model).toBe('c');
+		ask.answer(true);
+		expect(await second).toBe(true);
+		expect(ask.question).toBeNull();
 	});
 
 	it('writes the English error messages without Hebrew letters (wave UI-8)', () => {

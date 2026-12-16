@@ -76,7 +76,7 @@
 			</SettingRow>
 			<SettingRow icon="server" title={i18n.t('general.background')} description={i18n.t('general.backgroundDesc')}>
 				{#snippet control({ titleId, descId })}
-					<Switch checked={app?.background_mode ?? false} disabled={!app} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void save({ background_mode: event.currentTarget.checked })} />
+					<Switch checked={app?.background_mode ?? true} disabled={!app} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void save({ background_mode: event.currentTarget.checked })} />
 				{/snippet}
 			</SettingRow>
 			<SettingRow icon="models" title={i18n.t('general.defaultModel')} description={i18n.t('general.defaultModelDesc')}>

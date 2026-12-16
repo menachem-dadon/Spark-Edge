@@ -72,7 +72,9 @@ using json = nlohmann::ordered_json;
 
 namespace {
 
-constexpr int default_manager_port = 18080;
+constexpr int default_manager_port = 7272;
+// The port of the application before revision 5 of the defaults.
+constexpr int old_manager_port = 18080;
 // A backstop only: a generation request ends when its client disconnects.
 constexpr int generation_timeout_seconds = 24 * 60 * 60;
 constexpr size_t max_log_read_bytes = 1024 * 1024;
@@ -190,18 +192,18 @@ struct model_profile {
     // Off: the model loads without its mmproj, so it takes less memory and cannot read images.
     bool vision = true;
     // Tokens of one image for vision models with dynamic resolution, 0 = the model default.
-    int image_max_tokens = 0;
+    int image_max_tokens = 256;
     // Not saved: whether the memory plan of a resolved profile came from a measurement of the model.
     bool memory_measured = false;
 };
 
 // Settings saved before this revision can hold old defaults (migrate_defaults lists them).
-constexpr int defaults_revision = 4;
+constexpr int defaults_revision = 5;
 
 // The application settings of a new installation.
 json default_application() {
-    return {{"background_mode", false}, {"launch_at_login", false}, {"default_model", ""}, {"last_loaded_model", ""}, {"locale", "he"}, {"keepalive_seconds", 30},
-        {"power_saving_on_battery", false}, {"process_priority", "normal"}, {"memory_reserve_mib", 0}, {"backup_enabled", false}, {"backup_directory", ""},
+    return {{"background_mode", true}, {"launch_at_login", false}, {"default_model", ""}, {"last_loaded_model", ""}, {"locale", "he"}, {"keepalive_seconds", 30},
+        {"power_saving_on_battery", false}, {"process_priority", "high"}, {"memory_reserve_mib", 0}, {"backup_enabled", false}, {"backup_directory", ""},
         {"log_retention_days", 7}, {"log_content", false}, {"update_check", true}};
 }
 
@@ -230,9 +232,27 @@ struct app_state {
     std::unique_ptr<sparkmoe::memory_measurements> measurements;
     std::unordered_set<std::string> loaded_models;
     json last_model_status = json::array();
+    // Why the last load of each model failed in this run of the engine (load_failure_reason), with "key" = model and engine port of that load.
+    std::map<std::string, json> model_failures;
+    // The model whose load failed last, until the next action on models. The engine strip shows only this failure.
+    std::string last_failure;
+    // The models that ran when the model server stopped, the main one first. The restore worker loads them again after the next start.
+    std::vector<std::string> restore_models;
+    bool restore_pending = false;
+    // Changes with every new start and every action on models, so a restore that runs stops between two models.
+    uint64_t restore_generation = 0;
+    // True while the restore worker calls prepare_model. Guarded by operation_mutex.
+    bool restoring = false;
+    // The model that the restore worker loads now, for the engine strip.
+    std::string reloading;
+    std::condition_variable restore_wakeup;
     std::string engine_id;
     std::mutex engine_download_mutex;
     std::unordered_set<std::string> removed_paths;
+    // Models whose file was deleted: their settings by file name and size, for 30 days (prune_missing_models_locked).
+    json forgotten_models = json::array();
+    // The last removal of deleted models, for a short notice in the window. Not saved.
+    json removed_notice = json::object();
     uint64_t revision = 1;
     uint64_t catalog_revision = 1;
     bool catalog_reload_pending = false;
@@ -893,6 +913,31 @@ bool model_files_present(const json & model) {
     return true;
 }
 
+// The folder of the model file is there. A folder or a drive that is not there (a USB drive, a network share) is not a deleted model.
+bool model_folder_present(const json & model) {
+    std::error_code error;
+    const auto folder = native_path(model["path"].get<std::string>()).parent_path();
+    return std::filesystem::is_directory(folder, error) && !error;
+}
+
+// MTP needs next-token layers in the model or an MTP file. Without them the engine cannot start the method, so it is turned off.
+// Returns true when the profile changed. A model with unknown metadata keeps its setting.
+bool drop_unsupported_mtp(std::string & speculative, bool & mtp_enabled, const std::string & mtp_model, const json & model) {
+    const std::string current = speculative.empty() ? (mtp_enabled ? "draft-mtp" : "none") : speculative;
+    if (("," + current + ",").find(",draft-mtp,") == std::string::npos || !mtp_model.empty()) return false;
+    const json metadata = model.value("metadata", json::object());
+    if (!metadata.is_object() || !metadata.contains("supports_mtp") || metadata["supports_mtp"] != false) return false;
+    std::istringstream methods(current);
+    std::string method, kept;
+    while (std::getline(methods, method, ',')) {
+        if (method == "draft-mtp" || method.empty()) continue;
+        kept += (kept.empty() ? "" : ",") + method;
+    }
+    speculative = kept.empty() || kept == "none" ? "" : kept;
+    mtp_enabled = false;
+    return true;
+}
+
 void write_preset_locked(app_state & state) {
     std::ostringstream output;
     output << "# Generated by Spark Edge. Edit model settings in the app.\n\n[*]\n";
@@ -942,7 +987,10 @@ void write_preset_locked(app_state & state) {
         }
         if (!aliases.empty()) output << "alias = " << aliases << '\n';
         const auto applied = state.applied_profiles.find(id);
-        const auto profile = applied == state.applied_profiles.end() ? resolved_profile(state, id) : applied->second;
+        auto profile = applied == state.applied_profiles.end() ? resolved_profile(state, id) : applied->second;
+        if (drop_unsupported_mtp(profile.speculative_types, profile.mtp_enabled, profile.mtp_model, model)) {
+            append_log(state, "The model " + id + " has no MTP layers and no MTP file, so it loads without MTP speculative decoding.");
+        }
         const auto projector = model.value("mmproj", std::string());
         if (!projector.empty() && profile.vision) {
             validate_ini_value(projector);
@@ -990,6 +1038,7 @@ void save_config_locked(app_state & state) {
         {"profile_revisions", state.profile_revisions},
         {"library", state.library},
         {"removed_paths", state.removed_paths},
+        {"forgotten_models", state.forgotten_models},
         {"application", state.application},
         {"ui", state.ui},
         {"maintenance", state.maintenance},
@@ -1004,7 +1053,7 @@ void migrate_defaults(json & profile, int saved_revision) {
     // each old default, with the defaults revision that replaced it
     const std::tuple<int, const char *, json> old_defaults[] = {
         {2, "ctx_checkpoints", 4}, {2, "cache_ram_mib", 0}, {2, "context_shift", true}, {3, "cache_policy", "lru"},
-        {4, "ubatch_size", 128}};
+        {4, "ubatch_size", 128}, {5, "image_max_tokens", 0}};
     for (const auto & [revision, key, value] : old_defaults) {
         if (saved_revision < revision && profile.contains(key) && profile[key] == value) profile.erase(key);
     }
@@ -1056,12 +1105,40 @@ void load_config(app_state & state) {
         validate_profile(profile, false);
         profiles[item.key()] = version == 1 ? profile_json(profile) : saved;
     }
+    const json library = root.value("library", json::array());
+    if (saved_revision < 5) {
+        // MTP was saved for models that cannot run it, and the engine then failed to load them.
+        for (auto & [id, saved] : profiles) {
+            const auto model = std::find_if(library.begin(), library.end(), [&](const json & entry) { return entry.value("id", "") == id; });
+            if (model == library.end()) continue;
+            std::string speculative = saved.value("speculative_types", default_profile.speculative_types);
+            bool mtp = saved.value("mtp_enabled", default_profile.mtp_enabled);
+            if (drop_unsupported_mtp(speculative, mtp, saved.value("mtp_model", default_profile.mtp_model), *model)) {
+                saved["speculative_types"] = speculative;
+                saved["mtp_enabled"] = mtp;
+            }
+        }
+    }
+    json application = root.value("application", json::object());
+    // The engine priority became "high" (above normal) in revision 5. A saved "normal" was the old default.
+    if (saved_revision < 5 && application.is_object() && application.value("process_priority", "") == "normal") application["process_priority"] = "high";
+    // X keeps Spark Edge running in the notification area (revision 5); the old default was to exit
+    if (saved_revision < 5 && application.is_object() && application.value("background_mode", true) == false) application["background_mode"] = true;
+    // In revision 5 the application moved from port 18080 to 7272, and the model server takes a free port at every start, also after
+    // a saved 8080 (the port of llama.cpp). A port that the user chose stays. A notice in the window says what changed.
+    if (saved_revision < 5) {
+        if (router.port == 8080) router.port = 0;
+        if (!environment_manager_port() && router.manager_port == old_manager_port) {
+            router.manager_port = default_manager_port;
+            if (application.is_object()) application["port_notice"] = old_manager_port;
+        }
+    }
     std::lock_guard<std::mutex> lock(state.mutex);
     state.router = router;
     state.default_profile = default_profile;
     state.overrides = std::move(profiles);
-    state.library = root.value("library", json::array());
-    state.application.update(root.value("application", json::object()));
+    state.library = library;
+    state.application.update(application);
     const json saved_ui = root.value("ui", json::object());
     state.ui = saved_ui.is_object() ? saved_ui : json::object();
     const json saved_maintenance = root.value("maintenance", json::object());
@@ -1072,14 +1149,20 @@ void load_config(app_state & state) {
     state.maintenance["update"]["current"] = SPARKMOE_VERSION;
     const json saved_speeds = root.value("drive_speeds", json::object());
     if (saved_speeds.is_object()) state.drive_speeds = saved_speeds;
-    state.background_mode = state.application.value("background_mode", false);
+    state.background_mode = state.application.value("background_mode", true);
     state.hebrew = state.application.value("locale", "he") == std::string("he");
     state.keepalive_seconds = state.application.value("keepalive_seconds", 30);
     state.power_saving_on_battery = state.application.value("power_saving_on_battery", false);
     state.revision = root.value("revision", uint64_t(1));
     state.profile_revisions = root.value("profile_revisions", std::map<std::string, uint64_t>());
     state.removed_paths = root.value("removed_paths", std::unordered_set<std::string>());
+    const json forgotten = root.value("forgotten_models", json::array());
+    if (forgotten.is_array()) state.forgotten_models = forgotten;
     if (version == 1) std::filesystem::copy_file(state.config_path, state.data_directory / "config-v1-backup.json", std::filesystem::copy_options::skip_existing);
+    // the moved defaults are saved once, so they move once
+    if (saved_revision < defaults_revision) {
+        try { save_config_locked(state); } catch (const std::exception &) {}
+    }
 }
 
 json recommendation_json() {
@@ -1418,6 +1501,7 @@ void merge_library_locked(app_state & state, const json & discovered, bool expli
     const auto previous_library = state.library;
     const auto previous_overrides = state.overrides;
     const auto previous_removed = state.removed_paths;
+    const auto previous_forgotten = state.forgotten_models;
     for (auto entry : discovered) {
         const auto path = entry["path"].get<std::string>();
         entry["missing"] = false;
@@ -1437,6 +1521,16 @@ void merge_library_locked(app_state & state, const json & discovered, bool expli
             std::string id = stem;
             for (int suffix = 2; std::any_of(state.library.begin(), state.library.end(), [&](const json & model) { return model["id"] == id; }); ++suffix) id = stem + "-" + std::to_string(suffix);
             entry["id"] = id;
+            // a file that comes back within 30 days gets its name, star and settings again
+            const auto file = native_path(path).filename().u8string();
+            for (auto row = state.forgotten_models.begin(); row != state.forgotten_models.end(); ++row) {
+                if (!row->is_object() || row->value("file", "") != file || row->value("size_bytes", json(nullptr)) != entry.value("size_bytes", json(nullptr))) continue;
+                entry["display_name"] = row->value("display_name", entry.value("display_name", id));
+                entry["favorite"] = row->value("favorite", false);
+                if (row->contains("profile") && (*row)["profile"].is_object()) state.overrides[id] = (*row)["profile"];
+                state.forgotten_models.erase(row);
+                break;
+            }
             state.library.push_back(entry);
         }
         const auto id = entry["id"].get<std::string>();
@@ -1451,7 +1545,7 @@ void merge_library_locked(app_state & state, const json & discovered, bool expli
             }
         }
     }
-    if (state.library == previous_library && state.overrides == previous_overrides && state.removed_paths == previous_removed) return;
+    if (state.library == previous_library && state.overrides == previous_overrides && state.removed_paths == previous_removed && state.forgotten_models == previous_forgotten) return;
     ++state.revision;
     try {
         save_config_locked(state);
@@ -1461,6 +1555,7 @@ void merge_library_locked(app_state & state, const json & discovered, bool expli
         state.library = previous_library;
         state.overrides = previous_overrides;
         state.removed_paths = previous_removed;
+        state.forgotten_models = previous_forgotten;
         --state.revision;
         throw;
     }
@@ -1472,12 +1567,14 @@ json library_response_locked(app_state & state) {
         const bool present = model_files_present(model);
         model["available"] = present && !model.contains("error");
         model["missing"] = !present;
+        // the whole folder or drive is not there: the model waits for it
+        model["folder_missing"] = !present && !model_folder_present(model);
         model["draft_only"] = sparkmoe::is_draft_model(model);
         // When a request last used the model in this session, in Unix milliseconds; 0 = not yet.
         const auto used = state.model_last_used.find(model["id"].get<std::string>());
         model["last_used"] = used == state.model_last_used.end() ? 0 : used->second;
     }
-    return {{"models", models}, {"revision", state.revision}, {"catalog_revision", state.catalog_revision}};
+    return {{"models", models}, {"revision", state.revision}, {"catalog_revision", state.catalog_revision}, {"removed_notice", state.removed_notice}};
 }
 
 void apply_all_locked(app_state & state) {
@@ -1582,6 +1679,12 @@ void start_router_locked(app_state & state) {
     begin_log_session_locked(state);
     state.last_error.clear();
     state.has_exit_code = false;
+    state.model_failures.clear();
+    state.last_failure.clear();
+    // a start that does not come from a restart or a start button forgets the models of the last stop
+    state.restore_models.clear();
+    state.restore_pending = false;
+    ++state.restore_generation;
     const std::vector<std::string> arguments = router_arguments(state);
 
 #if defined(_WIN32)
@@ -1815,6 +1918,8 @@ json status_json(app_state & state) {
         {"upstream_commit", SPARK_EDGE_UPSTREAM},
         {"manager_port", manager_port()},
         {"started_at_ms", state.started_at_ms},
+        {"last_failure", state.last_failure},
+        {"reloading", state.reloading},
         {"last_error", state.last_error},
         {"configuration_warning", state.configuration_warning},
         {"last_exit_code", state.has_exit_code ? json(state.last_exit_code) : json(nullptr)},
@@ -1831,8 +1936,13 @@ json status_json(app_state & state) {
 }
 
 json browse_models_directory(const std::string & initial_directory, bool file = false, void * owner_window = nullptr, bool template_file = false, bool settings_file = false,
-        bool backup_folder = false) {
+        bool backup_folder = false, bool hebrew = false) {
 #if defined(_WIN32)
+    // The dialog opens on a thread of the HTTP server: it draws sharp at the scale of each screen, like the window.
+    struct dpi_scope {
+        DPI_AWARENESS_CONTEXT previous = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        ~dpi_scope() { if (previous) SetThreadDpiAwarenessContext(previous); }
+    } dpi;
     const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     const bool uninitialize = SUCCEEDED(initialized);
     if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE) {
@@ -1844,12 +1954,17 @@ json browse_models_directory(const std::string & initial_directory, bool file = 
     if (SUCCEEDED(result)) result = dialog->GetOptions(&options);
     if (SUCCEEDED(result)) result = dialog->SetOptions(options | (file ? FOS_FILEMUSTEXIST : FOS_PICKFOLDERS) | FOS_FORCEFILESYSTEM |
         FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT);
-    if (SUCCEEDED(result)) result = dialog->SetTitle(settings_file ? L"Choose a settings file" : template_file ? L"Choose a chat template" : file ? L"Add model" :
-        backup_folder ? L"Choose a folder for the backups" : L"Add model folder");
-    if (SUCCEEDED(result)) result = dialog->SetOkButtonLabel(L"Select");
-    const COMDLG_FILTERSPEC filters[] = {{L"GGUF models", L"*.gguf"}};
-    const COMDLG_FILTERSPEC template_filters[] = {{L"Chat templates", L"*.jinja;*.jinja2;*.txt"}};
-    const COMDLG_FILTERSPEC settings_filters[] = {{L"Spark Edge settings", L"*.json"}};
+    // the title and the button in the language of the window
+    const wchar_t * title = hebrew
+        ? (settings_file ? L"\u05d1\u05d7\u05d9\u05e8\u05ea \u05e7\u05d5\u05d1\u05e5 \u05d4\u05d2\u05d3\u05e8\u05d5\u05ea" : template_file ? L"\u05d1\u05d7\u05d9\u05e8\u05ea \u05ea\u05d1\u05e0\u05d9\u05ea \u05e9\u05d9\u05d7\u05d4" : file ? L"\u05d4\u05d5\u05e1\u05e4\u05ea \u05de\u05d5\u05d3\u05dc" :
+            backup_folder ? L"\u05d1\u05d7\u05d9\u05e8\u05ea \u05ea\u05d9\u05e7\u05d9\u05d9\u05d4 \u05dc\u05d2\u05d9\u05d1\u05d5\u05d9\u05d9\u05dd" : L"\u05d4\u05d5\u05e1\u05e4\u05ea \u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05de\u05d5\u05d3\u05dc\u05d9\u05dd")
+        : (settings_file ? L"Choose a settings file" : template_file ? L"Choose a chat template" : file ? L"Add model" :
+            backup_folder ? L"Choose a folder for the backups" : L"Add model folder");
+    if (SUCCEEDED(result)) result = dialog->SetTitle(title);
+    if (SUCCEEDED(result)) result = dialog->SetOkButtonLabel(hebrew ? L"\u05d1\u05d7\u05d9\u05e8\u05d4" : L"Select");
+    const COMDLG_FILTERSPEC filters[] = {{hebrew ? L"\u05de\u05d5\u05d3\u05dc\u05d9\u05dd \u05de\u05e1\u05d5\u05d2 GGUF" : L"GGUF models", L"*.gguf"}};
+    const COMDLG_FILTERSPEC template_filters[] = {{hebrew ? L"\u05ea\u05d1\u05e0\u05d9\u05d5\u05ea \u05e9\u05d9\u05d7\u05d4" : L"Chat templates", L"*.jinja;*.jinja2;*.txt"}};
+    const COMDLG_FILTERSPEC settings_filters[] = {{hebrew ? L"\u05d4\u05d2\u05d3\u05e8\u05d5\u05ea \u05e9\u05dc Spark Edge" : L"Spark Edge settings", L"*.json"}};
     if (SUCCEEDED(result) && file) result = dialog->SetFileTypes(1, settings_file ? settings_filters : template_file ? template_filters : filters);
     if (SUCCEEDED(result) && !initial_directory.empty()) {
         IShellItem * initial_item = nullptr;
@@ -2025,6 +2140,17 @@ public:
         if (thread_.joinable()) {
             thread_.join();
         }
+    }
+
+    // A short notice next to the icon, as Windows shows it (a toast on Windows 10 and 11).
+    void notify(const std::wstring & title, const std::wstring & text) {
+        if (!icon_added_) return;
+        NOTIFYICONDATAW data = icon_data_;
+        data.uFlags = NIF_INFO;
+        data.dwInfoFlags = NIIF_INFO;
+        lstrcpynW(data.szInfoTitle, title.c_str(), ARRAYSIZE(data.szInfoTitle));
+        lstrcpynW(data.szInfo, text.c_str(), ARRAYSIZE(data.szInfo));
+        Shell_NotifyIconW(NIM_MODIFY, &data);
     }
 
 private:
@@ -2464,12 +2590,74 @@ sparkmoe::model_files model_folders_snapshot(const std::vector<std::string> & fo
     return files;
 }
 
+// A model whose file was deleted leaves the library. Its settings stay 30 days under its file name and size, so the file gets them
+// again when it comes back. A folder or a drive that is not there removes nothing. Returns true when the library changed; the caller saves.
+bool prune_missing_models_locked(app_state & state) {
+    constexpr int64_t keep_ms = 30LL * 24 * 60 * 60 * 1000;
+    const int64_t now = now_ms();
+    json kept = json::array();
+    for (const auto & row : state.forgotten_models) if (row.is_object() && now - row.value("at_ms", int64_t(0)) < keep_ms) kept.push_back(row);
+    bool changed = kept.size() != state.forgotten_models.size();
+    state.forgotten_models = std::move(kept);
+    json names = json::array();
+    bool reset_default = false, reset_helper = false;
+    for (auto model = state.library.begin(); model != state.library.end();) {
+        if (model_files_present(*model) || !model_folder_present(*model)) { ++model; continue; }
+        const auto id = (*model)["id"].get<std::string>();
+        const auto name = model->value("display_name", id);
+        state.forgotten_models.push_back({{"file", native_path((*model)["path"].get<std::string>()).filename().u8string()},
+            {"size_bytes", model->value("size_bytes", json(nullptr))}, {"display_name", name}, {"favorite", model->value("favorite", false)},
+            {"profile", state.overrides.count(id) ? state.overrides.at(id) : json(nullptr)}, {"at_ms", now}});
+        state.overrides.erase(id);
+        if (state.application.value("default_model", "") == id) { state.application["default_model"] = ""; reset_default = true; }
+        if (state.application.value("last_loaded_model", "") == id) state.application["last_loaded_model"] = "";
+        if (state.router.background_model == id) { state.router.background_model.clear(); reset_helper = true; }
+        append_log(state, "The file of the model " + id + " was deleted, so the model left the library. Its settings are kept for 30 days.");
+        names.push_back(name);
+        model = state.library.erase(model);
+        changed = true;
+    }
+    if (!names.empty()) state.removed_notice = {{"at_ms", now}, {"models", names}, {"default", reset_default}, {"helper", reset_helper}};
+    return changed;
+}
+
+// Removes deleted models and saves. Call with operation_mutex held.
+void prune_missing_models(app_state & state) {
+    std::lock_guard<std::mutex> lock(state.mutex);
+    const auto library = state.library;
+    const auto overrides = state.overrides;
+    const auto forgotten = state.forgotten_models;
+    const auto application = state.application;
+    const auto router = state.router;
+    if (!prune_missing_models_locked(state)) return;
+    ++state.revision;
+    try {
+        write_preset_locked(state);
+        save_config_locked(state);
+    } catch (...) {
+        state.library = library;
+        state.overrides = overrides;
+        state.forgotten_models = forgotten;
+        state.application = application;
+        state.router = router;
+        --state.revision;
+        write_preset_locked(state);
+        throw;
+    }
+    ++state.catalog_revision;
+    state.catalog_reload_pending = true;
+}
+
 // Called with operation_mutex held.
 void refresh_model_directory(app_state & state, const std::vector<std::string> & folders, const json & discovered) {
     std::lock_guard<std::mutex> lock(state.mutex);
     if (model_folders(state.router) != folders) return;
     const auto revision = state.catalog_revision;
     merge_library_locked(state, discovered);
+    if (prune_missing_models_locked(state)) {
+        ++state.revision;
+        save_config_locked(state);
+    }
     write_preset_locked(state);
     if (state.catalog_revision == revision) ++state.catalog_revision;
     state.applied_router.model_directory = state.router.model_directory;
@@ -2618,6 +2806,83 @@ bool make_room(app_state & state, const router_config & router, const std::strin
     throw sparkmoe::spark_error("SE-BUSY-UNLOADING");
 }
 
+// An explicit choice of the user always gets a model slot. A model that still loads stops loading, background work on the
+// other model gets a few seconds and then ends, and a model that answers ends its answers only after the user agreed (replace).
+// full: the router refused the load, so the slots count as taken whatever the count says (its memory limit).
+// Call with operation_mutex held.
+void free_slot_for_choice(app_state & state, const router_config & router, const std::string & id, json runtime, bool replace, bool full) {
+    if (router.models_max <= 0 || (!router.background_model.empty() && id == router.background_model)) return;
+    const auto patience = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (true) {
+        std::vector<std::string> others;
+        for (const auto & row : runtime) {
+            const auto other = row.value("id", std::string());
+            if (other == id || other == router.background_model || !model_running(model_status(runtime, other))) continue;
+            others.push_back(other);
+        }
+        if (others.empty() || (!full && static_cast<int>(others.size()) < router.models_max)) return;
+        // what keeps each of them: requests by kind, or a load
+        std::map<std::string, std::vector<json>> work;
+        const json active = state.requests ? state.requests->live().value("active", json::array()) : json::array();
+        for (const auto & request : active) {
+            const auto model = request.value("model", std::string());
+            if (std::find(others.begin(), others.end(), model) != others.end()) work[model].push_back(request.value("source", json::object()));
+        }
+        std::string idle, loading, background, answering;
+        int64_t oldest = std::numeric_limits<int64_t>::max();
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            for (const auto & other : others) {
+                const bool busy = state.model_requests.count(other) || work.count(other);
+                const auto status = model_status(runtime, other);
+                if (!busy && status == "loading") { loading = other; continue; }
+                if (!busy) {
+                    const auto used = state.model_last_used.find(other);
+                    const int64_t time = used == state.model_last_used.end() ? 0 : used->second;
+                    if (time < oldest) { oldest = time; idle = other; }
+                    continue;
+                }
+                const auto & sources = work[other];
+                const bool only_background = !sources.empty() && std::all_of(sources.begin(), sources.end(), [](const json & source) { return source.value("kind", "") == "helper"; });
+                if (only_background) background = other;
+                else if (answering.empty()) answering = other;
+            }
+        }
+        // an idle loaded model: the router unloads it by itself, the least recently used first
+        if (!idle.empty() && !full) return;
+        std::string victim = !idle.empty() ? idle : !loading.empty() ? loading : std::string();
+        if (victim.empty() && !background.empty() && answering.empty()) {
+            if (std::chrono::steady_clock::now() < patience && !replace) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(250));
+                runtime = router_models(router.port);
+                continue;
+            }
+            victim = background;
+        }
+        if (victim.empty() && replace) victim = !answering.empty() ? answering : background;
+        if (victim.empty()) {
+            // the question for the user names what keeps the model
+            const auto & sources = work[answering];
+            const json source = sources.empty() ? json::object() : sources.front();
+            throw sparkmoe::spark_error("SE-BUSY-SWAP", {{"model", id}, {"busy_model", answering}, {"kind", source.value("kind", "chat")},
+                {"name", source.value("name", "")}, {"requests", sources.size()}});
+        }
+        append_log(state, "The model " + victim + " stops so that " + id + " can load");
+        httplib::Client client("127.0.0.1", router.port);
+        client.set_connection_timeout(1);
+        client.set_read_timeout(30);
+        if (!client.Post("/models/unload", json({{"model", victim}}).dump(), "application/json")) throw sparkmoe::spark_error("SE-ENGINE-UNAVAILABLE");
+        bool stopped = false;
+        for (int attempt = 0; attempt < 300 && !stopped; ++attempt) {
+            runtime = router_models(router.port);
+            stopped = !model_running(model_status(runtime, victim));
+            if (!stopped) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+        if (!stopped) throw sparkmoe::spark_error("SE-BUSY-UNLOADING");
+        full = false;
+    }
+}
+
 // request: a generation request; the router loads the model when the request reaches it.
 // start: load the model if it is not running.
 // apply: also reload a running model whose saved settings changed.
@@ -2625,12 +2890,16 @@ enum class prepare_mode { request, start, apply };
 
 // Call with operation_mutex held. Requests keep their applied settings until the next load.
 // Returns false when a request must wait until no request is active before settings are applied.
-bool prepare_model(app_state & state, const std::string & requested, prepare_mode mode) {
+bool prepare_model(app_state & state, const std::string & requested, prepare_mode mode, bool replace = false) {
     std::string id;
     router_config router;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
         id = canonical_model(state, requested);
+        // a new action on models: the strip stops showing the failure of an earlier load
+        if (mode != prepare_mode::request || state.last_failure != id) state.last_failure.clear();
+        // and a restore that still runs leaves the models to the user
+        if (mode != prepare_mode::request && !state.restoring) ++state.restore_generation;
         const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == id; });
         if (model == state.library.end() || sparkmoe::is_draft_model(*model)) throw sparkmoe::spark_error("SE-REQ-MODEL-NOT-FOUND", {{"model", requested}});
         if (model->contains("error") || !model_files_present(*model)) throw sparkmoe::spark_error("SE-LOAD-FILES-MISSING", {{"model", id}});
@@ -2660,7 +2929,8 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
         remeasured = !pending && !running && !state.applied_profiles.at(id).memory_measured && resolved_profile(state, id).memory_measured;
     }
     if (running && (mode != prepare_mode::apply || !pending)) return true;
-    if (!running && !make_room(state, router, id, runtime)) {
+    if (!running && mode != prepare_mode::request) free_slot_for_choice(state, router, id, runtime, replace, false);
+    if (!running && !make_room(state, router, id, mode == prepare_mode::request ? runtime : router_models(router.port))) {
         if (mode == prepare_mode::request) return false;
         throw sparkmoe::spark_error("SE-BUSY-LIMIT");
     }
@@ -2687,11 +2957,15 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
         if (mode == prepare_mode::request) return true;
         const auto load_status = rewrite ? model_status(router_models(router.port), id) : status;
         if (load_status == "unloaded" || load_status == "failed") {
-            const auto response = client.Post("/models/load", json({{"model", id}}).dump(), "application/json");
-            if (!response) throw sparkmoe::spark_error("SE-ENGINE-UNAVAILABLE");
-            if (response->status != 200) {
+            for (int attempt = 0; ; ++attempt) {
+                const auto response = client.Post("/models/load", json({{"model", id}}).dump(), "application/json");
+                if (!response) throw sparkmoe::spark_error("SE-ENGINE-UNAVAILABLE");
+                if (response->status == 200) break;
                 const auto error = sparkmoe::upstream_error(response->status, response->body);
-                throw error.code == "SE-BUSY-LIMIT" ? error : sparkmoe::spark_error("SE-LOAD-FAILED", {{"detail", error.what()}});
+                if (error.code != "SE-BUSY-LIMIT") throw sparkmoe::spark_error("SE-LOAD-FAILED", {{"detail", error.what()}});
+                // the router keeps the slot of a busy model, also below the count (its memory limit): the choice of the user frees one
+                if (attempt > 0) throw error;
+                free_slot_for_choice(state, router, id, router_models(router.port), replace, true);
             }
         }
     } catch (...) {
@@ -2704,6 +2978,76 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
         throw;
     }
     return true;
+}
+
+// The models that run now, the main one first, so they load again after a restart. Call without state.mutex.
+std::vector<std::string> models_to_restore(app_state & state) {
+    int port;
+    std::string main;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (!process_running_locked(state)) return {};
+        port = state.applied_router.port;
+        main = state.application.value("last_loaded_model", std::string{});
+    }
+    const auto runtime = router_models(port);
+    std::vector<std::string> result;
+    if (!runtime.is_array()) return result;
+    for (const auto & row : runtime) {
+        const auto id = row.value("id", std::string{});
+        if (id.empty() || !model_running(model_status(runtime, id))) continue;
+        if (id == main) result.insert(result.begin(), id);
+        else result.push_back(id);
+    }
+    return result;
+}
+
+// Loads the saved models one after the other, as the engine switch does. Stops when the generation changes: a new start, or the user acts on models.
+void restore_models(app_state & state, const std::vector<std::string> & models, uint64_t generation) {
+    for (int attempt = 0; attempt < 120; ++attempt) {
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            if (state.restore_generation != generation || !process_running_locked(state) || router_ready_locked(state)) break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
+    for (const auto & id : models) {
+        int port;
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            if (state.restore_generation != generation || !process_running_locked(state)) break;
+            state.reloading = id;
+            port = state.applied_router.port;
+        }
+        try {
+            {
+                std::lock_guard<std::mutex> operation(state.operation_mutex);
+                {
+                    std::lock_guard<std::mutex> lock(state.mutex);
+                    if (state.restore_generation != generation) break;
+                }
+                state.restoring = true;
+                try { prepare_model(state, id, prepare_mode::start); }
+                catch (...) { state.restoring = false; throw; }
+                state.restoring = false;
+            }
+            append_log(state, "Loading the model " + id + " again after the model server started");
+            // a large model can take minutes to load
+            for (int attempt = 0; attempt < 1800; ++attempt) {
+                const auto status = model_status(router_models(port), id);
+                if (status == "loaded" || status == "sleeping" || status == "unloaded") break;
+                {
+                    std::lock_guard<std::mutex> lock(state.mutex);
+                    if (state.restore_generation != generation || !process_running_locked(state)) break;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            }
+        } catch (const std::exception & error) {
+            append_log(state, "The model " + id + " did not load again after the model server started: " + error.what());
+        }
+    }
+    std::lock_guard<std::mutex> lock(state.mutex);
+    state.reloading.clear();
 }
 
 // Waits without holding operation_mutex while settings wait for active requests to finish. Runs on the proxy transfer thread, so keepalive covers the wait.
@@ -2786,6 +3130,34 @@ std::string wait_status(app_state & state, const std::string & model, bool admit
     return "spark-edge status=starting" + suffix;
 }
 
+json load_failure_reason(const std::filesystem::path & log_path, const std::string & port, int exit_code);
+
+// The value after an argument in the argument list of a model process, such as the port after "--port".
+std::string argument_value(const json & arguments, const std::string & name) {
+    if (!arguments.is_array()) return {};
+    for (size_t i = 0; i + 1 < arguments.size(); ++i) {
+        if (arguments[i].is_string() && arguments[i] == name && arguments[i + 1].is_string()) return arguments[i + 1].get<std::string>();
+    }
+    return {};
+}
+
+// A failed load that the manager has not seen yet gets its reason from the log, and becomes the failure that the engine strip shows.
+void record_failures_locked(app_state & state, const json & runtime) {
+    for (const auto & row : runtime) {
+        const json status = row.value("status", json::object());
+        if (!status.value("failed", false)) continue;
+        const std::string id = row.value("id", std::string());
+        const std::string port = argument_value(status.value("args", json::array()), "--port");
+        const std::string key = id + "@" + port;
+        auto & known = state.model_failures[id];
+        if (known.is_object() && known.value("key", "") == key) continue;
+        known = load_failure_reason(state.log_path, port, status.value("exit_code", 0));
+        known["key"] = key;
+        state.last_failure = id;
+        append_log(state, "The model " + id + " did not load (" + known.value("code", "other") + "): " + known.value("text", ""));
+    }
+}
+
 json public_models(app_state & state, bool detailed) {
     int port;
     { std::lock_guard<std::mutex> lock(state.mutex); port = state.applied_router.port; }
@@ -2796,6 +3168,7 @@ json public_models(app_state & state, bool detailed) {
         runtime = state.last_model_status;
     } else {
         state.last_model_status = runtime.is_array() ? runtime : json::array();
+        record_failures_locked(state, state.last_model_status);
     }
     const auto library = library_response_locked(state).at("models");
     std::unordered_set<std::string> loaded;
@@ -2829,6 +3202,12 @@ json public_models(app_state & state, bool detailed) {
             if (!model.contains("status")) model["status"] = {{"value", "unloaded"}};
             model["name"] = entry["display_name"];
             model["sparkmoe"] = {{"favorite", entry.value("favorite", false)}, {"is_default", state.application.value("default_model", "") == id}, {"last_loaded", state.application.value("last_loaded_model", "") == id}};
+            const auto failure = state.model_failures.find(id);
+            if (model["status"].value("failed", false) && failure != state.model_failures.end()) {
+                json reason = failure->second;
+                reason.erase("key");
+                model["sparkmoe"]["failure"] = std::move(reason);
+            }
         }
         result.push_back(std::move(model));
     }
@@ -3311,6 +3690,70 @@ std::string file_tail(const std::filesystem::path & path, uint64_t limit) {
     return content;
 }
 
+// Why a load failed, from the lines that its model process wrote to the session log. The router writes them as "[port] time level text".
+// code: architecture (the engine does not know the model type, detail = the type), memory, file, setting or other.
+json load_failure_reason(const std::filesystem::path & log_path, const std::string & port, int exit_code) {
+    json result = {{"code", "other"}, {"detail", ""}, {"text", ""}, {"lines", json::array()}, {"exit_code", exit_code}, {"at_ms", now_ms()}};
+    if (port.empty()) return result;
+    const std::string prefix = "[" + port + "] ";
+    std::vector<std::string> lines;
+    std::istringstream input(file_tail(log_path, 2 * 1024 * 1024));
+    std::string line;
+    while (std::getline(input, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind(prefix, 0) == 0) lines.push_back(line.substr(prefix.size()));
+    }
+    // A port can serve an earlier process too. The lines of this load start after its last "loading model" line.
+    for (size_t i = lines.size(); i-- > 0;) {
+        if (lines[i].find("load_model: loading model") != std::string::npos || lines[i].find("srv    load_model: loading") != std::string::npos) {
+            lines.erase(lines.begin(), lines.begin() + static_cast<std::ptrdiff_t>(i));
+            break;
+        }
+    }
+    if (lines.size() > 40) lines.erase(lines.begin(), lines.end() - 40);
+    result["lines"] = lines;
+    // "0.00.168.377 E llama_model_load: error ..." -> the level letter and the text after it
+    const auto split = [](const std::string & entry) -> std::pair<char, std::string> {
+        const auto space = entry.find(' ');
+        if (space == std::string::npos || space + 3 > entry.size() || entry[space + 2] != ' ') return {' ', entry};
+        return {entry[space + 1], entry.substr(space + 3)};
+    };
+    const auto contains = [](const std::string & text, std::initializer_list<const char *> words) {
+        const auto lower = lowercase(text);
+        return std::any_of(words.begin(), words.end(), [&](const char * word) { return lower.find(word) != std::string::npos; });
+    };
+    std::string first_error;
+    for (const auto & entry : lines) {
+        const auto [level, text] = split(entry);
+        if (level != 'E') continue;
+        if (first_error.empty()) first_error = text;
+        std::string code;
+        if (contains(text, {"unknown model architecture"})) {
+            code = "architecture";
+            const auto open = text.find('\''), close = open == std::string::npos ? open : text.find('\'', open + 1);
+            if (close != std::string::npos) result["detail"] = text.substr(open + 1, close - open - 1);
+        } else if (contains(text, {"out of memory", "failed to allocate", "unable to allocate", "not enough memory", "bad_alloc", "outofdevicememory", "cudamalloc failed"})) {
+            code = "memory";
+        } else if (contains(text, {"failed to open", "no such file", "cannot open", "file not found", "failed to read"})) {
+            code = "file";
+        } else if (contains(text, {"invalid argument", "unknown argument", "error while handling argument", "invalid value", "not supported by this model", "is not supported",
+                "requested but model", "does not support", "doesn't contain"})) {
+            code = "setting";
+            // the setting by name when the line names one
+            const auto open = text.find('\''), close = open == std::string::npos ? open : text.find('\'', open + 1);
+            if (contains(text, {"mtp"})) result["detail"] = "MTP";
+            else if (close != std::string::npos) result["detail"] = text.substr(open + 1, close - open - 1);
+        }
+        if (!code.empty()) {
+            result["code"] = code;
+            result["text"] = text;
+            return result;
+        }
+    }
+    result["text"] = !first_error.empty() ? first_error : lines.empty() ? std::string() : split(lines.back()).second;
+    return result;
+}
+
 // Everything that helps to find a problem, without a word of a conversation: settings, models, live numbers, requests and the last session logs.
 std::string diagnostics_bundle(app_state & state, const json & metrics) {
     const auto status = status_json(state);
@@ -3622,6 +4065,22 @@ std::filesystem::path downloads_folder() {
     return home_directory() / "Downloads";
 }
 
+// The working folder of the tools when the user chose none: "Spark Edge" in Documents, which Windows can keep in OneDrive.
+// SPARKMOE_DEFAULT_WORK_DIR replaces it, for tests.
+std::filesystem::path default_work_folder() {
+    if (const char * custom = std::getenv("SPARKMOE_DEFAULT_WORK_DIR"); custom && *custom) return native_path(custom);
+#if defined(_WIN32)
+    PWSTR path = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &path)) && path) {
+        std::filesystem::path result(path);
+        CoTaskMemFree(path);
+        return result / L"Spark Edge";
+    }
+    if (path) CoTaskMemFree(path);
+#endif
+    return home_directory() / "Documents" / "Spark Edge";
+}
+
 // A free name in a folder: name.json, then "name (2).json" and so on.
 std::filesystem::path free_file_name(const std::filesystem::path & folder, const std::string & stem, const std::string & extension) {
     std::error_code error;
@@ -3738,7 +4197,7 @@ int run_manager() {
         try {
             const auto input = request.body.empty() ? json::object() : json::parse(request.body);
             const bool template_file = input.value("kind", std::string()) == "template";
-            json_response(response, browse_models_directory("", true, state.native_window ? state.native_window() : nullptr, template_file));
+            json_response(response, browse_models_directory("", true, state.native_window ? state.native_window() : nullptr, template_file, false, false, state.hebrew));
         }
         catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
@@ -4038,6 +4497,7 @@ int run_manager() {
     tool_options.engine = executable_directory() / "llama-server";
 #endif
     tool_options.log = tool_log;
+    tool_options.default_folder = default_work_folder();
     sparkmoe::tool_center tools(std::move(tool_options), *mcp_servers, conversations);
     const auto tool_action = [&](const httplib::Request & request, httplib::Response & response, const std::function<json(const json &, const sparkmoe::mcp_client::cancel_check &)> & action) {
         if (!authorize_tools(request, response)) return;
@@ -4332,34 +4792,49 @@ int run_manager() {
             json_response(response, {{"ok", true}, {"opened", opened}});
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
+    // What the connectors get: the address of Spark Edge, the models and how to start one.
+    auto connection_context_now = [&]() {
+        sparkmoe::connection_context context;
+        context.data_directory = state.data_directory;
+        context.api_base_url = "http://127.0.0.1:" + std::to_string(manager_port()) + "/v1";
+        context.credential = [&](const std::string & connector) { return connector_credential(state, connector); };
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            if (!state.applied_router.background_model.empty()) context.background_model = background_model_alias;
+            library_response_locked(state);
+            for (auto model : state.library) {
+                if (!model.value("available", false)) continue;
+                const auto id = model["id"].get<std::string>();
+                const auto applied = state.applied_profiles.find(id);
+                // the context the model loads with, as agents must not send more
+                model["context_length"] = applied != state.applied_profiles.end() ? applied->second.ctx_size : resolved_profile(state, id).ctx_size;
+                model["supports_tools"] = model.value("metadata", json::object()).value("supports_tools", json(nullptr));
+                model["supports_vision"] = !model.value("mmproj", std::string()).empty() && resolved_profile(state, id).vision;
+                context.models.push_back(model);
+            }
+        }
+        // The agent opens while the model loads; its first request waits and gets the load progress.
+        context.start_model = [&](const std::string & id) {
+            std::lock_guard<std::mutex> operation(state.operation_mutex);
+            prepare_model(state, id, prepare_mode::start);
+        };
+        return context;
+    };
+    // After a new port: the settings that Spark Edge wrote for other programs get the new address.
+    // A program that is open now keeps the old one, and the window shows its connection as one to save again.
+    const std::function<void()> refresh_connections = [&]() {
+        try {
+            const auto result = sparkmoe::connections_dispatch("refresh", json::object(), connection_context_now());
+            for (const auto & id : result["updated"]) append_log(state, "The connection " + id.get<std::string>() + " has the new address of Spark Edge now");
+            for (const auto & row : result["failed"]) append_log(state, "The connection " + row.value("id", "") + " still has the old address of Spark Edge: " + row.value("error", ""));
+        } catch (const std::exception & error) {
+            append_log(state, std::string("The connections did not get the new address of Spark Edge: ") + error.what());
+        }
+    };
     auto connection_action = [&](const std::string & action, const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
-            sparkmoe::connection_context context;
-            context.data_directory = state.data_directory;
-            context.api_base_url = "http://127.0.0.1:" + std::to_string(manager_port()) + "/v1";
-            context.credential = [&](const std::string & connector) { return connector_credential(state, connector); };
-            {
-                std::lock_guard<std::mutex> lock(state.mutex);
-                if (!state.applied_router.background_model.empty()) context.background_model = background_model_alias;
-                library_response_locked(state);
-                for (auto model : state.library) {
-                    if (!model.value("available", false)) continue;
-                    const auto id = model["id"].get<std::string>();
-                    const auto applied = state.applied_profiles.find(id);
-                    // the context the model loads with, as agents must not send more
-                    model["context_length"] = applied != state.applied_profiles.end() ? applied->second.ctx_size : resolved_profile(state, id).ctx_size;
-                    model["supports_tools"] = model.value("metadata", json::object()).value("supports_tools", json(nullptr));
-                    model["supports_vision"] = !model.value("mmproj", std::string()).empty() && resolved_profile(state, id).vision;
-                    context.models.push_back(model);
-                }
-            }
-            // The agent opens while the model loads; its first request waits and gets the load progress.
-            context.start_model = [&](const std::string & id) {
-                std::lock_guard<std::mutex> operation(state.operation_mutex);
-                prepare_model(state, id, prepare_mode::start);
-            };
-            json_response(response, sparkmoe::connections_dispatch(action, request.body.empty() ? json::object() : json::parse(request.body), context));
+            json_response(response, sparkmoe::connections_dispatch(action, request.body.empty() ? json::object() : json::parse(request.body), connection_context_now()));
         } catch (const sparkmoe::connection_error & error) { json_response(response, {{"error", error.what()}, {"code", error.code}}, 400); }
         catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     };
@@ -4434,7 +4909,7 @@ int run_manager() {
                 std::lock_guard<std::mutex> lock(state.mutex);
                 initial_directory = backup ? state.application.value("backup_directory", std::string()) : state.router.model_directory;
             }
-            json_response(response, browse_models_directory(initial_directory, false, state.native_window ? state.native_window() : nullptr, false, false, backup));
+            json_response(response, browse_models_directory(initial_directory, false, state.native_window ? state.native_window() : nullptr, false, false, backup, state.hebrew));
         } catch (const std::exception & error) {
             json_response(response, {{"error", error.what()}}, 500);
         }
@@ -4594,6 +5069,11 @@ int run_manager() {
             if (locale != "he" && locale != "en") throw std::runtime_error("Choose Hebrew or English.");
             next[key] = locale;
         }
+        // the window showed the notice about the new port
+        else if (key == "port_notice") {
+            if (value != 0) throw std::runtime_error("The notice about the port can only be closed.");
+            next.erase(key);
+        }
         else if (key == "default_model") {
             const auto model = value.get<std::string>();
             if (!model.empty() && std::none_of(state.library.begin(), state.library.end(), [&](const auto & row) { return row["id"] == model; })) throw std::runtime_error("Default model is not in the library.");
@@ -4636,7 +5116,7 @@ int run_manager() {
             if (startup_changed) set_startup(previous.value("launch_at_login", false));
             throw;
         }
-        state.background_mode = next.value("background_mode", false);
+        state.background_mode = next.value("background_mode", true);
         state.hebrew = next.value("locale", "he") == std::string("he");
         state.keepalive_seconds = next.value("keepalive_seconds", 30);
         state.power_saving_on_battery = next.value("power_saving_on_battery", false);
@@ -4889,7 +5369,7 @@ int run_manager() {
             const auto input = request.body.empty() ? json::object() : json::parse(request.body);
             std::string path = input.value("path", std::string());
             if (path.empty()) {
-                const auto chosen = browse_models_directory("", true, state.native_window ? state.native_window() : nullptr, false, true);
+                const auto chosen = browse_models_directory("", true, state.native_window ? state.native_window() : nullptr, false, true, false, state.hebrew);
                 if (chosen.value("cancelled", false)) { json_response(response, {{"cancelled", true}}); return; }
                 path = chosen.value("path", std::string());
             }
@@ -5093,8 +5573,15 @@ int run_manager() {
     server.Post("/api/start", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
-            std::lock_guard<std::mutex> lock(state.mutex);
-            start_router_locked(state);
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                // the models that ran before the stop load again
+                auto restore = std::move(state.restore_models);
+                start_router_locked(state);
+                state.restore_models = std::move(restore);
+                state.restore_pending = !state.restore_models.empty();
+            }
+            state.restore_wakeup.notify_all();
             json_response(response, {{"ok", true}});
         } catch (const std::exception & error) {
             json_response(response, {{"error", error.what()}}, 400);
@@ -5112,12 +5599,16 @@ int run_manager() {
                 json_response(response, {{"error", "Another program uses the new port, or Windows keeps it for itself. Choose another one."}, {"code", "port-in-use"}}, 409);
                 return;
             }
+            auto restore = models_to_restore(state);
             save_conversations_before_stop(state);
             {
                 std::lock_guard<std::mutex> lock(state.mutex);
                 stop_router_locked(state);
                 start_router_locked(state);
+                state.restore_models = std::move(restore);
+                state.restore_pending = !state.restore_models.empty();
             }
+            state.restore_wakeup.notify_all();
             json_response(response, {{"ok", true}, {"manager_port", next_port}});
             if (moves) {
                 // This answer still goes out. Then the HTTP server ends and starts again on the new port.
@@ -5136,9 +5627,15 @@ int run_manager() {
         if (!authorize(request, response)) return;
         std::lock_guard<std::mutex> operation(state.operation_mutex);
         if (state.active_requests > 0) { json_response(response, {{"error", "Wait for active requests to finish before stopping the server."}}, 409); return; }
+        auto restore = models_to_restore(state);
         save_conversations_before_stop(state);
         std::lock_guard<std::mutex> lock(state.mutex);
         stop_router_locked(state);
+        state.last_failure.clear();
+        // kept for the next start
+        state.restore_models = std::move(restore);
+        state.restore_pending = false;
+        ++state.restore_generation;
         json_response(response, {{"ok", true}});
     });
     server.Post("/api/shutdown", [&](const httplib::Request & request, httplib::Response & response) {
@@ -5286,6 +5783,8 @@ int run_manager() {
                     {
                         std::lock_guard<std::mutex> lock(state.mutex);
                         id = canonical_model(state, model);
+                        state.last_failure.clear();
+                        ++state.restore_generation;
                         if (state.model_requests.count(id)) throw sparkmoe::spark_error("SE-BUSY-ACTIVE-REQUESTS");
                     }
                     httplib::Client client("127.0.0.1", port);
@@ -5316,7 +5815,8 @@ int run_manager() {
             }
             if (request.path == "/models/load") {
                 std::lock_guard<std::mutex> operation(state.operation_mutex);
-                prepare_model(state, model, prepare_mode::apply);
+                // replace: the user agreed to stop the answers of the model that holds the slot
+                prepare_model(state, model, prepare_mode::apply, body.value("replace", false));
                 json_response(response, {{"success", true}});
                 return;
             }
@@ -5493,6 +5993,8 @@ int run_manager() {
     }
     save_endpoint(state);
     if (state.access->network()) start_network();
+    // a port from the environment is for this run only, so the other programs keep the saved one
+    if (!environment_manager_port()) refresh_connections();
 #if defined(_WIN32)
     notification_area tray(state, server);
     const bool tray_enabled = std::getenv("SPARKMOE_NO_TRAY") == nullptr;
@@ -5506,6 +6008,23 @@ int run_manager() {
         options.url = "http://127.0.0.1:" + std::to_string(manager_port()) + initial_route;
         options.user_data_directory = state.data_directory / "WebView2";
         options.keep_in_background = [&]() { return state.background_mode.load(); };
+        // The first time X keeps Spark Edge running, a notice says where it went.
+        options.hidden_to_tray = [&]() {
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                if (state.application.value("tray_notice_shown", false)) return;
+                state.application["tray_notice_shown"] = true;
+                try { save_config_locked(state); } catch (const std::exception &) {}
+            }
+#if defined(_WIN32)
+            if (!tray_enabled) return;
+            if (state.hebrew) tray.notify(L"Spark Edge \u05de\u05de\u05e9\u05d9\u05da \u05dc\u05e4\u05e2\u05d5\u05dc",
+                L"\u05d4\u05de\u05d5\u05d3\u05dc\u05d9\u05dd \u05d5\u05d4\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05de\u05de\u05e9\u05d9\u05db\u05d9\u05dd \u05dc\u05e2\u05d1\u05d5\u05d3. "
+                L"\u05dc\u05e4\u05ea\u05d9\u05d7\u05d4: \u05dc\u05d7\u05d9\u05e6\u05d4 \u05e2\u05dc \u05d4\u05e1\u05de\u05dc \u05dc\u05d9\u05d3 \u05d4\u05e9\u05e2\u05d5\u05df. "
+                L"\u05dc\u05d9\u05e6\u05d9\u05d0\u05d4: \u05dc\u05d7\u05d9\u05e6\u05d4 \u05d9\u05de\u05e0\u05d9\u05ea \u05e2\u05dc\u05d9\u05d5, \u05d5\u05d0\u05d6 \u05d9\u05e6\u05d9\u05d0\u05d4.");
+            else tray.notify(L"Spark Edge keeps running", L"Models and agents keep working. To open it, click its icon next to the clock. To exit, right-click the icon and choose Exit.");
+#endif
+        };
         options.use_hebrew = [&]() { return state.hebrew.load(); };
         options.has_active_requests = [&]() { return state.active_requests.load() > 0; };
         options.request_shutdown = [&]() { stop_http_server(state, server); };
@@ -5571,6 +6090,7 @@ int run_manager() {
         std::string last_error;
         // every model is measured for the settings of this revision
         uint64_t measured_revision = 0;
+        unsigned prune_tick = 0;
         std::unique_lock<std::mutex> wait(watcher_mutex);
         while (!watcher_wakeup.wait_for(wait, std::chrono::seconds(1), [&]() { return stop_watcher; })) {
             wait.unlock();
@@ -5588,6 +6108,8 @@ int run_manager() {
                         directory = next_directory;
                         indexed = files;
                     }
+                    // a model file deleted anywhere, also outside the model folders, every few seconds and once at the start
+                    if (prune_tick++ % 5 == 0) prune_missing_models(state);
                     publish_model_directory(state);
                     last_error.clear();
                 }
@@ -5604,6 +6126,21 @@ int run_manager() {
                 last_error = error.what();
             }
             wait.lock();
+        }
+    });
+    bool stop_restorer = false;
+    std::thread model_restorer([&]() {
+        std::unique_lock<std::mutex> lock(state.mutex);
+        while (true) {
+            state.restore_wakeup.wait(lock, [&]() { return stop_restorer || state.restore_pending; });
+            if (stop_restorer) break;
+            const auto models = std::move(state.restore_models);
+            state.restore_models.clear();
+            state.restore_pending = false;
+            const auto generation = state.restore_generation;
+            lock.unlock();
+            restore_models(state, models, generation);
+            lock.lock();
         }
     });
     // Reads the live state once a second while a window listens on /api/events.
@@ -5673,6 +6210,7 @@ int run_manager() {
         if (moving <= 0 || !state.next_manager_port.compare_exchange_strong(moving, 0)) { server.stop(); break; }
         append_log(state, "Spark Edge is now on port " + std::to_string(next_port));
         save_endpoint(state);
+        refresh_connections();
         if (state.access->network()) start_network();
         desktop.move_to_port(next_port);
     }
@@ -5690,6 +6228,13 @@ int run_manager() {
     }
     watcher_wakeup.notify_one();
     model_watcher.join();
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        stop_restorer = true;
+        ++state.restore_generation;
+    }
+    state.restore_wakeup.notify_all();
+    model_restorer.join();
     {
         std::lock_guard<std::mutex> lock(maintenance_mutex);
         stop_maintenance = true;
@@ -5721,6 +6266,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::wstring mutex_name = L"Local\\SparkMoEManager";
     if (manager_port() != default_manager_port) {
         mutex_name += L"-" + std::to_wstring(manager_port());
+    }
+    // a folder of its own for the settings is a Spark Edge of its own, as in the tests
+    if (const wchar_t * data = _wgetenv(L"SPARKMOE_DATA_DIR"); data && *data) {
+        mutex_name += L"-" + std::to_wstring(std::hash<std::wstring>{}(data));
     }
     HANDLE instance = CreateMutexW(nullptr, TRUE, mutex_name.c_str());
     if (!instance) {

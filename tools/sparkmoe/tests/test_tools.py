@@ -3,6 +3,7 @@
 
 """The tools the model uses in the new UI (/api/tools), the MCP servers behind them (/api/mcp) and the working folder."""
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -41,6 +42,10 @@ def names(manager):
     return {tool["name"]: tool for tool in manager.api("GET", "/api/tools")["tools"]}
 
 
+def built_in(manager):
+    return {name: tool for name, tool in names(manager).items() if tool["source"] == "builtin"}
+
+
 def call(manager, name, arguments=None, status=200, **extra):
     answer = manager.call("POST", "/api/tools/call", {"name": name, "arguments": arguments or {}, **extra})
     assert answer.status_code == status, answer.text
@@ -58,9 +63,9 @@ def connected(manager, server_id):
 
 
 def test_built_in_tools(manager, tools, models):
-    listed = names(manager)
-    # Searching earlier conversations is off until the user turns it on.
-    assert set(listed) == {"computer_status", "current_time"}
+    listed = built_in(manager)
+    # Searching earlier conversations is on from the start: it reads only the conversations on this computer.
+    assert set(listed) == {"computer_status", "current_time", "search_conversations"}
     for tool in listed.values():
         assert tool["permission"] == "always" and tool["kind"] == "read"
         assert tool["definition"]["function"]["name"] == tool["name"]
@@ -72,9 +77,10 @@ def test_built_in_tools(manager, tools, models):
     assert state["memory"]["total_gb"] > 0 and state["drive"]["free_gb"] > 0 and state["engine"]["state"] == "ready"
     assert {model["name"]: model["status"] for model in state["models"]}[models.agent] == "loaded"
 
+    tools(builtin={"conversations": False})
     assert call(manager, "search_conversations", {"query": "x"}, status=404)["reason"] == "off"
     tools(builtin={"conversations": True, "time": False})
-    assert set(names(manager)) == {"computer_status", "search_conversations"}
+    assert set(built_in(manager)) == {"computer_status", "search_conversations"}
     created = manager.api("POST", "/api/conversations", chat("גינה", "מתי שותלים עגבניות?"))
     try:
         found = json.loads(call(manager, "search_conversations", {"query": "עגבניות"})["text"])
@@ -103,7 +109,7 @@ def test_working_folder(manager, tools, tmp_path):
     folder = {"path": str(work)}
 
     tools(folder=folder)
-    assert manager.api("GET", "/api/tools")["folder"] == {"path": str(work), "exists": True, "error": ""}
+    assert manager.api("GET", "/api/tools")["folder"] == {"path": str(work), "exists": True, "default": False, "error": ""}
     listed = names(manager)
     assert {"read_file", "file_glob_search", "grep_search", "read_media"} <= set(listed)
     assert not {"write_file", "edit_file", "exec_shell_command", "background_task"} & set(listed)
@@ -147,8 +153,34 @@ def test_working_folder(manager, tools, tmp_path):
     assert "read_file" not in names(manager)
 
 
+def test_text_for_the_model_is_english(manager, tools, tmp_path):
+    """The tool definitions and the answers of the tools go to the model in English, also when the window is in Hebrew (wave UI-8.1).
+    Names of folders and files belong to the user and are left out of the check."""
+    hebrew = re.compile("[\u0590-\u05ff]")
+    assert manager.api("GET", "/api/application")["locale"] == "he"
+    work = tmp_path / "work"
+    work.mkdir()
+    tools(folder={"path": str(work), "write": True, "shell": True}, builtin={"conversations": True})
+    definitions = json.dumps([tool["definition"] for tool in manager.api("GET", "/api/tools")["tools"]], ensure_ascii=False)
+    assert not hebrew.search(definitions)
+    answers = [call(manager, "read_file", {"path": "../outside.txt"}, status=403), call(manager, "read_file", {"path": "missing.txt"}),
+               call(manager, "current_time"), call(manager, "search_conversations", {"query": "nothing-like-this"}),
+               call(manager, "write_file", {"path": "a.txt", "content": "x"}, status=409), call(manager, "no_such_tool", status=404)]
+    for answer in answers:
+        text = json.dumps(answer, ensure_ascii=False)
+        for own in (str(work), str(tmp_path), str(manager.state_dir)):
+            text = text.replace(json.dumps(own, ensure_ascii=False)[1:-1], "")
+        assert not hebrew.search(text), answer
+
+
 def test_files_for_mentions(manager, tools, tmp_path):
-    assert manager.api("GET", "/api/workspace/files?q=")["folder"] is None
+    # Without a chosen folder, @ finds the files of the default one: "Spark Edge" in Documents (here a test folder).
+    default = manager.api("GET", "/api/tools")["folder"]
+    assert default["default"] is True and default["exists"] is True, default
+    (Path(default["path"]) / "plan for tomorrow.md").write_text("x", encoding="utf-8")
+    found = manager.api("GET", "/api/workspace/files?q=plan")
+    assert found["default"] is True and [item["path"] for item in found["files"]] == ["plan for tomorrow.md"]
+    assert "read_file" in names(manager) and names(manager)["read_file"]["permission"] == "always"
     (tmp_path / "docs" / "deep").mkdir(parents=True)
     (tmp_path / "node_modules").mkdir()
     (tmp_path / "node_modules" / "notes.js").write_text("x", encoding="utf-8")

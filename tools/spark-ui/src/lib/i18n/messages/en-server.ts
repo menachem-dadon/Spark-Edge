@@ -72,6 +72,8 @@ export const enServer = {
 	'server.lanNoAddress': 'This computer is not on a home network now. The address shows here when it is.',
 	'server.lanOn': 'Devices on the network can connect now, with an access key.',
 	'server.lanOff': 'Access from the network is closed.',
+	'server.awayText': 'Want to connect away from home? Install Tailscale on the computer and on the phone. It is a private, encrypted network between your devices, and Spark Edge works through it as on the home network.',
+	'server.awayLink': 'Download Tailscale',
 
 	'server.keys': 'Access keys',
 	'server.keysDesc': 'When there is a key, only a program that shows it can use the server. Each key can be revoked by itself. The screens of Spark Edge and the agents connected in the Agents screen keep working without one.',

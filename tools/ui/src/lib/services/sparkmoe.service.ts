@@ -4,7 +4,7 @@
 import { base } from '$app/paths';
 import { getAuthHeaders, getJsonHeaders } from '$lib/utils/api-headers';
 
-const MANAGER_URL = 'http://127.0.0.1:18080';
+const MANAGER_URL = 'http://127.0.0.1:7272';
 let resolvedManagerUrl: string | undefined;
 let managerDiscovery: Promise<string> | undefined;
 

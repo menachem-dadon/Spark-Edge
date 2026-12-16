@@ -15,7 +15,7 @@ function context(level: Level, extra: Partial<CommandContext> = {}): CommandCont
 		level,
 		library: [],
 		runtime: [],
-		apiUrl: 'http://127.0.0.1:18080/v1',
+		apiUrl: 'http://127.0.0.1:7272/v1',
 		go: vi.fn(),
 		setTheme: vi.fn(),
 		copyApiUrl: vi.fn(),
@@ -81,7 +81,7 @@ describe('command palette', () => {
 		expect(ctx.restartServer).toHaveBeenCalled();
 		byId('copy-api').run();
 		expect(ctx.copyApiUrl).toHaveBeenCalled();
-		expect(byId('copy-api').hint).toBe('http://127.0.0.1:18080/v1');
+		expect(byId('copy-api').hint).toBe('http://127.0.0.1:7272/v1');
 		byId('settings.privacy').run();
 		expect(ctx.go).toHaveBeenLastCalledWith('#/settings/privacy');
 		byId('download').run();

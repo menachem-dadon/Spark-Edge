@@ -43,13 +43,13 @@ describe('the addresses and the samples', () => {
 	});
 
 	const text = (language: SampleLanguage, key = '', model = 'm', hello = 'Hello') =>
-		codeSample(language, 'http://127.0.0.1:18080/v1', model, hello, key)
+		codeSample(language, 'http://127.0.0.1:7272/v1', model, hello, key)
 			.map(([, part]) => part)
 			.join('');
 
 	it('are code that runs', () => {
 		const curl = text('curl');
-		expect(curl).toContain('http://127.0.0.1:18080/v1/chat/completions');
+		expect(curl).toContain('http://127.0.0.1:7272/v1/chat/completions');
 		const body = /-d '([\s\S]*)'$/.exec(curl)?.[1] ?? '';
 		expect(JSON.parse(body)).toEqual({ model: 'm', stream: true, messages: [{ role: 'user', content: 'Hello' }] });
 		expect(() => new Function(`return async () => {\n${text('javascript')}\n}`)).not.toThrow();
@@ -101,7 +101,7 @@ describe('a restart', () => {
 		expect(await restartServer(t, 'en', 18090)).toEqual({ text: t('server.portInUse', { port: '18090' }), failed: true, restarted: false });
 		taken.mockRestore();
 		const busy = answer(409, { error: 'busy' });
-		expect((await restartServer(t, 'en', 18080)).text).toBe(t('cmd.restartBusy'));
+		expect((await restartServer(t, 'en', 7272)).text).toBe(t('cmd.restartBusy'));
 		busy.mockRestore();
 	});
 

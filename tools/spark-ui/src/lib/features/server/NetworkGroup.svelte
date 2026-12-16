@@ -103,7 +103,7 @@
 <SettingGroup title={i18n.t('server.network')}>
 	<SettingRow icon="plug" title={i18n.t('server.port')} description={i18n.t('server.portDesc')}>
 		{#snippet control({ titleId, descId })}
-			<NumberInput value={config?.manager_port ?? 18080} min={1024} max={65535} labelledby={titleId} describedby={descId} disabled={disabled || !config} onCommit={(value) => onConfig({ manager_port: value })} />
+			<NumberInput value={config?.manager_port ?? 7272} min={1024} max={65535} labelledby={titleId} describedby={descId} disabled={disabled || !config} onCommit={(value) => onConfig({ manager_port: value })} />
 		{/snippet}
 	</SettingRow>
 	<SettingRow icon="cpu" min="developer" title={i18n.t('server.internalPort')} description={i18n.t('server.internalPortDesc')}>
@@ -130,6 +130,8 @@
 			{/if}
 		</div>
 	{/if}
+	<!-- Away from home: a private network between the devices, and no port open to the internet (wave UI-8.1). -->
+	<p class="away" data-tailscale>{i18n.t('server.awayText')} <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">{i18n.t('server.awayLink')}</a></p>
 	<SettingRow icon="key" layout="stack" title={i18n.t('server.keys')} description={i18n.t('server.keysDesc')}>
 		{#snippet control()}
 			<div class="keys">
@@ -158,5 +160,6 @@
 	.who { overflow-wrap: anywhere; }
 	.lan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 0 14px; padding-inline: 68px 18px; font-size: 12.5px; }
 	.lan-url { display: inline-flex; align-items: center; gap: 4px; }
+	.away { margin: 0; padding-block: 0 14px; padding-inline: 68px 18px; font-size: 12.5px; color: var(--text-2); }
 	.bad { color: var(--danger); }
 </style>

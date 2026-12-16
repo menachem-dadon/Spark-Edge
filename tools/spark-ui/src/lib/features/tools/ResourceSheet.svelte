@@ -173,7 +173,7 @@
 		{/if}
 	{:else}
 		<p class="muted">{i18n.t('res.noServers')}</p>
-		<div><Button onclick={() => (onOpenChange(false), void goto('#/tools'))}>{i18n.t('res.toTools')}</Button></div>
+		<div><Button onclick={() => (onOpenChange(false), void goto('#/tools/servers'))}>{i18n.t('res.toTools')}</Button></div>
 	{/if}
 	{#snippet footer()}
 		<span class="grow"></span>

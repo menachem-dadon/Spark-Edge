@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import type { LibraryModel, ModelMetrics, RuntimeStatus } from '$lib/api/types';
+	import type { LibraryModel, LoadFailure, ModelMetrics, RuntimeStatus } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
@@ -12,12 +12,14 @@
 	import type { ModelNameOptions } from '$lib/state/appearance';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
-	import { capabilitiesOf, gib, initialOf, isLoaded, libraryFit, paramsOf, speedOf, type Fit } from './model-info';
+	import { capabilitiesOf, failureMessage, gib, initialOf, isLoaded, libraryFit, paramsOf, speedOf, type Fit } from './model-info';
 	import { fileNameOf, nameTags } from './model-names';
 
 	interface Props {
 		model: LibraryModel;
 		status: RuntimeStatus | 'failed';
+		// Why the last load failed, when it failed.
+		failure?: LoadFailure;
 		metrics?: ModelMetrics;
 		memoryBytes: number;
 		// The background model that writes chat titles.
@@ -29,7 +31,7 @@
 		onRename: (model: LibraryModel) => void;
 	}
 
-	let { model, status, metrics, memoryBytes, helper, view, names, actions, onRename }: Props = $props();
+	let { model, status, failure, metrics, memoryBytes, helper, view, names, actions, onRename }: Props = $props();
 	const i18n = useI18n();
 
 	const href = $derived(`#/models/${encodeURIComponent(model.id)}`);
@@ -43,6 +45,11 @@
 	const fitText: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
 	const fitClass: Record<Fit, string> = { ok: 'fit-ok', tight: 'fit-tight', ssd: 'fit-ssd', slow: 'fit-tight' };
 	const fitIcon = { ok: 'check', tight: 'alert', ssd: 'bolt', slow: 'alert' } as const;
+	const failureTitle = $derived.by(() => {
+		if (status !== 'failed') return undefined;
+		const message = failureMessage(failure);
+		return i18n.t(message.key, message.params);
+	});
 	const label = $derived(speed ? i18n.t('model.fitSpeed', { fit: i18n.t(fitText[fit.fit]), speed: formatNumber(i18n.locale, speed) }) : i18n.t(fitText[fit.fit]));
 </script>
 
@@ -82,14 +89,16 @@
 		{/if}
 	</div>
 	<span class="state">
-		{#if model.missing}
+		{#if model.folder_missing}
+			<span class="pill pill-off" title={i18n.t('model.folderMissingHint')}><Icon name="drive" />{i18n.t('model.statusFolderMissing')}</span>
+		{:else if model.missing}
 			<span class="pill pill-miss"><Icon name="alert" />{i18n.t('model.statusMissing')}</span>
 		{:else if loaded}
 			<span class="pill pill-live"><span class="d"></span>{i18n.t('model.statusLoaded')}</span>
 		{:else if status === 'loading'}
 			<span class="pill pill-info"><span class="d"></span>{i18n.t('model.statusLoading')}</span>
 		{:else if status === 'failed'}
-			<span class="pill pill-miss"><Icon name="alert" />{i18n.t('model.statusFailed')}</span>
+			<span class="pill pill-miss" title={failureTitle}><Icon name="alert" />{i18n.t('model.statusFailed')}</span>
 		{:else}
 			<span class="pill pill-off">{i18n.t('model.statusOff')}</span>
 		{/if}

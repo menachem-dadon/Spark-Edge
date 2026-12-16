@@ -52,7 +52,9 @@ export class ApiError extends Error {
 		// The Spark Edge error code from errors.json, such as SE-BUSY-EVENTS, or a short code of the route, such as "port-in-use".
 		readonly code?: string,
 		// Why the manager refused a request about tools, such as "outside" or "timeout" (tool_error in mcp-hub.h).
-		readonly reason?: string
+		readonly reason?: string,
+		// The values of an API error, such as the model that holds the slot of SE-BUSY-SWAP.
+		readonly details: Record<string, unknown> = {}
 	) {
 		super(message);
 		this.name = 'ApiError';
@@ -67,7 +69,13 @@ export function errorFromBody(status: number, body: unknown, fallback: string): 
 		if (typeof error === 'string') return new ApiError(status, error, typeof code === 'string' ? code : undefined, typeof reason === 'string' ? reason : undefined);
 		if (error && typeof error === 'object') {
 			const detail = error as { message?: unknown; spark_edge_code?: unknown };
-			return new ApiError(status, typeof detail.message === 'string' ? detail.message : fallback, typeof detail.spark_edge_code === 'string' ? detail.spark_edge_code : undefined);
+			return new ApiError(
+				status,
+				typeof detail.message === 'string' ? detail.message : fallback,
+				typeof detail.spark_edge_code === 'string' ? detail.spark_edge_code : undefined,
+				undefined,
+				error as Record<string, unknown>
+			);
 		}
 	}
 	return new ApiError(status, fallback);
@@ -154,7 +162,8 @@ export const api = {
 	saveModelProfile: (model: string, profile: Partial<ModelProfile>, revision: number) => post<ModelProfileState>('/api/model-profile', { model, profile, revision }),
 	resetModelProfile: (model: string, revision: number) => remove<ModelProfileState>('/api/model-profile?' + query({ model, revision })),
 	applyModel: (model: string) => post<ModelProfileState>('/api/model-apply', { model }),
-	loadModel: (model: string) => post<{ success: boolean }>('/models/load', { model }),
+	// replace: the user agreed to stop the answers of the model that holds the slot.
+	loadModel: (model: string, replace = false) => post<{ success: boolean }>('/models/load', replace ? { model, replace } : { model }),
 	unloadModel: (model: string) => post<{ success: boolean }>('/models/unload', { model }),
 	// Changes the expert cache of a loaded model before its next token, without loading it again.
 	resizeExpertCache: (model: string, cacheMib: number) => post<{ ok?: boolean }>('/sparkmoe/v1/paging/cache', { model, cache_mib: cacheMib }),

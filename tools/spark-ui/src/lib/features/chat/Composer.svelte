@@ -75,7 +75,7 @@
 			const folder = found?.folder ?? null;
 			const items: Suggestion[] = matches.map((file) => ({ id: file.path, name: file.name, tag: i18n.t(file.folder ? 'mention.folder' : 'mention.file'), detail: fullPath(file) }));
 			const empty = searchError ? i18n.t('mention.failed', { error: searchError }) : !found ? i18n.t('mention.searching') : folder ? i18n.t('mention.none', { query: trigger.query }) : i18n.t('mention.noFolder');
-			return { title: i18n.t('mention.title'), items, empty, footer: { icon: 'folder' as const, text: i18n.t(found && !folder ? 'mention.choose' : 'mention.change') } };
+			return { title: i18n.t(found?.default ? 'mention.titleDefault' : 'mention.title'), items, empty, footer: { icon: 'folder' as const, text: i18n.t(found && (!folder || found.default) ? 'mention.choose' : 'mention.change') } };
 		}
 		return null;
 	});

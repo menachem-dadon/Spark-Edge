@@ -105,6 +105,7 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'strip.loading': 'Loading {percent}%',
 	'strip.generating': 'Generating',
 	'strip.failed': 'Loading failed',
+	'strip.reloading': 'Loading again {percent}%',
 	'strip.tierTitle': 'Memory and drive',
 	'strip.throughDrive': 'Through SSD',
 	'strip.inMemory': 'In memory',
@@ -116,6 +117,9 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 
 	'connection.connecting': 'Connecting to Spark Edge',
 	'connection.reconnecting': 'The connection to Spark Edge was lost. Reconnecting.',
+	'portNotice.text': 'Spark Edge moved to a new address: {url} (instead of port {old}). Agents and programs that Spark Edge connected were updated. A program you connected by hand needs the new address.',
+	'portNotice.copy': 'Copy the address',
+	'portNotice.close': 'Got it',
 	'connection.unavailableTitle': 'Spark Edge does not answer',
 	'connection.unavailableBody': 'This window cannot reach the program. If Spark Edge was closed, you can start it again from the Start menu. Meanwhile the window keeps trying to connect.',
 	'connection.retry': 'Try now',

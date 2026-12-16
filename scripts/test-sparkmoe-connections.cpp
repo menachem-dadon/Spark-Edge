@@ -108,7 +108,7 @@ int main(int argc, char ** argv) {
         body["experimental"] = true;
         preview = call("preview", body);
         require(preview.at("environment").at("ANTHROPIC_CUSTOM_MODEL_OPTION") == body.at("model_id"), "Claude connector spoofs a model identity");
-        require(preview.at("environment").at("ANTHROPIC_BASE_URL") == "http://127.0.0.1:18080", "Anthropic base URL is incorrect");
+        require(preview.at("environment").at("ANTHROPIC_BASE_URL") == "http://127.0.0.1:7272", "Anthropic base URL is incorrect");
         require(preview.at("environment").at("ANTHROPIC_DEFAULT_SONNET_MODEL") == body.at("model_id"), "Claude Code offers a favourite with an unknown context size");
         context.models[1]["context_length"] = 65536;
         const auto offered = call("preview", body).at("environment");
@@ -155,7 +155,7 @@ int main(int argc, char ** argv) {
         auto connection = call("configure", request).at("connection");
         require(connection.value("project_dir", "x").empty() && !connection.contains("settings"), "SmartiAI record is incorrect");
         require(read(smarti).at("api_mode") == "local" && read(smarti).at("selected_local_model") == "qwen3.5-coder", "SmartiAI settings were not written");
-        require(read(smarti).at("local_server_url") == "http://127.0.0.1:18080/connect/" + key + "/v1", "SmartiAI address is incorrect");
+        require(read(smarti).at("local_server_url") == "http://127.0.0.1:7272/connect/" + key + "/v1", "SmartiAI address is incorrect");
         require(read(smarti).at("gemini_key") == "dpapi:abc" && read(smarti).at("theme") == "dark", "Other SmartiAI settings were lost");
         require(read(smarti.parent_path() / "smarti_settings.before-spark-edge.json") == smarti_before, "SmartiAI backup is missing");
         request["model_id"] = "other-model";
@@ -165,7 +165,7 @@ int main(int argc, char ** argv) {
         const auto listed = call("list", json::object());
         for (const auto & row : listed.at("connections")) { outdated = outdated || row.at("outdated").get<bool>(); }
         require(outdated, "A new port is not reported");
-        context.api_base_url = "http://127.0.0.1:18080/v1";
+        context.api_base_url = "http://127.0.0.1:7272/v1";
         auto changed = read(smarti);
         changed["theme"] = "light";
         write(smarti, changed.dump(4));

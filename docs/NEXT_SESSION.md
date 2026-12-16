@@ -123,7 +123,7 @@ Use its resume mode for conflicts; do not rewrite the stable branch.
 .\scripts\build-windows.ps1 -Variant avx2 -RunTests
 ```
 
-This full gate uses Desktop port 18080 and refuses to modify an existing instance.
+This full gate does not touch a running Spark Edge (the default port is 7272).
 For isolated HTTP regression while the user's Desktop is open:
 
 ```powershell

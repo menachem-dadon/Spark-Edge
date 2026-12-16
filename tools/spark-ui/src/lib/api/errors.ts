@@ -26,7 +26,8 @@ const byStatus: Partial<Record<number, MessageKey>> = {
 export function describeError(error: unknown, locale: Locale): ErrorText {
 	if (error instanceof ApiError) {
 		const known = error.code ? codeMessage(error.code, locale) : undefined;
-		if (known) return { message: known };
+		// the values of the error fill its message, such as the model of SE-REQ-MODEL-NOT-FOUND
+		if (known) return { message: known.replace(/{(\w+)}/g, (whole, key: string) => (typeof error.details[key] === 'string' || typeof error.details[key] === 'number' ? String(error.details[key]) : whole)) };
 		const key = byStatus[error.status] ?? 'errors.failed';
 		const detail = error.message && error.message !== 'Error' ? error.message : undefined;
 		return { message: translate(locale, key), detail };

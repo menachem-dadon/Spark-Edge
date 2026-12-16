@@ -34,8 +34,11 @@
 	const plan = $derived(settings.recommendation);
 	const caps = $derived(capabilitiesOf(model));
 	const moe = $derived(isMoe(model));
-	const mtpSupported = $derived(caps.mtp || plan.supports_mtp);
+	// MTP needs prediction layers in the model or an MTP file. Without them the manager turns it off before the load.
+	const mtpSupported = $derived(caps.mtp || plan.supports_mtp || profile.mtp_model.trim() !== '');
 	const methods = $derived(speculativeList(profile));
+	// A method that is on can always be turned off, also on a model that cannot run it.
+	const mtpLocked = $derived(!mtpSupported && !methods.includes('draft-mtp'));
 	// The PLE cache works only for models with a per-layer embedding, such as Gemma 3n.
 	const ple = $derived((model.metadata?.architecture ?? '').toLowerCase().includes('gemma3n'));
 	const MIB = 1024 * 1024;
@@ -315,7 +318,7 @@
 			{#if mtpSupported && fit === 'ssd'}<span class="warn-chip"><Icon name="alert" />{i18n.t('row.mtpSlow')}</span>{/if}
 		{/snippet}
 		{#snippet control({ titleId, descId })}
-			<Switch checked={methods.includes('draft-mtp')} disabled={!mtpSupported} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => toggleMethod('draft-mtp', event.currentTarget.checked)} />
+			<Switch checked={methods.includes('draft-mtp')} disabled={mtpLocked} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => toggleMethod('draft-mtp', event.currentTarget.checked)} />
 		{/snippet}
 	</SettingRow>
 	<SettingRow icon="bolt" min="developer" layout="stack" title={i18n.t('row.spec')} description={i18n.t('row.specDesc')}>
@@ -323,8 +326,10 @@
 			<div class="check-grid">
 				<span class="check-sub">{i18n.t('row.specDraft')}</span>
 				{#each draftMethods as method (method)}
-					<label class="check"><input type="checkbox" checked={methods.includes(method)} onchange={(event) => toggleMethod(method, event.currentTarget.checked)} /><bdi>{method}</bdi></label>
+					{@const locked = method === 'draft-mtp' && mtpLocked}
+					<label class="check" class:off={locked} title={locked ? i18n.t('row.mtpUnsupported') : undefined}><input type="checkbox" checked={methods.includes(method)} disabled={locked} aria-describedby={locked ? 'spec-mtp-off' : undefined} onchange={(event) => toggleMethod(method, event.currentTarget.checked)} /><bdi>{method}</bdi></label>
 				{/each}
+				{#if mtpLocked}<span class="check-note" id="spec-mtp-off">{i18n.t('row.mtpUnsupported')}</span>{/if}
 				<span class="check-sub">{i18n.t('row.specNgram')}</span>
 				{#each ngramMethods as method (method)}
 					<label class="check"><input type="checkbox" checked={methods.includes(method)} onchange={(event) => toggleMethod(method, event.currentTarget.checked)} /><bdi>{method}</bdi></label>

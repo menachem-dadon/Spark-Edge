@@ -136,7 +136,7 @@ const still = '*, *::before, *::after { animation: none !important; transition: 
 for (const theme of ['light', 'dark'] as const) {
 	test(`the Tools screen and its sheets match the prototype, ${theme} theme`, async ({ page, context }) => {
 		test.setTimeout(60_000);
-		await open(page, 'tools', { theme, servers, tools: { folder: { path: 'D:\\Projects\\spark-site' } } });
+		await open(page, 'tools/servers', { theme, servers, tools: { folder: { path: 'D:\\Projects\\spark-site' } } });
 		await page.addStyleTag({ content: still });
 		await page.locator('.srv-head').first().getByRole('button').click();
 		const prototype = await openPrototype(context, theme);

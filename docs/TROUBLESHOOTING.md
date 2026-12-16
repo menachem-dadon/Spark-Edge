@@ -4,7 +4,7 @@
 
 Keep `WebView2Loader.dll` beside `SparkMoE.exe` when extracting a desktop ZIP. The desktop window requires Microsoft's shared [Evergreen WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The Windows installer offers an optional Runtime installation task. Missing Runtime or native-window initialization failure opens browser fallback while the manager remains available. Check the session log for the `desktop:` stage and HRESULT.
 
-For a recovery launch, set `SPARKMOE_BROWSER_ONLY=1` in the launching process. This skips WebView2 and retains the same manager interface at `http://127.0.0.1:18080/`. Do not delete the WebView2 profile to switch modes. Browser and desktop profiles are separate; use the chat export/import controls to transfer conversations.
+For a recovery launch, set `SPARKMOE_BROWSER_ONLY=1` in the launching process. This skips WebView2 and retains the same manager interface at `http://127.0.0.1:7272/`. Do not delete the WebView2 profile to switch modes. Browser and desktop profiles are separate; use the chat export/import controls to transfer conversations.
 
 ## The server exits during the first prompt on Windows
 
@@ -26,7 +26,7 @@ The GGUF probably does not contain a compatible MTP head, or its MTP tensors do 
 
 ## The Spark Edge page cannot reach the manager
 
-Start `SparkMoE.exe` rather than `llama-server.exe` directly. The Spark Edge page connects only to `127.0.0.1:18080` and only from the configured loopback Web UI origin. A server started directly from the CLI has no manager process, persistent profile store, or session-log API.
+Start `SparkMoE.exe` rather than `llama-server.exe` directly. The Spark Edge page connects only to the manager port (`127.0.0.1:7272` by default) and only from the configured loopback Web UI origin. A server started directly from the CLI has no manager process, persistent profile store, or session-log API.
 
 ## Cache budget is too small
 

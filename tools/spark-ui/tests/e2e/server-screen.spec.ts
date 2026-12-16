@@ -113,6 +113,14 @@ test.describe('settings', () => {
 		await expect(page.locator('.banner.pending')).toHaveCount(0);
 	});
 
+	test('access from away goes through Tailscale, and opens no port to the internet', async ({ page }) => {
+		await open(page, 'server');
+		const away = page.locator('[data-tailscale]');
+		await expect(away).toContainText('רוצים להתחבר מחוץ לבית? התקינו Tailscale במחשב ובטלפון.');
+		await expect(away.getByRole('link', { name: 'להורדת Tailscale' })).toHaveAttribute('href', 'https://tailscale.com/download');
+		expect(await axe(page)).toEqual([]);
+	});
+
 	test('the helper model is chosen from the smallest', async ({ page }) => {
 		await open(page, 'server');
 		const choice = page.getByRole('combobox', { name: 'מודל עזר לבקשות רקע' });

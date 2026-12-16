@@ -6,6 +6,7 @@ import { build } from 'esbuild';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { tokensToCss } from './src/lib/design-system/tokens';
+import { bundleParts, fixedParts } from './licenses';
 
 const TOKENS_ID = 'virtual:spark-tokens.css';
 const ERRORS_ID = 'virtual:spark-errors';
@@ -65,8 +66,26 @@ function sparkMath(): Plugin {
 	};
 }
 
-// The manager listens on 127.0.0.1:18080. In development the API goes through the dev server.
-const manager = process.env.SPARK_MANAGER_ORIGIN ?? 'http://127.0.0.1:18080';
+// The manager listens on 127.0.0.1:7272. In development the API goes through the dev server.
+const manager = process.env.SPARK_MANAGER_ORIGIN ?? 'http://127.0.0.1:7272';
+
+// licenses.json: what is in the program and under which license, for Settings > About. In development only the fixed parts.
+function sparkLicenses(): Plugin {
+	const fixed = () => fixedParts(fileURLToPath(new URL('../..', import.meta.url)), fileURLToPath(new URL('.', import.meta.url)));
+	return {
+		name: 'spark-licenses',
+		generateBundle() {
+			if (this.environment.name !== 'client') return;
+			this.emitFile({ type: 'asset', fileName: 'licenses.json', source: JSON.stringify({ parts: [...fixed(), ...bundleParts(this.getModuleIds())] }) });
+		},
+		configureServer(server) {
+			server.middlewares.use('/next/licenses.json', (_request, response) => {
+				response.setHeader('Content-Type', 'application/json');
+				response.end(JSON.stringify({ parts: fixed() }));
+			});
+		}
+	};
+}
 
 export default defineConfig({
 	build: {
@@ -75,7 +94,7 @@ export default defineConfig({
 		minify: true,
 		target: 'es2022'
 	},
-	plugins: [sparkTokens(), sparkErrors(), sparkMath(), sveltekit(), svelteTesting()],
+	plugins: [sparkTokens(), sparkErrors(), sparkMath(), sparkLicenses(), sveltekit(), svelteTesting()],
 	server: {
 		proxy: {
 			'/api': manager

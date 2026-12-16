@@ -601,6 +601,7 @@ struct desktop_window::implementation {
                 if (self->config.keep_in_background && self->config.keep_in_background()) {
                     self->save_placement();
                     ShowWindow(hwnd, SW_HIDE);
+                    if (self->config.hidden_to_tray) self->config.hidden_to_tray();
                     return 0;
                 }
                 if (self->config.has_active_requests && self->config.has_active_requests() && MessageBoxW(hwnd, self->config.use_hebrew && self->config.use_hebrew() ? L"בקשה עדיין פעילה. לצאת מ־Spark Edge ולהפסיק אותה?" : L"A request is still running. Exit Spark Edge and stop it?", L"Spark Edge", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) {

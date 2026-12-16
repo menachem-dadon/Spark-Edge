@@ -68,7 +68,8 @@ export function createTools({ ui, publish }) {
 	function tools() {
 		const chosen = settings();
 		const list = [];
-		const defaults = { computer: true, time: true, conversations: false };
+		// The defaults of the manager (tool-center.cpp): the search in conversations is on since wave UI-8.1.
+		const defaults = { computer: true, time: true, conversations: true };
 		for (const [key, tool] of Object.entries(builtin)) if (chosen.builtin?.[key] ?? defaults[key]) list.push({ ...tool, source: 'builtin', tool: tool.name, permission: 'always' });
 		const folder = chosen.folder ?? {};
 		if (folder.path && !missing) {

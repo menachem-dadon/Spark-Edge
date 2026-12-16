@@ -1382,6 +1382,8 @@ void server_models::on_child_exit(const std::string & name, const std::shared_pt
         sched->on_measure_exit(name, proc, exit_code);
         return;
     }
+    // spark edge: only a load that ends with an error marks the model failed, not a stop or an unload that was asked for
+    bool load_failed = false;
     {
         std::lock_guard<std::mutex> lk(mutex);
         auto it = mapping.find(name);
@@ -1390,8 +1392,8 @@ void server_models::on_child_exit(const std::string & name, const std::shared_pt
             return; // entry erased, or a newer instance took the name
         }
         auto & inst = it->second;
-        if (role == SERVER_ROLE_INSTANCE && inst.meta.status == SERVER_MODEL_STATUS_LOADING &&
-                !stopping_models.count(name) && spawn_fallback(inst)) {
+        load_failed = role == SERVER_ROLE_INSTANCE && inst.meta.status == SERVER_MODEL_STATUS_LOADING && !stopping_models.count(name);
+        if (load_failed && spawn_fallback(inst)) {
             monitor->watch(name, inst.subproc, role, inst.meta.port);
             return;
         }
@@ -1404,7 +1406,7 @@ void server_models::on_child_exit(const std::string & name, const std::shared_pt
     } else {
         update_status(name, {
             SERVER_MODEL_STATUS_UNLOADED,
-            exit_code
+            load_failed ? exit_code : 0
         });
     }
 }

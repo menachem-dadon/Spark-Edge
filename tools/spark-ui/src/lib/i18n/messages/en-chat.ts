@@ -320,7 +320,7 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'cs.preEncode': 'Prepare the cache after an answer',
 	'cs.preEncodeDesc': 'After each answer the engine reads it ahead, so the next message starts faster.',
 	'cs.excludeReasoning': 'Do not send earlier thinking to the model',
-	'cs.excludeReasoningDesc': 'Before each send, the thinking of earlier answers is removed. Saves context space, but the model does not see how it reached its earlier answers.',
+	'cs.excludeReasoningDesc': 'Before each send, the thinking of earlier answers is removed. Off (the default): the thinking is sent, so the model sees how it reached its earlier answers, but it takes more context space.',
 	'cs.rawSwitch': 'Raw text button on every message',
 	'cs.rawSwitchDesc': 'Adds a button to each message that shows it as plain text, without Markdown formatting.',
 	'cs.customJson': 'Extra parameters for every request (JSON)',

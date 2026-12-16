@@ -198,7 +198,7 @@ tool_settings tool_settings::from(const json & saved) {
     number(folder, "depth", result.mention_depth, 1, 20);
     flag(behavior, "mcp", result.mcp);
     flag(behavior, "approve_changes", result.approve_changes);
-    number(behavior, "timeout", result.timeout_seconds, 1, 3600);
+    number(behavior, "timeout", result.timeout_seconds, 0, 3600);
     return result;
 }
 
@@ -266,7 +266,16 @@ struct tool_center::impl {
     bool files_cut = false;
 
     void log(const std::string & text) const { if (settings.log) settings.log(text); }
-    tool_settings current() const { return tool_settings::from(settings.settings ? settings.settings() : json::object()); }
+    tool_settings current() const {
+        auto result = tool_settings::from(settings.settings ? settings.settings() : json::object());
+        if (result.folder.empty() && !settings.default_folder.empty()) {
+            result.folder = settings.default_folder;
+            result.folder_default = true;
+            std::error_code error;
+            fs::create_directories(result.folder, error);
+        }
+        return result;
+    }
 
     httplib::Headers host_headers() const { return {{"Authorization", "Bearer " + host_key}}; }
 
@@ -606,7 +615,7 @@ json tool_center::list() {
         std::error_code error;
         const bool exists = fs::is_directory(choice.folder, error);
         std::lock_guard<std::mutex> lock(state->host_mutex);
-        folder = {{"path", utf8(choice.folder)}, {"exists", exists}, {"error", exists ? state->host_error : std::string()}};
+        folder = {{"path", utf8(choice.folder)}, {"exists", exists}, {"default", choice.folder_default}, {"error", exists ? state->host_error : std::string()}};
     }
     result["folder"] = folder;
     return result;
@@ -672,7 +681,7 @@ json tool_center::files(const std::string & text) {
         if (first.size() >= 50) break;
         first.push_back(std::move(file));
     }
-    return {{"folder", utf8(root)}, {"files", first}, {"cut", state->files_cut}};
+    return {{"folder", utf8(root)}, {"default", choice.folder_default}, {"files", first}, {"cut", state->files_cut}};
 }
 
 conversation_store::attachment tool_center::read_file(const std::string & text) {

@@ -93,6 +93,7 @@
 				<ModelRow
 					{model}
 					status={runtimeStatus(live.models, model.id)}
+					failure={live.models.find((entry) => entry.id === model.id)?.sparkmoe?.failure}
 					metrics={live.metrics?.models[model.id]}
 					memoryBytes={memory}
 					helper={model.id === helperId}

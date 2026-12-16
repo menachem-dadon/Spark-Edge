@@ -151,7 +151,8 @@ export interface ToolEntry {
 
 export interface ToolList {
 	tools: ToolEntry[];
-	folder: { path: string; exists: boolean; error: string } | null;
+	// default: the user chose no folder, so the tools work in "Spark Edge" in Documents.
+	folder: { path: string; exists: boolean; default?: boolean; error: string } | null;
 }
 
 export interface StoredFile {
@@ -177,6 +178,7 @@ export interface WorkspaceFile {
 
 export interface WorkspaceFiles {
 	folder: string | null;
+	default?: boolean;
 	files: WorkspaceFile[];
 	// The folder has more files than the search reads.
 	cut: boolean;

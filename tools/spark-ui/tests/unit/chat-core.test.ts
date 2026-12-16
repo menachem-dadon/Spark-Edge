@@ -141,6 +141,12 @@ describe('the request to the engine', () => {
 		expect('chat_template_kwargs' in body).toBe(false);
 	});
 
+	it('shows Markdown in user messages and in thinking, and sends the earlier thinking, by default (wave UI-8.1)', () => {
+		expect(chatDefaults.userMarkdown).toBe(true);
+		expect(chatDefaults.thinkingMarkdown).toBe(true);
+		expect(chatDefaults.excludeReasoning).toBe(false);
+	});
+
 	it('drops images for a model without vision, and thinking when asked', async () => {
 		const body = await buildRequest(path, { ...chatDefaults, excludeReasoning: true, reasoning: 'off' }, { model: 'm', vision: false }, read);
 		const messages = body.messages as { content: unknown; reasoning_content?: string }[];

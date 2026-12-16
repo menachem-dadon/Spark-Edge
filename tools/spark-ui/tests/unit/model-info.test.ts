@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogFile, DownloadJob, LibraryModel, ModelRecommendation, RuntimeModel } from '$lib/api/types';
-import { downloadName, timeLeft } from '$lib/features/models/downloads';
+import { downloadName, modelPageOf, timeLeft } from '$lib/features/models/downloads';
 import {
 	capabilitiesOf,
 	filterModels,
@@ -208,5 +208,12 @@ describe('downloads', () => {
 		expect(timeLeft(job({ bytes_per_second: 10 * MIB }))).toEqual({ unit: 'seconds', count: 10 });
 		expect(timeLeft(job({ total_bytes: 600 * MIB, bytes_per_second: MIB }))).toEqual({ unit: 'minutes', count: 10 });
 		expect(timeLeft(job({ total_bytes: 8000 * MIB, bytes_per_second: MIB }))).toEqual({ unit: 'hours', count: 3 });
+	});
+});
+
+describe('models that need approval', () => {
+	it('finds the model page of a download link, where its terms are accepted', () => {
+		expect(modelPageOf('https://huggingface.co/google/gemma-3-1b-it-qat-q4_0-gguf/resolve/abc/gemma-3-1b-it-q4_0.gguf')).toBe('https://huggingface.co/google/gemma-3-1b-it-qat-q4_0-gguf');
+		expect(modelPageOf('https://example.com/a/b/resolve/x.gguf')).toBeUndefined();
 	});
 });

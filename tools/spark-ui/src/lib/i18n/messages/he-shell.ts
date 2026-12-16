@@ -103,6 +103,7 @@ export const heShell = {
 	'strip.loading': 'נטען {percent}%',
 	'strip.generating': 'מייצר',
 	'strip.failed': 'הטעינה נכשלה',
+	'strip.reloading': 'נטען מחדש {percent}%',
 	'strip.tierTitle': 'זיכרון וכונן',
 	'strip.throughDrive': 'דרך SSD',
 	'strip.inMemory': 'בזיכרון',
@@ -114,6 +115,9 @@ export const heShell = {
 
 	'connection.connecting': 'מתחבר ל-Spark Edge',
 	'connection.reconnecting': 'החיבור ל-Spark Edge נותק. מתחבר מחדש.',
+	'portNotice.text': 'Spark Edge עבר לכתובת חדשה: {url} (במקום פורט {old}). סוכנים ותוכנות ש-Spark Edge חיבר עודכנו לבד. תוכנה שחיברתם ביד צריכה את הכתובת החדשה.',
+	'portNotice.copy': 'העתקת הכתובת',
+	'portNotice.close': 'הבנתי',
 	'connection.unavailableTitle': 'Spark Edge לא עונה',
 	'connection.unavailableBody': 'החלון לא מצליח להתחבר לתוכנה. אם Spark Edge נסגר, אפשר להפעיל אותו שוב מתפריט התחל. בינתיים החלון ממשיך לנסות להתחבר.',
 	'connection.retry': 'ניסיון עכשיו',

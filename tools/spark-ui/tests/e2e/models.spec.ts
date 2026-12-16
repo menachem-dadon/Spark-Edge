@@ -210,6 +210,28 @@ test.describe('discover and downloads', () => {
 		await expect(page.locator('h2')).toHaveText('מודלים ואחסון');
 	});
 
+	test('a gated model says how to get access, before and after a download', async ({ page }) => {
+		await openApp(page, 'discover');
+		await page.getByRole('textbox', { name: 'חיפוש ב-Hugging Face' }).or(page.getByRole('searchbox', { name: 'חיפוש ב-Hugging Face' })).fill('gemma-5');
+		const result = page.locator('.result[data-repo="google/gemma-5-1b-it-GGUF"]');
+		const callout = result.locator('[data-access="account"]');
+		await expect(callout).toContainText('המודל הזה דורש אישור באתר Hugging Face.');
+		await expect(callout.getByRole('link', { name: 'פתיחת עמוד המודל' }).or(callout.getByRole('button', { name: 'פתיחת עמוד המודל' }))).toHaveAttribute('href', 'https://huggingface.co/google/gemma-5-1b-it-GGUF');
+		await expect(result.getByRole('button', { name: 'הורדה' })).toBeDisabled();
+		expect(await axe(page)).toEqual([]);
+		await callout.getByRole('button', { name: 'חיבור מפתח' }).click();
+		await expect(page).toHaveURL(/#\/settings\/storage$/);
+
+		const now = Math.floor(Date.now() / 1000);
+		const url = 'https://huggingface.co/google/gemma-5-1b-it-GGUF/resolve/main/gemma-5-1b-it-Q4_0.gguf';
+		const jobs = [{ id: 'g', url, filename: 'gemma-5-1b-it-Q4_0.gguf', quant: 'Q4_0', status: 'failed', downloaded_bytes: 0, total_bytes: 0, verified_bytes: 0, bytes_per_second: 0, verify: '', error: 'This model needs approval on Hugging Face.', error_code: 'access-terms', path: '', created_at: now, completed_at: null }];
+		await openApp(page, 'discover/downloads', { live: { downloads: { jobs, directory: 'C:/Models' } } });
+		const failed = page.locator('.dl-row[data-job="g"]');
+		await expect(failed).toContainText('המפתח לא קיבל גישה למודל הזה. מאשרים את תנאי המודל בעמוד שלו, ומנסים שוב.');
+		await expect(failed.getByRole('link', { name: 'פתיחת עמוד המודל' }).or(failed.getByRole('button', { name: 'פתיחת עמוד המודל' }))).toHaveAttribute('href', 'https://huggingface.co/google/gemma-5-1b-it-GGUF');
+		expect(await axe(page)).toEqual([]);
+	});
+
 	test('shows the progress of each download and lets it pause, resume and finish', async ({ page }) => {
 		const now = Math.floor(Date.now() / 1000);
 		const jobs = [
@@ -322,6 +344,30 @@ test.describe('model page', () => {
 		await expect(toast(page)).toContainText('ההגדרות השתנו בחלון אחר');
 		await expect(page.getByRole('combobox', { name: 'עומק חשיבה כברירת מחדל' })).toHaveValue('high');
 		expect((await profileOf(page, 'gemma-3-12b')).profile.ctx_size).toBe(8192);
+	});
+
+	test('a failed load says why, for each reason', async ({ page }) => {
+		const reasons = [
+			[{ code: 'architecture', detail: 'lalma' }, 'המנוע לא מכיר את סוג המודל הזה (lalma). צריך גרסת מנוע חדשה יותר.'],
+			[{ code: 'memory', detail: '' }, 'אין מספיק זיכרון.'],
+			[{ code: 'file', detail: '' }, 'הקובץ חסר או שאי אפשר לקרוא אותו.'],
+			[{ code: 'setting', detail: 'MTP' }, 'ההגדרה MTP לא מתאימה למודל.'],
+			[{ code: 'setting', detail: '' }, 'אחת ההגדרות לא מתאימה למודל.'],
+			[{ code: 'other', detail: '' }, 'המנוע עצר בזמן הטעינה.']
+		] as const;
+		await openApp(page, 'models/gemma-3-12b', { level: 'advanced' });
+		const status = await (await page.request.get('/api/status')).json();
+		for (const [reason, text] of reasons) {
+			const failure = { ...reason, text: 'load failed', lines: ['llama_model_load: error loading model'], exit_code: 1, at_ms: Date.now() };
+			await pushLive(page, {
+				models: { data: [{ id: 'gemma-3-12b', status: { value: 'unloaded', failed: true, exit_code: 1 }, sparkmoe: { failure } }], stale: false },
+				status: { ...status, last_failure: 'gemma-3-12b' }
+			});
+			await expect(page.locator(`[data-failure="${reason.code}"]`)).toHaveText(text);
+		}
+		await page.getByRole('button', { name: 'פרטים' }).first().click();
+		await expect(page.locator('.failure-log')).toContainText('llama_model_load: error loading model');
+		expect(await axe(page)).toEqual([]);
 	});
 
 	test('an unknown model says so and leads back to the library', async ({ page }) => {

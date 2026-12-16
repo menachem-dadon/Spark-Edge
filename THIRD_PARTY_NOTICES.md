@@ -19,10 +19,21 @@ copyright and distribution terms; the Spark Edge license does not apply to them.
 
 The new interface in `tools/spark-ui` (served under `/next/`) compiles in Svelte,
 SvelteKit and bits-ui, with the parts of Floating UI, runed, svelte-toolbelt,
-tabbable and style-to-object that bits-ui uses. All of them are MIT licensed. Its
-icons are drawn from Tabler Icons (MIT, https://tabler.io/icons). The development
-tools of that folder (Vite, Vitest, Playwright, axe-core, Testing Library) are used
-only to build and test it, and are not in the program.
+tabbable and style-to-object that bits-ui uses, and the libraries of its chat
+view: the unified, remark and rehype packages, KaTeX, Mermaid (with D3 and
+Cytoscape), highlight.js through lowlight, DOMPurify and PDF.js. They are MIT,
+ISC, BSD-3-Clause, Apache-2.0 or MPL-2.0/Apache-2.0 licensed. Its icons are drawn
+from Tabler Icons (MIT, https://tabler.io/icons; the license text is in
+`tools/spark-ui/licenses/tabler-icons-LICENSE.txt`). The development tools of that
+folder (Vite, Vitest, Playwright, axe-core, Testing Library) are used only to build
+and test it, and are not in the program.
+
+The build of the new interface writes `licenses.json` with every package that is
+really in its bundle, its version, its license and the license text, together with
+the parts outside the bundle (the manager, the engine, cpp-httplib, nlohmann/json,
+Tabler Icons, nerdamer-prime, big-integer, decimal.js and the WebView2 SDK).
+Settings > About shows that list inside the program, so it needs no folder next to
+the program.
 
 Windows desktop builds use the official Microsoft.Web.WebView2 SDK version
 1.0.3650.58 and redistribute its x64 WebView2Loader.dll. The package includes

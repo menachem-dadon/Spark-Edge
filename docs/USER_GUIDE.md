@@ -1,6 +1,6 @@
 # User guide
 
-Run `SparkMoE.exe` for the normal local workflow. On Windows it is a GUI subsystem process, so no command window remains open. Desktop builds open the chat in a Spark Edge window using Microsoft WebView2, with automatic browser fallback if the Runtime is unavailable. The manager serves the application at `http://127.0.0.1:18080/`, so the interface remains available when inference stops. The management API remains loopback-only.
+Run `SparkMoE.exe` for the normal local workflow. On Windows it is a GUI subsystem process, so no command window remains open. Desktop builds open the chat in a Spark Edge window using Microsoft WebView2, with automatic browser fallback if the Runtime is unavailable. The manager serves the application at `http://127.0.0.1:7272/`, so the interface remains available when inference stops. The management API remains loopback-only.
 
 Open **Spark Edge** in the llama.cpp sidebar. The **Models** tab contains the model library, downloads, and settings for the selected model. **Connections** configures external clients, and **Activity** contains runtime measurements, logs, and diagnostics. Shared chat Settings also exposes the selected model's Spark Edge controls.
 
@@ -22,7 +22,7 @@ The Models tab offers explicit Hugging Face GGUF downloads with progress and pau
 
 ## External API behavior
 
-Use the local OpenAI-compatible URL shown in Connections, normally `http://127.0.0.1:18080/v1/chat/completions`. Every routed request must name the model. With automatic loading enabled, an unloaded model starts with its saved Spark Edge profile before the request is forwarded. With automatic loading disabled, load it first from the Web UI or `POST /models/load`.
+Use the local OpenAI-compatible URL shown in Connections, normally `http://127.0.0.1:7272/v1/chat/completions`. Every routed request must name the model. With automatic loading enabled, an unloaded model starts with its saved Spark Edge profile before the request is forwarded. With automatic loading disabled, load it first from the Web UI or `POST /models/load`.
 
 Generation options do not come from the loading profile. The caller still controls messages, tools, sampling, output length, and thinking for each request. To disable thinking for one SmartiAI request, send both:
 

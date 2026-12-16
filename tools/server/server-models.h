@@ -81,7 +81,6 @@ struct server_model_meta {
     server_model_status status = SERVER_MODEL_STATUS_UNLOADED;
     int64_t last_used = 0; // for LRU unloading
     std::vector<std::string> args; // args passed to the model instance
-    std::deque<std::vector<std::string>> fallback_args;
     json loaded_info; // info to be reflected via /v1/models endpoint ; if in DOWNLOADING state, it should contain download progress info
     json progress; // reflect load or download progress info, if any
     int exit_code = 0; // exit code of the model instance process (only valid if status == FAILED)
@@ -92,6 +91,9 @@ struct server_model_meta {
 
     // only populated with --models-memory-margin, see server_models_sched
     server_model_memory_info memory = {};
+
+    // spark edge: keep this field last, the upstream code fills the fields above by position
+    std::deque<std::vector<std::string>> fallback_args;
 
     bool is_ready() const {
         return status == SERVER_MODEL_STATUS_LOADED;

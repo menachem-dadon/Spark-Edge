@@ -21,6 +21,8 @@ public:
         std::function<void()> request_shutdown;
         std::function<void(const std::string &)> log;
         std::function<void()> browser_fallback;
+        // The window went to the notification area instead of closing.
+        std::function<void()> hidden_to_tray;
     };
 
     desktop_window();

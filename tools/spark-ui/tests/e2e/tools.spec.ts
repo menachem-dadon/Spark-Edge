@@ -21,7 +21,7 @@ test.describe('tools in an answer', () => {
 		const { requests, conversations } = await chatState(page);
 		expect(requests).toHaveLength(2);
 		const [first, second] = requests;
-		expect(first?.body.tools?.map((tool) => tool.function.name)).toEqual(['computer_status', 'current_time', 'list_directory', 'move_file', 'notify', 'run_javascript', 'symbolic_math']);
+		expect(first?.body.tools?.map((tool) => tool.function.name)).toEqual(['computer_status', 'current_time', 'search_conversations', 'list_directory', 'move_file', 'notify', 'run_javascript', 'symbolic_math']);
 		expect(second?.body.tools).toEqual(first?.body.tools);
 		const [, asked, result] = second?.body.messages ?? [];
 		expect(asked?.tool_calls?.[0]?.function).toEqual({ name: 'computer_status', arguments: '{}' });
@@ -78,18 +78,18 @@ test.describe('tools in an answer', () => {
 		const blocked = { ...filesServer, tools: filesServer.tools.map((tool) => (tool.name === 'notify' ? { ...tool, permission: 'block' } : tool)) };
 		await open(page, 'chat', { servers: [blocked] });
 		const chip = page.getByRole('button', { name: /^כלים:/ });
-		await expect(chip).toHaveText('כלים: 6');
+		await expect(chip).toHaveText('כלים: 7');
 		await chip.click();
 		const panel = page.getByRole('dialog', { name: 'כלים בשיחה הזו' });
 		await expect(panel).toContainText('filesystem');
 		await panel.getByRole('switch', { name: 'בדיקה של מצב המחשב' }).click();
-		await expect(chip).toHaveText('כלים: 5');
+		await expect(chip).toHaveText('כלים: 6');
 		await page.keyboard.press('Escape');
 		await turns(page, { reply: 'שלום' });
 		await send(page, 'שלום');
 		await expect(answers(page)).toContainText('שלום');
 		const { requests } = await chatState(page);
-		expect(requests[0]?.body.tools?.map((tool) => tool.function.name)).toEqual(['current_time', 'list_directory', 'move_file', 'run_javascript', 'symbolic_math']);
+		expect(requests[0]?.body.tools?.map((tool) => tool.function.name)).toEqual(['current_time', 'search_conversations', 'list_directory', 'move_file', 'run_javascript', 'symbolic_math']);
 	});
 
 	test('stop ends a tool that runs, and the answer can go on from there', async ({ page }) => {

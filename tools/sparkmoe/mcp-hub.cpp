@@ -301,8 +301,17 @@ struct mcp_hub::impl {
     bool started = false;
 
     void changed() const { if (settings.changed) settings.changed(); }
-    milliseconds timeout() const { return settings.timeout ? settings.timeout() : milliseconds(30000); }
-    milliseconds start_timeout(const json & config) const { return config.at("kind") == "stdio" ? std::max(timeout(), settings.program_start) : timeout(); }
+    // The limit of one tool call. 0 in the settings: no limit, a stop of the request still ends the call.
+    milliseconds timeout() const {
+        const auto chosen = settings.timeout ? settings.timeout() : milliseconds(60000);
+        return chosen.count() > 0 ? chosen : std::chrono::hours(24);
+    }
+    // Connecting and listing the tools keep a limit also without one for the calls.
+    milliseconds connect_timeout() const {
+        const auto chosen = settings.timeout ? settings.timeout() : milliseconds(60000);
+        return chosen.count() > 0 ? chosen : milliseconds(60000);
+    }
+    milliseconds start_timeout(const json & config) const { return config.at("kind") == "stdio" ? std::max(connect_timeout(), settings.program_start) : connect_timeout(); }
 
     void save_locked() const {
         json list = json::array();
@@ -394,7 +403,7 @@ struct mcp_hub::impl {
                 const json hello = client->connect(start_timeout(config));
                 while (true) {
                     server_lists lists;
-                    read_lists(*client, hello, timeout(), lists, [&](const std::string & text) { note(server, "error", text); });
+                    read_lists(*client, hello, connect_timeout(), lists, [&](const std::string & text) { note(server, "error", text); });
                     {
                         std::lock_guard<std::mutex> lock(mutex);
                         if (server.stopping) break;
@@ -487,7 +496,7 @@ struct mcp_hub::impl {
     // A connected server. While it reconnects, waits for it.
     std::shared_ptr<mcp_client> connection(const std::string & id, const mcp_client::cancel_check & cancelled) {
         std::unique_lock<std::mutex> lock(mutex);
-        const auto until = std::chrono::steady_clock::now() + timeout();
+        const auto until = std::chrono::steady_clock::now() + connect_timeout();
         while (true) {
             const auto server = find_locked(id);
             if (server->status == "connected" && server->client && server->client->alive()) return server->client;
@@ -765,7 +774,7 @@ json mcp_hub::test(const json & input, const mcp_client::cancel_check & cancelle
         mcp_client client(address_of(config, state->settings.home), handlers);
         const json hello = client.connect(state->start_timeout(config), cancelled);
         server_lists lists;
-        read_lists(client, hello, state->timeout(), lists, [&](const std::string & text) { note("error", text); });
+        read_lists(client, hello, state->connect_timeout(), lists, [&](const std::string & text) { note("error", text); });
         result = {{"ok", true}, {"info", lists.info}, {"tools", lists.tools.size()}, {"resources", lists.resources.size()}, {"templates", lists.templates.size()}, {"prompts", lists.prompts.size()}};
     } catch (const mcp_error & error) {
         result = {{"ok", false}, {"reason", error.reason}, {"detail", error.what()}};

@@ -16,6 +16,10 @@ export interface ManagerStatus {
 	engine: string;
 	log_session?: string;
 	last_error: string;
+	// The model whose load failed last, until the next action on models.
+	last_failure?: string;
+	// The model that loads again after a restart.
+	reloading?: string;
 	configuration_warning: string;
 	power?: { on_battery: boolean; saving_on_battery: boolean; saving: boolean };
 	config?: RouterConfig;
@@ -35,7 +39,18 @@ export interface RuntimeModel {
 	id: string;
 	name?: string;
 	status: { value: RuntimeStatus; failed?: boolean; exit_code?: number; progress?: LoadProgress };
-	sparkmoe?: { favorite: boolean; is_default: boolean; last_loaded: boolean };
+	sparkmoe?: { favorite: boolean; is_default: boolean; last_loaded: boolean; failure?: LoadFailure };
+}
+
+// Why the last load of a model failed, read from the lines of its process in the session log.
+export interface LoadFailure {
+	code: 'architecture' | 'memory' | 'file' | 'setting' | 'other';
+	// The model type for "architecture", the setting for "setting".
+	detail?: string;
+	text: string;
+	lines: string[];
+	exit_code?: number;
+	at_ms?: number;
 }
 
 export interface ModelMetadata {
@@ -67,6 +82,8 @@ export interface LibraryModel {
 	favorite: boolean;
 	available: boolean;
 	missing: boolean;
+	// The folder or the drive of the file is not there; the model waits for it instead of leaving the library.
+	folder_missing?: boolean;
 	draft_only: boolean;
 	// The vision projector next to the model, when there is one.
 	mmproj?: string;
@@ -81,6 +98,8 @@ export interface LibraryState {
 	models: LibraryModel[];
 	revision: number;
 	catalog_revision: number;
+	// The last removal of models whose file was deleted, and whether the default or the helper model was reset.
+	removed_notice?: { at_ms?: number; models?: string[]; default?: boolean; helper?: boolean };
 }
 
 export type DownloadStatus = 'queued' | 'downloading' | 'verifying' | 'paused' | 'failed' | 'completed';
@@ -100,6 +119,8 @@ export interface DownloadJob {
 	bytes_per_second?: number;
 	verify?: DownloadVerify;
 	error: string;
+	// access-account: the model needs approval and no account is connected; access-terms: the account has no access yet.
+	error_code?: string;
 	path: string;
 	// Unix seconds.
 	created_at?: number;
@@ -164,6 +185,8 @@ export interface ApplicationSettings {
 	// Developer: the log also keeps what was written and answered. The diagnostics bundle leaves it out.
 	log_content?: boolean;
 	update_check?: boolean;
+	// The old port of the application after the move to the new one, until the window showed the notice. 0 closes it.
+	port_notice?: number;
 	backup_status?: BackupStatus;
 	update_status?: UpdateStatus;
 }
@@ -380,6 +403,8 @@ export interface Catalog {
 	projectors: { name: string; url: string; size_bytes: number }[];
 	model_card_url: string;
 	gated: boolean;
+	// Whether this computer may download it: open (no approval needed), ok, account (connect an account), terms (accept the terms), unknown.
+	access?: 'open' | 'ok' | 'account' | 'terms' | 'unknown';
 	downloads: number;
 	likes: number;
 	pipeline_tag: string;

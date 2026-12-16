@@ -336,6 +336,20 @@ test.describe('keyboard, voice and about', () => {
 		await expect(page.getByRole('link', { name: 'לדף ההורדה' }).or(page.getByRole('button', { name: 'לדף ההורדה' }))).toBeVisible();
 	});
 
+	test('the licenses show inside the app, with the folder when it is there', async ({ page }) => {
+		await openApp(page, 'settings/about');
+		await page.getByRole('button', { name: 'רישיונות' }).click();
+		const sheet = page.getByRole('dialog', { name: 'הרישיונות של מה שבתוך Spark Edge' });
+		const list = sheet.locator('[data-licenses]');
+		await expect(list).toContainText('Tabler Icons');
+		await expect(list).toContainText('llama.cpp (ggml)');
+		await expect(list).toContainText('katex');
+		await sheet.locator('summary', { hasText: 'Tabler Icons' }).click();
+		await expect(sheet.locator('details[open] pre')).toContainText('Copyright (c) 2020-2026');
+		await expect(sheet.getByRole('button', { name: 'פתיחת תיקיית הרישיונות' })).toBeVisible();
+		expect(await axe(page)).toEqual([]);
+	});
+
 	test('a failed update check says why', async ({ page }) => {
 		await openApp(page, 'settings/about');
 		await settings(page, { updateError: 'GitHub did not answer.' });

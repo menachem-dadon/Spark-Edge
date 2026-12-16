@@ -34,8 +34,8 @@
 	let picker = $state<HTMLInputElement | null>(null);
 
 	const tabs = $derived([
-		{ id: 'servers' as const, href: '#/tools', label: i18n.t('tools.tabServers'), count: tools.servers.length },
-		{ id: 'builtin' as const, href: '#/tools/builtin', label: i18n.t('tools.tabBuiltin') },
+		{ id: 'builtin' as const, href: '#/tools', label: i18n.t('tools.tabBuiltin') },
+		{ id: 'servers' as const, href: '#/tools/servers', label: i18n.t('tools.tabServers'), count: tools.servers.length },
 		{ id: 'behavior' as const, href: '#/tools/behavior', label: i18n.t('tools.tabBehavior') }
 	]);
 

@@ -38,7 +38,7 @@
 	const config = $derived(status?.config);
 	const view = $derived(serverView(live.connection === 'open', status, restarting));
 	const running = $derived(view === 'ready' || view === 'starting' || view === 'restarting');
-	const port = $derived(status?.manager_port ?? (Number(location.port) || 18080));
+	const port = $derived(status?.manager_port ?? (Number(location.port) || 7272));
 	const newPort = $derived(config && status && config.manager_port !== status.manager_port ? config.manager_port : 0);
 	const list = $derived(addresses(port));
 	const loadedIds = $derived(live.models.filter((model) => isLoaded(runtimeStatus(live.models, model.id))).map((model) => model.id));

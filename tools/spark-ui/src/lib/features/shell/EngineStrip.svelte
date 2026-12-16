@@ -5,6 +5,7 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { formatGigabytes, formatNumber, formatRate } from '$lib/format';
 	import { translateParts, type MessageKey, type Params } from '$lib/i18n';
+	import { failureMessage } from '$lib/features/models/model-info';
 	import { engineView } from '$lib/state/engine';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
@@ -25,7 +26,7 @@
 		})
 	);
 	const hasModel = $derived(view.modelId !== undefined);
-	const dot = $derived(view.state === 'loading' ? 'busy' : view.state === 'failed' ? 'bad' : view.state === 'loaded' || view.state === 'generating' ? '' : 'off');
+	const dot = $derived(view.state === 'loading' || view.state === 'reloading' ? 'busy' : view.state === 'failed' ? 'bad' : view.state === 'loaded' || view.state === 'generating' ? '' : 'off');
 	// The spark line runs faster when the model writes faster, between 0.6 and 3 seconds per pass.
 	const sparkSeconds = $derived(view.tokensPerSecond ? Math.min(3, Math.max(0.6, 4.5 / view.tokensPerSecond)).toFixed(2) + 's' : '1.5s');
 	const stateText = $derived.by(() => {
@@ -40,6 +41,8 @@
 				return i18n.t('strip.idle');
 			case 'loading':
 				return i18n.t('strip.loading', { percent: Math.floor((view.progress ?? 0) * 100) });
+			case 'reloading':
+				return i18n.t('strip.reloading', { percent: Math.floor((view.progress ?? 0) * 100) });
 			case 'generating':
 				return i18n.t('strip.generating');
 			case 'failed':
@@ -47,6 +50,12 @@
 			default:
 				return i18n.t('strip.loaded');
 		}
+	});
+
+	const reason = $derived.by(() => {
+		if (view.state !== 'failed') return '';
+		const message = failureMessage(view.failure);
+		return i18n.t(message.key, message.params);
 	});
 
 	function parts(key: MessageKey, params: Params) {
@@ -66,14 +75,18 @@
 	}
 </script>
 
-<footer class="engine-strip" data-state={view.state} class:gen={view.state === 'generating' || view.state === 'loading' || view.state === 'starting'} style:--spark-dur={sparkSeconds} aria-label={i18n.t('strip.label')}>
+<footer class="engine-strip" data-state={view.state} class:gen={view.state === 'generating' || view.state === 'loading' || view.state === 'reloading' || view.state === 'starting'} style:--spark-dur={sparkSeconds} aria-label={i18n.t('strip.label')}>
 	<span class="spark-line strip-spark" aria-hidden="true"></span>
 	<span class="es-item" data-strip="state">
 		{#if view.state === 'starting'}<span class="gen-dot" aria-hidden="true"></span>{:else}<span class={['live-dot', dot]} aria-hidden="true"></span>{/if}
 		{#if hasModel}<b><bdi>{view.modelName}</bdi></b>{/if}
 		<span aria-live="polite">{stateText}</span>
+		{#if reason}<span class="reason" data-strip="reason" title={reason}>{reason}</span>{/if}
 		{#if view.otherLoaded > 0}<span class="more">{i18n.t('strip.more', { count: view.otherLoaded })}</span>{/if}
 	</span>
+	{#if view.state === 'failed' && view.modelId}
+		<a class="es-link" href="#/models/{encodeURIComponent(view.modelId)}">{i18n.t('failure.details')}</a>
+	{/if}
 	{#if view.state === 'stopped'}
 		<button type="button" class="es-link" onclick={startServer} disabled={starting}><Icon name="power" />{i18n.t('strip.start')}</button>
 	{/if}
@@ -114,6 +127,7 @@
 	.es-item :global(svg.i) { width: 14px; height: 14px; }
 	.es-item b { color: var(--text); font-weight: 600; }
 	.more { color: var(--text-2); }
+	.reason { color: var(--text); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 	.es-spacer { flex: 1; }
 	.es-link { display: flex; align-items: center; gap: 4px; height: 24px; padding-inline: 8px; border-radius: 6px; color: var(--text-2); font-size: 12.5px; text-decoration: none; }
 	.es-link:hover { background: var(--fill); color: var(--text); }

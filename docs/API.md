@@ -33,7 +33,7 @@ The normal OpenAI-compatible `/v1/chat/completions` and `/v1/responses` endpoint
 
 ## Local manager API
 
-The hidden manager exposes a loopback-only API on `127.0.0.1:18080`. `manager_port` in `/api/config` changes the port at the next `/api/restart`; `endpoint.json` in the data folder has the port in use. `SPARKMOE_MANAGER_PORT` in the environment wins over the saved port.
+The hidden manager exposes a loopback-only API on `127.0.0.1:7272` (18080 in earlier builds: a saved 18080 moves to 7272 once, and a port that the user chose stays). `manager_port` in `/api/config` changes the port at the next `/api/restart`; `endpoint.json` in the data folder has the port in use. `SPARKMOE_MANAGER_PORT` in the environment wins over the saved port.
 
 - `GET /api/status`, `/api/config`, `/api/recommendation`, `/api/diagnostics`
 - `POST /api/config` to persist the manager port, the Router port (0, the default, takes a free one), models directory, automatic loading, `models-max`, `background_model`, `prompt_disk_cache` and `prompt_disk_cache_gib`, then restart the Router

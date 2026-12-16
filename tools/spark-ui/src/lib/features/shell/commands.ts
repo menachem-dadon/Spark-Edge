@@ -73,7 +73,7 @@ export function buildCommands(ctx: CommandContext): Command[] {
 	const commands: Command[] = [
 		{ id: 'new-chat', group: 'actions', icon: 'plus', label: t('cmd.newChat'), keys: 'Ctrl N', run: () => ctx.go('#/chat') },
 		{ id: 'connect-agent', group: 'actions', icon: 'link', label: t('cmd.connectAgent'), hint: t('cmd.connectAgentHint'), run: () => ctx.go('#/agents') },
-		{ id: 'add-mcp', group: 'actions', icon: 'plug', label: t('cmd.addMcp'), run: () => ctx.go('#/tools') },
+		{ id: 'add-mcp', group: 'actions', icon: 'plug', label: t('cmd.addMcp'), run: () => ctx.go('#/tools/servers') },
 		{ id: 'copy-api', group: 'actions', icon: 'copy', label: t('cmd.copyApi'), hint: ctx.apiUrl, run: () => ctx.copyApiUrl() },
 		{ id: 'diagnostics', group: 'actions', icon: 'download', label: t('cmd.diagnostics'), run: () => ctx.downloadDiagnostics() },
 		{ id: 'restart-server', group: 'actions', icon: 'refresh', label: t('cmd.restartServer'), hint: t('cmd.restartServerHint'), run: () => ctx.restartServer() },

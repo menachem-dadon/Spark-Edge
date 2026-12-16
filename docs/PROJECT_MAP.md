@@ -111,7 +111,7 @@ tools/ui/src/lib/constants/ui.constants.ts
 tools/ui/src/lib/components/app/navigation/SidebarNavigation/SidebarNavigation.svelte
 ```
 
-הקטגוריה מדברת עם מנהל Spark Edge ב-`127.0.0.1:18080` עבור תצורה ולוגים, ועם ה-Router הרגיל עבור מודלים ומדדי runtime. הגדרות llama.cpp הרגילות נשארות במבנה upstream.
+הקטגוריה מדברת עם מנהל Spark Edge ב-`127.0.0.1:7272` עבור תצורה ולוגים, ועם ה-Router הרגיל עבור מודלים ומדדי runtime. הגדרות llama.cpp הרגילות נשארות במבנה upstream.
 
 ### 4. כלי בדיקת ביצועי הכונן
 

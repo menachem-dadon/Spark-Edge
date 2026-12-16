@@ -8,6 +8,8 @@
 		max: number;
 		// The value that means "automatic": the box shows it empty, with the word as a placeholder.
 		auto?: number;
+		// The placeholder of the automatic value, "Automatic" when it is not given (for example "No limit").
+		autoText?: string;
 		// Decimals are allowed (for a probability); otherwise whole numbers only.
 		decimal?: boolean;
 		label?: string;
@@ -18,7 +20,7 @@
 		onCommit: (value: number) => void;
 	}
 
-	let { value, min, max, auto, decimal = false, label, labelledby, describedby, disabled = false, wide = false, onCommit }: Props = $props();
+	let { value, min, max, auto, autoText, decimal = false, label, labelledby, describedby, disabled = false, wide = false, onCommit }: Props = $props();
 	const i18n = useI18n();
 	let text = $state('');
 
@@ -47,7 +49,7 @@
 	variant="num"
 	class={wide ? 'wide' : undefined}
 	inputmode={decimal ? 'decimal' : 'numeric'}
-	placeholder={auto !== undefined ? i18n.t('page.auto') : undefined}
+	placeholder={auto !== undefined ? (autoText ?? i18n.t('page.auto')) : undefined}
 	aria-label={label}
 	aria-labelledby={labelledby}
 	aria-describedby={describedby}

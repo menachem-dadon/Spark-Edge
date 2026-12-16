@@ -155,7 +155,8 @@ test.describe('command palette', () => {
 		await expect(options).toHaveCount(1);
 		await page.keyboard.press('Enter');
 		await expect(palette(page)).toHaveCount(0);
-		await expect(page).toHaveURL(/#\/tools$/);
+		// Adding a server opens the tab of the MCP servers (the built-in tools open first in the tools screen).
+		await expect(page).toHaveURL(/#\/tools\/servers$/);
 	});
 
 	test('Tab moves to the list, which answers the same keys', async ({ page }) => {

@@ -442,7 +442,7 @@ def test_old_defaults_move_to_new_defaults(manager, models):
     assert profile["cache_ram_mib"] == 512
     assert profile["cache_policy"] == "hybrid"
     assert profile["ubatch_size"] == 512
-    assert saved["defaults_revision"] == 4
+    assert saved["defaults_revision"] == 5
 
 
 def test_migration_keeps_values_set_after_their_default_changed(manager, models):
@@ -452,7 +452,7 @@ def test_migration_keeps_values_set_after_their_default_changed(manager, models)
               "profiles": {model: {"ctx_checkpoints": 4, "cache_policy": "lru"}}, "application": {"locale": "en"}}
     profile, saved = load_saved_profile(manager, config, model)
     assert (profile["ctx_checkpoints"], profile["cache_policy"]) == (4, "hybrid")
-    assert saved["defaults_revision"] == 4
+    assert saved["defaults_revision"] == 5
 
 
 def test_old_microbatch_default_moves_to_512(manager, models):
@@ -464,9 +464,29 @@ def test_old_microbatch_default_moves_to_512(manager, models):
               "application": {"locale": "en"}}
     profile, saved = load_saved_profile(manager, config, model)
     assert profile["ubatch_size"] == 512
-    assert saved["defaults_revision"] == 4
+    assert saved["defaults_revision"] == 5
     assert saved["default_profile"]["ubatch_size"] == 512
     assert saved["profiles"][small]["ubatch_size"] == 256
+
+
+def test_revision_5_defaults_image_tokens_and_engine_priority(manager, models):
+    """Revision 5 (wave UI-8.1): 256 tokens for an image, a high engine priority, and X keeps running in the notification area.
+    Old defaults move, choices made after them stay."""
+    model = "migrated-model"
+    config = {"version": 2, "revision": 1, "defaults_revision": 4, "default_profile": {"image_max_tokens": 0},
+              "profiles": {model: {"image_max_tokens": 0}}, "application": {"locale": "en", "process_priority": "normal", "background_mode": False}}
+    profile, saved = load_saved_profile(manager, config, model)
+    assert profile["image_max_tokens"] == 256
+    assert saved["defaults_revision"] == 5
+    assert saved["application"]["process_priority"] == "high"
+    # X keeps Spark Edge running in the notification area
+    assert saved["application"]["background_mode"] is True
+    config = {"version": 2, "revision": 1, "defaults_revision": 5, "default_profile": {},
+              "profiles": {model: {"image_max_tokens": 0}}, "application": {"locale": "en", "process_priority": "normal", "background_mode": False}}
+    profile, saved = load_saved_profile(manager, config, model)
+    assert profile["image_max_tokens"] == 0
+    assert saved["application"]["process_priority"] == "normal"
+    assert saved["application"]["background_mode"] is False
 
 
 def test_microbatch_chosen_after_the_new_default_stays(manager, models):

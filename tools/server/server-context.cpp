@@ -1400,18 +1400,21 @@ private:
                 model_dft = spec_init->model();
                 ctx_dft   = spec_init->context();
 
-                if (has_draft && model_dft == nullptr) {
-                    SRV_ERR("failed to load draft model, '%s'\n", params_dft.model.path.c_str());
-                    return false;
+                if ((has_draft && model_dft == nullptr) || ctx_dft == nullptr) {
+                    if (params_base.speculative.has_synth()) {
+                        SRV_ERR("%s", "failed to create the draft or MTP context\n");
+                        return false;
+                    }
+                    // spark edge: a draft method that cannot start does not stop the model, it only turns the method off
+                    SRV_WRN("%s", "speculative decoding disabled: the draft model or MTP context could not be created, the model loads without it\n");
+                    sparkmoe_drop_draft_methods(params_base.speculative);
+                    spec_init.reset();
+                    model_dft = nullptr;
+                    ctx_dft   = nullptr;
+                } else {
+                    params_base.speculative.draft.ctx_tgt = ctx_tgt;
+                    params_base.speculative.draft.ctx_dft = ctx_dft;
                 }
-
-                if (ctx_dft == nullptr) {
-                    SRV_ERR("%s", "failed to create MTP context\n");
-                    return false;
-                }
-
-                params_base.speculative.draft.ctx_tgt = ctx_tgt;
-                params_base.speculative.draft.ctx_dft = ctx_dft;
             }
 
             load_progress_callback(1.0f, &load_progress_spec);

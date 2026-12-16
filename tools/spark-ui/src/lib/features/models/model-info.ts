@@ -1,6 +1,6 @@
 // What the model screens show about a model, worked out from the library, the live state and Hugging Face.
 // Plain functions, so the unit tests can check every case.
-import type { CatalogFile, LibraryModel, LoadProgress, ModelMetrics, ModelRecommendation, RuntimeModel, RuntimeStatus } from '$lib/api/types';
+import type { CatalogFile, LibraryModel, LoadFailure, LoadProgress, ModelMetrics, ModelRecommendation, RuntimeModel, RuntimeStatus } from '$lib/api/types';
 
 const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;
@@ -124,6 +124,24 @@ export function runtimeStatus(runtime: readonly RuntimeModel[], id: string): Run
 	if (!model) return 'unloaded';
 	if (model.status.failed && model.status.value !== 'loaded') return 'failed';
 	return model.status.value;
+}
+
+export type FailureKey = 'failure.architecture' | 'failure.memory' | 'failure.file' | 'failure.setting' | 'failure.settingAny' | 'failure.other';
+
+// The reason of a failed load, as a message and its values.
+export function failureMessage(failure: LoadFailure | undefined): { key: FailureKey; params: Record<string, string> } {
+	switch (failure?.code) {
+		case 'architecture':
+			return { key: 'failure.architecture', params: { type: failure.detail || '?' } };
+		case 'memory':
+			return { key: 'failure.memory', params: {} };
+		case 'file':
+			return { key: 'failure.file', params: {} };
+		case 'setting':
+			return failure.detail ? { key: 'failure.setting', params: { setting: failure.detail } } : { key: 'failure.settingAny', params: {} };
+		default:
+			return { key: 'failure.other', params: {} };
+	}
 }
 
 export function isLoaded(status: RuntimeStatus | 'failed'): boolean {

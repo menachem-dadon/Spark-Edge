@@ -9,7 +9,7 @@
 	import { localeInfo } from '$lib/i18n';
 	import { loadFraction } from '$lib/state/engine';
 	import { useI18n } from '$lib/state/ui-scope';
-	import { gib, isLoaded, isMoe, libraryFit, loadSteps, speedOf, type Fit, type LoadStep } from './model-info';
+	import { failureMessage, gib, isLoaded, isMoe, libraryFit, loadSteps, speedOf, type Fit, type LoadStep } from './model-info';
 	import { contextLabel } from './profile';
 
 	interface Props {
@@ -70,6 +70,13 @@
 	const paging = $derived(metrics?.paging);
 	const speed = $derived(speedOf(metrics));
 	let whyOpen = $state(false);
+	let logOpen = $state(false);
+	const failure = $derived(status === 'failed' ? runtime?.sparkmoe?.failure : undefined);
+	const reason = $derived.by(() => {
+		if (status !== 'failed') return '';
+		const message = failureMessage(failure);
+		return i18n.t(message.key, message.params);
+	});
 
 	const loadedText = $derived.by(() => {
 		if (!loadedAt) return '';
@@ -137,7 +144,16 @@
 			<div class="mrow-actions start"><Button size="sm" icon="power" onclick={onUnload}>{i18n.t('side.unload')}</Button></div>
 		{:else}
 			<h3>{i18n.t(status === 'failed' ? 'side.failed' : status === 'loading' ? 'model.statusLoading' : 'side.notLoaded')}</h3>
-			<p class="muted off">{i18n.t('side.offBody')}</p>
+			{#if status === 'failed'}
+				<p class="reason" data-failure={failure?.code ?? 'other'}>{reason}</p>
+				{#if failure?.lines.length}
+					<LinkButton class="why-btn" iconEnd="down" aria-expanded={logOpen} aria-controls="failure-log" onclick={() => (logOpen = !logOpen)}>{i18n.t('failure.details')}</LinkButton>
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					{#if logOpen}<pre class="failure-log" id="failure-log" dir="ltr" aria-label={i18n.t('failure.log')} tabindex="0">{failure.lines.join('\n')}</pre>{/if}
+				{/if}
+			{:else}
+				<p class="muted off">{i18n.t('side.offBody')}</p>
+			{/if}
 			{#if status !== 'loading'}
 				<div class="mrow-actions start"><Button size="sm" icon="power" disabled={!model.available} onclick={onLoad}>{i18n.t('side.loadNow')}</Button></div>
 			{/if}
@@ -173,4 +189,6 @@
 	.why { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--layer); border: 1px solid var(--border); font-size: 13px; line-height: 1.7; }
 	.start { justify-content: flex-start; margin-top: 14px; }
 	.off { font-size: 13px; line-height: 1.65; margin: 0; }
+	.reason { font-size: 13px; line-height: 1.65; margin: 0; color: var(--text); }
+	.failure-log { margin-block: 12px 0; margin-inline: 0; padding: 10px 12px; max-height: 240px; overflow: auto; border-radius: 10px; background: var(--layer); border: 1px solid var(--border); font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; text-align: start; }
 </style>

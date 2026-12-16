@@ -79,7 +79,8 @@ def restart(manager):
 def test_vision_model_reports_its_projector(vision):
     response = profile_response(vision.manager, vision.model)
     assert response["profile"]["vision"] is True
-    assert response["profile"]["image_max_tokens"] == 0
+    # 256 tokens for each image by default: enough detail for text in a picture, and a short prompt.
+    assert response["profile"]["image_max_tokens"] == 256
     assert response["recommendation"]["supports_vision"] is True
     # the mmproj loads whole into RAM, so the memory plan counts it
     assert response["recommendation"]["projector_mib"] == 2
@@ -87,7 +88,7 @@ def test_vision_model_reports_its_projector(vision):
     assert (text["supports_vision"], text["projector_mib"]) == (False, 0)
     projector = preset_value(vision.manager, vision.model, "mmproj")
     assert projector and os.path.normcase(projector) == os.path.normcase(str(vision.projector.resolve()))
-    assert preset_value(vision.manager, vision.model, "image-max-tokens") is None
+    assert preset_value(vision.manager, vision.model, "image-max-tokens") == "256"
 
 
 def test_invalid_image_token_limit_is_rejected(vision):
@@ -99,10 +100,14 @@ def test_invalid_image_token_limit_is_rejected(vision):
 
 
 def test_image_token_limit_reaches_the_engine(vision):
-    vision.manager.configure(vision.model, image_max_tokens=256)
+    vision.manager.configure(vision.model, image_max_tokens=512)
     restart(vision.manager)
     lines = preset_section(vision.manager, vision.model)
-    assert lines.index("image-max-tokens = 256") == lines.index(next(line for line in lines if line.startswith("mmproj = "))) + 1
+    assert lines.index("image-max-tokens = 512") == lines.index(next(line for line in lines if line.startswith("mmproj = "))) + 1
+    # 0 leaves the limit to the engine.
+    vision.manager.configure(vision.model, image_max_tokens=0)
+    restart(vision.manager)
+    assert preset_value(vision.manager, vision.model, "image-max-tokens") is None
 
 
 def test_model_loads_without_its_vision_component(vision):

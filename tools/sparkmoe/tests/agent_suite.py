@@ -7,7 +7,7 @@ Runs tool calling, multi-turn tool history and prompt cache checks through the O
 Anthropic endpoints of a running Spark Edge, or of an isolated manager started with --spawn.
 It needs a real model: the tiny test fixtures cannot call tools.
 
-  python tools/sparkmoe/tests/agent_suite.py --base-url http://127.0.0.1:18080 --model <id>
+  python tools/sparkmoe/tests/agent_suite.py --base-url http://127.0.0.1:7272 --model <id>
   python tools/sparkmoe/tests/agent_suite.py --spawn C:/models/x/model.gguf --bin-dir <build>/bin
 """
 import argparse
@@ -194,7 +194,7 @@ def run(base, model, protocols, thinking, timeout):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--base-url", default="http://127.0.0.1:18080")
+    parser.add_argument("--base-url", default="http://127.0.0.1:7272")
     parser.add_argument("--model", help="model ID; required without --spawn")
     parser.add_argument("--spawn", type=Path, help="GGUF file: start an isolated manager with this model")
     parser.add_argument("--bin-dir", type=Path, help="build folder with SparkMoE, required with --spawn")

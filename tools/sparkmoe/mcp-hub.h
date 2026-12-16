@@ -37,7 +37,7 @@ public:
         // Something in list() changed. Called on any thread, with no lock held.
         std::function<void()> changed;
         std::function<void(const std::string &)> log;
-        // How long to wait for a server to answer.
+        // How long to wait for a server to answer a tool call; 0 means no limit (connecting keeps one).
         std::function<std::chrono::milliseconds()> timeout;
         std::chrono::milliseconds retry = std::chrono::seconds(30);
         // The first start of a program may download it.

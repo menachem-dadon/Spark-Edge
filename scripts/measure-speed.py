@@ -150,7 +150,7 @@ def provenance(base, model):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--base-url", default="http://127.0.0.1:18080", help="Spark Edge manager address")
+    parser.add_argument("--base-url", default="http://127.0.0.1:7272", help="Spark Edge manager address")
     parser.add_argument("--model", required=True, help="model id as listed by GET /v1/models")
     parser.add_argument("--repeat", type=int, default=5)
     parser.add_argument("--pp", default="512,2048,8192", help="prompt sizes in tokens, comma separated")

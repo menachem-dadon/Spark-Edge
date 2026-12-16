@@ -32,12 +32,24 @@ const call = (id: string, name: string, text = '{}') => ({ index: 0, id, type: '
 describe('the settings of the tools', () => {
 	it('reads missing and wrong values as the defaults, and keeps numbers in their limits', () => {
 		expect(readToolSettings(undefined)).toEqual(toolDefaults);
-		const read = readToolSettings({ builtin: { javascript: 'sometimes', time: 'yes', math: false }, folder: { depth: 400 }, behavior: { timeout: 0, max_rounds: '7' }, custom: 5 });
+		const read = readToolSettings({ builtin: { javascript: 'sometimes', time: 'yes', math: false }, folder: { depth: 400 }, behavior: { timeout: -5, max_rounds: '7' }, custom: 5 });
 		expect(read.builtin).toEqual({ ...toolDefaults.builtin, math: false });
 		expect(read.folder.depth).toBe(toolLimits.depth[1]);
-		expect(read.behavior.timeout).toBe(1);
-		expect(read.behavior.max_rounds).toBe(10);
+		expect(read.behavior.timeout).toBe(0);
+		expect(read.behavior.max_rounds).toBe(0);
 		expect(read.custom).toBe('');
+	});
+
+	it('has the defaults of wave UI-8.1: no round limit, 60 seconds for a tool, the conversation search on', () => {
+		expect(toolDefaults.behavior.max_rounds).toBe(0);
+		expect(toolDefaults.behavior.timeout).toBe(60);
+		expect(toolDefaults.builtin.conversations).toBe(true);
+		// 0 is a valid choice: no limit
+		expect(toolLimits.max_rounds[0]).toBe(0);
+		expect(toolLimits.timeout[0]).toBe(0);
+		expect(readToolSettings({ behavior: { max_rounds: 0, timeout: 0 } }).behavior).toMatchObject({ max_rounds: 0, timeout: 0 });
+		// a user who chose the old default keeps it
+		expect(patchToolSettings(undefined, { behavior: { max_rounds: 10, timeout: 30 } })).toEqual({ behavior: { max_rounds: 10, timeout: 30 } });
 	});
 
 	it('stores only what differs from the defaults', () => {
@@ -56,6 +68,7 @@ describe('the settings of the tools', () => {
 		expect(limits('timeout')).toEqual([...toolLimits.timeout]);
 		expect(limits('depth')).toEqual([...toolLimits.depth]);
 		expect(header).toContain(`timeout_seconds = ${toolDefaults.behavior.timeout};`);
+		expect(header).toContain(`conversations = ${toolDefaults.builtin.conversations};`);
 		expect(header).toContain(`approve_changes = ${toolDefaults.behavior.approve_changes};`);
 		expect(header).toContain(`depth = ${toolDefaults.folder.depth};`);
 	});

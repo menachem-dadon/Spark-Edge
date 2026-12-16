@@ -31,7 +31,7 @@ Documentation replacements and branding account for much of this count.
 | CLI/options | `common/arg.cpp`, `common/common.cpp`, `common/common.h` | Flags, defaults, auto fallback, propagation to model/context |
 | Model loading | `src/llama-model-loader.cpp`, `src/llama-model-loader.h`, `src/llama-model.cpp`, `src/llama-model.h`, `src/models/qwen35moe.cpp` | Metadata-only expert tensors, file index ownership, layer selection |
 | Context/graph | `src/llama-context.cpp`, `src/llama-context.h`, `src/llama-cparams.h`, `src/llama-graph.cpp`, `src/llama-graph.h` | Per-context cache lifetime, safe microbatch, router-to-slot mapping, original IDs for scales/LoRA |
-| Server | `tools/server/server-context.cpp`, `tools/server/server-context.h`, `tools/server/server.cpp` | Four existing Spark Edge status/config/statistics routes |
+| Server | `tools/server/server-context.cpp`, `tools/server/server-context.h`, `tools/server/server.cpp` | Four existing Spark Edge status/config/statistics routes; a draft or MTP method that cannot start is turned off with a warning instead of failing the model load (`sparkmoe_drop_draft_methods`) |
 | Benchmark | `tools/llama-bench/llama-bench.cpp` | Paging options and observable cache/I/O metrics |
 | CMake/build | `CMakeLists.txt`, `src/CMakeLists.txt`, `ggml/src/CMakeLists.txt`, `tools/CMakeLists.txt`, `tools/server/CMakeLists.txt`, `tests/CMakeLists.txt` | Spark Edge targets and Windows build compatibility |
 | CPU compatibility | `ggml/src/ggml-cpu/arch/x86/repack.cpp` | Avoid passing AVX vectors across the MinGW helper ABI |
@@ -147,6 +147,12 @@ flags and Windows server memory linking account for the other justified growth.
 The Desktop group also tracks the one-line `common/log.cpp` change from `fopen`
 to upstream's existing `ggml_fopen`. Without it, native logs silently fail under
 Hebrew Windows installation paths. Desktop's own tail reader uses `u8path`.
+
+The router (`tools/server/server-models.h`) keeps the Spark Edge field `fallback_args` last in
+`server_model_meta`: upstream fills that struct by position, and a field in the middle once moved
+the stop timeout into `exit_code`, so every model looked failed after each start. The router also
+marks a model failed only when a load ends with an error, not after a stop or an unload that was
+asked for (`load_failed` in `server_models::on_child_exit`).
 The final src/common/include/server patch is 245 insertions/17 deletions across
 20 files, including that portability correction.
 

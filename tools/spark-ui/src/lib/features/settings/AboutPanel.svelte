@@ -10,6 +10,7 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { moment } from '$lib/time';
+	import LicensesSheet from './LicensesSheet.svelte';
 
 	// Settings > About (12.6): the version of Spark Edge and of its built-in engine, the update check and the licenses.
 	const i18n = useI18n();
@@ -19,6 +20,7 @@
 	let about = $state<AboutInfo | null>(null);
 	let checking = $state(false);
 	let checked = $state<UpdateStatus | null>(null);
+	let licensesOpen = $state(false);
 
 	// The daily check of the manager, or the one the user just asked for.
 	const update = $derived(checked ?? live.application?.update_status ?? null);
@@ -59,7 +61,7 @@
 	</div>
 	<div class="actions">
 		<Button icon="refresh" disabled={checking} onclick={() => void check()}>{checking ? i18n.t('about.checking') : i18n.t('about.check')}</Button>
-		<Button variant="ghost" icon="file" disabled={!about?.licenses} onclick={() => about?.licenses && void actions.reveal(about.licenses)}>{i18n.t('about.licenses')}</Button>
+		<Button variant="ghost" icon="file" onclick={() => (licensesOpen = true)}>{i18n.t('about.licenses')}</Button>
 	</div>
 	{#if update?.available}
 		<div class="callout info found">
@@ -71,6 +73,7 @@
 		<p class="muted when">{i18n.t('about.checkedAt', { when: moment(i18n.locale, i18n.t, update.checked_ms) })}</p>
 	{/if}
 </div>
+<LicensesSheet bind:open={licensesOpen} folder={about?.licenses ?? null} onReveal={(folder) => void actions.reveal(folder)} />
 
 <style>
 	.about-hero { display: flex; align-items: center; gap: 20px; padding: 24px; margin-top: 16px; }

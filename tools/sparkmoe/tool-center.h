@@ -14,16 +14,20 @@ namespace sparkmoe {
 // The choices of the Tools screen, kept in the UI preferences under "tools". Missing or wrong values get the defaults.
 struct tool_settings {
     bool computer = true;
-    bool conversations = false;
+    // it reads only the conversations on this computer
+    bool conversations = true;
     bool time = true;
     std::filesystem::path folder;
+    // the folder is the default one, as the user chose none
+    bool folder_default = false;
     bool folder_read = true;
     bool folder_write = false;
     bool folder_shell = false;
     int mention_depth = 4;
     bool mcp = true;
     bool approve_changes = true;
-    int timeout_seconds = 30;
+    // 0: a tool call of an MCP server has no time limit, the stop button still ends it
+    int timeout_seconds = 60;
     static tool_settings from(const nlohmann::ordered_json & saved);
 };
 
@@ -46,6 +50,8 @@ public:
         // The llama-server that comes with the manager. It runs the folder tools in a process of its own, so the models keep running.
         std::filesystem::path engine;
         std::function<void(const std::string &)> log;
+        // The working folder when the user chose none. It is made the first time a tool needs it.
+        std::filesystem::path default_folder;
     };
     tool_center(options settings, mcp_hub & servers, conversation_store & conversations);
     ~tool_center();

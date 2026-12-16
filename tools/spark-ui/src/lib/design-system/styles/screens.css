@@ -61,6 +61,8 @@
 .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 16px; }
 .check-sub { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--text-2); margin-top: 2px; }
 .check-sub ~ .check-sub { margin-top: 8px; }
+.check.off { color: var(--text-2); }
+.check-note { grid-column: 1 / -1; font-size: 12px; color: var(--text-2); }
 .meter { height: 6px; border-radius: 999px; background: var(--accent-soft); overflow: hidden; }
 .meter > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .meter.warn { background: var(--warning-soft); }

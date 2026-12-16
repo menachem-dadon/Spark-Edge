@@ -1,7 +1,7 @@
 // What the engine strip shows, worked out from the live state. Plain functions, so the tests can check every case.
-import type { LibraryModel, LiveMetrics, LoadProgress, ManagerStatus, ModelMetrics, RuntimeModel } from '$lib/api/types';
+import type { LibraryModel, LiveMetrics, LoadFailure, LoadProgress, ManagerStatus, ModelMetrics, RuntimeModel } from '$lib/api/types';
 
-export type EngineState = 'offline' | 'starting' | 'stopped' | 'idle' | 'loading' | 'loaded' | 'generating' | 'failed';
+export type EngineState = 'offline' | 'starting' | 'stopped' | 'idle' | 'loading' | 'reloading' | 'loaded' | 'generating' | 'failed';
 
 export interface EngineView {
 	state: EngineState;
@@ -19,6 +19,8 @@ export interface EngineView {
 	tier?: { ramBytes: number; driveBytes: number; throughDrive: boolean };
 	// More models are loaded than the one shown.
 	otherLoaded: number;
+	// Why the load failed, for the "failed" state.
+	failure?: LoadFailure;
 }
 
 // The share of the load that the stages after the main model take, each (the same split as the chat UI).
@@ -61,25 +63,30 @@ export function engineView(input: {
 	if (status.phase !== 'ready') return { state: 'stopped', otherLoaded: 0 };
 	const memory = metrics?.memory;
 	const base = memory && memory.total_bytes > 0 ? { memoryUsedBytes: memory.total_bytes - memory.available_bytes, memoryTotalBytes: memory.total_bytes } : {};
-	const running = models.filter((model) => ['loaded', 'loading', 'sleeping'].includes(model.status.value) || model.status.failed);
+	const running = models.filter((model) => ['loaded', 'loading', 'sleeping'].includes(model.status.value));
 	const generating = running.find((model) => metrics?.models[model.id]?.generating);
-	const loading = running.find((model) => model.status.value === 'loading');
+	// A model that loads again after a restart comes first, also before its load begins.
+	const reloading = status.reloading ? models.find((model) => model.id === status.reloading && model.status.value !== 'loaded' && model.status.value !== 'sleeping') : undefined;
+	const loading = reloading ?? running.find((model) => model.status.value === 'loading');
 	const loaded = running.filter((model) => model.status.value === 'loaded' || model.status.value === 'sleeping');
-	const failed = running.find((model) => model.status.failed && model.status.value !== 'loaded');
-	const chosen = generating ?? loading ?? loaded.find((model) => model.sparkmoe?.last_loaded) ?? loaded[0] ?? failed;
+	// Only the load that the user asked for last shows its failure, until the next action on models.
+	const failed = status.last_failure ? models.find((model) => model.id === status.last_failure && model.status.failed && model.status.value !== 'loaded') : undefined;
+	const chosen = generating ?? loading ?? failed ?? loaded.find((model) => model.sparkmoe?.last_loaded) ?? loaded[0];
 	if (!chosen) return { state: 'idle', otherLoaded: 0, ...base };
 	const row = input.library.find((model) => model.id === chosen.id);
 	const live = metrics?.models[chosen.id];
-	const state: EngineState = chosen === generating ? 'generating' : chosen === loading ? 'loading' : chosen === failed ? 'failed' : 'loaded';
+	const state: EngineState =
+		chosen === generating ? 'generating' : chosen === reloading ? 'reloading' : chosen === loading ? 'loading' : chosen === failed ? 'failed' : 'loaded';
 	return {
 		state,
 		modelId: chosen.id,
 		modelName: row?.display_name ?? chosen.name ?? chosen.id,
-		progress: state === 'loading' ? loadFraction(chosen.status.progress) : undefined,
+		progress: state === 'loading' || state === 'reloading' ? loadFraction(chosen.status.progress) : undefined,
 		tokensPerSecond: live && live.tokens_per_second > 0 ? live.tokens_per_second : undefined,
 		driveBytesPerSecond: live?.paging?.enabled ? live.drive_bytes_per_second : undefined,
 		tier: state === 'failed' ? undefined : tierOf(row, live),
 		otherLoaded: loaded.filter((model) => model !== chosen).length,
+		failure: state === 'failed' ? chosen.sparkmoe?.failure : undefined,
 		...base
 	};
 }
