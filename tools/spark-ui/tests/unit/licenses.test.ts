@@ -55,8 +55,10 @@ describe('licenses', () => {
 			expect(readFileSync(resolve(ui, 'src/lib/design-system/fonts', file)).equals(source), file).toBe(true);
 			expect(readFileSync(resolve(repo, 'docs/ui-prototype/fonts', file)).equals(source), `prototype ${file}`).toBe(true);
 		}
-		const license = readFileSync(resolve(modules, '@fontsource-variable/heebo/LICENSE'), 'utf8');
-		expect(readFileSync(resolve(ui, 'licenses/heebo-OFL.txt'), 'utf8')).toBe(license);
-		expect(readFileSync(resolve(repo, 'docs/ui-prototype/fonts/OFL.txt'), 'utf8')).toBe(license);
+		// Git can write the text files of a Windows checkout with CRLF.
+		const text = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+		const license = text(resolve(modules, '@fontsource-variable/heebo/LICENSE'));
+		expect(text(resolve(ui, 'licenses/heebo-OFL.txt'))).toBe(license);
+		expect(text(resolve(repo, 'docs/ui-prototype/fonts/OFL.txt'))).toBe(license);
 	});
 });
