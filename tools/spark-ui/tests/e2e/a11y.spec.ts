@@ -141,6 +141,7 @@ test('screen readers hear the name of each screen once, and the end of an answer
 });
 
 test('the mark of a new chat floats, in the colors of the theme', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await openApp(page, 'chat', { live: busyEngine() });
 	const mark = page.locator('.new-chat .brand-mark');
 	await expect(mark).toBeVisible();
@@ -161,7 +162,7 @@ test('the mark of a new chat floats, in the colors of the theme', async ({ page 
 
 for (const way of ['the setting of the app', 'the choice of Windows'] as const) {
 	test(`less motion stops every animation and the floating mark: ${way}`, async ({ page }) => {
-		if (way === 'the choice of Windows') await page.emulateMedia({ reducedMotion: 'reduce' });
+		await page.emulateMedia({ reducedMotion: way === 'the choice of Windows' ? 'reduce' : 'no-preference' });
 		await openApp(page, 'settings/appearance', { level: 'developer', live: busyEngine() });
 		if (way === 'the setting of the app') {
 			const saved = page.waitForResponse((response) => response.url().includes('/api/ui-preferences') && response.request().method() !== 'GET');
