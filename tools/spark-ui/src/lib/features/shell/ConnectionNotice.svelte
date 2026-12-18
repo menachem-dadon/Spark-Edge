@@ -1,6 +1,6 @@
 <script lang="ts">
+	import BrandMark from '$lib/design-system/components/BrandMark.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
-	import Hive from '$lib/design-system/components/Hive.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 
@@ -12,7 +12,7 @@
 	<div class="unavailable" role="alert">
 		<div class="empty">
 			<div>
-				<Hive rings={2} size={9} gap={2} width={92} height={84} lit="ambient" />
+				<BrandMark size={72} tone="mono" />
 				<h2>{i18n.t('connection.unavailableTitle')}</h2>
 				<p>{i18n.t('connection.unavailableBody')}</p>
 				<div class="actions"><Button icon="refresh" onclick={() => live.reconnect()}>{i18n.t('connection.retry')}</Button></div>

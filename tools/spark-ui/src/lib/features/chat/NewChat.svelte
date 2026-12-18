@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Hive from '$lib/design-system/components/Hive.svelte';
+	import BrandMark from '$lib/design-system/components/BrandMark.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import type { IconName } from '$lib/design-system/icons';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
@@ -30,7 +30,7 @@
 
 <div class="new-chat">
 	<div>
-		<Hive rings={2} size={13} gap={2.4} lit="ambient" width={160} height={140} />
+		<BrandMark size={132} motion="ambient" />
 		<h2>{i18n.t('chat.ncTitle')}</h2>
 		{#if model}
 			<p>{#each translateParts(i18n.locale, 'chat.ncText', { model: name }) as part, index (index)}{#if part.param}<bdi>{part.text}</bdi>{:else}{part.text}{/if}{/each}</p>
@@ -48,7 +48,6 @@
 
 <style>
 	.new-chat { flex: 1; overflow: auto; display: grid; place-items: center; text-align: center; padding: 24px; }
-	.new-chat :global(svg.hive) { display: inline; }
 	.new-chat h2 { font: 600 26px/1.3 var(--font-display); margin: 14px 0 6px; }
 	.new-chat p { color: var(--text-2); margin: 0 0 18px; }
 	.suggests { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 620px; margin: 18px auto 0; }

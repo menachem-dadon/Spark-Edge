@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { createRawSnippet, flushSync } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
+import BrandMark from '$lib/design-system/components/BrandMark.svelte';
 import Button from '$lib/design-system/components/Button.svelte';
 import Hive from '$lib/design-system/components/Hive.svelte';
 import IconButton from '$lib/design-system/components/IconButton.svelte';
@@ -147,7 +148,7 @@ describe('Hive', () => {
 		expect(hiveLayout(2, 3, 1).cells[0]?.ring).toBe(0);
 	});
 
-	it('lights the logo pattern and lights a share from the center out', () => {
+	it('lights the fixed pattern and lights a share from the center out', () => {
 		const { container, rerender } = render(Hive, { rings: 1, width: 18, height: 18, lit: 'all' });
 		flushSync();
 		expect(container.querySelectorAll('.cell.on')).toHaveLength(5);
@@ -156,5 +157,29 @@ describe('Hive', () => {
 		const cells = [...container.querySelectorAll('.cell')];
 		expect(cells.filter((cell) => cell.classList.contains('on'))).toHaveLength(7);
 		expect(cells.slice(0, 7).every((cell) => cell.classList.contains('on'))).toBe(true);
+	});
+});
+
+describe('BrandMark', () => {
+	it('draws one still mark of the given size, hidden from screen readers', () => {
+		const { container } = render(BrandMark, { size: 24 });
+		const marks = container.querySelectorAll<HTMLElement>('.brand-mark');
+		expect(marks).toHaveLength(1);
+		expect(marks[0]?.style.width).toBe('24px');
+		expect(marks[0]?.style.height).toBe('24px');
+		expect(marks[0]).toHaveAttribute('aria-hidden', 'true');
+		expect(marks[0]).toHaveClass('none');
+	});
+
+	it('takes the floating mark for ambient motion', () => {
+		const { container } = render(BrandMark, { size: 24, motion: 'ambient' });
+		expect(container.querySelector('.brand-mark')).toHaveClass('ambient');
+	});
+
+	it('keeps the quiet mono mark still, also with motion', () => {
+		const { container } = render(BrandMark, { size: 24, tone: 'mono', motion: 'ambient' });
+		const mark = container.querySelector('.brand-mark');
+		expect(mark).toHaveClass('mono');
+		expect(mark).not.toHaveClass('ambient');
 	});
 });

@@ -116,13 +116,17 @@ set(SPARKMOE_ICON_FILE ${SPARKMOE_BRANDING_DIR}/spark-edge.ico)
 set(SPARKMOE_LOGO_FILE ${SPARKMOE_BRANDING_DIR}/spark-edge.png)
 if (WIN32 AND EXISTS ${SPARKMOE_ICON_FILE})
     configure_file("${SPARKMOE_ICON_FILE}" spark-edge.ico COPYONLY)
+    configure_file("${SPARKMOE_BRANDING_DIR}/ico/spark-edge-tray-dark.ico" spark-edge-tray-dark.ico COPYONLY)
+    configure_file("${SPARKMOE_BRANDING_DIR}/ico/spark-edge-tray-light.ico" spark-edge-tray-light.ico COPYONLY)
     set(SPARKMOE_ICON_RC_FILE "spark-edge.ico")
     configure_file(sparkmoe.rc.in sparkmoe.rc @ONLY)
+    # The resource compiler does not track the icon files it embeds.
+    set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/sparkmoe.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/spark-edge.ico;${CMAKE_CURRENT_BINARY_DIR}/spark-edge-tray-dark.ico;${CMAKE_CURRENT_BINARY_DIR}/spark-edge-tray-light.ico")
     target_sources(${TARGET} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/sparkmoe.rc)
 endif()
 
 if (WIN32)
-    target_link_libraries(${TARGET} PRIVATE shell32 ole32 advapi32 winhttp crypt32 iphlpapi ws2_32 dxgi)
+    target_link_libraries(${TARGET} PRIVATE shell32 ole32 advapi32 winhttp crypt32 iphlpapi ws2_32 dxgi comctl32)
 endif()
 if (MSVC)
     # merged into the manifest that the linker writes: Common Controls 6 and per-monitor DPI

@@ -280,6 +280,12 @@ createServer(async (req, res) => {
 		const data = await readFile(join(dirname(prototype), 'fonts', font[1])).catch(() => null);
 		return data ? send(res, 200, data, types['.woff2']) : send(res, 404, 'Not found', 'text/plain');
 	}
+	// Its brand mark, by name only.
+	const mark = /^\/assets\/branding\/svg\/([a-z0-9-]+\.svg)$/.exec(url.pathname);
+	if (mark) {
+		const data = await readFile(join(dirname(prototype), '../../assets/branding/svg', mark[1])).catch(() => null);
+		return data ? send(res, 200, data, types['.svg']) : send(res, 404, 'Not found', 'text/plain');
+	}
 	// The addresses of the UI before wave UI-9 (/next/...) go to the same place under /.
 	if (url.pathname === '/next' || url.pathname.startsWith('/next/')) {
 		res.writeHead(308, { Location: (url.pathname.slice('/next'.length) || '/') + url.search });

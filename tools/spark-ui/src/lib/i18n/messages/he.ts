@@ -163,7 +163,7 @@ export const he = {
 	'gallery.levelDeveloperOnly': 'מוצג רק במפתח',
 
 	'gallery.signature': 'אייקונים וחתימה',
-	'gallery.signatureDesc': 'חלת המומחים מהלוגו, וכל האייקונים בעובי קו אחיד.',
+	'gallery.signatureDesc': 'סימן המותג, חלת המומחים, וכל האייקונים בעובי קו אחיד.',
 
 	'gallery.tokens': 'ערכי העיצוב',
 	'gallery.tokensDesc': 'הצבעים של הערכה. כל צבע בממשק מגיע מכאן.'

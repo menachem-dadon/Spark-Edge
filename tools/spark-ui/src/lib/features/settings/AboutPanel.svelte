@@ -2,8 +2,8 @@
 	import { api } from '$lib/api/client';
 	import { describeError, errorText } from '$lib/api/errors';
 	import type { AboutInfo, UpdateStatus } from '$lib/api/types';
+	import BrandMark from '$lib/design-system/components/BrandMark.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
-	import Hive from '$lib/design-system/components/Hive.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
@@ -51,7 +51,7 @@
 		<h2>{i18n.t('settings.about')}</h2>
 	</header>
 	<div class="card about-hero">
-		<span class="logo-lg"><Hive rings={2} size={7.2} gap={1.3} lit="ambient" width={64} height={58} /></span>
+		<BrandMark size={96} motion="ambient" />
 		<div>
 			<div class="name"><span class="spark-text">Spark Edge</span></div>
 			<div class="muted">{i18n.t('about.tagline')}</div>
@@ -79,7 +79,6 @@
 
 <style>
 	.about-hero { display: flex; align-items: center; gap: 20px; padding: 24px; margin-top: 16px; }
-	.logo-lg { width: 84px; height: 84px; border-radius: 22px; background: #0B1020; display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(103, 232, 249, .35); flex: none; }
 	.name { font: 600 24px var(--font-display); }
 	.kv { margin-top: 12px; min-width: 320px; }
 	.actions { display: flex; gap: 8px; margin-top: 16px; }

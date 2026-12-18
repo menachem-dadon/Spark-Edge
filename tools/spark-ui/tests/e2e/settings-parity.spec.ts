@@ -55,7 +55,7 @@ const keysCases: FrameCase[] = [
 
 const aboutCases: FrameCase[] = [
 	{ name: 'hero', theirs: `${S} [data-panel="about"] .about-hero`, ours: '[data-panel="about"] .about-hero', props: ['display', 'align-items', 'column-gap', ...box, 'background-color', 'margin-top'] },
-	{ name: 'logo', theirs: `${S} [data-panel="about"] .logo-lg`, ours: '[data-panel="about"] .logo-lg', props: ['width', 'height', 'border-top-left-radius', 'background-color', 'box-shadow'] },
+	{ name: 'mark', theirs: `${S} [data-panel="about"] .about-hero .brand-mark`, ours: '[data-panel="about"] .about-hero .brand-mark', props: ['width', 'height', 'background-color', 'box-shadow'] },
 	{ name: 'name', theirs: `${S} [data-panel="about"] .spark-text`, ours: '[data-panel="about"] .spark-text', props: ['background-image', 'color', 'font-size', 'font-weight'] },
 	{ name: 'versions', theirs: `${S} [data-panel="about"] .kv`, ours: '[data-panel="about"] .kv', props: ['display', 'row-gap', 'font-size', 'margin-top', 'min-width'] },
 	{ name: 'check', theirs: `${S} [data-panel="about"] .btn:not(.btn-ghost)`, ours: '[data-panel="about"] .btn:not(.btn-ghost)', props: ['height', ...box, ...paint, ...text] },
@@ -67,7 +67,7 @@ const wizardCases: FrameCase[] = [
 	{ name: 'wall', theirs: W, ours: '.onboard', props: ['position', 'display', 'z-index', 'background-color'] },
 	{ name: 'card', theirs: `${W} .ob-card`, ours: '.ob-card', props: ['width', 'min-height', ...box, 'background-color', 'box-shadow', 'display', 'flex-direction'] },
 	{ name: 'top', theirs: `${W} .ob-top`, ours: '.ob-top', props: ['display', 'align-items', 'column-gap', 'padding-top', 'padding-inline-start'] },
-	{ name: 'logo', theirs: `${W} .logo-mark`, ours: '.ob-top .logo-mark', props: ['width', 'height', 'border-top-left-radius', 'background-color'] },
+	{ name: 'mark', theirs: `${W} .ob-top .brand-mark`, ours: '.ob-top .brand-mark', props: ['width', 'height', 'background-color', 'box-shadow'] },
 	{ name: 'steps', theirs: `${W} .wsteps`, ours: '.ob-top .wsteps', props: ['display', 'column-gap', 'flex-grow'] },
 	{ name: 'step', theirs: `${W} .wsteps li:not(.now)`, ours: '.ob-top .wsteps li:not(.now)', props: ['display', 'row-gap', 'font-size', 'color'] },
 	{ name: 'open step', theirs: `${W} .wsteps li.now`, ours: '.ob-top .wsteps li.now', props: ['font-size', 'font-weight', 'color'] },

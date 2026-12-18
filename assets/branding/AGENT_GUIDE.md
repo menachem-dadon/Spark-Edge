@@ -44,9 +44,9 @@ The canonical brand mark is **locked** as **Spark Edge Ribbon v2.0 (A3 - True Ri
 | Mode | File (Boxed / Glyph) | Loop | Behavior |
 | --- | --- | --- | --- |
 | Static | `spark-edge-static.svg` / `svg/spark-edge-glyph.svg` | None | Authoritative static mark. |
-| Boot | `spark-edge-boot.svg` / `svg/spark-edge-boot-glyph.svg` | Once (`2.59s`) | Continuous top-to-bottom ribbon unfolding around both vertical folds (`0.06s -> 1.22s`), followed by a single Inference optical flash (`1.24s -> 2.59s`), settling into the exact Static state. |
+| Boot | `spark-edge-boot.svg` / `svg/spark-edge-boot-glyph.svg` (`-light-surface` for light themes) | Once (`2.59s`) | Continuous top-to-bottom ribbon unfolding around both vertical folds (`0.06s -> 1.22s`), followed by a single Inference optical flash (`1.24s -> 2.59s`), settling into the exact Static state. |
 | Inference | `spark-edge-inference.svg` / `svg/spark-edge-inference-glyph.svg` | Infinite (`2.0s`) | Calm sequential optical light wave flowing down Upper Wing -> Middle Conduit -> Lower Wing with subtle wing breathing. |
-| Ambient | `spark-edge-ambient.svg` / `svg/spark-edge-ambient-glyph.svg` | Infinite (`3.4s`) | Clearly visible calm 3D levitation and wing breathing, subtle aura/facet pulse, plus interactive hover lift. |
+| Ambient | `spark-edge-ambient.svg` / `svg/spark-edge-ambient-glyph.svg` (`-light-surface` for light themes) | Infinite (`3.4s`) | Clearly visible calm 3D levitation and wing breathing, subtle aura/facet pulse, plus interactive hover lift. |
 
 ---
 
@@ -69,11 +69,12 @@ Use this matrix to pick the exact asset for every product surface across Desktop
 | --- | --- | --- | --- |
 | Browser / WebView2 tab favicon (idle) | `assets/branding/svg/spark-edge-favicon.svg` (copied to `tools/spark-ui/static/favicon.svg`) | `16..32px` | High-contrast dark squircle reads unmistakably in both light and dark browser tab strips. |
 | Browser / WebView2 tab favicon (actively generating) | `assets/branding/svg/spark-edge-inference.svg` | `16..32px` | Subtle live streaming cue when an answer is generating in a background tab. |
-| Window Titlebar (`Titlebar.svelte`) | `assets/branding/svg/spark-edge-glyph.svg` inside `.logo-mark` (or `spark-edge-static.svg` standalone) | `22 x 22px` | Keeps crisp brand unity with the taskbar icon. Note: `tools/spark-ui/tests/e2e/settings-parity.spec.ts` asserts `.logo-mark` box CSS; placing `spark-edge-glyph.svg` (16px) inside the existing `22px` `#0B1020` `.logo-mark` container preserves parity test assertions while replacing the temporary hex tile. |
-| First-Run Onboarding welcome hero (`Onboarding.svelte`) | `assets/branding/svg/spark-edge-boot.svg` | `96..128px` | Plays the continuous ribbon-unfold startup reveal once when the wizard opens; use `spark-edge-static.svg` if `.reduce-motion` is active. |
-| Settings -> About hero (`AboutPanel.svelte`) | `assets/branding/svg/spark-edge-ambient.svg` (or `spark-edge-ambient-glyph.svg` inside `.logo-lg`) | `84 x 84px` | Calm living 3D breath with interactive hover delight on the About card without looking like a loading spinner. |
+| Window Titlebar (`Titlebar.svelte`) and the top of the first-run wizard | `svg/spark-edge-glyph.svg` (dark theme) / `svg/spark-edge-glyph-light-surface.svg` (light theme) through `BrandMark.svelte` | `24 x 24px` | The clean mark, with no tile or frame, as the user decided. The framed tile is only for Windows surfaces. |
+| First-Run Onboarding welcome hero (`Onboarding.svelte`) | `svg/spark-edge-boot-glyph.svg` (dark theme) / `svg/spark-edge-boot-glyph-light-surface.svg` (light theme) | `168px` | Unfolds once when the wizard opens. `BrandMark.svelte` shows the still mark with less motion. The last step uses the ambient mark. |
+| New chat (`NewChat.svelte`) | `svg/spark-edge-ambient-glyph.svg` (dark theme) / `svg/spark-edge-ambient-glyph-light-surface.svg` (light theme) | `132px` | The first thing the user sees: the mark floats calmly over the suggestions. |
+| Settings -> About hero (`AboutPanel.svelte`) | `svg/spark-edge-ambient-glyph.svg` (dark theme) / `svg/spark-edge-ambient-glyph-light-surface.svg` (light theme) | `96 x 96px` | Calm 3D breath without a tile, and without looking like a loading spinner. |
 | Chat streaming / model-loading indicator | `assets/branding/svg/spark-edge-inference-glyph.svg` | `20..36px` | Clean transparent mark with sequential optical flow while tokens stream or experts page in. |
-| Error / Offline screen (`+error.svelte`, `ConnectionNotice.svelte`) | `assets/branding/svg/spark-edge-mono-light.svg` (dark theme) or `spark-edge-mono-dark.svg` (light theme) | `48..64px` | Muted monochrome communicates inactive/disconnected state cleanly without clashing with error alerts. |
+| Error / Offline screen (`+error.svelte`, `ConnectionNotice.svelte`) | `svg/spark-edge-mono-light.svg` (dark theme) or `svg/spark-edge-mono-dark.svg` (light theme) | `72px` | Muted monochrome communicates inactive/disconnected state cleanly without clashing with error alerts. |
 
 > **Important distinction inside `tools/spark-ui`:** Keep `Hive.svelte` / `ExpertHive.svelte` strictly for **live MoE expert telemetry visualizations** (showing actual routed expert counts per layer in Activity / Model loading). Use the **A3 Ribbon Mark** for **brand identity** (App Icon, Titlebar, Onboarding, About, Favicon, Installer, Website).
 
@@ -139,10 +140,12 @@ assets/branding/
 |  |- spark-edge-mono-1bit-dark.svg           # Pure 1-bit obsidian cutout mark
 |  |- spark-edge-boot.svg                     # Animated: continuous ribbon unfold -> 1x flash (boxed)
 |  |- spark-edge-boot-glyph.svg               # Animated: continuous ribbon unfold -> 1x flash (glyph)
+|  |- spark-edge-boot-glyph-light-surface.svg   # The same, for light surfaces
 |  |- spark-edge-inference.svg                # Animated: optical flow streaming loop (boxed)
 |  |- spark-edge-inference-glyph.svg          # Animated: optical flow streaming loop (glyph)
 |  |- spark-edge-ambient.svg                  # Animated: calm 3D breath + hover (boxed)
-|  `- spark-edge-ambient-glyph.svg            # Animated: calm 3D breath + hover (glyph)
+|  |- spark-edge-ambient-glyph.svg            # Animated: calm 3D breath + hover (glyph)
+|  `- spark-edge-ambient-glyph-light-surface.svg # The same, for light surfaces
 |- png/
 |  |- spark-edge-{16,24,32,48,64,128,180,192,256,512,1024}.png
 |  |- spark-edge-light-512.png

@@ -121,10 +121,7 @@ export const foundations = {
 	chatScale: '1',
 	// Windows draws its own close button in this red, in both themes.
 	captionClose: '#C42B1C',
-	onCaptionClose: '#FFFFFF',
-	logoBg: '#0B1020',
-	logoRing: 'rgba(103, 232, 249, .35)',
-	logoCell: '#1C2540'
+	onCaptionClose: '#FFFFFF'
 } as const;
 
 export type Theme = keyof typeof palettes;

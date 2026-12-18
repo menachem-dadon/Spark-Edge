@@ -162,7 +162,7 @@ export const en: Messages = {
 	'gallery.levelDeveloperOnly': 'Shown at Developer only',
 
 	'gallery.signature': 'Icons and signature',
-	'gallery.signatureDesc': 'The expert hive from the logo, and every icon with the same line weight.',
+	'gallery.signatureDesc': 'The brand mark, the expert hive, and every icon with the same line weight.',
 
 	'gallery.tokens': 'Design values',
 	'gallery.tokensDesc': 'The colors of the theme. Every color in the interface comes from here.'

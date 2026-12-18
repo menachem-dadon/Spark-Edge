@@ -8,13 +8,11 @@
 		gap?: number;
 		width: number;
 		height: number;
-		// "all" is the logo pattern. "ambient" blinks slowly. A number from 0 to 1 lights that share from the center out.
+		// "all" lights the cells in a fixed pattern. "ambient" blinks slowly. A number from 0 to 1 lights that share from the center out.
 		lit?: 'all' | 'ambient' | 'none' | number;
-		// The small logo tile draws the cells in the logo colors.
-		logo?: boolean;
 	}
 
-	let { rings = 1, size = 10, gap = 2, width, height, lit = 'none', logo = false }: Props = $props();
+	let { rings = 1, size = 10, gap = 2, width, height, lit = 'none' }: Props = $props();
 
 	const layout = $derived(hiveLayout(rings, size, gap));
 	let on = $state<boolean[]>([]);
@@ -35,7 +33,7 @@
 	});
 </script>
 
-<svg class={['hive', logo && 'logo']} viewBox={layout.viewBox} {width} {height} aria-hidden="true" focusable="false">
+<svg class="hive" viewBox={layout.viewBox} {width} {height} aria-hidden="true" focusable="false">
 	{#each layout.cells as cell, i (i)}<polygon class={['cell', on[i] && 'on']} points={cell.points} />{/each}
 </svg>
 
@@ -43,6 +41,4 @@
 	.hive { display: block; }
 	.cell { fill: var(--hive-off); stroke: var(--hive-stroke); stroke-width: 1; transition: fill .5s var(--ease), filter .5s var(--ease); }
 	.cell.on { fill: url(#spark-grad); stroke: transparent; filter: drop-shadow(0 0 3px rgba(56, 189, 248, .55)); }
-	.logo .cell { fill: var(--logo-cell); stroke: none; }
-	.logo .cell.on { fill: url(#spark-grad); filter: none; }
 </style>

@@ -156,8 +156,8 @@ const chatSpots: Spot[] = [
 	{ name: 'model page link under the bar', measure: 'below', theirs: [`${C} .insp-model .tier`, `${C} .insp-model + *, ${C} .insp-section + .insp-section`], ours: ['.insp-model .tier', '.insp-section + .insp-section'] }
 ];
 const newChatSpots: Spot[] = [
-	{ name: 'hive above the title', measure: 'centers', theirs: [`${C} .new-chat svg`, `${C} .new-chat h2`], ours: ['.new-chat svg', '.new-chat h2'] },
-	{ name: 'title under the hive', measure: 'below', theirs: [`${C} .new-chat svg`, `${C} .new-chat h2`], ours: ['.new-chat svg', '.new-chat h2'] }
+	{ name: 'mark above the title', measure: 'centers', theirs: [`${C} .new-chat .brand-mark`, `${C} .new-chat h2`], ours: ['.new-chat .brand-mark', '.new-chat h2'] },
+	{ name: 'title under the mark', measure: 'below', theirs: [`${C} .new-chat .brand-mark`, `${C} .new-chat h2`], ours: ['.new-chat .brand-mark', '.new-chat h2'] }
 ];
 
 const still = '*, *::before, *::after { animation: none !important; transition: none !important; }';

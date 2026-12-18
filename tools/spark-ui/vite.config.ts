@@ -96,6 +96,7 @@ export default defineConfig({
 	},
 	plugins: [sparkTokens(), sparkErrors(), sparkMath(), sparkLicenses(), sveltekit(), svelteTesting()],
 	server: {
+		fs: { allow: ['../../assets/branding'] },
 		proxy: {
 			'/api': manager
 		}

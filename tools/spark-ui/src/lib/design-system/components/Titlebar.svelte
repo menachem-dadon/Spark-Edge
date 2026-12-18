@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { desktop } from '$lib/platform/desktop';
 	import { useI18n } from '$lib/state/ui-scope';
-	import Hive from './Hive.svelte';
+	import BrandMark from './BrandMark.svelte';
 	import Icon from './Icon.svelte';
 
 	interface Props {
@@ -31,7 +31,7 @@
 
 <header class="titlebar">
 	<div class="tb-start">
-		<span class="logo-mark" aria-hidden="true"><Hive rings={1} size={3.1} gap={0.55} lit="all" width={18} height={18} logo /></span>
+		<BrandMark size={24} />
 		<span class="brand-name">Spark Edge</span>
 		{#if crumb}<span class="crumb"><Icon name="next" flip /><span>{crumb}</span></span>{/if}
 	</div>
@@ -61,7 +61,6 @@
 	.titlebar { height: var(--title-h); background: var(--mica); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; -webkit-app-region: drag; user-select: none; pointer-events: auto; }
 	.tb-start { display: flex; align-items: center; gap: 10px; padding-inline-start: 18px; min-width: 0; }
 	.tb-center { -webkit-app-region: no-drag; }
-	.logo-mark { width: 22px; height: 22px; border-radius: 7px; background: var(--logo-bg); display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--logo-ring); flex: none; }
 	.brand-name { font-weight: 600; font-size: 13px; white-space: nowrap; flex: none; }
 	.crumb { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; min-width: 0; }
 	.crumb :global(svg) { width: 14px; height: 14px; flex: none; }

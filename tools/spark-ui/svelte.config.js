@@ -43,7 +43,9 @@ const config = {
 		paths: {
 			base
 		},
-		router: { type: 'hash' }
+		router: { type: 'hash' },
+		// The brand mark lives in assets/branding, so there is one copy for the app, Windows and the docs.
+		alias: { $brand: '../../assets/branding' }
 	},
 	preprocess: [vitePreprocess()]
 };

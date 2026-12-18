@@ -11,6 +11,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <shellapi.h>
+#include <commctrl.h>
 #include <dwmapi.h>
 #include <WebView2.h>
 #include <WebView2EnvironmentOptions.h>
@@ -722,8 +723,13 @@ struct desktop_window::implementation {
             WNDCLASSEXW definition{sizeof(definition)};
             definition.lpfnWndProc = window_proc;
             definition.hInstance = GetModuleHandleW(nullptr);
-            definition.hIcon = LoadIconW(definition.hInstance, MAKEINTRESOURCEW(101));
-            definition.hIconSm = definition.hIcon;
+            // Each size from its own frame, so the taskbar and Alt+Tab show a sharp icon. The class keeps them until the process ends.
+            if (FAILED(LoadIconWithScaleDown(definition.hInstance, MAKEINTRESOURCEW(101), GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), &definition.hIcon))) {
+                definition.hIcon = LoadIconW(definition.hInstance, MAKEINTRESOURCEW(101));
+            }
+            if (FAILED(LoadIconWithScaleDown(definition.hInstance, MAKEINTRESOURCEW(101), GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), &definition.hIconSm))) {
+                definition.hIconSm = LoadIconW(definition.hInstance, MAKEINTRESOURCEW(101));
+            }
             definition.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
             definition.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
             definition.lpszClassName = class_name;

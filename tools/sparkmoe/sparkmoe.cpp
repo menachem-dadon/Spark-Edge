@@ -59,6 +59,7 @@
 #include <windows.h>
 #include <iphlpapi.h>
 #include <shellapi.h>
+#include <commctrl.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #else
@@ -2293,6 +2294,8 @@ void open_browser(int port, const std::string & route = "/") {
 
 #if defined(_WIN32)
 constexpr int sparkmoe_icon_resource = 101;
+constexpr int sparkmoe_tray_dark_icon_resource = 102;
+constexpr int sparkmoe_tray_light_icon_resource = 103;
 constexpr UINT tray_callback_message = WM_APP + 1;
 constexpr UINT tray_timer_id = 1;
 constexpr UINT tray_command_open = 1001;
@@ -2374,6 +2377,43 @@ private:
         return L"Spark Edge - Router running on port " + std::to_wstring(value.port);
     }
 
+    // The color of the taskbar, which Windows keeps apart from the color of the apps. Without the value the taskbar is dark.
+    static bool taskbar_is_light() {
+        DWORD light = 0;
+        DWORD size = sizeof(light);
+        RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"SystemUsesLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
+        return light != 0;
+    }
+
+    // Puts the icon for the color of the taskbar in icon_data_. Scaling down from a larger frame keeps it sharp at 125% and 150%.
+    // Returns the icon it replaces, which the caller destroys after the taskbar has the new one.
+    HICON load_icon() {
+        light_taskbar_ = taskbar_is_light();
+        HICON icon = nullptr;
+        for (const int resource : {light_taskbar_ ? sparkmoe_tray_light_icon_resource : sparkmoe_tray_dark_icon_resource, sparkmoe_icon_resource}) {
+            if (SUCCEEDED(LoadIconWithScaleDown(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(resource), GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), &icon))) {
+                break;
+            }
+            icon = nullptr;
+        }
+        icon_data_.hIcon = icon ? icon : LoadIconW(nullptr, MAKEINTRESOURCEW(32512));
+        const HICON previous = owned_icon_;
+        owned_icon_ = icon;
+        return previous;
+    }
+
+    void refresh_icon() {
+        if (!icon_added_ || taskbar_is_light() == light_taskbar_) {
+            return;
+        }
+        const HICON previous = load_icon();
+        icon_data_.uFlags = NIF_ICON | NIF_TIP | NIF_SHOWTIP;
+        Shell_NotifyIconW(NIM_MODIFY, &icon_data_);
+        if (previous) {
+            DestroyIcon(previous);
+        }
+    }
+
     bool add_icon(HWND window) {
         icon_data_ = {};
         icon_data_.cbSize = sizeof(icon_data_);
@@ -2381,15 +2421,14 @@ private:
         icon_data_.uID = 1;
         icon_data_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
         icon_data_.uCallbackMessage = tray_callback_message;
-        icon_data_.hIcon = static_cast<HICON>(LoadImageW(
-            GetModuleHandleW(nullptr), MAKEINTRESOURCEW(sparkmoe_icon_resource), IMAGE_ICON,
-            GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
-        if (!icon_data_.hIcon) {
-            icon_data_.hIcon = LoadIconW(nullptr, MAKEINTRESOURCEW(32512));
-        }
+        const HICON previous = load_icon();
         const std::wstring tooltip = tooltip_text(current_snapshot());
         lstrcpynW(icon_data_.szTip, tooltip.c_str(), ARRAYSIZE(icon_data_.szTip));
-        if (!Shell_NotifyIconW(NIM_ADD, &icon_data_)) {
+        const bool added = Shell_NotifyIconW(NIM_ADD, &icon_data_) != FALSE;
+        if (previous) {
+            DestroyIcon(previous);
+        }
+        if (!added) {
             return false;
         }
         icon_data_.uVersion = NOTIFYICON_VERSION_4;
@@ -2402,6 +2441,10 @@ private:
         if (icon_added_) {
             Shell_NotifyIconW(NIM_DELETE, &icon_data_);
             icon_added_ = false;
+        }
+        if (owned_icon_) {
+            DestroyIcon(owned_icon_);
+            owned_icon_ = nullptr;
         }
     }
 
@@ -2541,6 +2584,11 @@ private:
                     update_tooltip();
                 }
                 return 0;
+            case WM_SETTINGCHANGE:
+                if (lparam && lstrcmpW(reinterpret_cast<LPCWSTR>(lparam), L"ImmersiveColorSet") == 0) {
+                    refresh_icon();
+                }
+                return 0;
             case WM_QUERYENDSESSION:
                 return TRUE;
             case WM_ENDSESSION:
@@ -2620,6 +2668,8 @@ private:
     std::condition_variable lifecycle_condition_;
     HWND window_ = nullptr;
     NOTIFYICONDATAW icon_data_{};
+    HICON owned_icon_ = nullptr;
+    bool light_taskbar_ = false;
     UINT taskbar_created_message_ = 0;
     bool initialized_ = false;
     bool ready_ = false;

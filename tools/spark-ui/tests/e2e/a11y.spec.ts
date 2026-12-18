@@ -140,8 +140,27 @@ test('screen readers hear the name of each screen once, and the end of an answer
 	await expect(page).toHaveTitle(/^שיחות · .+ - Spark Edge$/);
 });
 
+test('the mark of a new chat floats, in the colors of the theme', async ({ page }) => {
+	await openApp(page, 'chat', { live: busyEngine() });
+	const mark = page.locator('.new-chat .brand-mark');
+	await expect(mark).toBeVisible();
+	const image = () => mark.evaluate((item) => getComputedStyle(item).backgroundImage);
+	const light = await image();
+	expect(light).toContain('spark-edge-ambient-glyph-light-surface');
+	await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
+	const dark = await image();
+	expect(dark).toContain('spark-edge-ambient-glyph');
+	expect(dark).not.toContain('light-surface');
+	for (const value of [light, dark]) {
+		const address = /url\("?([^")]+)"?\)/.exec(value)?.[1] ?? '';
+		const response = await page.request.get(address);
+		expect(response.status()).toBe(200);
+		expect(response.headers()['content-type']).toBe('image/svg+xml');
+	}
+});
+
 for (const way of ['the setting of the app', 'the choice of Windows'] as const) {
-	test(`less motion stops every animation and the blinking hive: ${way}`, async ({ page }) => {
+	test(`less motion stops every animation and the floating mark: ${way}`, async ({ page }) => {
 		if (way === 'the choice of Windows') await page.emulateMedia({ reducedMotion: 'reduce' });
 		await openApp(page, 'settings/appearance', { level: 'developer', live: busyEngine() });
 		if (way === 'the setting of the app') {
@@ -151,13 +170,12 @@ for (const way of ['the setting of the app', 'the choice of Windows'] as const) 
 			await expect(page.locator('html')).toHaveClass(/reduce-motion/);
 		}
 		const running = () => page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length);
-		// A new chat: the hive that blinks stays still.
+		// A new chat: the mark that floats is the still image.
 		await go(page, 'chat');
 		await expect(page.locator('.new-chat')).toBeVisible();
-		const cells = () => page.locator('.new-chat .hive .cell').evaluateAll((items) => items.map((item) => item.classList.contains('on')).join(''));
-		const before = await cells();
-		await page.waitForTimeout(1600);
-		expect(await cells()).toBe(before);
+		const image = await page.locator('.new-chat .brand-mark').evaluate((item) => getComputedStyle(item).backgroundImage);
+		expect(image).toContain('spark-edge-glyph');
+		expect(image).not.toContain('ambient');
 		expect(await running()).toBe(0);
 		// An answer being written: the dots and the line do not move.
 		await page.request.post('/api/test/chat', { data: { reply: 'A slow answer that takes a while to write, word by word.', chunk: 2, delayMs: 120 } });

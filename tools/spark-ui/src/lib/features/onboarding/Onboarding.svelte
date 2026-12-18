@@ -5,6 +5,7 @@
 	import { api } from '$lib/api/client';
 	import { describeError, errorText } from '$lib/api/errors';
 	import type { Catalog, Hardware } from '$lib/api/types';
+	import BrandMark from '$lib/design-system/components/BrandMark.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Hive from '$lib/design-system/components/Hive.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
@@ -236,14 +237,14 @@
 					<div {...props} class="ob-card" data-onboarding data-step={step + 1}>
 						<Dialog.Title>{#snippet child({ props: titleProps })}<h2 {...titleProps} class="sr-only">{i18n.t('ob.title')}</h2>{/snippet}</Dialog.Title>
 						<div class="ob-top">
-							<span class="logo-mark" aria-hidden="true"><Hive rings={1} size={3.1} gap={0.55} lit="all" width={18} height={18} logo /></span>
+							<BrandMark size={24} />
 							<Steps steps={stepNames} current={step} label={i18n.t('ob.steps')} />
 							{#if step < 4}<Button size="sm" variant="ghost" onclick={() => void close(step === 3 ? 'done' : 'skipped')}>{i18n.t('ob.skip')}</Button>{/if}
 						</div>
 						<div class="ob-body">
 							{#if step === 0}
 								<div class="ob-hero">
-									<Hive rings={2} size={16} gap={3} lit="ambient" width={210} height={184} />
+									<BrandMark size={168} motion="boot" />
 									<h2>{i18n.t('ob.welcome')}<span class="spark-text">Spark Edge</span></h2>
 									<p class="lead">{i18n.t('ob.welcomeLead')}</p>
 								</div>
@@ -334,7 +335,7 @@
 								</div>
 							{:else}
 								<div class="ob-hero">
-									<Hive rings={2} size={16} gap={3} lit="all" width={210} height={184} />
+									<BrandMark size={168} motion="ambient" />
 									<h2>{i18n.t('ob.readyTitle')}</h2>
 									<p class="lead">{ready.kind === 'download' ? i18n.t('ob.readyDownload', { name: ready.name }) : i18n.t('ob.readyFolder', { count: ready.count })}</p>
 									<div class="inline-actions">
@@ -364,7 +365,6 @@
 	.ob-card { width: 820px; max-width: calc(100vw - 48px); height: 560px; max-height: calc(100% - 32px); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
 	.ob-top { display: flex; align-items: center; gap: 14px; padding: 16px 20px; }
 	.ob-top :global(.wsteps) { flex: 1; }
-	.logo-mark { width: 22px; height: 22px; border-radius: 7px; background: var(--logo-bg); display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--logo-ring); flex: none; }
 	.ob-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 8px 48px 24px; display: grid; align-content: center; }
 	.ob-body h2 { font: 600 28px/1.3 var(--font-display); margin: 0 0 8px; }
 	.lead { color: var(--text-2); font-size: 15px; line-height: 1.7; margin: 0 0 20px; max-width: 560px; }
@@ -379,6 +379,7 @@
 	}
 	.ob-hero { text-align: center; }
 	.ob-hero :global(svg.hive) { display: block; margin: 0 auto 10px; }
+	.ob-hero :global(.brand-mark) { display: block; margin: 0 auto 10px; }
 	.ob-hero .lead { margin-inline: auto; }
 	.ob-hero .inline-actions { justify-content: center; }
 	.hw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
