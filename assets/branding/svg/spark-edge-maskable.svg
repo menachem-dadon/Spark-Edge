@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="se-mk-clip"><rect x="0" y="0" width="512" height="512"/></clipPath>
+    <linearGradient id="se-mk-bg" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#151D31"/>
+      <stop offset="44%" stop-color="#0B101C"/>
+      <stop offset="100%" stop-color="#060810"/>
+    </linearGradient>
+    <radialGradient id="se-mk-ac" cx="62%" cy="22%" r="54%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.20"/>
+      <stop offset="56%" stop-color="#0EA5E9" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="se-mk-av" cx="38%" cy="78%" r="54%">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.22"/>
+      <stop offset="56%" stop-color="#7C3AED" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="se-mk-rm" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="22%" stop-color="#CBD5E1" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#64748B" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.40"/>
+    </linearGradient>
+    <linearGradient id="se-mk-in" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+    <filter id="se-mk-elev" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#02050E" flood-opacity="0.62"/>
+    </filter>
+    <clipPath id="se-mk-tc"><path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z"/></clipPath>
+    <clipPath id="se-mk-mc"><path d="M 154.35 176.49 L 361.65 265.13 A 20 20 0 0 1 374.00 283.60 L 357.65 335.51 L 150.35 246.87 A 20 20 0 0 1 138.00 228.40 Z"/></clipPath>
+    <clipPath id="se-mk-bc"><path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z"/></clipPath>
+    <linearGradient id="se-mk-gt" x1="94%" y1="6%" x2="6%" y2="94%">
+      <stop offset="0%" stop-color="#C4F1FE"/>
+      <stop offset="30%" stop-color="#38BDF8"/>
+      <stop offset="76%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="se-mk-gm" x1="4%" y1="22%" x2="96%" y2="78%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="34%" stop-color="#2563EB"/>
+      <stop offset="68%" stop-color="#6D28D9"/>
+      <stop offset="100%" stop-color="#5B21B6"/>
+    </linearGradient>
+    <linearGradient id="se-mk-gb" x1="6%" y1="94%" x2="94%" y2="6%">
+      <stop offset="0%" stop-color="#DDD6FE"/>
+      <stop offset="34%" stop-color="#A78BFA"/>
+      <stop offset="76%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </linearGradient>
+    <linearGradient id="se-mk-st" x1="45%" y1="0%" x2="55%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="22%" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="se-mk-sb" x1="45%" y1="0%" x2="55%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.44"/>
+      <stop offset="22%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="se-mk-ms" cx="50%" cy="50%" r="44%">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#818CF8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="se-mk-fc" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.52"/>
+      <stop offset="56%" stop-color="#E0F7FF" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="se-mk-sh" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="8.5"/></filter>
+    <filter id="se-mk-sht" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="3.2"/></filter>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" fill="url(#se-mk-bg)"/>
+  <g clip-path="url(#se-mk-clip)">
+    <g class="se-mk-aura">
+      <rect width="512" height="512" fill="url(#se-mk-ac)"/>
+      <rect width="512" height="512" fill="url(#se-mk-av)"/>
+    </g>
+  </g>
+  <g clip-path="url(#se-mk-clip)">
+    <g transform="translate(256 256) scale(0.84) translate(-256 -256)" filter="url(#se-mk-elev)">
+      <g class="se-mk-all">
+        <g class="se-mk-mid">
+          <path d="M 154.35 176.49 L 361.65 265.13 A 20 20 0 0 1 374.00 283.60 L 357.65 335.51 L 150.35 246.87 A 20 20 0 0 1 138.00 228.40 Z" fill="url(#se-mk-gm)"/>
+          <g clip-path="url(#se-mk-mc)">
+            <rect width="512" height="512" fill="url(#se-mk-ms)"/>
+            <rect class="se-mk-facet" x="120" y="-120" width="96" height="760" transform="rotate(32 256 256)" fill="url(#se-mk-fc)"/>
+            <path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="#020617" opacity="0.56" transform="translate(8,13)" filter="url(#se-mk-sh)"/>
+            <path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="#020617" opacity="0.44" transform="translate(2,4)" filter="url(#se-mk-sht)"/>
+            <g class="se-mk-bot-sh">
+              <path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="#020617" opacity="0.56" transform="translate(-8,-13)" filter="url(#se-mk-sh)"/>
+              <path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="#020617" opacity="0.44" transform="translate(-2,-4)" filter="url(#se-mk-sht)"/>
+            </g>
+          </g>
+        </g>
+        <g class="se-mk-top">
+          <path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="url(#se-mk-gt)"/>
+          <g clip-path="url(#se-mk-tc)">
+            <rect class="se-mk-facet" x="120" y="-120" width="96" height="760" transform="rotate(32 256 256)" fill="url(#se-mk-fc)"/>
+          </g>
+          <path d="M 138.00 185.85 A 20 20 0 0 1 150.35 167.37 L 331.75 92.23 A 32 32 0 0 1 356.25 151.36" fill="none" stroke="url(#se-mk-st)" stroke-width="2.6" stroke-linecap="round" clip-path="url(#se-mk-tc)"/>
+        </g>
+        <g class="se-mk-bot">
+          <path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="url(#se-mk-gb)"/>
+          <path d="M 370.17 271.83 L 155.75 360.64 A 32 32 0 0 0 180.25 419.77" fill="none" stroke="url(#se-mk-sb)" stroke-width="2.4" stroke-linecap="round" clip-path="url(#se-mk-bc)"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

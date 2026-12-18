@@ -1,209 +1,163 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <style>
-    /* עיבוד והסקה פעילה — תנועה מגנטית של שני הלהבים */
-    .se-blade-up { animation: se-mag-up 1.80s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
-    .se-blade-lo { animation: se-mag-lo 1.80s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
-    .se-slices-up { animation: se-mag-up-s 1.80s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
-    .se-slices-lo { animation: se-mag-lo-s 1.80s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
-    .se-spark { transform-origin: 256px 256px; animation: se-core-surge 1.80s ease-in-out infinite; }
-    .se-beam { stroke-dasharray: 65 95; animation: se-energy-rush 1.10s linear infinite; }
-
-    @keyframes se-mag-up {
-      0%, 100% { transform: translate(0px, 0px); }
-      50% { transform: translate(-4px, -7px); }
+    .se-in-flow-t { opacity: 0; animation: se-in-ft 2.0s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .se-in-flow-m { opacity: 0; animation: se-in-fm 2.0s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .se-in-flow-b { opacity: 0; animation: se-in-fb 2.0s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+    .se-in-top { animation: se-in-bt 2.0s ease-in-out infinite; }
+    .se-in-bot { animation: se-in-bb 2.0s ease-in-out infinite; }
+    @keyframes se-in-ft {
+      0% { opacity: 0; transform: translate(155px, -64px); }
+      12% { opacity: 0.78; }
+      38% { opacity: 0.58; transform: translate(-115px, 48px); }
+      46%, 100% { opacity: 0; transform: translate(-160px, 66px); }
     }
-    @keyframes se-mag-lo {
-      0%, 100% { transform: translate(0px, 0px); }
-      50% { transform: translate(4px, 7px); }
+    @keyframes se-in-fm {
+      0%, 28% { opacity: 0; transform: translate(-165px, -68px); }
+      42% { opacity: 0.88; }
+      68% { opacity: 0.78; transform: translate(140px, 58px); }
+      76%, 100% { opacity: 0; transform: translate(185px, 76px); }
     }
-    @keyframes se-mag-up-s {
-      0%, 100% { transform: translate(0px, 0px); opacity: 0.7; }
-      50% { transform: translate(-8px, -13px); opacity: 1; }
+    @keyframes se-in-fb {
+      0%, 56% { opacity: 0; transform: translate(155px, -64px); }
+      70% { opacity: 0.80; }
+      94% { opacity: 0.38; transform: translate(-130px, 54px); }
+      100% { opacity: 0; transform: translate(-175px, 72px); }
     }
-    @keyframes se-mag-lo-s {
-      0%, 100% { transform: translate(0px, 0px); opacity: 0.7; }
-      50% { transform: translate(8px, 13px); opacity: 1; }
-    }
-    @keyframes se-core-surge {
-      0%, 100% { transform: scale(0.9) rotate(0deg); }
-      50% { transform: scale(1.24) rotate(8deg); }
-    }
-    @keyframes se-energy-rush {
-      from { stroke-dashoffset: 160; }
-      to { stroke-dashoffset: 0; }
+    @keyframes se-in-bt { 0%, 100% { transform: translate(0, 0); } 30% { transform: translate(2.2px, -1px); } 65% { transform: translate(0, 0); } }
+    @keyframes se-in-bb { 0%, 100% { transform: translate(0, 0); } 72% { transform: translate(-2.2px, 1px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .se-in-flow-t, .se-in-flow-m, .se-in-flow-b, .se-in-top, .se-in-bot { animation: none !important; }
+      .se-in-flow-t, .se-in-flow-m, .se-in-flow-b { opacity: 0 !important; }
     }
   </style>
   <defs>
-    <clipPath id="se-clip">
-      <rect x="24" y="24" width="464" height="464" rx="112" ry="112"/>
-    </clipPath>
-    <linearGradient id="se-chassis" x1="12%" y1="0%" x2="88%" y2="100%">
-      <stop offset="0%" stop-color="#0E1529"/>
-      <stop offset="48%" stop-color="#070A14"/>
-      <stop offset="100%" stop-color="#0D0B1F"/>
+    <clipPath id="se-in-clip"><path d="M 256 24 C 372 24 424 24 456 56 C 488 88 488 140 488 256 C 488 372 488 424 456 456 C 424 488 372 488 256 488 C 140 488 88 488 56 456 C 24 424 24 372 24 256 C 24 140 24 88 56 56 C 88 24 140 24 256 24 Z"/></clipPath>
+    <linearGradient id="se-in-bg" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#151D31"/>
+      <stop offset="44%" stop-color="#0B101C"/>
+      <stop offset="100%" stop-color="#060810"/>
     </linearGradient>
-    <radialGradient id="se-ac" cx="28%" cy="22%" r="54%">
-      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.28"/>
-      <stop offset="55%" stop-color="#0284C7" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#0284C7" stop-opacity="0"/>
+    <radialGradient id="se-in-ac" cx="62%" cy="22%" r="54%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.20"/>
+      <stop offset="56%" stop-color="#0EA5E9" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="se-av" cx="76%" cy="78%" r="56%">
-      <stop offset="0%" stop-color="#7C3AED" stop-opacity="0.30"/>
-      <stop offset="55%" stop-color="#4F46E5" stop-opacity="0.09"/>
-      <stop offset="100%" stop-color="#4F46E5" stop-opacity="0"/>
+    <radialGradient id="se-in-av" cx="38%" cy="78%" r="54%">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.22"/>
+      <stop offset="56%" stop-color="#7C3AED" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="se-cb" cx="50%" cy="50%" r="36%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.42"/>
-      <stop offset="45%" stop-color="#818CF8" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#818CF8" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="se-bo" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.44"/>
-      <stop offset="25%" stop-color="#67E8F9" stop-opacity="0.28"/>
-      <stop offset="68%" stop-color="#818CF8" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#C084FC" stop-opacity="0.38"/>
+    <linearGradient id="se-in-rm" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="22%" stop-color="#CBD5E1" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#64748B" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.40"/>
     </linearGradient>
-    <linearGradient id="se-bi" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
-      <stop offset="30%" stop-color="#FFFFFF" stop-opacity="0.02"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0.45"/>
+    <linearGradient id="se-in-in" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
     </linearGradient>
-    <linearGradient id="se-ut" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#67E8F9" stop-opacity="0.92"/>
-      <stop offset="48%" stop-color="#E0F7FF" stop-opacity="0.96"/>
-      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.88"/>
+    <filter id="se-in-elev" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#02050E" flood-opacity="0.62"/>
+    </filter>
+    <clipPath id="se-in-tc"><path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z"/></clipPath>
+    <clipPath id="se-in-mc"><path d="M 154.35 176.49 L 361.65 265.13 A 20 20 0 0 1 374.00 283.60 L 357.65 335.51 L 150.35 246.87 A 20 20 0 0 1 138.00 228.40 Z"/></clipPath>
+    <clipPath id="se-in-bc"><path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z"/></clipPath>
+    <linearGradient id="se-in-gt" x1="94%" y1="6%" x2="6%" y2="94%">
+      <stop offset="0%" stop-color="#C4F1FE"/>
+      <stop offset="30%" stop-color="#38BDF8"/>
+      <stop offset="76%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#0284C7"/>
     </linearGradient>
-    <linearGradient id="se-uf" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.85"/>
-      <stop offset="55%" stop-color="#2563EB" stop-opacity="0.78"/>
-      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0.88"/>
+    <linearGradient id="se-in-gm" x1="4%" y1="22%" x2="96%" y2="78%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="34%" stop-color="#2563EB"/>
+      <stop offset="68%" stop-color="#6D28D9"/>
+      <stop offset="100%" stop-color="#5B21B6"/>
     </linearGradient>
-    <linearGradient id="se-us" x1="50%" y1="0%" x2="50%" y2="100%">
-      <stop offset="0%" stop-color="#0284C7" stop-opacity="0.72"/>
-      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.92"/>
+    <linearGradient id="se-in-gb" x1="6%" y1="94%" x2="94%" y2="6%">
+      <stop offset="0%" stop-color="#DDD6FE"/>
+      <stop offset="34%" stop-color="#A78BFA"/>
+      <stop offset="76%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
     </linearGradient>
-    <linearGradient id="se-lt" x1="100%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#C4B5FD" stop-opacity="0.92"/>
-      <stop offset="45%" stop-color="#8B5CF6" stop-opacity="0.88"/>
-      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.78"/>
-    </linearGradient>
-    <linearGradient id="se-lf" x1="100%" y1="100%" x2="0%" y2="0%">
-      <stop offset="0%" stop-color="#6D28D9" stop-opacity="0.86"/>
-      <stop offset="55%" stop-color="#4338CA" stop-opacity="0.82"/>
-      <stop offset="100%" stop-color="#1E1B4B" stop-opacity="0.92"/>
-    </linearGradient>
-    <linearGradient id="se-ls" x1="50%" y1="100%" x2="50%" y2="0%">
-      <stop offset="0%" stop-color="#5B21B6" stop-opacity="0.74"/>
-      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.94"/>
-    </linearGradient>
-    <linearGradient id="se-su" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.06"/>
-      <stop offset="50%" stop-color="#67E8F9" stop-opacity="0.52"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.78"/>
-    </linearGradient>
-    <linearGradient id="se-sl" x1="100%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.06"/>
-      <stop offset="50%" stop-color="#A78BFA" stop-opacity="0.52"/>
-      <stop offset="100%" stop-color="#E9D5FF" stop-opacity="0.78"/>
-    </linearGradient>
-    <linearGradient id="se-eb" x1="0%" y1="50%" x2="100%" y2="50%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0"/>
-      <stop offset="22%" stop-color="#67E8F9" stop-opacity="0.92"/>
-      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="1"/>
-      <stop offset="78%" stop-color="#C4B5FD" stop-opacity="0.92"/>
-      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="se-esu" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.15"/>
-      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.9"/>
-      <stop offset="100%" stop-color="#BAE6FD" stop-opacity="0.5"/>
-    </linearGradient>
-    <linearGradient id="se-esl" x1="100%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.15"/>
-      <stop offset="50%" stop-color="#EDE9FE" stop-opacity="0.85"/>
-      <stop offset="100%" stop-color="#A78BFA" stop-opacity="0.45"/>
-    </linearGradient>
-    <linearGradient id="se-sheen-g" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
-      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.7"/>
+    <linearGradient id="se-in-st" x1="45%" y1="0%" x2="55%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="22%" stop-color="#FFFFFF" stop-opacity="0.12"/>
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
-    <filter id="se-drop" x="-16%" y="-16%" width="132%" height="132%">
-      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#02040B" flood-opacity="0.65"/>
-    </filter>
-    <filter id="se-bs" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#020617" flood-opacity="0.7"/>
-    </filter>
-    <filter id="se-pg" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation="7" result="b1"/>
-      <feGaussianBlur stdDeviation="2.5" result="b2"/>
-      <feMerge>
-        <feMergeNode in="b1"/>
-        <feMergeNode in="b2"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
+    <linearGradient id="se-in-sb" x1="45%" y1="0%" x2="55%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.44"/>
+      <stop offset="22%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="se-in-ms" cx="50%" cy="50%" r="44%">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#818CF8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="se-in-fc" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.52"/>
+      <stop offset="56%" stop-color="#E0F7FF" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="se-in-wc" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.86"/>
+      <stop offset="48%" stop-color="#BAE6FD" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="se-in-wv" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.84"/>
+      <stop offset="48%" stop-color="#E9D5FF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#A78BFA" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="se-in-sh" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="8.5"/></filter>
+    <filter id="se-in-sht" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="3.2"/></filter>
   </defs>
-
-  <g filter="url(#se-drop)">
-    <rect x="24" y="24" width="464" height="464" rx="112" ry="112" fill="url(#se-chassis)"/>
+  <path d="M 256 24 C 372 24 424 24 456 56 C 488 88 488 140 488 256 C 488 372 488 424 456 456 C 424 488 372 488 256 488 C 140 488 88 488 56 456 C 24 424 24 372 24 256 C 24 140 24 88 56 56 C 88 24 140 24 256 24 Z" fill="url(#se-in-bg)"/>
+  <g clip-path="url(#se-in-clip)">
+    <g class="se-in-aura">
+      <rect width="512" height="512" fill="url(#se-in-ac)"/>
+      <rect width="512" height="512" fill="url(#se-in-av)"/>
+    </g>
+    <path d="M 256 30 C 368 30 420 30 451 61 C 482 92 482 144 482 256 C 482 368 482 420 451 451 C 420 482 368 482 256 482 C 144 482 92 482 61 451 C 30 420 30 368 30 256 C 30 144 30 92 61 61 C 92 30 144 30 256 30 Z" fill="none" stroke="url(#se-in-in)" stroke-width="1.5"/>
   </g>
-
-  <g clip-path="url(#se-clip)">
-    <rect x="24" y="24" width="464" height="464" fill="url(#se-ac)"/>
-    <rect x="24" y="24" width="464" height="464" fill="url(#se-av)"/>
-    <rect class="se-bloom" x="24" y="24" width="464" height="464" fill="url(#se-cb)"/>
-
-    <rect x="38" y="38" width="436" height="436" rx="98" ry="98"
-          fill="none" stroke="url(#se-bi)" stroke-width="2"/>
-
-    <!-- שכבות MoE מרובודות עליונות -->
-    <g class="se-slices-up" fill="none" stroke-linecap="round">
-      <path class="se-sl-u1" d="M 110 202 L 326 84" stroke="url(#se-su)" stroke-width="3.2" stroke-opacity="0.55"/>
-      <path class="se-sl-u2" d="M 102 184 L 292 80" stroke="url(#se-su)" stroke-width="2.2" stroke-opacity="0.34"/>
-      <path class="se-sl-u3" d="M 96 168 L 254 82" stroke="url(#se-su)" stroke-width="1.5" stroke-opacity="0.18"/>
+  <g clip-path="url(#se-in-clip)">
+    <g filter="url(#se-in-elev)">
+      <g class="se-in-all">
+        <g class="se-in-mid">
+          <path d="M 154.35 176.49 L 361.65 265.13 A 20 20 0 0 1 374.00 283.60 L 357.65 335.51 L 150.35 246.87 A 20 20 0 0 1 138.00 228.40 Z" fill="url(#se-in-gm)"/>
+          <g clip-path="url(#se-in-mc)">
+            <rect width="512" height="512" fill="url(#se-in-ms)"/>
+            <rect class="se-in-facet" x="120" y="-120" width="96" height="760" transform="rotate(32 256 256)" fill="url(#se-in-fc)"/>
+            <circle class="se-in-flow-m" cx="256" cy="256" r="94" fill="url(#se-in-wc)"/>
+            <path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="#020617" opacity="0.56" transform="translate(8,13)" filter="url(#se-in-sh)"/>
+            <path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="#020617" opacity="0.44" transform="translate(2,4)" filter="url(#se-in-sht)"/>
+            <g class="se-in-bot-sh">
+              <path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="#020617" opacity="0.56" transform="translate(-8,-13)" filter="url(#se-in-sh)"/>
+              <path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="#020617" opacity="0.44" transform="translate(-2,-4)" filter="url(#se-in-sht)"/>
+            </g>
+          </g>
+        </g>
+        <g class="se-in-top">
+          <path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="url(#se-in-gt)"/>
+          <g clip-path="url(#se-in-tc)">
+            <rect class="se-in-facet" x="120" y="-120" width="96" height="760" transform="rotate(32 256 256)" fill="url(#se-in-fc)"/>
+            <circle class="se-in-flow-t" cx="256" cy="166" r="88" fill="url(#se-in-wc)"/>
+          </g>
+          <path d="M 138.00 185.85 A 20 20 0 0 1 150.35 167.37 L 331.75 92.23 A 32 32 0 0 1 356.25 151.36" fill="none" stroke="url(#se-in-st)" stroke-width="2.6" stroke-linecap="round" clip-path="url(#se-in-tc)"/>
+        </g>
+        <g class="se-in-bot">
+          <path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="url(#se-in-gb)"/>
+          <g clip-path="url(#se-in-bc)">
+            <circle class="se-in-flow-b" cx="256" cy="346" r="88" fill="url(#se-in-wv)"/>
+          </g>
+          <path d="M 370.17 271.83 L 155.75 360.64 A 32 32 0 0 0 180.25 419.77" fill="none" stroke="url(#se-in-sb)" stroke-width="2.4" stroke-linecap="round" clip-path="url(#se-in-bc)"/>
+        </g>
+      </g>
     </g>
-
-    <!-- שכבות MoE מרובודות תחתונות -->
-    <g class="se-slices-lo" fill="none" stroke-linecap="round">
-      <path class="se-sl-l1" d="M 402 310 L 186 428" stroke="url(#se-sl)" stroke-width="3.2" stroke-opacity="0.55"/>
-      <path class="se-sl-l2" d="M 410 328 L 220 432" stroke="url(#se-sl)" stroke-width="2.2" stroke-opacity="0.34"/>
-      <path class="se-sl-l3" d="M 416 344 L 258 430" stroke="url(#se-sl)" stroke-width="1.5" stroke-opacity="0.18"/>
-    </g>
-
-    <!-- להב עליון תלת-ממדי -->
-    <g class="se-blade-up" filter="url(#se-bs)">
-      <polygon points="376,92 246,184 322,208" fill="url(#se-us)"/>
-      <polygon points="118,224 168,248 322,208 246,184" fill="url(#se-uf)"/>
-      <polygon points="376,92 118,224 246,184" fill="url(#se-ut)"/>
-      <polyline points="118,224 376,92 322,208" fill="none" stroke="url(#se-esu)" stroke-width="2.2" stroke-linejoin="round"/>
-      <polyline points="118,224 246,184 376,92" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="1.5" stroke-linejoin="round"/>
-      <line x1="168" y1="248" x2="322" y2="208" stroke="#BAE6FD" stroke-opacity="0.82" stroke-width="2" stroke-linecap="round"/>
-    </g>
-
-    <!-- להב תחתון תלת-ממדי -->
-    <g class="se-blade-lo" filter="url(#se-bs)">
-      <polygon points="136,420 266,328 190,304" fill="url(#se-ls)"/>
-      <polygon points="394,288 344,264 190,304 266,328" fill="url(#se-lf)"/>
-      <polygon points="136,420 394,288 266,328" fill="url(#se-lt)"/>
-      <polyline points="394,288 136,420 190,304" fill="none" stroke="url(#se-esl)" stroke-width="2.2" stroke-linejoin="round"/>
-      <polyline points="394,288 266,328 136,420" fill="none" stroke="#EDE9FE" stroke-opacity="0.50" stroke-width="1.5" stroke-linejoin="round"/>
-      <line x1="344" y1="264" x2="190" y2="304" stroke="#DDD6FE" stroke-opacity="0.82" stroke-width="2" stroke-linecap="round"/>
-    </g>
-
-    <!-- תפר הניצוץ האלכסוני (Spark Edge) -->
-    <g class="se-beam-wrap" filter="url(#se-pg)">
-      <line class="se-beam" x1="146" y1="284" x2="366" y2="228" stroke="url(#se-eb)" stroke-width="5.5" stroke-linecap="round"/>
-      <line x1="184" y1="274" x2="328" y2="238" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
-      <polygon class="se-spark" points="256,232 269,252 292,247 269,260 256,280 243,260 220,265 243,252" fill="#FFFFFF"/>
-    </g>
-
-
-
-    <path d="M 136 24 L 376 24 C 438 24 488 74 488 136 L 488 148 C 392 98 120 98 24 148 L 24 136 C 24 74 74 24 136 24 Z"
-          fill="#FFFFFF" fill-opacity="0.04"/>
   </g>
-
-  <rect x="25.5" y="25.5" width="461" height="461" rx="110.5" ry="110.5"
-        fill="none" stroke="url(#se-bo)" stroke-width="3"/>
+  <path d="M 256 25.5 C 371 25.5 423 25.5 454.5 57.5 C 486.5 89 486.5 141 486.5 256 C 486.5 371 486.5 423 454.5 454.5 C 423 486.5 371 486.5 256 486.5 C 141 486.5 89 486.5 57.5 454.5 C 25.5 423 25.5 371 25.5 256 C 25.5 141 25.5 89 57.5 57.5 C 89 25.5 141 25.5 256 25.5 Z" fill="none" stroke="url(#se-in-rm)" stroke-width="2.6"/>
 </svg>

@@ -1,0 +1,80 @@
+{
+  "brand": "Spark Edge",
+  "markVersion": "2.0.0",
+  "lockedDesign": {
+    "id": "A3",
+    "name": "True Ribbon Fold (Soft Corner, Symmetric Z-Fold)",
+    "viewBox": "0 0 512 512",
+    "ribbonWidthPx": 64,
+    "foldAngleDeg": 22.5,
+    "foldCornerRadiusPx": 20,
+    "terminalCapRadiusPx": 32,
+    "leftFoldX": 138,
+    "rightFoldX": 374,
+    "squircleExponent": 4.67,
+    "centerStar": false,
+    "topLeftGlassFacet": true,
+    "layering": "symmetric-z-fold"
+  },
+  "palette": {
+    "chassisDark": ["#151D31", "#0B101C", "#060810"],
+    "chassisLight": ["#FFFFFF", "#F3F7FC", "#E4ECF7"],
+    "upperWingDark": ["#C4F1FE", "#38BDF8", "#0EA5E9", "#0284C7"],
+    "upperWingLight": ["#7DD3FC", "#0EA5E9", "#0284C7", "#0369A1"],
+    "middleConduit": ["#0284C7", "#2563EB", "#6D28D9", "#5B21B6"],
+    "lowerWingDark": ["#DDD6FE", "#A78BFA", "#8B5CF6", "#6D28D9"],
+    "lowerWingLight": ["#B79FF8", "#8B5CF6", "#7C3AED", "#5B21B6"],
+    "monoLight": "#F1F5FB",
+    "monoDark": "#141B29"
+  },
+  "motion": {
+    "boot": {
+      "file": "svg/spark-edge-boot.svg",
+      "glyphFile": "svg/spark-edge-boot-glyph.svg",
+      "durationMs": 2590,
+      "loop": false,
+      "behavior": "Continuous top-to-bottom ribbon unfolding around both vertical folds, followed by one Inference optical flash, settling into exact Static master."
+    },
+    "inference": {
+      "file": "svg/spark-edge-inference.svg",
+      "glyphFile": "svg/spark-edge-inference-glyph.svg",
+      "durationMs": 2000,
+      "loop": true,
+      "behavior": "Sequential luminous wave streaming down Upper Wing -> Middle Conduit -> Lower Wing with subtle wing breathing."
+    },
+    "ambient": {
+      "file": "svg/spark-edge-ambient.svg",
+      "glyphFile": "svg/spark-edge-ambient-glyph.svg",
+      "durationMs": 3400,
+      "loop": true,
+      "behavior": "Calm 3D floating breath, subtle wing expansion, ambient aura pulse, and interactive hover lift."
+    }
+  },
+  "placements": {
+    "windowsExecutableAndShortcuts": "spark-edge.ico",
+    "windowsInstaller": "spark-edge.ico",
+    "windowsSystemTrayDark": "ico/spark-edge-tray-dark.ico",
+    "windowsSystemTrayLight": "ico/spark-edge-tray-light.ico",
+    "desktopTitlebar22px": "svg/spark-edge-glyph.svg",
+    "desktopOnboardingSplash": "svg/spark-edge-boot.svg",
+    "desktopAboutHero": "svg/spark-edge-ambient.svg",
+    "chatActiveGeneratingIndicator": "svg/spark-edge-inference-glyph.svg",
+    "browserTabIdleFavicon": "svg/spark-edge-favicon.svg",
+    "browserTabGeneratingFavicon": "svg/spark-edge-inference.svg",
+    "websiteNavbar": "spark-edge-static.svg",
+    "websiteHeroEmblem": "svg/spark-edge-boot.svg",
+    "websiteHeroAmbient": "svg/spark-edge-ambient.svg",
+    "websiteFooter": "spark-edge-static.svg",
+    "websiteLiveDemoWindow": "svg/spark-edge-inference.svg",
+    "androidAdaptiveForeground": "png/spark-edge-android-foreground-512.png",
+    "androidAdaptiveBackgroundColor": "#0B101C",
+    "androidAdaptiveMonochrome": "png/spark-edge-android-monochrome-512.png",
+    "androidLegacyCircle": "svg/spark-edge-circle-dark.svg",
+    "pwaIcons": ["png/spark-edge-192.png", "png/spark-edge-512.png", "png/spark-edge-maskable-512.png"],
+    "appleTouchIcon": "png/spark-edge-180.png",
+    "docsAndReadmeLightBg": "svg/spark-edge-glyph-light-surface.svg",
+    "docsAndReadmeDarkBg": "svg/spark-edge-glyph.svg",
+    "lightAppIconAlternative": "svg/spark-edge-app-light.svg",
+    "printAndWatermarks": "svg/spark-edge-mono-1bit-dark.svg"
+  }
+}

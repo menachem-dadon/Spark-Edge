@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <mask id="se-m1d-cut">
+      <rect width="512" height="512" fill="#FFFFFF"/>
+      <path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="#000000" stroke="#000000" stroke-width="14" stroke-linejoin="round"/>
+      <path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="#000000" stroke="#000000" stroke-width="14" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g>
+    <g transform="translate(256 256) scale(1.24) translate(-256 -256)">
+      <g class="se-m1d-all">
+        <g class="se-m1d-mid"><path d="M 154.35 176.49 L 361.65 265.13 A 20 20 0 0 1 374.00 283.60 L 357.65 335.51 L 150.35 246.87 A 20 20 0 0 1 138.00 228.40 Z" fill="#141B29" mask="url(#se-m1d-cut)"/></g>
+        <g class="se-m1d-top"><path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="#141B29"/></g>
+        <g class="se-m1d-bot"><path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="#141B29"/></g>
+      </g>
+    </g>
+  </g>
+</svg>
