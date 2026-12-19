@@ -13,9 +13,9 @@ test.describe('the list of agents', () => {
 		await open(page, 'agents', { manager: { connections } });
 		await expect(card(page, 'claude-code')).toContainText('מותקן · גרסה 2.1.3');
 		await expect(card(page, 'claude-code')).toContainText('ניסיוני');
-		await expect(card(page, 'claude-code')).toContainText('מחובר ל-Qwen4-35B-A3B');
+		await expect(card(page, 'claude-code')).toContainText('נשמר עבור Qwen4-35B-A3B');
 		await expect(card(page, 'continue')).toContainText('תוסף ל-VS Code');
-		await expect(card(page, 'continue').getByRole('button')).toHaveText('ייצוא הגדרות');
+		await expect(card(page, 'continue').getByRole('button', { name: /ייצוא הגדרות/ })).toHaveText('ייצוא הגדרות');
 		// An agent that is not installed leads to its own site, in the browser of the computer.
 		const install = card(page, 'opencode').getByRole('link', { name: 'הוראות התקנה של OpenCode' });
 		await expect(install).toHaveAttribute('href', 'https://example.com/opencode');
@@ -23,13 +23,14 @@ test.describe('the list of agents', () => {
 		await expect(card(page, 'opencode').getByRole('button', { name: 'ייצוא הגדרות ל-OpenCode' })).toBeVisible();
 		expect(await axe(page)).toEqual([]);
 
-		await card(page, 'codex-desktop').getByRole('button', { name: 'לכתובת ולמודל' }).click();
-		await expect(page).toHaveURL(/#\/server$/);
+		await card(page, 'codex-desktop').getByRole('button', { name: /פרטי החיבור/ }).click();
+		await expect(sheet(page)).toBeVisible();
+		await expect(sheet(page).getByLabel('נתיב לקובץ התוכנית')).toBeVisible();
 	});
 
 	test('a new check finds an agent that was installed now', async ({ page }) => {
 		await open(page, 'agents');
-		await expect(card(page, 'opencode')).toContainText('לא מותקן');
+		await expect(card(page, 'opencode')).toContainText('לא זוהה');
 		await page.request.post('/api/test/agents', { data: { connectors: { opencode: { installed: true, version: '1.0.4', launch_supported: true } } } });
 		await page.getByRole('button', { name: 'בדיקה מחדש' }).click();
 		await expect(toast(page)).toContainText('נבדק מחדש: 5 סוכנים מותקנים במחשב.');
@@ -67,12 +68,12 @@ test.describe('connecting an agent', () => {
 		expect(await axe(page)).toEqual([]);
 
 		await sheet(page).getByRole('button', { name: 'שמירה והפעלה' }).click();
-		await expect(toast(page)).toContainText('Codex CLI נפתח בחלון חדש, מחובר ל-Qwen4-35B-A3B.');
+		await expect(toast(page)).toContainText('Codex CLI נפתח בחלון חדש, נשמר עבור Qwen4-35B-A3B.');
 		await expect(sheet(page)).toHaveCount(0);
 		const state = await manager(page);
 		expect(state.connections).toHaveLength(1);
 		expect(state.connections[0]).toMatchObject({ connector: 'codex', model_id: 'qwen4-35b', project_dir: 'D:\\Projects\\api-server', launch_arguments: '--full-auto' });
-		await expect(card(page, 'codex')).toContainText('מחובר ל-Qwen4-35B-A3B');
+		await expect(card(page, 'codex')).toContainText('נשמר עבור Qwen4-35B-A3B');
 	});
 
 	test('Claude Code needs a yes to an experimental connection', async ({ page }) => {
@@ -171,7 +172,7 @@ test.describe('saved connections', () => {
 		expect(await axe(page)).toEqual([]);
 
 		await page.getByRole('button', { name: 'הפעלה: Claude Code' }).click();
-		await expect(toast(page)).toContainText('Claude Code נפתח בחלון חדש, מחובר ל-Qwen4-35B-A3B.');
+		await expect(toast(page)).toContainText('Claude Code נפתח בחלון חדש, נשמר עבור Qwen4-35B-A3B.');
 		expect(await callsTo(page, '/api/connections/launch')).toHaveLength(1);
 
 		await codex.getByRole('button', { name: 'עריכת החיבור של Codex CLI' }).click();

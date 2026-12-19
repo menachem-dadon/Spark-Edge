@@ -48,14 +48,11 @@ export function inputOf(saved: SavedConnection): ConnectionInput {
 	};
 }
 
-// The letter on the tile of the agent.
-export const tileOf = (agent: Agent) => (agent.id.startsWith('codex') ? 'X' : agent.name.slice(0, 1));
-
 // What the card offers: connect, export a settings file, or only the address of the server.
 export type AgentOffer = 'connect' | 'export' | 'address' | 'none';
 
 export function offerOf(agent: Agent): AgentOffer {
-	if (agent.support === 'manual') return 'address';
+	if (agent.support === 'manual' || agent.manual_detection_only) return 'address';
 	if (agent.support === 'export') return 'export';
 	if (agent.installed) return 'connect';
 	return agent.id === 'opencode' ? 'export' : 'none';
@@ -68,7 +65,15 @@ const descriptions: Record<string, MessageKey> = {
 	continue: 'agents.desc.continue',
 	opencode: 'agents.desc.opencode',
 	openclaw: 'agents.desc.openclaw',
-	'codex-desktop': 'agents.desc.codex-desktop'
+	'codex-desktop': 'agents.desc.codex-desktop',
+	'claude-desktop': 'agents.desc.claude-desktop',
+	'opencode-desktop': 'agents.desc.opencode-desktop',
+	aider: 'agents.desc.aider',
+	pi: 'agents.desc.pi',
+	cline: 'agents.desc.cline',
+	'kilo-code': 'agents.desc.kilo-code',
+	goose: 'agents.desc.goose',
+	'hermes-agent': 'agents.desc.hermes-agent'
 };
 
 export function descriptionOf(agent: Agent): MessageKey | null {
@@ -77,7 +82,7 @@ export function descriptionOf(agent: Agent): MessageKey | null {
 }
 
 export function metaOf(agent: Agent, t: Translate): string {
-	if (agent.support === 'manual') return t('agents.metaApp');
+	if (agent.detection === 'incomplete') return t('agents.metaIncomplete');
 	if (!agent.installed) return t('agents.metaMissing');
 	if (agent.host) return t('agents.metaExtension', { host: agent.host });
 	// "2.1.3 (Claude Code)" -> "2.1.3"

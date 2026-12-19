@@ -42,15 +42,15 @@ const agentCases: FrameCase[] = [
 	{ name: 'cards', theirs: `${AG} .cards`, ours: '#agents-panel .cards', props: ['display', 'column-gap', 'row-gap', 'grid-template-columns'] },
 	{ name: 'card', theirs: `${AG} .acard`, ours: '#agents-panel .acard', props: [...box, 'background-color', 'display', 'row-gap', 'width', 'height'] },
 	{ name: 'card head', theirs: `${AG} .acard-head`, ours: '#agents-panel .acard-head', props: flex },
-	{ name: 'installed tile', theirs: `${AG} .app-tile.on`, ours: '#agents-panel .app-tile.on', props: ['width', 'height', 'border-top-left-radius', 'background-image', 'color', 'font-weight', 'font-size'] },
+	{ name: 'installed tile', theirs: `${AG} .app-tile`, ours: '#agents-panel .app-tile', props: ['width', 'height', 'border-top-left-radius', 'background-image', 'color', 'font-weight', 'font-size'] },
 	{ name: 'missing tile', theirs: `${AG} .app-tile:not(.on)`, ours: '#agents-panel .app-tile:not(.on)', props: ['width', 'height', 'border-top-left-radius', 'border-top-color', ...paint] },
 	{ name: 'card name', theirs: `${AG} .acard-name`, ours: '#agents-panel .acard-name', props: [...text, 'margin-top', 'margin-bottom', 'color'] },
 	{ name: 'card meta', theirs: `${AG} .acard-meta`, ours: '#agents-panel .acard-meta', props: ['font-size', 'color'] },
 	{ name: 'card text', theirs: `${AG} .acard .desc`, ours: '#agents-panel .acard .desc', props: ['font-size', 'color', 'line-height', 'margin-top', 'margin-bottom'] },
 	{ name: 'card foot', theirs: `${AG} .acard-foot`, ours: '#agents-panel .acard-foot', props: [...flex, 'margin-top'] },
 	{ name: 'connect', theirs: `${AG} .acard-foot .btn-primary`, ours: '#agents-panel .acard-foot .btn-primary', props: ['height', ...box, ...paint, ...text] },
-	{ name: 'install', theirs: `${AG} .acard-foot .btn:not(.btn-primary)`, ours: '#agents-panel .acard-foot .btn:not(.btn-primary)', props: ['height', ...box, ...paint, ...text] },
-	{ name: 'connected', theirs: `${AG} .acard-foot .pill-live`, ours: '#agents-panel .acard-foot .pill-live', props: ['height', ...box, ...paint, 'font-size', 'font-weight'] },
+	{ name: 'install', theirs: `${AG} .acard-foot a.btn`, ours: '#agents-panel .acard-foot a.btn', props: ['height', ...box, ...paint, ...text] },
+	{ name: 'connected', theirs: `${AG} .acard-foot .pill-info`, ours: '#agents-panel .acard-foot .pill-info', props: ['height', ...box, ...paint, 'font-size', 'font-weight'] },
 	...['pill-live', 'pill-warn', 'pill-info', 'pill-off'].map((pill) => ({ name: pill, theirs: `${AG} .acard-head .${pill}`, ours: `#agents-panel .acard-head .${pill}`, props: ['height', ...box, ...paint, 'font-size', 'font-weight'] })),
 	{ name: 'another program', theirs: `${AG} .acard.dashed`, ours: '#agents-panel .acard.dashed', props: [...box, 'border-top-style', 'background-color'] }
 ];

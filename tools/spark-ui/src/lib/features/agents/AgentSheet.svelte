@@ -18,7 +18,8 @@
 	import { loadFraction } from '$lib/state/engine';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
-	import { agentModels, blockingNote, changesSettings, filesToSave, finishOf, listsModels, modelHint, noteKeys, problemText, recommendedModel, tileOf } from './agents';
+	import AgentMark from './AgentMark.svelte';
+	import { agentModels, blockingNote, changesSettings, filesToSave, finishOf, listsModels, modelHint, noteKeys, problemText, recommendedModel } from './agents';
 	import type { Agent, ConnectionInput, ConnectionPreview, ConnectionTest, SavedConnection } from './types';
 
 	// Connects one agent in steps: the model, the project folder, then a test with a real answer and the start.
@@ -210,7 +211,7 @@
 </script>
 
 <Sheet bind:open title={agent ? i18n.t(agent.support === 'export' || !agent.installed ? 'agent.titleExport' : 'agent.title', { agent: agent.name }) : ''}>
-	{#snippet tile()}<span class="app-tile on" aria-hidden="true">{agent ? tileOf(agent) : ''}</span>{/snippet}
+	{#snippet tile()}{#if agent}<AgentMark id={agent.id} />{/if}{/snippet}
 	{#if agent}
 		<Steps steps={stepNames} current={step} label={i18n.t('agent.steps')} />
 		{#if now === 'model'}

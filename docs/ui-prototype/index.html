@@ -526,6 +526,7 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .acard-foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .app-tile { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: 15px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); flex: none; }
 .app-tile.on { background: linear-gradient(160deg, var(--spark-a), var(--spark-b)); color: #fff; border-color: transparent; }
+.app-tile img { width: 68%; height: 68%; object-fit: contain; }
 .app-tile svg.i { width: 20px; height: 20px; }
 .table-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); overflow: auto; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -1890,22 +1891,22 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           <div class="section-title">מותקנים במחשב</div>
           <div class="cards">
             <div class="acard">
-              <div class="acard-head"><span class="app-tile on">C</span><div class="grow"><div class="acard-name">Claude Code</div><div class="acard-meta">מותקן · גרסה <bdi>2.1.3</bdi></div></div><span class="pill pill-warn">ניסיוני</span></div>
+              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/claudecode-color.svg" alt=""></span><div class="grow"><div class="acard-name">Claude Code</div><div class="acard-meta">מותקן · גרסה <bdi>2.1.3</bdi></div></div><span class="pill pill-warn">ניסיוני</span></div>
               <p class="desc">סוכן תכנות בשורת הפקודה. מתחבר דרך ה-API התואם Anthropic. Anthropic לא תומכת רשמית במודלים אחרים, ולכן החיבור ניסיוני.</p>
-              <div class="acard-foot"><button class="btn btn-sm btn-primary" data-agent="Claude Code"><svg class="i"><use href="#i-link"/></svg>חיבור</button><span class="pill pill-live"><span class="d"></span>מחובר ל-<bdi>Qwen4-35B-A3B</bdi></span></div>
+              <div class="acard-foot"><button class="btn btn-sm btn-primary" data-agent="Claude Code"><svg class="i"><use href="#i-link"/></svg>חיבור</button><span class="pill pill-info">נשמר עבור <bdi>Qwen4-35B-A3B</bdi></span></div>
             </div>
             <div class="acard">
-              <div class="acard-head"><span class="app-tile on">X</span><div class="grow"><div class="acard-name">Codex CLI</div><div class="acard-meta">מותקן · גרסה <bdi>0.98.0</bdi></div></div><span class="pill pill-live">נתמך</span></div>
+              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/codex-color.svg" alt=""></span><div class="grow"><div class="acard-name">Codex CLI</div><div class="acard-meta">מותקן · גרסה <bdi>0.98.0</bdi></div></div><span class="pill pill-live">נתמך</span></div>
               <p class="desc">סוכן תכנות בשורת הפקודה. מתחבר דרך ה-API התואם OpenAI (Responses), כולל קריאות כלים.</p>
-              <div class="acard-foot"><button class="btn btn-sm btn-primary" data-agent="Codex CLI"><svg class="i"><use href="#i-link"/></svg>חיבור</button><span class="pill pill-live"><span class="d"></span>מחובר ל-<bdi>Qwen3.6-35B-A3B</bdi></span></div>
+              <div class="acard-foot"><button class="btn btn-sm btn-primary" data-agent="Codex CLI"><svg class="i"><use href="#i-link"/></svg>חיבור</button><span class="pill pill-info">נשמר עבור <bdi>Qwen3.6-35B-A3B</bdi></span></div>
             </div>
             <div class="acard">
-              <div class="acard-head"><span class="app-tile on">S</span><div class="grow"><div class="acard-name">SmartiAI</div><div class="acard-meta">מותקן · גרסה <bdi>1.4.0</bdi></div></div><span class="pill pill-live">נתמך</span></div>
+              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/smartiai.png" alt=""></span><div class="grow"><div class="acard-name">SmartiAI</div><div class="acard-meta">מותקן · גרסה <bdi>1.4.0</bdi></div></div><span class="pill pill-live">נתמך</span></div>
               <p class="desc">הסוכן של SmartiAI ל-Windows. מזהה את Spark Edge לבד ומשתמש במודל שתבחרו.</p>
               <div class="acard-foot"><button class="btn btn-sm btn-primary" data-agent="SmartiAI"><svg class="i"><use href="#i-link"/></svg>חיבור</button></div>
             </div>
             <div class="acard">
-              <div class="acard-head"><span class="app-tile on">C</span><div class="grow"><div class="acard-name">Continue</div><div class="acard-meta">מותקן · תוסף ל-VS Code</div></div><span class="pill pill-info">ייצוא הגדרות</span></div>
+              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/continue.png" alt=""></span><div class="grow"><div class="acard-name">Continue</div><div class="acard-meta">מותקן · תוסף ל-VS Code</div></div><span class="pill pill-info">ייצוא הגדרות</span></div>
               <p class="desc">תוסף ל-VS Code ול-JetBrains. Spark Edge מכין קובץ הגדרות עם המודלים שלך, ואתם טוענים אותו בתוסף.</p>
               <div class="acard-foot"><button class="btn btn-sm" data-agent="Continue"><svg class="i"><use href="#i-download"/></svg>ייצוא הגדרות</button></div>
             </div>
@@ -1914,17 +1915,17 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           <div class="section-title">זמינים להתקנה</div>
           <div class="cards">
             <div class="acard">
-              <div class="acard-head"><span class="app-tile">O</span><div class="grow"><div class="acard-name">OpenCode</div><div class="acard-meta">לא מותקן</div></div><span class="pill pill-live">נתמך</span></div>
+              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/opencode.svg" alt=""></span><div class="grow"><div class="acard-name">OpenCode</div><div class="acard-meta">לא מותקן</div></div><span class="pill pill-live">נתמך</span></div>
               <p class="desc">סוכן תכנות פתוח לשורת הפקודה. אחרי ההתקנה Spark Edge יזהה אותו ויציע חיבור.</p>
               <div class="acard-foot"><button class="btn btn-sm"><svg class="i"><use href="#i-external"/></svg>הוראות התקנה</button><button class="btn btn-sm btn-ghost" data-agent="OpenCode">ייצוא הגדרות</button></div>
             </div>
             <div class="acard">
-              <div class="acard-head"><span class="app-tile">O</span><div class="grow"><div class="acard-name">OpenClaw</div><div class="acard-meta">לא מותקן</div></div><span class="pill pill-warn">ניסיוני</span></div>
+              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/openclaw-color.svg" alt=""></span><div class="grow"><div class="acard-name">OpenClaw</div><div class="acard-meta">לא מותקן</div></div><span class="pill pill-warn">ניסיוני</span></div>
               <p class="desc">סוכן אישי פתוח שרץ במחשב ומבצע משימות. החיבור דרך ה-API התואם OpenAI.</p>
               <div class="acard-foot"><button class="btn btn-sm"><svg class="i"><use href="#i-external"/></svg>הוראות התקנה</button></div>
             </div>
             <div class="acard">
-              <div class="acard-head"><span class="app-tile">X</span><div class="grow"><div class="acard-name">Codex Desktop</div><div class="acard-meta">אפליקציה</div></div><span class="pill pill-off">הגדרה ידנית</span></div>
+              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/codex-color.svg" alt=""></span><div class="grow"><div class="acard-name">Codex Desktop</div><div class="acard-meta">אפליקציה</div></div><span class="pill pill-off">הגדרה ידנית</span></div>
               <p class="desc">אין חיבור אוטומטי. מעתיקים את הכתובת ואת שם המודל, ומזינים אותם בהגדרות האפליקציה.</p>
               <div class="acard-foot"><button class="btn btn-sm" data-go="server"><svg class="i"><use href="#i-server"/></svg>לכתובת ולמודל</button></div>
             </div>

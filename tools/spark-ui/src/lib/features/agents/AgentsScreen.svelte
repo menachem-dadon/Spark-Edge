@@ -23,6 +23,7 @@
 	import { moment } from '$lib/time';
 	import AgentCard from './AgentCard.svelte';
 	import { changesSettings, connectionOf, filesToSave, finishOf, inputOf, problemText } from './agents';
+	import AgentDetails from './AgentDetails.svelte';
 	import AgentSheet from './AgentSheet.svelte';
 	import type { Agent, AgentList, SavedConnection } from './types';
 
@@ -40,13 +41,14 @@
 	let loadError = $state('');
 	let busy = $state('');
 	let sheet = $state(false);
+	let details = $state<Agent | null>(null);
 	let agent = $state<Agent | null>(null);
 	let connection = $state<SavedConnection | null>(null);
 
 	const connectors = $derived(list?.connectors ?? []);
 	const connections = $derived([...(list?.connections ?? [])].sort((a, b) => (b.last_launch_ms ?? 0) - (a.last_launch_ms ?? 0)));
-	const installed = $derived(connectors.filter((item) => item.installed && item.support !== 'manual'));
-	const available = $derived(connectors.filter((item) => !item.installed || item.support === 'manual'));
+	const installed = $derived(connectors.filter((item) => item.installed));
+	const available = $derived(connectors.filter((item) => !item.installed));
 	const tabs = $derived([
 		{ id: 'all' as const, href: '#/agents', label: i18n.t('agents.tabAll') },
 		{ id: 'saved' as const, href: '#/agents/saved', label: i18n.t('agents.tabSaved'), count: connections.length }
@@ -223,14 +225,14 @@
 			<div class="cards" bind:this={installedCards}>
 				{#each installed as item (item.id)}
 					{@const saved = connectionOf(item, connections)}
-					<AgentCard agent={item} connected={saved ? modelName(saved.model_id) : ''} onOpen={() => openSheet(item, saved)} />
+					<AgentCard agent={item} connected={saved ? modelName(saved.model_id) : ''} onOpen={() => openSheet(item, saved)} onDetails={() => (details = item)} />
 				{/each}
 			</div>
 			<h2 class="section-title">{i18n.t('agents.available')}</h2>
 			<div class="cards" bind:this={availableCards}>
 				{#each available as item (item.id)}
 					{@const saved = connectionOf(item, connections)}
-					<AgentCard agent={item} connected={saved ? modelName(saved.model_id) : ''} onOpen={() => openSheet(item, saved)} />
+					<AgentCard agent={item} connected={saved ? modelName(saved.model_id) : ''} onOpen={() => openSheet(item, saved)} onDetails={() => (details = item)} />
 				{/each}
 				<div class="acard dashed">
 					<div class="acard-head">
@@ -285,6 +287,10 @@
 	</div>
 </Page>
 <AgentSheet bind:open={sheet} {agent} {connection} onSaved={() => void refresh().catch(() => undefined)} />
+
+{#if details}
+	<AgentDetails agent={details} baseUrl={list?.api_base_url ?? ''} onClose={() => (details = null)} onSaved={refresh} />
+{/if}
 
 <style>
 	.first { margin-top: 16px; }

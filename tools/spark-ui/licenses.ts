@@ -43,6 +43,9 @@ export function fixedParts(repo: string, ui: string): LicensePart[] {
 		{ name: 'Tabler Icons', license: 'MIT', url: 'https://tabler.io/icons', text: read(join(ui, 'licenses', 'tabler-icons-LICENSE.txt')) },
 		// The logos of the model makers are copied into the UI (src/lib/assets/vendors), so the bundle does not see the package.
 		{ name: 'LobeHub Icons (@lobehub/icons-static-svg)', version: '1.107.0', license: 'MIT', url: 'https://github.com/lobehub/lobe-icons', text: read(join(ui, 'licenses', 'lobe-icons-LICENSE.txt')) },
+		{ name: 'Aider mark', license: 'Apache-2.0', url: 'https://github.com/Aider-AI/aider', text: read(join(ui, 'licenses', 'aider-LICENSE.txt')) },
+		{ name: 'Continue mark', license: 'Apache-2.0', url: 'https://github.com/continuedev/continue', text: read(join(ui, 'licenses', 'continue-LICENSE.txt')) },
+		{ name: 'SmartiAI mark', license: 'PolyForm-Noncommercial-1.0.0', url: 'https://github.com/menachem-dadon/SmartiAI-Agent-for-Windows', text: read(join(ui, 'licenses', 'smartiai-LICENSE.txt')) },
 		// The font files are copied into the UI (base.css), so the bundle does not see the package.
 		{ name: 'Heebo', license: 'OFL-1.1', url: 'https://github.com/OdedEzer/heebo', text: read(join(ui, 'licenses', 'heebo-OFL.txt')) },
 		{ name: 'nerdamer-prime', license: 'MIT', url: 'https://github.com/together-science/nerdamer-prime', text: licenseIn(join(vendors, 'nerdamer-prime')) },

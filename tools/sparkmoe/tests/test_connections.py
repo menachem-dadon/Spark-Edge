@@ -41,7 +41,8 @@ def programs(isolated):
 def test_list(isolated, programs):
     listed = isolated.api("GET", "/api/connections")
     by_id = {item["id"]: item for item in listed["connectors"]}
-    assert list(by_id) == ["claude-code", "codex", "smartiai", "continue", "opencode", "openclaw", "codex-desktop"]
+    assert list(by_id) == ["claude-code", "codex", "smartiai", "continue", "opencode", "openclaw", "codex-desktop",
+                           "claude-desktop", "opencode-desktop", "aider", "pi", "cline", "kilo-code", "goose", "hermes-agent"]
     claude = by_id["claude-code"]
     assert claude["installed"] and claude["version"] == "9.8.7" and claude["support"] == "experimental"
     assert by_id["openclaw"]["installed"] and not by_id["openclaw"]["project"]
@@ -49,6 +50,24 @@ def test_list(isolated, programs):
     assert by_id["codex-desktop"]["support"] == "manual" and not by_id["codex-desktop"]["launch_supported"]
     assert all(item["install_url"].startswith("https://") for item in by_id.values())
     assert listed["api_base_url"] == isolated.base + "/v1"
+
+
+def test_manual_detection_rechecks_a_missing_path(isolated, tmp_path):
+    executable = tmp_path / "hermes.exe"
+    executable.write_bytes(b"fixture for detection only")
+    body = {"connector": "hermes-agent", "path": str(executable)}
+    assert isolated.api("POST", "/api/connections/detect-path", body)["ok"]
+
+    def entry():
+        return next(row for row in isolated.api("GET", "/api/connections")["connectors"] if row["id"] == "hermes-agent")
+
+    installed = entry()
+    assert installed["detection"] == "installed" and not installed["launch_supported"]
+    assert installed["installations"][0]["source"] == "manual"
+    executable.unlink()
+    assert entry()["detection"] == "missing"
+    assert isolated.api("POST", "/api/connections/detect-path", {**body, "path": ""})["ok"]
+    assert "selected_path" not in entry()
 
 
 def test_preview_and_saved_connection(isolated, programs, models, tmp_path):

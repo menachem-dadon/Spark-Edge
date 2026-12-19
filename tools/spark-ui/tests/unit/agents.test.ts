@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '$lib/api/client';
 import type { LibraryModel } from '$lib/api/types';
-import { agentModels, blockingNote, connectionOf, descriptionOf, filesToSave, finishOf, inputOf, metaOf, modelHint, noteKeys, offerOf, problemText, recommendedModel, tileOf } from '$lib/features/agents/agents';
+import { agentModels, blockingNote, connectionOf, descriptionOf, filesToSave, finishOf, inputOf, metaOf, modelHint, noteKeys, offerOf, problemText, recommendedModel } from '$lib/features/agents/agents';
 import type { Agent, ConnectionPreview, SavedConnection } from '$lib/features/agents/types';
 import { translate, type MessageKey, type Params } from '$lib/i18n';
 
@@ -34,8 +34,9 @@ describe('an agent', () => {
 		expect(metaOf(agent({ version: '' }), t)).toBe(t('agents.metaInstalled'));
 		expect(metaOf(agent({ host: 'VS Code', version: '' }), t)).toContain('VS Code');
 		expect(metaOf(agent({ installed: false }), t)).toBe(t('agents.metaMissing'));
-		expect(tileOf(agent())).toBe('X');
-		expect(tileOf(agent({ id: 'smartiai', name: 'SmartiAI' }))).toBe('S');
+		expect(metaOf(agent({ support: 'manual' }), t)).toBe(t('agents.metaVersion', { version: '0.98.0' }));
+		expect(metaOf(agent({ installed: false, detection: 'incomplete' }), t)).toBe(t('agents.metaIncomplete'));
+		expect(offerOf(agent({ manual_detection_only: true }))).toBe('address');
 	});
 
 	it('explains OpenCode by whether it is installed and which version it has', () => {

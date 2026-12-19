@@ -18,6 +18,11 @@ export interface Agent {
 	// The editor of an extension, such as "VS Code".
 	host: string | null;
 	install_url: string;
+	setup_url?: string;
+	detection?: 'installed' | 'missing' | 'incomplete';
+	installations?: { source: string; path: string; version: string }[];
+	selected_path?: string;
+	manual_detection_only?: boolean;
 }
 
 export interface SavedConnection {

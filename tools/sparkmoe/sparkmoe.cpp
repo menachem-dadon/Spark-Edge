@@ -5141,7 +5141,7 @@ int run_manager() {
         catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     };
     server.Get("/api/connections", [&](const auto & request, auto & response) { connection_action("list", request, response); });
-    for (const std::string action : {"preview", "configure", "launch", "remove"}) server.Post("/api/connections/" + action, [&, action](const auto & request, auto & response) { connection_action(action, request, response); });
+    for (const std::string action : {"preview", "configure", "launch", "remove", "detect-path"}) server.Post("/api/connections/" + action, [&, action](const auto & request, auto & response) { connection_action(action, request, response); });
     // One real question to the model, with the credential and the protocol of the connector. Closing the connection stops it.
     server.Post("/api/connections/test", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;

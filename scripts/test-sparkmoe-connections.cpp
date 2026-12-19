@@ -211,7 +211,7 @@ int main(int argc, char ** argv) {
         write(root / "home" / "local" / "Programs" / "SmartiAI" / "SmartiAI.exe", "x");
         write(root / "home" / "local" / "Programs" / "SmartiAI" / "release_manifest.json", "\xEF\xBB\xBF{\"version\":\"0.87.0\"}");
         require(sparkmoe::inspect_connector("smartiai").info.at("version") == "0.87.0", "SmartiAI version is missing");
-        write(root / "home" / ".vscode" / "extensions" / "continue.continue-1.3.4-win32-x64" / "package.json", "{}");
+        write(root / "home" / ".vscode" / "extensions" / "continue.continue-1.3.4-win32-x64" / "package.json", R"({"publisher":"Continue","name":"continue","version":"1.3.4"})");
         require(sparkmoe::inspect_connector("continue").info.at("host") == "VS Code" && sparkmoe::inspect_connector("continue").info.at("version") == "1.3.4", "Continue extension is not found");
 
         const std::vector<std::wstring> arguments = {L"", L"a b", L"quote\"value", L"C:\\folder with space\\", L"amp & percent % dollar $()", L"slashes\\\\\"quote"};

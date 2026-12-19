@@ -139,6 +139,7 @@ export const api = {
 
 	// Agents and other programs that use the models.
 	getConnections: () => request<AgentList>('/api/connections'),
+	setAgentPath: (connector: string, path: string) => post<{ ok: boolean }>('/api/connections/detect-path', { connector, path }),
 	previewConnection: (input: ConnectionInput) => post<ConnectionPreview>('/api/connections/preview', input),
 	saveConnection: (input: ConnectionInput) => post<{ connection: SavedConnection }>('/api/connections/configure', input),
 	launchConnection: (id: string) => post<{ launched: boolean }>('/api/connections/launch', { id }),

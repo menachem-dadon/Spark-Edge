@@ -5,6 +5,7 @@
 #include "model-library.h"
 
 #include <algorithm>
+#include <cwctype>
 #include <chrono>
 #include <cctype>
 #include <cstdlib>
@@ -24,6 +25,9 @@
 #endif
 #include <windows.h>
 #include <tlhelp32.h>
+#include <appmodel.h>
+#include <shobjidl.h>
+#include <wrl/client.h>
 #else
 #include <unistd.h>
 #endif
@@ -148,6 +152,8 @@ fs::path find_program(const std::string & name) {
         directories.push_back(home / ".local" / "bin");
         directories.push_back(home / ".opencode" / "bin");
     }
+    const auto local = path_native(env("LOCALAPPDATA"));
+    if (name == "codex" && local.is_absolute()) directories.push_back(local / "Programs" / "OpenAI" / "Codex" / "bin");
     const std::vector<std::string> suffixes = {".exe", ".cmd"};
 #else
     const std::vector<std::string> suffixes = {""};
@@ -188,45 +194,18 @@ std::wstring command_line(const fs::path & executable, const std::vector<std::st
 }
 
 std::string program_version(const fs::path & executable) {
-    if (executable.empty() || executable.extension() != ".exe") { return {}; }
-    static std::mutex version_mutex;
-    static std::map<fs::path, std::pair<fs::file_time_type, std::string>> cache;
-    std::lock_guard<std::mutex> lock(version_mutex);
-    const auto modified = fs::last_write_time(executable);
-    const auto cached = cache.find(executable);
-    if (cached != cache.end() && cached->second.first == modified) { return cached->second.second; }
-    SECURITY_ATTRIBUTES security = {sizeof(security), nullptr, TRUE};
-    HANDLE read_pipe = nullptr, write_pipe = nullptr;
-    if (!CreatePipe(&read_pipe, &write_pipe, &security, 0)) { return {}; }
-    SetHandleInformation(read_pipe, HANDLE_FLAG_INHERIT, 0);
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    startup.dwFlags = STARTF_USESTDHANDLES;
-    startup.hStdOutput = write_pipe;
-    startup.hStdError = write_pipe;
-    startup.hStdInput = nullptr;
-    PROCESS_INFORMATION process{};
-    auto command = command_line(executable, {"--version"});
-    const BOOL created = CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, TRUE,
-        CREATE_NO_WINDOW, nullptr, executable.parent_path().c_str(), &startup, &process);
-    CloseHandle(write_pipe);
-    std::string version;
-    if (created) {
-        if (WaitForSingleObject(process.hProcess, 2000) == WAIT_TIMEOUT) { TerminateProcess(process.hProcess, 1); }
-        DWORD available = 0;
-        if (PeekNamedPipe(read_pipe, nullptr, 0, nullptr, &available, nullptr) && available) {
-            char buffer[512];
-            DWORD count = 0;
-            if (ReadFile(read_pipe, buffer, std::min<DWORD>(available, sizeof(buffer)), &count, nullptr)) { version.assign(buffer, count); }
-        }
-        CloseHandle(process.hProcess);
-        CloseHandle(process.hThread);
-    }
-    CloseHandle(read_pipe);
-    const auto newline = version.find_first_of("\r\n");
-    if (newline != std::string::npos) { version.resize(newline); }
-    cache[executable] = {modified, version};
-    return version;
+    DWORD ignored = 0;
+    const DWORD size = GetFileVersionInfoSizeW(executable.c_str(), &ignored);
+    if (!size || size > 1024 * 1024) return {};
+    std::vector<unsigned char> data(size);
+    if (!GetFileVersionInfoW(executable.c_str(), 0, size, data.data())) return {};
+    void * value = nullptr;
+    UINT length = 0;
+    if (!VerQueryValueW(data.data(), L"\\", &value, &length) || length < sizeof(VS_FIXEDFILEINFO)) return {};
+    const auto & version = *static_cast<const VS_FIXEDFILEINFO *>(value);
+    if (!version.dwProductVersionMS && !version.dwProductVersionLS) return {};
+    return std::to_string(HIWORD(version.dwProductVersionMS)) + "." + std::to_string(LOWORD(version.dwProductVersionMS)) +
+        "." + std::to_string(HIWORD(version.dwProductVersionLS)) + "." + std::to_string(LOWORD(version.dwProductVersionLS));
 }
 #else
 std::string program_version(const fs::path &) { return {}; }
@@ -271,7 +250,7 @@ program installed_program(const fs::path & path) {
     std::smatch match;
     if (!std::regex_search(text, match, target)) { return result; }
     const auto file = (path.parent_path() / path_native(match[1].str())).lexically_normal();
-    if (!fs::is_regular_file(file, error)) { return result; }
+    if (!fs::is_regular_file(file, error)) { return {}; }
     result.version = package_version(file);
     if (file.extension() == ".exe") {
         result.executable = file;
@@ -307,7 +286,7 @@ program smartiai_program() {
 }
 
 // Continue is an extension of a code editor, which keeps it in a folder with its version in the name.
-json continue_extension() {
+json editor_extension(const std::string & extension) {
     const auto home = path_native(env("USERPROFILE"));
     const std::pair<const char *, const char *> editors[] = {{".vscode", "VS Code"}, {".vscode-insiders", "VS Code Insiders"}, {".cursor", "Cursor"}};
     for (const auto & editor : editors) {
@@ -315,14 +294,146 @@ json continue_extension() {
         if (!home.is_absolute()) { break; }
         for (fs::directory_iterator it(home / editor.first / "extensions", error), end; !error && it != end; it.increment(error)) {
             const auto name = path_text(it->path().filename());
-            const std::string prefix = "continue.continue-";
+            const auto prefix = extension + "-";
             if (name.rfind(prefix, 0) != 0) { continue; }
-            const auto version = name.substr(prefix.size());
-            return {{"host", editor.second}, {"version", version.substr(0, version.find('-'))}, {"path", path_text(it->path())}};
+            const auto file = it->path() / "package.json";
+            if (!fs::is_regular_file(file, error)) { error.clear(); continue; }
+            std::ifstream input(file, std::ios::binary);
+            const auto package = json::parse(input, nullptr, false);
+            if (!package.is_object() || !package.contains("version") || !package["version"].is_string()) continue;
+            const auto publisher = package.value("publisher", json());
+            const auto id = package.value("name", json());
+            if (!publisher.is_string() || !id.is_string()) continue;
+            auto identity = publisher.get<std::string>() + "." + id.get<std::string>();
+            std::transform(identity.begin(), identity.end(), identity.begin(), [](unsigned char c) { return std::tolower(c); });
+            if (identity != extension) continue;
+            return {{"host", editor.second}, {"version", package["version"]}, {"path", path_text(it->path())}};
         }
     }
     return nullptr;
 }
+
+struct desktop_installation {
+    fs::path path;
+    std::string version;
+    std::string source;
+};
+
+#if defined(_WIN32)
+std::vector<desktop_installation> registered_packages(const wchar_t * family, bool & complete) {
+    UINT32 count = 0, length = 0;
+    const auto status = GetPackagesByPackageFamily(family, &count, nullptr, &length, nullptr);
+    if (status == ERROR_SUCCESS) return {};
+    if (status != ERROR_INSUFFICIENT_BUFFER || count > 128 || length > 65536) { complete = false; return {}; }
+    std::vector<PWSTR> names(count);
+    std::vector<wchar_t> buffer(length);
+    if (GetPackagesByPackageFamily(family, &count, names.data(), &length, buffer.data()) != ERROR_SUCCESS) {
+        complete = false;
+        return {};
+    }
+    std::vector<desktop_installation> installs;
+    for (UINT32 i = 0; i < count; ++i) {
+        const std::wstring name(names[i]);
+        const auto start = name.find(L'_');
+        const auto end = name.find(L'_', start + 1);
+        if (start == std::wstring::npos || end == std::wstring::npos) continue;
+        installs.push_back({{}, fs::path(name.substr(start + 1, end - start - 1)).u8string(), "package"});
+    }
+    return installs;
+}
+
+std::wstring registry_text(HKEY root, const std::wstring & key, const wchar_t * name, DWORD flags) {
+    wchar_t buffer[4096];
+    DWORD size = sizeof(buffer);
+    if (RegGetValueW(root, key.c_str(), name, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | flags, nullptr, buffer, &size) != ERROR_SUCCESS) return {};
+    return buffer;
+}
+
+std::wstring lower(std::wstring value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](wchar_t c) { return std::towlower(c); });
+    return value;
+}
+
+std::vector<desktop_installation> desktop_files(const wchar_t * product, const wchar_t * executable, const fs::path & relative, bool & complete) {
+    std::vector<desktop_installation> installs;
+    const auto add = [&](fs::path file, const char * source, std::string version = {}) {
+        std::error_code error;
+        if (!file.is_absolute() || lower(file.filename().wstring()) != lower(executable) || !fs::is_regular_file(file, error)) return;
+        file = fs::weakly_canonical(file, error);
+        if (error || std::any_of(installs.begin(), installs.end(), [&](const auto & install) { return lower(install.path.wstring()) == lower(file.wstring()); })) return;
+        if (version.empty()) version = program_version(file);
+        installs.push_back({std::move(file), std::move(version), source});
+    };
+    const auto path_value = [](std::wstring text) {
+        if (text.empty()) return fs::path{};
+        if (text.front() == L'"') {
+            const auto end = text.find(L'"', 1);
+            if (end != std::wstring::npos) text = text.substr(1, end - 1);
+        } else if (const auto comma = text.rfind(L','); comma != std::wstring::npos) {
+            text.resize(comma);
+        }
+        return fs::path(text);
+    };
+    const std::wstring uninstall = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+    for (const auto hive : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
+        for (const auto view : {KEY_WOW64_64KEY, KEY_WOW64_32KEY}) {
+            HKEY key = nullptr;
+            const auto opened = RegOpenKeyExW(hive, uninstall.c_str(), 0, KEY_READ | view, &key);
+            if (opened != ERROR_SUCCESS) {
+                if (opened != ERROR_FILE_NOT_FOUND && opened != ERROR_PATH_NOT_FOUND) complete = false;
+                continue;
+            }
+            const DWORD flags = view == KEY_WOW64_64KEY ? RRF_SUBKEY_WOW6464KEY : RRF_SUBKEY_WOW6432KEY;
+            for (DWORD i = 0;; ++i) {
+                wchar_t name[256];
+                DWORD length = static_cast<DWORD>(std::size(name));
+                const auto status = RegEnumKeyExW(key, i, name, &length, nullptr, nullptr, nullptr, nullptr);
+                if (status == ERROR_NO_MORE_ITEMS) break;
+                if (status != ERROR_SUCCESS) { complete = false; break; }
+                const std::wstring entry = uninstall + L"\\" + name;
+                const auto title = lower(registry_text(hive, entry, L"DisplayName", flags));
+                const auto expected = lower(product);
+                if (title != expected && title.rfind(expected + L" ", 0) != 0) continue;
+                const auto version = fs::path(registry_text(hive, entry, L"DisplayVersion", flags)).u8string();
+                add(path_value(registry_text(hive, entry, L"DisplayIcon", flags)), "uninstall", version);
+                add(path_value(registry_text(hive, entry, L"InstallLocation", flags)) / executable, "uninstall", version);
+            }
+            RegCloseKey(key);
+        }
+    }
+    for (const char * root : {"LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"}) {
+        const auto base = path_native(env(root));
+        add(base / relative / executable, "directory");
+        if (std::string_view(root) == "LOCALAPPDATA") add(base / "Programs" / relative / executable, "directory");
+    }
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (SUCCEEDED(com) || com == RPC_E_CHANGED_MODE) {
+        for (const char * root : {"APPDATA", "ProgramData"}) {
+            const auto base = path_native(env(root));
+            if (!base.is_absolute()) continue;
+            std::error_code error;
+            const auto menu = base / "Microsoft" / "Windows" / "Start Menu" / "Programs";
+            for (fs::recursive_directory_iterator it(menu, fs::directory_options::skip_permission_denied, error), end; !error && it != end; it.increment(error)) {
+                const auto & file = it->path();
+                const auto title = lower(file.stem().wstring());
+                const auto expected = lower(product);
+                if (lower(file.extension().wstring()) != L".lnk" || (title != expected && title.rfind(expected + L" ", 0) != 0)) continue;
+                Microsoft::WRL::ComPtr<IShellLinkW> link;
+                Microsoft::WRL::ComPtr<IPersistFile> persist;
+                wchar_t target[4096]{};
+                if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))) &&
+                    SUCCEEDED(link.As(&persist)) && SUCCEEDED(persist->Load(file.c_str(), STGM_READ)) &&
+                    SUCCEEDED(link->GetPath(target, static_cast<int>(std::size(target)), nullptr, SLGP_RAWPATH))) add(target, "shortcut");
+            }
+            if (error && error != std::errc::no_such_file_or_directory) complete = false;
+        }
+        if (SUCCEEDED(com)) CoUninitialize();
+    } else {
+        complete = false;
+    }
+    return installs;
+}
+#endif
 
 struct connector {
     const char * id;
@@ -333,6 +444,8 @@ struct connector {
     bool project;             // it works on a project folder
     const char * install_url;
     const char * description;
+    const char * setup_url = "";
+    const char * extension = "";
 };
 
 const connector connectors[] = {
@@ -350,6 +463,23 @@ const connector connectors[] = {
         "Adds Spark Edge to the model providers of OpenClaw and selects the model. The previous values return when the connection is removed."},
     {"codex-desktop", "Codex Desktop", "", "manual", "responses", false, "https://developers.openai.com/codex",
         "Custom model availability depends on the installed desktop version. Use the isolated Codex CLI connection; Spark Edge does not change the running desktop app or its model picker."},
+    {"claude-desktop", "Claude Desktop", "", "manual", "messages", false, "https://claude.ai/download",
+        "Desktop app detection. Standalone Claude Code is detected separately."},
+    {"opencode-desktop", "OpenCode Desktop", "", "manual", "chat", false, "https://opencode.ai/download",
+        "Set up the local provider using the OpenCode configuration.", "https://opencode.ai/docs/providers/#custom-provider"},
+    {"aider", "Aider", "aider", "manual", "chat", true, "https://aider.chat/docs/install.html",
+        "Set the OpenAI-compatible API base and model in Aider.", "https://aider.chat/docs/llms/openai-compat.html"},
+    {"pi", "Pi", "pi", "manual", "chat", true, "https://docs.pi.dev/latest/quickstart",
+        "Add a provider using openai-completions in models.json.", "https://docs.pi.dev/latest/models-configuration"},
+    {"cline", "Cline", "cline", "manual", "chat", false, "https://cline.bot",
+        "Select OpenAI Compatible in Cline provider settings.", "https://docs.cline.bot/provider-config/openai-compatible", "saoudrizwan.claude-dev"},
+    {"kilo-code", "Kilo Code", "kilo", "manual", "chat", false, "https://kilo.ai",
+        "Select or configure an OpenAI-compatible provider.", "https://kilo.ai/docs/ai-providers/openai-compatible", "kilocode.kilo-code"},
+    {"goose", "Goose", "goose", "manual", "chat", false, "https://goose-docs.ai/docs/getting-started/installation/",
+        "Select the custom OpenAI-compatible provider.", "https://goose-docs.ai/docs/getting-started/providers/"},
+    {"hermes-agent", "Hermes Agent", "hermes", "manual", "chat", false, "https://hermesagent.com/",
+        "Use custom endpoint settings for the local model.", "https://hermes-agent.nousresearch.com/docs/user-guide/configuration"},
+
 };
 
 const connector & find_connector(const std::string & id) {
@@ -373,10 +503,29 @@ connector_state inspect_connector(const std::string & id) {
     connector_state result;
     bool version_two = false;
     json host = nullptr;
+    json installs = json::array();
+    bool complete = true;
+#if defined(_WIN32)
+    std::vector<desktop_installation> desktop;
+    if (id == "codex-desktop") desktop = registered_packages(L"OpenAI.Codex_2p2nqsd0c76g0", complete);
+    if (id == "claude-desktop") {
+        desktop = registered_packages(L"Claude_pzs8sxrjxfjjc", complete);
+        auto files = desktop_files(L"Claude", L"Claude.exe", L"Claude", complete);
+        desktop.insert(desktop.end(), files.begin(), files.end());
+    }
+    if (id == "opencode-desktop") desktop = desktop_files(L"OpenCode", L"OpenCode.exe", L"@opencode-aidesktop", complete);
+    for (const auto & install : desktop) {
+        installs.push_back({{"source", install.source}, {"path", path_text(install.path)}, {"version", install.version}});
+    }
+    if (!desktop.empty()) {
+        result.app.path = desktop[0].path;
+        result.app.version = desktop[0].version;
+    }
+#endif
     if (id == "smartiai") {
         result.app = smartiai_program();
-    } else if (id == "continue") {
-        const auto extension = continue_extension();
+    } else if (id == "continue" || *entry.extension) {
+        const auto extension = editor_extension(id == "continue" ? "continue.continue" : entry.extension);
         if (extension.is_object()) {
             result.app.path = path_native(extension["path"].get<std::string>());
             result.app.version = extension["version"].get<std::string>();
@@ -392,11 +541,15 @@ connector_state inspect_connector(const std::string & id) {
         }
         if (id == "opencode" && (result.app.version.rfind("2.", 0) == 0 || result.app.version.find(" 2.") != std::string::npos)) { version_two = true; }
     }
+    if (!result.app.path.empty() && installs.empty()) {
+        installs.push_back({{"source", host.is_string() ? "extension" : "path"}, {"path", path_text(result.app.path)}, {"version", result.app.version}});
+    }
+    const bool installed = !installs.empty();
     const std::string support = version_two ? "export" : entry.support;
     const bool launch = !result.app.executable.empty() && support != "export" && support != "manual";
-    result.info = {{"id", id}, {"name", entry.name}, {"installed", !result.app.path.empty()}, {"executable", path_text(result.app.path)},
+    result.info = {{"id", id}, {"name", entry.name}, {"installed", installed}, {"detection", installed ? "installed" : complete ? "missing" : "incomplete"}, {"installations", installs}, {"executable", path_text(result.app.path)},
         {"version", result.app.version}, {"support", support}, {"launch_supported", launch}, {"version_two", version_two},
-        {"project", entry.project}, {"protocol", entry.protocol}, {"host", host}, {"install_url", entry.install_url},
+        {"project", entry.project}, {"protocol", entry.protocol}, {"host", host}, {"install_url", entry.install_url}, {"setup_url", entry.setup_url},
         {"description", version_two ? "OpenCode 2 configuration export. Automatic isolated launch is not verified for this version." : entry.description}};
     return result;
 }
@@ -612,7 +765,7 @@ json make_preview(const json & input, const connection_context & context) {
     const auto connector = input.value("connector", "");
     const auto inspected = inspect_connector(connector);
     const auto & info = inspected.info;
-    if (connector == "codex-desktop") { throw std::runtime_error("Use Codex CLI for an isolated custom-provider connection"); }
+    if (info.value("support", "") == "manual") { throw std::runtime_error("This agent requires manual configuration"); }
     const auto models = selected_models(input, context);
     const auto id = models[0].at("id").get<std::string>();
     const auto project = input.value("project_dir", "");
@@ -957,13 +1110,59 @@ json connections_dispatch(const std::string & action, const json & input, const 
     const auto root = storage_root(context);
     if (action == "list") {
         json infos = json::array(), saved = json::array(), warnings = json::array();
-        for (const auto & entry : connectors) { infos.push_back(inspect_connector(entry.id).info); }
+        for (const auto & entry : connectors) {
+            auto info = inspect_connector(entry.id).info;
+            const auto file = root / ".detection" / (std::string(entry.id) + ".json");
+            std::error_code error;
+            if (fs::is_regular_file(file, error)) {
+                const auto selected = path_native([&]() {
+                    try { return read_json(file).value("path", ""); }
+                    catch (const std::exception &) { return std::string{}; }
+                }());
+                info["selected_path"] = path_text(selected);
+                if (!info["installed"].get<bool>()) {
+                    info["manual_detection_only"] = true;
+                    const bool found = selected.is_absolute() && fs::is_regular_file(selected, error);
+                    info["installed"] = found;
+                    info["detection"] = found ? "installed" : error && error != std::errc::no_such_file_or_directory ? "incomplete" : "missing";
+                    if (found) info["installations"].push_back({{"source", "manual"}, {"path", path_text(selected)}, {"version", ""}});
+                }
+            }
+            infos.push_back(std::move(info));
+        }
         for (const auto & record : saved_records(root, &warnings)) {
             auto row = public_record(record);
             row["outdated"] = keeps_address(record.value("connector", "")) && record.value("api_base_url", "") != context.api_base_url;
             saved.push_back(row);
         }
         return {{"connectors", infos}, {"connections", saved}, {"warnings", warnings}, {"api_base_url", context.api_base_url}};
+    }
+    if (action == "detect-path") {
+        const auto id = input.value("connector", "");
+        find_connector(id);
+        const auto value = input.value("path", "");
+        check_text(value, "program path");
+        const auto file = root / ".detection" / (id + ".json");
+        no_links(file);
+        if (value.empty()) {
+            fs::remove(file);
+        } else {
+            const auto selected = path_native(value);
+            if (!selected.is_absolute() || !fs::is_regular_file(selected)) {
+                throw connection_error("program-path-missing", "Select an existing program file");
+            }
+#if defined(_WIN32)
+            const auto ext = lower(selected.extension().wstring());
+            if (ext != L".exe" && ext != L".cmd" && ext != L".bat") {
+                throw connection_error("program-path-missing", "Select an executable program file");
+            }
+#else
+            if (access(selected.c_str(), X_OK) != 0) throw connection_error("program-path-missing", "Select an executable program file");
+#endif
+            fs::create_directories(file.parent_path());
+            atomic_write(file, json{{"path", value}}.dump(), false);
+        }
+        return {{"ok", true}};
     }
     if (action == "refresh") {
         // Saves again each connection with an old address of Spark Edge. A program that is open now, or a model that is gone, keeps it.
