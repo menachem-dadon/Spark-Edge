@@ -83,6 +83,7 @@ export interface ModelMetadata {
 	repo_owner?: string;
 	// The owner of the original model, from the model card, when the file was downloaded in the app.
 	maker?: string;
+	source_relation?: 'quantized' | 'finetune' | 'adapter' | 'merge';
 	vocab_type?: string | null;
 	vocab_size?: number | null;
 }
@@ -97,6 +98,7 @@ export interface LibraryModel {
 	name_custom?: boolean;
 	// A download saved the image of the maker next to the file (GET /api/model-maker-image).
 	maker_image?: boolean;
+	user_image?: string;
 	path: string;
 	files?: string[];
 	size_bytes: number;

@@ -33,9 +33,10 @@
 		settings: ChatSettings;
 		can: Capability;
 		contextSize: number;
+		onFilesChanged?: (files: readonly Attachment[]) => void;
 	}
 
-	let { settings, can, contextSize }: Props = $props();
+	let { settings, can, contextSize, onFilesChanged }: Props = $props();
 	const chat = useChat();
 	const tools = useTools();
 	const i18n = useI18n();
@@ -44,6 +45,7 @@
 	const MENU_ITEMS = 5;
 	let text = $state('');
 	let files = $state<Attachment[]>([]);
+	$effect(() => onFilesChanged?.(files));
 	let preparing = $state(0);
 	let field = $state<HTMLTextAreaElement | null>(null);
 	let picker = $state<HTMLInputElement | null>(null);

@@ -35,6 +35,7 @@ static const char * mime_from_ext(const std::string & name) {
     if (e == "json")  return "application/json";
     if (e == "svg")   return "image/svg+xml";
     if (e == "png")   return "image/png";
+    if (e == "jpg" || e == "jpeg") return "image/jpeg";
     if (e == "ico")   return "image/x-icon";
     if (e == "woff2") return "font/woff2";
     if (e == "woff")  return "font/woff";

@@ -11,10 +11,10 @@ import { createModels } from './models-server.mjs';
 import { createSettings, freshApplication } from './settings-server.mjs';
 import { createTools } from './tools-server.mjs';
 
-const root = resolve(fileURLToPath(new URL('../../dist', import.meta.url)));
+const root = resolve(process.env.SPARK_UI_TEST_DIST ?? fileURLToPath(new URL('../../dist', import.meta.url)));
 const prototype = fileURLToPath(new URL('../../../../docs/ui-prototype/index.html', import.meta.url));
 const port = Number(process.env.SPARK_UI_TEST_PORT ?? 4179);
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.mjs': 'text/javascript', '.png': 'image/png' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.mjs': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const GB = 1024 ** 3;
 const SANDBOX_POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; frame-ancestors 'self'";
 // The policies of the HTML preview, as in the manager (http-facade.cpp): no network, or https files after the user allows it.
@@ -285,6 +285,11 @@ createServer(async (req, res) => {
 	if (mark) {
 		const data = await readFile(join(dirname(prototype), '../../assets/branding/svg', mark[1])).catch(() => null);
 		return data ? send(res, 200, data, types['.svg']) : send(res, 404, 'Not found', 'text/plain');
+	}
+	const vendor = /^\/tools\/spark-ui\/src\/lib\/assets\/(agents|vendors)\/([a-z0-9-]+\.(?:svg|png|jpg))$/.exec(url.pathname);
+	if (vendor) {
+		const data = await readFile(join(dirname(prototype), '../../tools/spark-ui/src/lib/assets', vendor[1], vendor[2])).catch(() => null);
+		return data ? send(res, 200, data, types[extname(vendor[2])] ?? 'application/octet-stream') : send(res, 404, 'Not found', 'text/plain');
 	}
 	// The addresses of the UI before wave UI-9 (/next/...) go to the same place under /.
 	if (url.pathname === '/next' || url.pathname.startsWith('/next/')) {

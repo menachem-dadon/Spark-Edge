@@ -46,6 +46,9 @@ export function fixedParts(repo: string, ui: string): LicensePart[] {
 		{ name: 'Aider mark', license: 'Apache-2.0', url: 'https://github.com/Aider-AI/aider', text: read(join(ui, 'licenses', 'aider-LICENSE.txt')) },
 		{ name: 'Continue mark', license: 'Apache-2.0', url: 'https://github.com/continuedev/continue', text: read(join(ui, 'licenses', 'continue-LICENSE.txt')) },
 		{ name: 'SmartiAI mark', license: 'PolyForm-Noncommercial-1.0.0', url: 'https://github.com/menachem-dadon/SmartiAI-Agent-for-Windows', text: read(join(ui, 'licenses', 'smartiai-LICENSE.txt')) },
+		{ name: 'DictaLM and MiniCPM marks', license: 'Apache-2.0', url: 'https://www.apache.org/licenses/LICENSE-2.0', text: read(join(ui, 'licenses', 'vendor-marks.md')) },
+		{ name: 'EleutherAI mark', license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/', text: read(join(ui, 'licenses', 'vendor-marks.md')) },
+		{ name: 'NAVER logotype', license: 'Public domain text logo', url: 'https://commons.wikimedia.org/wiki/File:Naver_Logotype.svg', text: read(join(ui, 'licenses', 'vendor-marks.md')) },
 		// The font files are copied into the UI (base.css), so the bundle does not see the package.
 		{ name: 'Heebo', license: 'OFL-1.1', url: 'https://github.com/OdedEzer/heebo', text: read(join(ui, 'licenses', 'heebo-OFL.txt')) },
 		{ name: 'nerdamer-prime', license: 'MIT', url: 'https://github.com/together-science/nerdamer-prime', text: licenseIn(join(vendors, 'nerdamer-prime')) },

@@ -149,6 +149,8 @@ export const api = {
 		request<ConnectionTest>('/api/connections/test', { method: 'POST', body: JSON.stringify({ connector, model_id: model }), signal }),
 
 	// The model library. Adding a file or folder does not copy it; removing keeps the file on the drive.
+	setModelImage: (model: string, v: string, image: Blob | null) => request<LibraryState>('/api/model-image?' + query({ model, v }),
+		image ? { method: 'PUT', body: image, headers: { 'Content-Type': 'image/png' } } : { method: 'DELETE' }),
 	getLibrary: (rescan = false) => request<LibraryState>(rescan ? '/api/library?rescan=1' : '/api/library'),
 	addToLibrary: (path: string) => post<LibraryState>('/api/library', { path }),
 	updateLibrary: (patch: LibraryPatch) => request<LibraryState>('/api/library', { method: 'PATCH', body: JSON.stringify(patch) }),

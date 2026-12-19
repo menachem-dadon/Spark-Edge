@@ -4,6 +4,7 @@
 #include "httplib.h"
 #include "access-keys.h"
 #include "model-library.h"
+#include "model-artwork.h"
 #include "http-facade.h"
 #include "api-errors.h"
 #include "desktop-window.h"
@@ -254,6 +255,7 @@ struct app_state {
     json forgotten_models = json::array();
     // The last removal of deleted models, for a short notice in the window. Not saved.
     json removed_notice = json::object();
+    json model_images = json::object();
     uint64_t revision = 1;
     uint64_t catalog_revision = 1;
     bool catalog_reload_pending = false;
@@ -1763,6 +1765,16 @@ void merge_library_locked(app_state & state, const json & discovered, bool expli
     }
 }
 
+std::string model_image_token(const app_state & state, const std::string & id) {
+    const auto entry = state.model_images.find(id);
+    return entry != state.model_images.end() && entry->is_string() ? entry->get<std::string>() : std::string{};
+}
+
+std::filesystem::path user_model_image(const app_state & state, const std::string & key) {
+    if (key.size() != 32 || key.find_first_not_of("0123456789abcdef") != std::string::npos) return {};
+    return state.data_directory / "model-images" / (key + ".png");
+}
+
 json library_response_locked(app_state & state) {
     auto models = state.library;
     for (auto & model : models) {
@@ -1771,6 +1783,10 @@ json library_response_locked(app_state & state) {
         model["missing"] = !present;
         // the whole folder or drive is not there: the model waits for it
         model["folder_missing"] = !present && !model_folder_present(model);
+        const auto token = model_image_token(state, model.value("id", ""));
+        const auto image = user_model_image(state, token);
+        std::error_code artwork_error;
+        if (!image.empty() && std::filesystem::is_regular_file(image, artwork_error)) model["user_image"] = token;
         model["draft_only"] = sparkmoe::is_draft_model(model);
         // When a request last used the model in this session, in Unix milliseconds; 0 = not yet.
         const auto used = state.model_last_used.find(model["id"].get<std::string>());
@@ -4385,6 +4401,16 @@ int run_manager() {
     unsetenv("SPARKMOE_DATA_DIR");
 #endif
     state.config_path = state.data_directory / "config.json";
+    {
+        const auto file = state.data_directory / "model-images" / "index.json";
+        std::error_code error;
+        const auto size = std::filesystem::file_size(file, error);
+        if (!error && size <= 4 * 1024 * 1024) {
+            std::ifstream input(file, std::ios::binary);
+            auto images = json::parse(input, nullptr, false);
+            if (images.is_object()) state.model_images = std::move(images);
+        }
+    }
     state.preset_path = state.data_directory / "model-profiles.ini";
     state.logs_directory = state.data_directory / "logs";
     std::filesystem::create_directories(state.logs_directory);
@@ -5822,6 +5848,73 @@ int run_manager() {
             json_response(response, model_profile_response(state, model));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
+    server.Get("/api/model-image", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        std::string bytes;
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            const auto id = request.get_param_value("model");
+            const auto token = request.get_param_value("v");
+            const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == id; });
+            if (model != state.library.end() && model_image_token(state, id) == token) {
+                const auto file = user_model_image(state, token);
+                std::error_code error;
+                const auto size = std::filesystem::file_size(file, error);
+                if (!error && size <= sparkmoe::model_artwork_limit) {
+                    std::ifstream input(file, std::ios::binary);
+                    bytes.assign(std::istreambuf_iterator<char>(input), {});
+                }
+            }
+        }
+        if (bytes.empty()) { json_response(response, {{"error", "Model image not found"}}, 404); return; }
+        response.set_header("Cache-Control", "private, max-age=86400");
+        response.set_header("X-Content-Type-Options", "nosniff");
+        response.set_content(std::move(bytes), "image/png");
+    });
+    const auto change_model_image = [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const bool removing = request.method == "DELETE";
+            if (!removing && request.body.size() > sparkmoe::model_artwork_limit) {
+                json_response(response, {{"error", "Model image is too large"}}, 413);
+                return;
+            }
+            const auto bytes = removing ? std::string{} : sparkmoe::clean_model_artwork(request.body);
+            std::lock_guard<std::mutex> lock(state.mutex);
+            const auto id = request.get_param_value("model");
+            const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == id; });
+            if (model == state.library.end()) { json_response(response, {{"error", "Model not found"}}, 404); return; }
+            const auto previous = model_image_token(state, id);
+            const auto old_image = user_model_image(state, previous);
+            std::error_code cleanup;
+            if (request.get_param_value("v") != previous && std::filesystem::is_regular_file(old_image, cleanup)) {
+                json_response(response, {{"error", "Model image changed in another window"}}, 409);
+                return;
+            }
+            const auto token = removing ? std::string{} : random_hex(16);
+            const auto image = user_model_image(state, token);
+            auto index = state.model_images;
+            if (removing) {
+                if (!index.erase(id)) { json_response(response, library_response_locked(state)); return; }
+            } else {
+                std::filesystem::create_directories(image.parent_path());
+                sparkmoe::atomic_write(image, bytes, false);
+                index[id] = token;
+            }
+            try {
+                sparkmoe::atomic_write(state.data_directory / "model-images" / "index.json", index.dump(), false);
+            } catch (...) {
+                if (!image.empty()) std::filesystem::remove(image, cleanup);
+                throw;
+            }
+            state.model_images = std::move(index);
+            ++state.revision;
+            if (!old_image.empty()) std::filesystem::remove(old_image, cleanup);
+            json_response(response, library_response_locked(state));
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    };
+    server.Put("/api/model-image", change_model_image);
+    server.Delete("/api/model-image", change_model_image);
     // The image of the maker of a model, that a download from Hugging Face saved next to it. The window shows it for a
     // maker it has no logo for.
     server.Get("/api/model-maker-image", [&](const httplib::Request & request, httplib::Response & response) {

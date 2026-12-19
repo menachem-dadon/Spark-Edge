@@ -64,12 +64,13 @@ int main() {
 
     // The library reads the maker from the note of the folder, and the image of the maker next to the model.
     const auto model = folder / "Model-Q4_K_M.gguf";
-    CHECK(sparkmoe::maker_of_path(model).empty());
+    CHECK(sparkmoe::source_of_path(model).empty());
     CHECK(sparkmoe::maker_image_of(model).empty());
-    { std::ofstream note(folder / ".spark-edge-source.json", std::ios::binary); note << R"({"repo":"a/b","maker":"SomeLab"})"; }
-    CHECK(sparkmoe::maker_of_path(model) == "SomeLab");
+    { std::ofstream note(folder / ".spark-edge-source.json", std::ios::binary); note << R"({"repo":"a/b","maker":"SomeLab","relation":"quantized"})"; }
+    CHECK(sparkmoe::source_of_path(model).at("maker") == "SomeLab");
+    CHECK(sparkmoe::source_of_path(model).at("relation") == "quantized");
     { std::ofstream note(folder / ".spark-edge-source.json", std::ios::binary | std::ios::trunc); note << R"({"repo":"a/b","maker":"../x"})"; }
-    CHECK(sparkmoe::maker_of_path(model).empty());
+    CHECK(sparkmoe::source_of_path(model).empty());
     { std::ofstream image(folder / ".spark-edge-maker.webp", std::ios::binary); image << "RIFF0000WEBPVP8 "; }
     CHECK(sparkmoe::maker_image_of(model) == folder / ".spark-edge-maker.webp");
     { std::ofstream image(folder / ".spark-edge-maker.webp", std::ios::binary | std::ios::trunc); image << std::string(sparkmoe::maker_image_limit + 1, 'x'); }

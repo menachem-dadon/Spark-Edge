@@ -82,7 +82,7 @@ export const enAgents = {
 	'agents.savedEmptyText': 'After you connect an agent, the connection is kept here, and one click starts it.',
 	'agents.savedInfo': 'Spark Edge keeps the settings of each connection. Removing one brings back the earlier settings of the agent from a backup, and the project files stay.',
 
-	'agents.opened': '{agent} opened in a new window, connected to {model}.',
+	'agents.opened': '{agent} opened in a new window with {model}.',
 	'agents.openedLoading': '{agent} opened in a new window. {model} is loading now.',
 	'agents.exported': 'The settings file for {agent} is in the downloads folder.',
 	'agents.saved': 'The connection of {agent} is saved.',

@@ -382,8 +382,8 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .row-link:focus-visible { outline: none; }
 .row-link:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 2px; }
 .mrow .caps, .mrow .mrow-actions { position: relative; z-index: 1; }
-.hex-tile { width: 40px; height: 44px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); display: grid; place-items: center; font-weight: 700; font-size: 15px; background: var(--surface-2); color: var(--text-2); }
-.hex-tile.live { background: linear-gradient(160deg, var(--spark-a), var(--spark-b)); color: #fff; }
+.hex-tile { width: 40px; height: 44px; display: grid; place-items: center; color: var(--text); }
+.hex-tile img { width: 78%; height: 78%; object-fit: contain; }
 .hex-tile.lg { width: 58px; height: 66px; font-size: 22px; }
 .mname { font-weight: 600; font-size: 14.5px; display: flex; align-items: center; gap: 8px; }
 .mtags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; font-size: 12px; color: var(--text-2); }
@@ -1138,10 +1138,10 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="menu-anchor">
               <button class="model-chip" id="modelChip" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelMenu" title="המודל של השיחה"><span class="live-dot" id="chipDot"></span><bdi id="chipName">Qwen4-35B-A3B</bdi><svg class="i"><use href="#i-down"/></svg></button>
               <div class="menu" id="modelMenu" role="dialog" aria-label="בחירת מודל לשיחה" hidden>
-                <button class="menu-item" aria-pressed="true" data-model="Qwen4-35B-A3B" data-loaded="1"><span class="hex-tile live">Q</span><span><span class="nm"><bdi>Qwen4-35B-A3B</bdi></span><br><span class="fit-label fit-ssd">דרך SSD · כ-3 טוקנים/שנ׳</span></span><span class="pill pill-live">טעון</span></button>
-                <button class="menu-item" aria-pressed="false" data-model="Qwen3.6-35B-A3B"><span class="hex-tile">Q</span><span><span class="nm"><bdi>Qwen3.6-35B-A3B</bdi></span><br><span class="fit-label fit-ssd">דרך SSD · כ-2.5 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
-                <button class="menu-item" aria-pressed="false" data-model="Gemma 4 12B"><span class="hex-tile">G</span><span><span class="nm"><bdi>Gemma 4 12B</bdi></span><br><span class="fit-label fit-tight">צפוף · כ-6 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
-                <button class="menu-item" aria-pressed="false" data-model="Phi-5-mini"><span class="hex-tile">P</span><span><span class="nm"><bdi>Phi-5-mini</bdi></span><br><span class="fit-label fit-ok">נכנס בנוחות · כ-14 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
+                <button class="menu-item" aria-pressed="true" data-model="Qwen4-35B-A3B" data-loaded="1"><span class="hex-tile live"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="nm"><bdi>Qwen4-35B-A3B</bdi></span><br><span class="fit-label fit-ssd">דרך SSD · כ-3 טוקנים/שנ׳</span></span><span class="pill pill-live">טעון</span></button>
+                <button class="menu-item" aria-pressed="false" data-model="Qwen3.6-35B-A3B"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="nm"><bdi>Qwen3.6-35B-A3B</bdi></span><br><span class="fit-label fit-ssd">דרך SSD · כ-2.5 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
+                <button class="menu-item" aria-pressed="false" data-model="Gemma 4 12B"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span><span><span class="nm"><bdi>Gemma 4 12B</bdi></span><br><span class="fit-label fit-tight">צפוף · כ-6 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
+                <button class="menu-item" aria-pressed="false" data-model="Phi-5-mini"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/microsoft-color.svg" alt=""></span><span><span class="nm"><bdi>Phi-5-mini</bdi></span><br><span class="fit-label fit-ok">נכנס בנוחות · כ-14 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
                 <button class="menu-act" id="cmpFromMenu"><svg class="i"><use href="#i-columns"/></svg>השוואה בין שני מודלים על אותה שאלה</button>
                 <div class="menu-sep"></div>
                 <div class="menu-foot"><button class="link-btn" data-go="models">ניהול מודלים<svg class="i flip-rtl"><use href="#i-next"/></svg></button><button class="link-btn" data-go="model">הגדרות המודל הזה</button></div>
@@ -1208,8 +1208,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="suggests">
                 <button class="suggest" data-suggest="הסבר לי בשפה פשוטה מה זה מודל MoE ולמה הוא מהיר"><svg class="i"><use href="#i-sparkle"/></svg>הסבר בשפה פשוטה מה זה MoE</button>
                 <button class="suggest" data-suggest="כתוב פונקציה ב-Python שממיינת קבצים בתיקייה לפי תאריך"><svg class="i"><use href="#i-code"/></svg>פונקציה ב-Python</button>
-                <button class="suggest" data-suggest="סכם את המסמך שאצרף בחמש נקודות קצרות"><svg class="i"><use href="#i-file"/></svg>סיכום מסמך</button>
-                <button class="suggest" data-suggest="תרגם לאנגלית את הפסקה הבאה:"><svg class="i"><use href="#i-lang"/></svg>תרגום לאנגלית</button>
+                <button class="suggest" data-suggest="בנה סדר יום של 30 דקות לפגישה בת ארבעה משתתפים שצריכים לבחור תאריך לאירוע."><svg class="i"><use href="#i-file"/></svg>ישיבה ממוקדת</button>
+                <button class="suggest" data-suggest="הסבר בעברית את ההבדל בין affect ל־effect עם שלוש דוגמאות באנגלית."><svg class="i"><use href="#i-lang"/></svg>דמיון מילים</button>
               </div>
             </div>
           </div>
@@ -1356,7 +1356,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 
           <div class="model-list">
             <div class="mrow">
-              <span class="hex-tile live">Q</span>
+              <span class="hex-tile live"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
               <div><div class="mname"><button class="row-link" data-go="model"><bdi>Qwen4-35B-A3B</bdi></button></div><div class="mtags"><span class="tag">MoE · 35B, 3B פעילים</span><span class="tag ltr">UD-IQ4_NL</span><span class="tag ltr">17.6GB</span></div></div>
               <div class="caps"><span class="cap" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="cap" title="MTP" data-min="advanced"><svg class="i"><use href="#i-bolt"/></svg></span></div>
               <div class="fit"><div class="tier"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></div><span class="fit-label fit-ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD · כ-3 טוקנים/שנ׳</span></div>
@@ -1364,7 +1364,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="mrow-actions"><button class="icon-btn sm star-btn on" aria-label="מועדף" aria-pressed="true"><svg class="i"><use href="#i-star"/></svg></button><button class="btn btn-sm" data-go="chat"><svg class="i"><use href="#i-chat"/></svg>שיחה</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
             <div class="mrow">
-              <span class="hex-tile">Q</span>
+              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
               <div><div class="mname"><button class="row-link" data-go="model"><bdi>Qwen3.6-35B-A3B</bdi></button></div><div class="mtags"><span class="tag">MoE · 35B, 3B פעילים</span><span class="tag ltr">Q4_K_M</span><span class="tag ltr">21.2GB</span></div></div>
               <div class="caps"><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="cap" title="MTP" data-min="advanced"><svg class="i"><use href="#i-bolt"/></svg></span></div>
               <div class="fit"><div class="tier"><span class="ram" style="flex:9.6"></span><span class="ssd" style="flex:11.6"></span></div><span class="fit-label fit-ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD · כ-2.5 טוקנים/שנ׳</span></div>
@@ -1372,7 +1372,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="mrow-actions"><button class="icon-btn sm star-btn on" aria-label="מועדף" aria-pressed="true"><svg class="i"><use href="#i-star"/></svg></button><button class="btn btn-sm"><svg class="i"><use href="#i-power"/></svg>טעינה</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
             <div class="mrow">
-              <span class="hex-tile">G</span>
+              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span>
               <div><div class="mname"><button class="row-link" data-go="model"><bdi>Gemma 4 12B</bdi></button></div><div class="mtags"><span class="tag">צפוף · 12B</span><span class="tag ltr">Q5_K_M</span><span class="tag ltr">8.9GB</span></div></div>
               <div class="caps"><span class="cap" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></div>
               <div class="fit"><div class="tier"><span class="ram" style="flex:10.6"></span><span style="flex:1.4"></span></div><span class="fit-label fit-tight"><svg class="i"><use href="#i-alert"/></svg>צפוף · כ-6 טוקנים/שנ׳</span></div>
@@ -1380,7 +1380,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="mrow-actions"><button class="icon-btn sm star-btn" aria-label="מועדף" aria-pressed="false"><svg class="i"><use href="#i-star"/></svg></button><button class="btn btn-sm"><svg class="i"><use href="#i-power"/></svg>טעינה</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
             <div class="mrow">
-              <span class="hex-tile">Q</span>
+              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
               <div><div class="mname"><button class="row-link" data-go="model"><bdi>Qwen3.5-2B</bdi></button><span class="pill pill-helper" data-min="advanced">מודל עזר</span></div><div class="mtags"><span class="tag">צפוף · 2B</span><span class="tag ltr">Q4_K_M</span><span class="tag ltr">1.3GB</span></div></div>
               <div class="caps"><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span></div>
               <div class="fit"><div class="tier"><span class="ram" style="flex:1.6"></span><span style="flex:10"></span></div><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות · כ-28 טוקנים/שנ׳</span></div>
@@ -1388,7 +1388,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="mrow-actions"><button class="icon-btn sm star-btn" aria-label="מועדף" aria-pressed="false"><svg class="i"><use href="#i-star"/></svg></button><button class="btn btn-sm" data-go="chat"><svg class="i"><use href="#i-chat"/></svg>שיחה</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
             <div class="mrow">
-              <span class="hex-tile">P</span>
+              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/microsoft-color.svg" alt=""></span>
               <div><div class="mname"><button class="row-link" data-go="model"><bdi>Phi-5-mini</bdi></button></div><div class="mtags"><span class="tag">צפוף · 4B</span><span class="tag ltr">Q8_0</span><span class="tag ltr">4.1GB</span></div></div>
               <div class="caps"><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></div>
               <div class="fit"><div class="tier"><span class="ram" style="flex:4.6"></span><span style="flex:7"></span></div><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות · כ-14 טוקנים/שנ׳</span></div>
@@ -1396,7 +1396,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="mrow-actions"><button class="icon-btn sm star-btn" aria-label="מועדף" aria-pressed="false"><svg class="i"><use href="#i-star"/></svg></button><button class="btn btn-sm"><svg class="i"><use href="#i-power"/></svg>טעינה</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
             <div class="mrow">
-              <span class="hex-tile">G</span>
+              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span>
               <div><div class="mname"><bdi>GLM-5-Air 106B-A12B</bdi></div><div class="mtags"><span class="tag">MoE · 106B, 12B פעילים</span><span class="tag ltr">IQ3_XXS</span><span class="tag ltr">44.8GB</span></div></div>
               <div class="caps"><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span></div>
               <div class="fit"><span class="muted" style="font-size:12.5px">הקובץ לא נמצא בכונן</span></div>
@@ -1414,7 +1414,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           <div class="fld" style="margin:0 0 14px;max-width:720px"><label class="lbl" for="dlUrl">או הורדה מקישור ישיר</label><div class="input-row"><input class="field mono" id="dlUrl" placeholder="https://huggingface.co/.../model.gguf"><button class="btn" data-toast="ההורדה התחילה. אפשר לעקוב בלשונית &quot;הורדות&quot;."><svg class="i"><use href="#i-download"/></svg>הורדה</button></div><div class="hint">קישור לקובץ GGUF. מודל שמחולק לכמה קבצים יורד כולו.</div></div>
           <div class="model-list">
             <div class="result">
-              <span class="hex-tile">Q</span>
+              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
               <div><div class="mname"><bdi>unsloth/Qwen4-35B-A3B-GGUF</bdi></div><div class="mtags"><span class="tag">MoE · 35B</span><span class="tag">ראייה</span><span class="tag">כלים</span><span class="tag ltr">412K downloads</span></div>
                 <div class="files">
                   <button class="file-opt" aria-pressed="false"><bdi>Q3_K_M · 15.1GB</bdi><span class="fit-label fit-ssd">דרך SSD</span></button>
@@ -1424,7 +1424,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <button class="btn btn-primary"><svg class="i"><use href="#i-download"/></svg>הורדה</button>
             </div>
             <div class="result">
-              <span class="hex-tile">Q</span>
+              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
               <div><div class="mname"><bdi>Qwen/Qwen4-4B-Instruct-GGUF</bdi></div><div class="mtags"><span class="tag">צפוף · 4B</span><span class="tag">כלים</span><span class="tag ltr">96K downloads</span></div>
                 <div class="files">
                   <button class="file-opt" aria-pressed="true"><bdi>Q4_K_M · 2.6GB</bdi><span class="fit-label fit-ok">נכנס בנוחות</span><span class="muted">מומלץ</span></button>
@@ -1438,14 +1438,14 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
         <div role="tabpanel" data-tabpanel="downloads" hidden>
           <div class="model-list" style="margin-top:16px">
             <div class="dl-row">
-              <span class="hex-tile">G</span>
+              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span>
               <div><div class="mname"><bdi>Gemma 4 27B</bdi><span class="tag ltr" style="font-weight:400;font-size:12px">Q4_K_M</span></div>
                 <div class="progress"><i style="width:62%"></i></div>
                 <div class="prog-meta"><span><bdi>9.8GB</bdi> מתוך <bdi>15.7GB</bdi> · <bdi>48MB/s</bdi></span><span>נותרו כ-2 דקות</span></div></div>
               <div class="mrow-actions"><button class="btn btn-sm" id="dlPause"><svg class="i"><use href="#i-pause"/></svg>השהיה</button><button class="icon-btn sm" aria-label="ביטול"><svg class="i"><use href="#i-x"/></svg></button></div>
             </div>
             <div class="dl-row">
-              <span class="hex-tile">Q</span>
+              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
               <div><div class="mname"><bdi>Qwen3.5-2B</bdi></div><div class="prog-meta" style="margin-top:6px"><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>הושלם, נבדק ונוסף לספרייה</span><span>היום 08:12</span></div></div>
               <div class="mrow-actions"><button class="btn btn-sm" data-go="chat"><svg class="i"><use href="#i-chat"/></svg>שיחה</button></div>
             </div>
@@ -1459,7 +1459,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
       <div class="page-top"><div class="page-inner">
         <div class="mhead">
           <button class="back-link" data-go="models" data-back aria-label="חזרה למודלים" title="חזרה למודלים"><svg class="i flip-rtl"><use href="#i-back"/></svg></button>
-          <span class="hex-tile lg live">Q</span>
+          <span class="hex-tile lg live"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
           <div class="grow">
             <h1 class="page-title" style="display:flex;align-items:center;gap:10px"><bdi>Qwen4-35B-A3B</bdi><button class="icon-btn star-btn on" aria-label="מועדף" aria-pressed="true"><svg class="i"><use href="#i-star"/></svg></button></h1>
             <div class="mtags"><span class="tag">MoE · 35B, 3B פעילים</span><span class="tag ltr">UD-IQ4_NL</span><span class="tag ltr">17.6GB</span><span class="tag">ראייה</span><span class="tag">כלים</span><span class="tag">חשיבה</span></div>
@@ -1893,12 +1893,12 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="acard">
               <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/claudecode-color.svg" alt=""></span><div class="grow"><div class="acard-name">Claude Code</div><div class="acard-meta">מותקן · גרסה <bdi>2.1.3</bdi></div></div><span class="pill pill-warn">ניסיוני</span></div>
               <p class="desc">סוכן תכנות בשורת הפקודה. מתחבר דרך ה-API התואם Anthropic. Anthropic לא תומכת רשמית במודלים אחרים, ולכן החיבור ניסיוני.</p>
-              <div class="acard-foot"><button class="btn btn-sm btn-primary" data-agent="Claude Code"><svg class="i"><use href="#i-link"/></svg>חיבור</button><span class="pill pill-info">נשמר עבור <bdi>Qwen4-35B-A3B</bdi></span></div>
+              <div class="acard-foot"><button class="btn btn-sm btn-primary" data-agent="Claude Code"><svg class="i"><use href="#i-link"/></svg>חיבור</button><button class="btn btn-sm btn-ghost">פרטי התקנה</button><span class="pill pill-info">נשמר עבור <bdi>Qwen4-35B-A3B</bdi></span></div>
             </div>
             <div class="acard">
               <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/codex-color.svg" alt=""></span><div class="grow"><div class="acard-name">Codex CLI</div><div class="acard-meta">מותקן · גרסה <bdi>0.98.0</bdi></div></div><span class="pill pill-live">נתמך</span></div>
               <p class="desc">סוכן תכנות בשורת הפקודה. מתחבר דרך ה-API התואם OpenAI (Responses), כולל קריאות כלים.</p>
-              <div class="acard-foot"><button class="btn btn-sm btn-primary" data-agent="Codex CLI"><svg class="i"><use href="#i-link"/></svg>חיבור</button><span class="pill pill-info">נשמר עבור <bdi>Qwen3.6-35B-A3B</bdi></span></div>
+              <div class="acard-foot"><button class="btn btn-sm btn-primary" data-agent="Codex CLI"><svg class="i"><use href="#i-link"/></svg>חיבור</button><button class="btn btn-sm btn-ghost">פרטי התקנה</button><span class="pill pill-info">נשמר עבור <bdi>Qwen3.6-35B-A3B</bdi></span></div>
             </div>
             <div class="acard">
               <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/smartiai.png" alt=""></span><div class="grow"><div class="acard-name">SmartiAI</div><div class="acard-meta">מותקן · גרסה <bdi>1.4.0</bdi></div></div><span class="pill pill-live">נתמך</span></div>
@@ -1915,18 +1915,18 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           <div class="section-title">זמינים להתקנה</div>
           <div class="cards">
             <div class="acard">
-              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/opencode.svg" alt=""></span><div class="grow"><div class="acard-name">OpenCode</div><div class="acard-meta">לא מותקן</div></div><span class="pill pill-live">נתמך</span></div>
+              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/opencode.svg" alt=""></span><div class="grow"><div class="acard-name">OpenCode</div><div class="acard-meta">לא זוהה</div></div><span class="pill pill-live">נתמך</span></div>
               <p class="desc">סוכן תכנות פתוח לשורת הפקודה. אחרי ההתקנה Spark Edge יזהה אותו ויציע חיבור.</p>
-              <div class="acard-foot"><button class="btn btn-sm"><svg class="i"><use href="#i-external"/></svg>הוראות התקנה</button><button class="btn btn-sm btn-ghost" data-agent="OpenCode">ייצוא הגדרות</button></div>
+              <div class="acard-foot"><a class="btn btn-sm" href="https://opencode.ai/docs" target="_blank" rel="noreferrer"><svg class="i"><use href="#i-external"/></svg>הוראות התקנה</a><button class="btn btn-sm btn-ghost" data-agent="OpenCode">ייצוא הגדרות</button></div>
             </div>
             <div class="acard">
-              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/openclaw-color.svg" alt=""></span><div class="grow"><div class="acard-name">OpenClaw</div><div class="acard-meta">לא מותקן</div></div><span class="pill pill-warn">ניסיוני</span></div>
+              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/openclaw-color.svg" alt=""></span><div class="grow"><div class="acard-name">OpenClaw</div><div class="acard-meta">לא זוהה</div></div><span class="pill pill-warn">ניסיוני</span></div>
               <p class="desc">סוכן אישי פתוח שרץ במחשב ומבצע משימות. החיבור דרך ה-API התואם OpenAI.</p>
-              <div class="acard-foot"><button class="btn btn-sm"><svg class="i"><use href="#i-external"/></svg>הוראות התקנה</button></div>
+              <div class="acard-foot"><a class="btn btn-sm" href="https://docs.openclaw.ai/install" target="_blank" rel="noreferrer"><svg class="i"><use href="#i-external"/></svg>הוראות התקנה</a></div>
             </div>
             <div class="acard">
-              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/codex-color.svg" alt=""></span><div class="grow"><div class="acard-name">Codex Desktop</div><div class="acard-meta">אפליקציה</div></div><span class="pill pill-off">הגדרה ידנית</span></div>
-              <p class="desc">אין חיבור אוטומטי. מעתיקים את הכתובת ואת שם המודל, ומזינים אותם בהגדרות האפליקציה.</p>
+              <div class="acard-head"><span class="app-tile"><img src="../../tools/spark-ui/src/lib/assets/agents/codex-color.svg" alt=""></span><div class="grow"><div class="acard-name">Codex Desktop</div><div class="acard-meta">לא זוהה</div></div><span class="pill pill-off">הגדרה ידנית</span></div>
+              <p class="desc">התקנות שולחן העבודה ושורת הפקודה מוצגות בנפרד. להגדרת ספק מקומי מבודד, השתמשו בכרטיס של Codex CLI.</p>
               <div class="acard-foot"><button class="btn btn-sm" data-go="server"><svg class="i"><use href="#i-server"/></svg>לכתובת ולמודל</button></div>
             </div>
             <div class="acard dashed">
@@ -2150,8 +2150,8 @@ reply = client.chat.completions.create(
           <div class="side">
             <div class="card">
               <h3>טעונים עכשיו</h3>
-              <div class="mini-model"><span class="hex-tile live">Q</span><div><div class="mname" style="font-size:13.5px"><bdi>Qwen4-35B-A3B</bdi></div><div class="tier" style="margin-top:6px"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></div></div><button class="icon-btn sm" aria-label="פריקת Qwen4-35B-A3B"><svg class="i"><use href="#i-power"/></svg></button></div>
-              <div class="mini-model"><span class="hex-tile live">Q</span><div><div class="mname" style="font-size:13.5px"><bdi>Qwen3.5-2B</bdi><span class="pill pill-helper">מודל עזר</span></div><div class="tier" style="margin-top:6px"><span class="ram" style="flex:1.6"></span><span style="flex:16"></span></div></div><button class="icon-btn sm" aria-label="פריקת Qwen3.5-2B"><svg class="i"><use href="#i-power"/></svg></button></div>
+              <div class="mini-model"><span class="hex-tile live"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><div><div class="mname" style="font-size:13.5px"><bdi>Qwen4-35B-A3B</bdi></div><div class="tier" style="margin-top:6px"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></div></div><button class="icon-btn sm" aria-label="פריקת Qwen4-35B-A3B"><svg class="i"><use href="#i-power"/></svg></button></div>
+              <div class="mini-model"><span class="hex-tile live"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><div><div class="mname" style="font-size:13.5px"><bdi>Qwen3.5-2B</bdi><span class="pill pill-helper">מודל עזר</span></div><div class="tier" style="margin-top:6px"><span class="ram" style="flex:1.6"></span><span style="flex:16"></span></div></div><button class="icon-btn sm" aria-label="פריקת Qwen3.5-2B"><svg class="i"><use href="#i-power"/></svg></button></div>
               <button class="btn btn-sm btn-block" style="margin-top:10px">פריקת כל המודלים</button>
             </div>
             <div class="card">
@@ -2327,7 +2327,7 @@ reply = client.chat.completions.create(
 <!-- agent connection sheet -->
 <div class="sheet-overlay" id="agentSheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="agentTitle">
-    <div class="sheet-head"><span class="app-tile on" id="agentTile">C</span><h2 id="agentTitle">חיבור Claude Code</h2><button class="icon-btn sm" data-close aria-label="סגירה"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="sheet-head"><span class="app-tile" id="agentTile"><img alt="" src="../../tools/spark-ui/src/lib/assets/agents/claudecode-color.svg"></span><h2 id="agentTitle">חיבור Claude Code</h2><button class="icon-btn sm" data-close aria-label="סגירה"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="sheet-body">
       <ol class="wsteps" id="agentSteps"><li class="now">מודל</li><li>תיקיית פרויקט</li><li>בדיקה והפעלה</li></ol>
       <div data-step="1" class="stack">
@@ -3034,7 +3034,8 @@ api-server/   local API experiments</pre>
   function openAgent(name, opener) {
     agName = name;
     $('#agentTitle').textContent = (exportOnly(name) ? 'ייצוא הגדרות ל-' : 'חיבור ') + name;
-    $('#agentTile').textContent = name[0];
+    const marks = {'Claude Code': 'claudecode-color.svg', 'Codex CLI': 'codex-color.svg', 'SmartiAI': 'smartiai.png', 'Continue': 'continue.png', 'OpenCode': 'opencode.svg'};
+    $('#agentTile img').src = '../../tools/spark-ui/src/lib/assets/agents/' + (marks[name] || 'claudecode-color.svg');
     $('#agExp').hidden = name !== 'Claude Code';
     $('#agExpOk').checked = false;
     $('#agResult').hidden = true; $('#agTesting').hidden = true;

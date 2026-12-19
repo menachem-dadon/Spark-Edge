@@ -32,7 +32,7 @@ std::string model_file_stem(const std::filesystem::path & path);
 // An empty string when the engine accepts draft as a draft model for target, else the reason.
 std::string draft_vocab_mismatch(const std::filesystem::path & target, const std::filesystem::path & draft);
 // The maker of a downloaded model, from the note a download leaves in its folder, or an empty string.
-std::string maker_of_path(const std::filesystem::path & path);
+library_json source_of_path(const std::filesystem::path & path);
 // The image of that maker, saved next to the model by the download, or an empty path.
 std::filesystem::path maker_image_of(const std::filesystem::path & path);
 constexpr size_t maker_image_limit = 512 * 1024;

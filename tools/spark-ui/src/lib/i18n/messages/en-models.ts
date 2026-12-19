@@ -3,6 +3,21 @@ import type { Message } from '../index';
 import type { heModels } from './he-models';
 
 export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
+	'artwork.modelBy': 'Model author',
+	'artwork.baseBy': 'Base model author',
+	'artwork.quantizedBy': 'Quantized by',
+	'artwork.adaptedBy': 'Adapted by',
+	'artwork.repoBy': 'Repository owner',
+	'artwork.upload': 'Upload image',
+	'artwork.replace': 'Replace image',
+	'artwork.reset': 'Restore automatic image',
+	'artwork.preview': 'Image preview',
+	'artwork.save': 'Save image',
+	'artwork.format': 'Choose a PNG, JPEG, or WebP image that can be opened.',
+	'artwork.size': 'Choose an image under 12 MB, 8192 pixels per side and 24 megapixels.',
+	'artwork.conflict': 'The image changed in another window. Select the file again.',
+	'artwork.saveFailed': 'The model image could not be saved.',
+	'artwork.loaded': 'Loaded',
 	'models.sub': { one: '1 model · {size} on the drive', other: '{count} models · {size} on the drive' },
 	'models.subHelper': 'Helper model for titles:',
 	'models.addFromComputer': 'Add from computer',

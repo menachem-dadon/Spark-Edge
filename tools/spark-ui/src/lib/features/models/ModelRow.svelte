@@ -14,7 +14,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
 	import { capabilitiesOf, failureMessage, isLoaded, libraryFit, measuredSpeed, paramsOf, type Fit } from './model-info';
-	import { makerImage, makerName, vendorOf } from './vendors';
+	import { makerImage, userImage, makerName, vendorOf } from './vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import MemoryBar from './MemoryBar.svelte';
 	import { fileNameOf, nameTags } from './model-names';
@@ -79,7 +79,7 @@
 <ContextMenu label={i18n.t('model.moreFor', { model: model.display_name })} focusable={false}>
 {#snippet target({ props })}
 <div {...props} class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id}>
-	<span class={['hex-tile', loaded && 'live']} title={makerName(model, vendor)} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} live={loaded} /></span>
+	<span class={['hex-tile', loaded && 'live']} title={makerName(model, vendor)} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} custom={userImage(model)} /></span>
 	<div class="who">
 		<div class="mname">
 			{#if model.missing}<bdi title={fileTitle}>{name}</bdi>{:else}<a class="row-link" {href} title={fileTitle}><bdi>{name}</bdi></a>{/if}

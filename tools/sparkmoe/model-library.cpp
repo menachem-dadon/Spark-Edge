@@ -227,15 +227,19 @@ std::string owner_of_path(const std::filesystem::path & path) {
     return repository_of(path).first;
 }
 
-std::string maker_of_path(const std::filesystem::path & path) {
+library_json source_of_path(const std::filesystem::path & path) {
     std::error_code error;
     const auto note = path.parent_path() / ".spark-edge-source.json";
     if (!std::filesystem::is_regular_file(note, error)) return {};
     std::ifstream input(note, std::ios::binary);
     const auto source = library_json::parse(input, nullptr, false);
-    const auto maker = source.is_object() ? source.value("maker", std::string()) : std::string();
+    if (!source.is_object()) return {};
+    const auto maker = source.value("maker", library_json(nullptr));
     static const std::regex account(R"([A-Za-z0-9][A-Za-z0-9_.-]{0,95})");
-    return std::regex_match(maker, account) && maker.find("..") == std::string::npos ? maker : std::string();
+    if (!maker.is_string()) return {};
+    const auto name = maker.get<std::string>();
+    if (!std::regex_match(name, account) || name.find("..") != std::string::npos) return {};
+    return source;
 }
 
 std::filesystem::path maker_image_of(const std::filesystem::path & path) {
@@ -559,8 +563,12 @@ library_json discover_models(const std::filesystem::path & source) {
             }
             const auto owner = owner_of_path(model_path);
             if (!owner.empty()) metadata["repo_owner"] = owner;
-            const auto maker = maker_of_path(model_path);
-            if (!maker.empty()) metadata["maker"] = maker;
+            const auto source = source_of_path(model_path);
+            if (source.is_object()) {
+                metadata["maker"] = source["maker"];
+                const auto relation = source.value("relation", library_json(nullptr));
+                if (relation == "quantized" || relation == "finetune" || relation == "adapter" || relation == "merge") metadata["source_relation"] = relation;
+            }
         }
         entry["maker_image"] = !maker_image_of(model_path).empty();
         entry["auto_name"] = clean_model_name(entry["metadata"], model_file_stem(model_path), repo_of_path(model_path));

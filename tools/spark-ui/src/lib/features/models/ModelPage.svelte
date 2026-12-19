@@ -13,10 +13,11 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import { useModelActions } from './actions.svelte';
+	import ModelImage from './ModelImage.svelte';
 	import ModelSettings from './ModelSettings.svelte';
 	import ModelSide from './ModelSide.svelte';
 	import { capabilitiesOf, isLoaded, libraryFit, measuredSpeed, paramsOf, quantOf, runtimeStatus } from './model-info';
-	import { makerImage, makerName, vendorOf } from './vendors';
+	import { makerImage, userImage, makerName, vendorOf } from './vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { contextLabel, profileChanges } from './profile';
 	import { fileNameOf } from './model-names';
@@ -45,6 +46,9 @@
 	const status = $derived(runtimeStatus(live.models, id));
 	const loaded = $derived(isLoaded(status));
 	const vendor = $derived(model ? vendorOf(model) : undefined);
+	const maker = $derived(model?.metadata?.maker || model?.metadata?.organization);
+	const publisher = $derived(model?.metadata?.repo_owner);
+	const relation = $derived(model?.metadata?.source_relation);
 	const measured = $derived(model ? measuredSpeed(model, loaded ? live.metrics?.models[id] : undefined) : undefined);
 	const metrics = $derived(live.metrics?.models[id]);
 	const memory = $derived(live.metrics?.memory.total_bytes ?? 0);
@@ -174,13 +178,23 @@
 			<div class="mhead">
 				<BackLink href="#/models" label={i18n.t('page.back')} />
 				{#if model}
-					<span class={['hex-tile', 'lg', loaded && 'live']} title={model ? makerName(model, vendor) : undefined} aria-hidden="true"><VendorMark {vendor} image={model ? makerImage(model) : undefined} live={loaded} /></span>
+					<span class={['hex-tile', 'lg', loaded && 'live']} title={model ? makerName(model, vendor) : undefined} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} custom={userImage(model)} /></span>
 					<div class="grow">
 						<h1 class="page-title title-row">
 							<bdi>{model.display_name}</bdi>
 							<IconButton icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
 						</h1>
+						{#if maker || publisher}
+							<div class="model-attribution">
+								{#if maker}<span>{i18n.t(relation ? 'artwork.baseBy' : 'artwork.modelBy')} <bdi>{maker}</bdi></span>{/if}
+								{#if publisher && (!maker || maker.toLowerCase() !== publisher.toLowerCase() || relation)}
+									<span>{i18n.t(relation === 'quantized' ? 'artwork.quantizedBy' : relation ? 'artwork.adaptedBy' : 'artwork.repoBy')} <bdi>{publisher}</bdi></span>
+								{/if}
+							</div>
+						{/if}
+						{#key model.id}<ModelImage {model} />{/key}
 						<div class="mtags">
+							{#if loaded}<span class="pill pill-live"><span class="d"></span>{i18n.t('artwork.loaded')}</span>{/if}
 							{#if params?.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}
 							{#if quant}<span class="tag ltr">{quant}</span>{/if}
 							{#if context}<span class="tag">{i18n.t('model.ctxTag', { ctx: contextLabel(context) })}</span>{/if}
@@ -272,6 +286,7 @@
 </section>
 
 <style>
+	.model-attribution { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
 	.mhead { display: flex; gap: 18px; align-items: flex-start; margin: 0 0 18px; }
 	/* The arrow sits on the line of the name. */
 	.mhead :global(.back-link) { margin-top: -1px; margin-inline-end: -8px; }

@@ -1,31 +1,34 @@
 <script lang="ts">
 	import BrandMark from '$lib/design-system/components/BrandMark.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import type { IconName } from '$lib/design-system/icons';
+	import { untrack } from 'svelte';
+	import { starterInputs } from './starters';
+	import type { Attachment } from './types';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import { goto } from '$app/navigation';
-	import { translateParts, type MessageKey } from '$lib/i18n';
+	import { translateParts } from '$lib/i18n';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 
 	// An empty conversation (3.1): which model will answer, and a few ideas to start from.
 	interface Props {
+		attachments: readonly Attachment[];
 		onSuggest: (text: string) => void;
 	}
 
-	let { onSuggest }: Props = $props();
+	let { attachments, onSuggest }: Props = $props();
 	const chat = useChat();
 	const live = useLive();
 	const i18n = useI18n();
 	const model = $derived(chat.model);
 	const name = $derived(live.library?.models.find((entry) => entry.id === model)?.display_name ?? model);
-	const suggestions: { icon: IconName; label: MessageKey; prompt: MessageKey }[] = [
-		{ icon: 'sparkle', label: 'chat.s1', prompt: 'chat.s1Prompt' },
-		{ icon: 'code', label: 'chat.s2', prompt: 'chat.s2Prompt' },
-		{ icon: 'file', label: 'chat.s3', prompt: 'chat.s3Prompt' },
-		{ icon: 'lang', label: 'chat.s4', prompt: 'chat.s4Prompt' }
-	];
+	let suggestions = $state.raw<ReturnType<typeof chat.starters.visible>>([]);
+	$effect(() => {
+		void chat.starterRevision;
+		const inputs = starterInputs(attachments);
+		untrack(() => (suggestions = chat.starters.visible(inputs)));
+	});
 </script>
 
 <div class="new-chat">
@@ -34,15 +37,18 @@
 		<h2>{i18n.t('chat.ncTitle')}</h2>
 		{#if model}
 			<p>{#each translateParts(i18n.locale, 'chat.ncText', { model: name }) as part, index (index)}{#if part.param}<bdi>{part.text}</bdi>{:else}{part.text}{/if}{/each}</p>
-			<div class="suggests">
-				{#each suggestions as item (item.label)}
-					<button class="suggest" onclick={() => onSuggest(i18n.t(item.prompt))}><Icon name={item.icon} />{i18n.t(item.label)}</button>
-				{/each}
-			</div>
+
 		{:else}
 			<p>{i18n.t('chat.ncNoModel')}</p>
 			<LinkButton iconEnd="next" onclick={() => void goto('#/models')}>{i18n.t('chat.ncToModels')}</LinkButton>
 		{/if}
+		<div class="suggests" role="group" aria-label={i18n.t('chat.suggestions')}>
+			{#each suggestions as item (item.id)}
+				<button class="suggest" data-starter={item.id} onclick={() => onSuggest(item[i18n.locale].prompt)}>
+					<Icon name={item.icon} />{item[i18n.locale].title}
+				</button>
+			{/each}
+		</div>
 	</div>
 </div>
 

@@ -21,6 +21,7 @@
 	import Inspector from './Inspector.svelte';
 	import MessageList from './MessageList.svelte';
 	import NewChat from './NewChat.svelte';
+	import type { Attachment } from './types';
 	import { textOf, turnsOf } from './turns';
 	import ViewerSheet from './ViewerSheet.svelte';
 
@@ -37,6 +38,7 @@
 	const toast = useToast();
 	let composer = $state<ReturnType<typeof Composer> | null>(null);
 	let dragging = $state(0);
+	let attachments = $state<readonly Attachment[]>([]);
 	let info = $state<engine.ModelProps | null>(null);
 	// The conversation whose name is edited in the list (from the list or from the menu at the top).
 	let renaming = $state<string | null>(null);
@@ -273,9 +275,9 @@
 		{#if chat.current}
 			<MessageList {settings} />
 		{:else}
-			<NewChat onSuggest={(text) => composer?.fill(text)} />
+			<NewChat {attachments} onSuggest={(text) => composer?.fill(text)} />
 		{/if}
-		<Composer bind:this={composer} {settings} {can} contextSize={info?.contextSize ?? 0} />
+		<Composer bind:this={composer} {settings} {can} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
 		{#if dragging > 0}
 			<div class="drop-overlay" aria-hidden="true">
 				<div class="drop-card"><Icon name="upload" /><b>{i18n.t('chat.dropTitle')}</b><span>{i18n.t('chat.dropText')}</span></div>

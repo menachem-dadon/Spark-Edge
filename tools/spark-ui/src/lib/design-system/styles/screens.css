@@ -33,8 +33,7 @@
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 18px; }
 .card h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .tag { padding: 1px 8px; border-radius: 6px; background: var(--surface-2); }
-.hex-tile { width: 40px; height: 44px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); display: grid; place-items: center; font-weight: 700; font-size: 15px; background: var(--surface-2); color: var(--text-2); flex: none; }
-.hex-tile.live { background: linear-gradient(160deg, var(--spark-a), var(--spark-b)); color: #fff; }
+.hex-tile { width: 40px; height: 44px; display: grid; place-items: center; flex: none; color: var(--text); }
 .hex-tile.lg { width: 58px; height: 66px; font-size: 22px; }
 .mname { font-weight: 600; font-size: 14.5px; display: flex; align-items: center; gap: 8px; }
 .mtags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; font-size: 12px; color: var(--text-2); }

@@ -82,7 +82,7 @@ export const heAgents = {
 	'agents.savedEmptyText': 'אחרי שמחברים סוכן, החיבור נשמר כאן, ואפשר להפעיל אותו בלחיצה אחת.',
 	'agents.savedInfo': 'ההגדרות של כל חיבור נשמרות אצל Spark Edge. הסרה מחזירה את ההגדרות הקודמות של הסוכן מגיבוי, וקבצי הפרויקט לא נמחקים.',
 
-	'agents.opened': '{agent} נפתח בחלון חדש, מחובר ל-{model}.',
+	'agents.opened': '{agent} נפתח בחלון חדש עם {model}.',
 	'agents.openedLoading': '{agent} נפתח בחלון חדש. {model} נטען עכשיו.',
 	'agents.exported': 'קובץ ההגדרות של {agent} נשמר בתיקיית ההורדות.',
 	'agents.saved': 'החיבור של {agent} נשמר.',

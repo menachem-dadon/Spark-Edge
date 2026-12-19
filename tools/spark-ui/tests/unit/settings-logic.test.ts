@@ -89,6 +89,8 @@ describe('model names', () => {
 		expect(vendorOf(model('a', { display_name: 'Model 7B', metadata: meta({ maker: 'Qwen', repo_owner: 'unsloth' }) }))?.id).toBe('alibaba');
 		const unknown = model('lab-7b', { display_name: 'Lab 7B', maker_image: true, metadata: meta({ maker: 'SomeLab' }) });
 		expect(vendorOf(unknown)).toBeUndefined();
+		expect(vendorOf(model('known-bundler', { display_name: 'Qwen3 4B', metadata: meta({ maker: 'unsloth', repo_owner: 'unsloth' }) }))?.id).toBe('alibaba');
+		expect(vendorOf(model('unknown-lab', { display_name: 'Llama 3B', metadata: meta({ maker: 'SomeLab', organization: 'Meta' }) }))).toBeUndefined();
 		expect(makerImage(unknown)).toBe('/api/model-maker-image?model=lab-7b');
 		expect(makerName(unknown, undefined)).toBe('SomeLab');
 		// The architecture guesses only when the model card named no maker: a TinyLlama model is not a Meta model.
@@ -100,8 +102,8 @@ describe('model names', () => {
 	});
 
 	it('every maker with a logo has its file', () => {
-		const files = Object.keys(import.meta.glob('../../src/lib/assets/vendors/*.svg')).map((path) => path.split('/').pop()!.replace(/\.svg$/, ''));
-		for (const vendor of vendors) if (vendor.icon) expect(files, vendor.id).toContain(vendor.icon);
+		const files = Object.keys(import.meta.glob('../../src/lib/assets/vendors/*.{svg,png,jpg}')).map((path) => path.split('/').pop()!.replace(/\.[^.]+$/, ''));
+		for (const vendor of vendors) expect(files, vendor.id).toContain(vendor.icon);
 	});
 
 	it('groups a maker at the place of its first model, keeps the order inside, and puts unknown makers last', () => {

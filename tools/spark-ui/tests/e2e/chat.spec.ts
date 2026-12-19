@@ -1,5 +1,6 @@
 // Wave UI-4: the chat (the list, the messages, the message box, the inspector), Settings > Chat and the layout row
 // of Appearance, against the test manager in server.mjs and the chat stand-in in chat-server.mjs.
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { axe, openApp, type OpenOptions } from './helpers';
 
@@ -90,8 +91,15 @@ test.describe('writing and answers', () => {
 		await expect(page.getByRole('heading', { name: 'במה נעבוד היום?' })).toBeVisible();
 		await expect(page.locator('.new-chat')).toContainText('Qwen3 30B A3B');
 		// A suggestion fills the message box, it does not send.
-		await page.getByRole('button', { name: 'פונקציה ב-Python' }).click();
-		await expect(composer(page)).toHaveValue(/Python/);
+		const choices = page.locator('[data-starter]');
+		await expect(choices).toHaveCount(4);
+		const id = await choices.first().getAttribute('data-starter');
+		const catalog: string[][] = JSON.parse(readFileSync(new URL('../../src/lib/features/chat/starter-catalog.json', import.meta.url), 'utf8'));
+		const suggestion = catalog.find((item) => item[0] === id)!;
+		expect(suggestion[2]).toBe('none');
+		await choices.first().click();
+		await expect(composer(page)).toHaveValue(suggestion[4]!);
+		expect((await state(page)).requests).toHaveLength(0);
 		await send(page, 'מה שלומך היום?');
 		await expect(page).toHaveURL(/#\/chat\/[0-9a-f]+$/);
 		await expect(userMessages(page)).toHaveText('מה שלומך היום?');
@@ -295,7 +303,9 @@ test.describe('files and code', () => {
 		await block.getByRole('button', { name: 'העתקה' }).click();
 		await expect(toast(page)).toContainText('הקוד הועתק.');
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('<b>שלום</b>');
-		// The page shows in the message, in place of its code (wave UI-8.3).
+		// The preview opens inside the message on demand.
+		await expect(block.locator('iframe')).toHaveCount(0);
+		await block.locator('[data-view][value="preview"]').click();
 		await expect(block.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
 		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('b')).toHaveText('שלום');
 		await block.getByRole('button', { name: 'פתיחה בגדול' }).click();

@@ -204,7 +204,13 @@ void save_maker(const std::filesystem::path & folder, const std::string & url, c
     try { model = remote_json("https://huggingface.co/api/models/" + repo, token); } catch (...) {}
     const auto maker = download_maker(model, repo);
     if (maker.empty()) return;
-    atomic_write(folder / ".spark-edge-source.json", json({{"repo", repo}, {"maker", maker}}).dump(), false);
+    json source = {{"repo", repo}, {"maker", maker}};
+    const auto card = model.is_object() ? model.value("cardData", json(nullptr)) : json(nullptr);
+    if (card.is_object()) {
+        const auto relation = card.value("base_model_relation", json(nullptr));
+        if (relation == "quantized" || relation == "finetune" || relation == "adapter" || relation == "merge") source["relation"] = relation;
+    }
+    atomic_write(folder / ".spark-edge-source.json", source.dump(), false);
     std::string address;
     for (const std::string kind : {"organizations", "users"}) {
         try { address = remote_json("https://huggingface.co/api/" + kind + "/" + maker + "/avatar").value("avatarUrl", std::string()); } catch (...) {}

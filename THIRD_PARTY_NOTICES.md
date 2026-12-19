@@ -40,3 +40,6 @@ Windows desktop builds use the official Microsoft.Web.WebView2 SDK version
 Microsoft's LICENSE.txt and NOTICE.txt under licenses/WebView2. The shared
 Evergreen Runtime is installed separately under Microsoft's terms. SDK archive
 version, source URL, and SHA256 are pinned in packaging/windows/webview2-sdk.json.
+
+
+Agent and model vendor marks appear solely to identify their respective products and organizations. The asset sources and licenses are listed in [agent marks](tools/spark-ui/licenses/agent-marks.md) and [vendor marks](tools/spark-ui/licenses/vendor-marks.md), and the license entries appear under Settings > About.

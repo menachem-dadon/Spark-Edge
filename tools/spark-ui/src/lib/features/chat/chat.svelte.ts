@@ -2,6 +2,7 @@
 // Conversations live on the manager; this store keeps the open ones, saves every change with its revision,
 // and comes back to an answer that was still being written when the window reloaded. An answer can use tools: the model asks
 // for them, the results go back to it, and it goes on writing (tool-run.ts runs one call).
+import { StarterDeck } from './starters';
 import { getContext, setContext } from 'svelte';
 import { api, ApiError, attachmentUrl } from '$lib/api/client';
 import { canAlwaysAllow, toolsFor } from '$lib/features/tools/catalog';
@@ -103,6 +104,8 @@ function reactive<T>(value: T): T {
 }
 
 export class ChatStore {
+	readonly starters: StarterDeck;
+	starterRevision = $state(0);
 	list = $state<ConversationSummary[]>([]);
 	listLoaded = $state(false);
 	current = $state<Conversation | null>(null);
@@ -143,7 +146,9 @@ export class ChatStore {
 		readonly live: LiveState,
 		readonly tools: ToolsStore,
 		readonly storage: Storage | undefined = globalThis.localStorage
-	) {}
+	) {
+		this.starters = new StarterDeck(storage);
+	}
 
 	// The defaults of Settings > Chat, kept by the manager with the UI preferences.
 	get defaults(): ChatSettings {
@@ -263,6 +268,8 @@ export class ChatStore {
 	}
 
 	startNew(model = ''): void {
+		this.starters.reset();
+		this.starterRevision++;
 		this.current = null;
 		this.draft = { model, settings: {} };
 	}
@@ -294,6 +301,8 @@ export class ChatStore {
 				this.#cache.set(created.id, conversation);
 				this.current = conversation;
 				this.tabs = [...this.tabs, created.id].slice(-6);
+				this.starters.reset();
+				this.starterRevision++;
 				this.draft = { model: '', settings: {} };
 			} catch (reason) {
 				this.#saveError(reason);

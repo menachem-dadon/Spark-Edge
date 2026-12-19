@@ -6,7 +6,7 @@ import { orgOf } from './model-names';
 export interface Vendor {
 	id: string;
 	name: string;
-	// The file of the logo, without .svg. Without a file the model gets the general icon.
+	// The file of the logo, without its file extension. Without a file the model gets the general icon.
 	icon?: string;
 	// A logo in one color takes the color of the text.
 	mono?: boolean;
@@ -14,6 +14,8 @@ export interface Vendor {
 	names?: RegExp;
 	// The name of the maker in the file (general.organization) and on Hugging Face, in lower case without signs.
 	orgs: string[];
+	// A repository under this organization can also contain conversions of other models.
+	repoPacker?: boolean;
 }
 
 export const vendors: readonly Vendor[] = [
@@ -23,10 +25,10 @@ export const vendors: readonly Vendor[] = [
 	{ id: 'mistral', name: 'Mistral AI', icon: 'mistral-color', names: /mistral|mixtral|ministral|magistral|devstral|codestral|pixtral|voxtral/i, orgs: ['mistralai', 'mistral'] },
 	{ id: 'deepseek', name: 'DeepSeek', icon: 'deepseek-color', names: /deepseek/i, orgs: ['deepseek', 'deepseekai'] },
 	{ id: 'microsoft', name: 'Microsoft', icon: 'microsoft-color', names: /(?<![a-z])phi(?![a-z])|(?<![a-z])phi\d/i, orgs: ['microsoft'] },
-	{ id: 'openbmb', name: 'OpenBMB', names: /minicpm/i, orgs: ['openbmb'] },
+	{ id: 'openbmb', name: 'OpenBMB', icon: 'minicpm', names: /minicpm/i, orgs: ['openbmb'] },
 	{ id: 'liquid', name: 'Liquid AI', icon: 'liquid', mono: true, names: /(?<![a-z])lfm/i, orgs: ['liquidai', 'liquid'] },
 	{ id: 'inclusionai', name: 'inclusionAI', icon: 'ling-color', names: /(?<![a-z])(ling|ring|ming)(?![a-z])/i, orgs: ['inclusionai'] },
-	{ id: 'dicta', name: 'Dicta', names: /dictalm/i, orgs: ['dicta', 'dictail'] },
+	{ id: 'dicta', name: 'Dicta', icon: 'dicta', names: /dictalm/i, orgs: ['dicta', 'dictail'] },
 	{ id: 'openai', name: 'OpenAI', icon: 'openai', mono: true, names: /gpt-?oss/i, orgs: ['openai'] },
 	{ id: 'ibm', name: 'IBM', icon: 'ibm', mono: true, names: /granite/i, orgs: ['ibm', 'ibmgranite'] },
 	{ id: 'nvidia', name: 'NVIDIA', icon: 'nvidia-color', names: /nemotron|(?<![a-z])nvidia/i, orgs: ['nvidia'] },
@@ -45,7 +47,23 @@ export const vendors: readonly Vendor[] = [
 	{ id: 'yi', name: '01.AI', icon: 'yi', mono: true, names: /(?<![a-z])yi[-_ ]\d|(?<![a-z])yi(?![a-z])/i, orgs: ['01ai'] },
 	{ id: 'bytedance', name: 'ByteDance', icon: 'bytedance-color', names: /seed[-_ ]?oss|doubao/i, orgs: ['bytedance', 'bytedanceseed'] },
 	{ id: 'xiaomi', name: 'Xiaomi', icon: 'xiaomimimo', mono: true, names: /(?<![a-z])mimo(?![a-z])/i, orgs: ['xiaomi', 'xiaomimimo'] },
-	{ id: 'nous', name: 'Nous Research', icon: 'nousresearch', mono: true, names: /hermes/i, orgs: ['nousresearch'] }
+	{ id: 'nous', name: 'Nous Research', icon: 'nousresearch', mono: true, names: /hermes/i, orgs: ['nousresearch'] },
+	{ id: 'anthropic', name: 'Anthropic', icon: 'anthropic', mono: true, names: /\bclaude\b/i, orgs: ['anthropic'] },
+	{ id: 'ai21', name: 'AI21 Labs', icon: 'ai21', mono: true, names: /\bjamba\b/i, orgs: ['ai21', 'ai21labs'] },
+	{ id: 'amazon', name: 'Amazon', icon: 'aws-color', names: /amazon[-_ ]nova/i, orgs: ['amazon', 'amazonscience', 'aws'] },
+	{ id: 'apple', name: 'Apple', icon: 'apple', mono: true, names: /\bopenelm\b/i, orgs: ['apple'] },
+	{ id: 'databricks', name: 'Databricks', icon: 'dbrx-color', names: /\bdbrx\b|dolly-v2/i, orgs: ['databricks', 'mosaicml'] },
+	{ id: 'eleutherai', name: 'EleutherAI', icon: 'eleutherai', names: /pythia|\bgpt-neox\b|\bgpt-j-6b\b/i, orgs: ['eleutherai'] },
+	{ id: 'stability', name: 'Stability AI', icon: 'stability-color', names: /stablelm|stable[-_ ](?:diffusion|beluga|code)/i, orgs: ['stabilityai'] },
+	{ id: 'tii', name: 'Technology Innovation Institute', icon: 'tii-color', names: /\bfalcon[-_ ](?:\d|mamba|h1)/i, orgs: ['tii', 'tiiuae', 'technologyinnovationinstitute'] },
+	{ id: 'baai', name: 'BAAI', icon: 'baai', mono: true, names: /\bbge[-_ ]\w/i, orgs: ['baai', 'beijingacademyofartificialintelligence'] },
+	{ id: 'snowflake', name: 'Snowflake', icon: 'snowflake-color', names: /\barctic[-_ ](?:embed|instruct|snowflake)/i, orgs: ['snowflake', 'snowflakeai'] },
+	{ id: 'together', name: 'Together AI', icon: 'together-color', names: /stripedhyena|redpajama/i, orgs: ['together', 'togetherai', 'togethercomputer'] },
+	{ id: 'naver', name: 'NAVER', icon: 'naver', names: /hyperclova/i, orgs: ['naver', 'navercloud', 'hyperclovax'] },
+	{ id: 'sakana', name: 'Sakana AI', icon: 'sakana-color', names: /evollm|tamallm/i, orgs: ['sakanaai'] },
+	{ id: 'arcee', name: 'Arcee AI', icon: 'arcee-color', names: /arcee|trinity-(?:large|mini|nano)/i, orgs: ['arceeai', 'arcee'] },
+	{ id: 'jina', name: 'Jina AI', icon: 'jina', mono: true, names: /jina[-_ ](?:embeddings|reranker|colbert|clip)/i, orgs: ['jinaai', 'jina'] },
+	{ id: 'unsloth', name: 'Unsloth', icon: 'unsloth-color', orgs: ['unsloth', 'unslothai'], repoPacker: true }
 ];
 
 const byOrg = new Map(vendors.flatMap((vendor) => vendor.orgs.map((org) => [org, vendor] as const)));
@@ -72,12 +90,17 @@ type VendorSource = Pick<LibraryModel, 'display_name' | 'path' | 'metadata'> & {
 // many models of other makers use the llama architecture.
 export function vendorOf(model: VendorSource): Vendor | undefined {
 	const meta = model.metadata;
-	for (const org of [meta?.maker, meta?.organization, model.org, meta?.repo_owner, orgOf(model.path)]) {
+	const maker = meta?.maker ? byOrg.get(orgKey(meta.maker)) : undefined;
+	if (maker && (!maker.repoPacker || meta?.source_relation === 'quantized')) return maker;
+	if (meta?.maker && !maker && orgKey(meta.maker) !== orgKey(meta.repo_owner ?? '')) return undefined;
+	const organization = meta?.organization ? byOrg.get(orgKey(meta.organization)) : undefined;
+	if (organization && !organization.repoPacker) return organization;
+	for (const org of [model.org, meta?.repo_owner, orgOf(model.path)]) {
 		const found = org ? byOrg.get(orgKey(org)) : undefined;
-		if (found) return found;
+		if (found && !found.repoPacker) return found;
 	}
 	const file = model.path.split(/[\\/]/).pop() ?? '';
-	for (const text of [meta?.basename, meta?.name, model.display_name, file, meta?.maker ? undefined : meta?.architecture]) {
+	for (const text of [meta?.basename, meta?.name, file, model.display_name, meta?.maker ? undefined : meta?.architecture]) {
 		const found = text ? vendorInName(text) : undefined;
 		if (found) return found;
 	}
@@ -89,6 +112,10 @@ export function makerImage(model: Pick<LibraryModel, 'id' | 'maker_image'>): str
 	return model.maker_image ? '/api/model-maker-image?model=' + encodeURIComponent(model.id) : undefined;
 }
 
+export function userImage(model: Pick<LibraryModel, 'id' | 'user_image'>): string | undefined {
+	return model.user_image ? '/api/model-image?' + new URLSearchParams({ model: model.id, v: model.user_image }) : undefined;
+}
+
 // The name of the maker, for the tooltip of its logo or image.
 export function makerName(model: VendorSource, vendor: Vendor | undefined): string | undefined {
 	return vendor?.name ?? (model.metadata?.maker || undefined);
@@ -97,7 +124,8 @@ export function makerName(model: VendorSource, vendor: Vendor | undefined): stri
 // The maker of a repository on Hugging Face, such as unsloth/Qwen4-35B-A3B-GGUF.
 export function vendorOfRepo(repo: string): Vendor | undefined {
 	const [owner = '', name = ''] = repo.split('/');
-	return byOrg.get(orgKey(owner)) ?? vendorInName(name);
+	const vendor = byOrg.get(orgKey(owner));
+	return vendor && !vendor.repoPacker ? vendor : vendorInName(name);
 }
 
 export interface VendorGroup<T> {

@@ -7,7 +7,7 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
 	import { isLoaded, libraryFit, runtimeStatus, speedOf, type Fit } from '$lib/features/models/model-info';
-	import { groupByVendor, makerImage, vendorOf } from '$lib/features/models/vendors';
+	import { groupByVendor, makerImage, userImage, vendorOf } from '$lib/features/models/vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { fileNameOf, nameTags } from '$lib/features/models/model-names';
 	import { readAppearance } from '$lib/state/appearance';
@@ -152,7 +152,7 @@
 		{@const fit = fitLabel(model)}
 		{@const tags = nameTags(model, nameOf(model))}
 		<button class="menu-item" aria-pressed={model.id === current} data-model={model.id} onclick={() => void choose(model)}>
-			<span class={['hex-tile', isLoaded(state) && 'live']} aria-hidden="true"><VendorMark vendor={vendorOf(model)} image={makerImage(model)} live={isLoaded(state)} /></span>
+			<span class={['hex-tile', isLoaded(state) && 'live']} aria-hidden="true"><VendorMark vendor={vendorOf(model)} image={makerImage(model)} custom={userImage(model)} /></span>
 			<span
 				><span class="nm"><bdi>{nameOf(model)}</bdi></span>{#if names.quant && tags.quant}<span class="tag-in">{tags.quant}</span>{/if}{#if names.org && tags.org}<span class="tag-in">{tags.org}</span>{/if}<br /><span class={['fit-label', fit.css]}>{fit.text}</span></span
 			>
