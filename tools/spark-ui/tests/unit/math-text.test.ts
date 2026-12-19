@@ -1,6 +1,5 @@
 // Wave UI-8.3 (8.3.13): math in \[ \], \( \) and \boxed{} becomes math that remark-math reads, and code stays as written.
 import { describe, expect, it } from 'vitest';
-import { endsInFence, splitBlocks } from '$lib/features/chat/blocks';
 import { renderMarkdown } from '$lib/features/chat/markdown';
 import { normalizeMath } from '$lib/features/chat/math-text';
 
@@ -72,17 +71,8 @@ describe('math in the rendered message', () => {
 	});
 
 	it('a block that is still written does not break: the open math waits as text', async () => {
-		const blocks = splitBlocks('Start\n\n\\[\nx +');
-		expect(blocks.at(-1)).toBe('\\[\nx +');
-		expect(await renderMarkdown(blocks.at(-1) ?? '', labels)).toContain('x +');
-	});
-});
-
-describe('endsInFence', () => {
-	it('tells a code block that is still being written', () => {
-		expect(endsInFence('text\n```mermaid\ngraph TD')).toBe(true);
-		expect(endsInFence('```mermaid\ngraph TD\n```')).toBe(false);
-		expect(endsInFence('```html\n<b>x</b>\n```\n\n```js\nlet')).toBe(true);
-		expect(endsInFence('no code')).toBe(false);
+		const html = await renderMarkdown('Start\n\n\\[\nx +', labels);
+		expect(html).toContain('x +');
+		expect(html).not.toContain('katex');
 	});
 });

@@ -261,7 +261,7 @@ describe('Markdown', () => {
 		expect(html).toContain('data-copy=""');
 		expect(html).toContain('hljs');
 		// The button that limits a long block; the message sets its state when it shows the block.
-		expect(html).toMatch(/<button[^>]*data-fold=""[^>]*aria-expanded="true"[^>]*>כיווץ<\/button>/);
+		expect(html).toMatch(/<button[^>]*data-fold=""[^>]*aria-label="כיווץ"[^>]*aria-expanded="true"[^>]*><svg/);
 		expect(await renderMarkdown('```mermaid\ngraph TD; A-->B\n```', labels)).not.toContain('data-fold');
 	});
 
@@ -275,7 +275,7 @@ describe('Markdown', () => {
 		const diagram = await renderMarkdown('```mermaid\ngraph TD; A-->B\n```', labels);
 		expect(diagram).toContain('mermaid-block');
 		expect(diagram).toContain('<p class="diagram-wait" dir="auto">התרשים בהכנה</p>');
-		expect(diagram).toContain('<pre>graph TD; A--&gt;B');
+		expect(diagram).toMatch(/<pre><code[^>]*>graph TD; A--&gt;B/);
 	});
 
 	it('gives each block its own direction, so English runs left to right in a Hebrew window (wave UI-8)', async () => {
@@ -284,10 +284,11 @@ describe('Markdown', () => {
 		expect(await renderMarkdown('```js\nlet a;\n```', labels)).toContain('class="codeblock" dir="ltr"');
 	});
 
-	it('removes raw HTML and opens links outside', async () => {
+	it('shows raw HTML only as text and opens Markdown links outside', async () => {
 		const html = await renderMarkdown('<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[site](https://example.com) <b>x</b>', labels);
 		expect(html).not.toContain('<script');
-		expect(html).not.toContain('onerror');
+		expect(html).not.toContain('<img');
+		expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
 		expect(html).toContain('target="_blank"');
 		expect(html).toContain('rel="noopener noreferrer"');
 	});
@@ -297,5 +298,21 @@ describe('Markdown', () => {
 		expect(hasMath('area $x^2$ here')).toBe(true);
 		expect(hasMath('$$\\frac{1}{2}$$')).toBe(true);
 		expect(await renderMarkdown('$x^2$', labels)).toContain('katex');
+	});
+
+	it('keeps math-like escapes in literal HTML and quoted code', async () => {
+		const html = await renderMarkdown('<path d="\\boxed{X}"/>\n\n> ```text\n> \\(z\\)\n> ```\n\n\\(x\\)', labels);
+		const content = new DOMParser().parseFromString(html, 'text/html');
+		expect(content.querySelector('.literal-html')?.textContent).toBe('<path d="\\boxed{X}"/>');
+		expect(content.querySelector('blockquote code')?.textContent).toBe('\\(z\\)\n');
+		expect(content.querySelector('.codeblock')?.hasAttribute('data-open')).toBe(false);
+		expect(content.querySelector('.katex')).not.toBeNull();
+	});
+
+	it('resolves links and footnotes across paragraphs', async () => {
+		const html = await renderMarkdown('**Emphasis** and [a link][ref].[^note]\n\n[ref]: /reference\n\n[^note]: A note.', labels);
+		expect(html).toContain('<strong>Emphasis</strong>');
+		expect(html).toContain('href="/reference"');
+		expect(html).toContain('A note.');
 	});
 });

@@ -96,7 +96,7 @@ test.describe('Mermaid diagrams (8.3.2)', () => {
 		const id = await seed(page, 'תרשים', FLOW);
 		await page.goto(`/#/chat/${id}`);
 		const block = page.locator('.msg-ai .mermaid-block');
-		await expect(block.locator('svg')).toBeVisible();
+		await expect(block.locator('svg')).toBeVisible({ timeout: 12_000 });
 		await expect(block).toHaveAttribute('data-drawn', 'default');
 		await page.request.post('/api/ui-preferences', { data: { values: { theme: 'dark' } } });
 		await expect(block).toHaveAttribute('data-drawn', 'dark');
@@ -107,12 +107,15 @@ test.describe('Mermaid diagrams (8.3.2)', () => {
 test.describe('HTML preview in the chat (8.3.3)', () => {
 	const PAGE = '```html\n<div id="out">...</div>\n<script>document.getElementById("out").textContent = "הקוד רץ " + (2 + 3);</script>\n```';
 
-	test('a closed HTML block shows as a page in place of its code, with Code / Preview and Open large', async ({ page }) => {
+	test('a closed HTML block previews on request, with Code / Preview and Open large', async ({ page }) => {
 		await openChat(page);
 		const id = await seed(page, 'דף', `הנה דף:\n\n${PAGE}\n\nזהו.`);
 		await page.goto(`/#/chat/${id}`);
 		const block = page.locator('.msg-ai .codeblock[data-page]');
 		const frame = block.locator('iframe');
+		await expect(block.locator('pre')).toBeVisible();
+		await expect(frame).toHaveCount(0);
+		await block.getByRole('button', { name: 'תצוגה מקדימה' }).click();
 		await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
 		await expect(frame).toHaveAttribute('csp', /connect-src 'none'/);
 		await expect(frame).toHaveAttribute('src', '/preview.html');
@@ -151,6 +154,7 @@ test.describe('HTML preview in the chat (8.3.3)', () => {
 		].join('\n');
 		const id = await seed(page, 'בדיקה', '```html\n' + probe + '\n```');
 		await page.goto(`/#/chat/${id}`);
+		await page.locator('.msg-ai .codeblock[data-page]').getByRole('button', { name: 'תצוגה מקדימה' }).click();
 		const inner = page.frameLocator('.msg-ai .page-view iframe');
 		await expect(inner.locator('#parent')).toHaveText('blocked');
 		await expect(inner.locator('#storage')).toHaveText('blocked');
@@ -170,7 +174,7 @@ test.describe('HTML preview in the chat (8.3.3)', () => {
 		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('#parent')).toHaveText('blocked');
 	});
 
-	test('while the answer writes the block, it shows code; the page comes when the block is closed', async ({ page }) => {
+	test('while the answer writes the block, it shows code; closing the block enables preview', async ({ page }) => {
 		await openChat(page);
 		const body = Array.from({ length: 40 }, (_, index) => `<p>שורה ${index}</p>`).join('\n');
 		const tail = Array.from({ length: 50 }, (_, index) => `המשך ${index}.`).join(' ');
@@ -180,6 +184,10 @@ test.describe('HTML preview in the chat (8.3.3)', () => {
 		await expect(block.locator('pre')).toContainText('שורה 3');
 		await expect(block.locator('iframe')).toHaveCount(0);
 		await expect(block.getByRole('button', { name: 'קוד' })).toBeHidden();
+		const preview = block.getByRole('button', { name: 'תצוגה מקדימה' });
+		await expect(preview).toBeVisible();
+		await expect(block.locator('iframe')).toHaveCount(0);
+		await preview.click();
 		await expect(block.locator('iframe')).toHaveCount(1);
 		await expect(sendButton(page)).toHaveAttribute('aria-label', 'עצירה');
 		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('p').last()).toHaveText('שורה 39');
@@ -638,6 +646,149 @@ test.describe('Code blocks and the thinking (8.3.5)', () => {
 		expect(sizes.scroll - sizes.client).toBeLessThanOrEqual(1);
 		expect(sizes.overflow).toBe('visible');
 		expect(sizes.tab).toBeNull();
+	});
+});
+
+test.describe('Wave E rendering', () => {
+	test('reasoning keeps its formatting, literals and manual disclosure through the first answer and reload', async ({ page }, info) => {
+		await openChat(page);
+		const literal = '<path d="M0 0 L4 4"/>';
+		const answerLiteral = '<svg width="40" height="30"><path d="M0 0"/></svg>';
+		const thinking = ['**מודגש** עם English ו-`code`', 'עוד שורה', '', '- רשימה', '- נוסחה $x^2$', '', literal, '', ...Array.from({ length: 60 }, (_, i) => `המשך ${i}`)].join('\n');
+		await script(page, { reasoning: thinking, reply: `תשובה\n\n${answerLiteral}`, chunk: 5, delayMs: 36 });
+		await send(page, 'שמור על העיצוב');
+		const body = answers(page).locator('.think-body');
+		const strong = body.locator('strong');
+		await expect(strong).toBeVisible();
+		const weight = () => strong.evaluate((element) => Number(getComputedStyle(element).fontWeight));
+		await expect.poll(weight).toBeGreaterThanOrEqual(600);
+		await expect(body).toContainText('עוד שורה');
+		await strong.evaluate((element) => element.setAttribute('data-first-paint', 'yes'));
+		await expect(body.getByText(literal, { exact: true })).toBeVisible();
+		await expect(body.locator('ul li')).toHaveCount(2);
+		await expect(body.locator('.katex').first()).toBeVisible();
+		await expect(body.locator('code').first()).toHaveText('code');
+		await expect(body.locator('path')).toHaveCount(0);
+		await expect(answers(page)).toHaveClass(/streaming/);
+		await page.screenshot({ path: info.outputPath('reasoning-stream.png') });
+		const disclosure = answers(page).locator('.think');
+		await disclosure.click();
+		await expect(body).toBeHidden();
+		await disclosure.click();
+		await expect(body).toBeVisible();
+		await expect(answers(page).locator('.body').getByText(answerLiteral, { exact: true })).toBeVisible();
+		await expect(answers(page).locator('.body svg, .body iframe')).toHaveCount(0);
+		await expect(answers(page).locator('.body')).toContainText('תשובה');
+		await expect(strong).toHaveAttribute('data-first-paint', 'yes');
+		await expect.poll(weight).toBeGreaterThanOrEqual(600);
+		await page.screenshot({ path: info.outputPath('reasoning-finished.png') });
+		await expect(page.locator('.msg-ai.streaming')).toHaveCount(0);
+		await page.reload();
+		await answers(page).locator('.think').click();
+		await expect(body.getByText(literal, { exact: true })).toBeVisible();
+		await expect(strong).toHaveText('מודגש');
+		await expect(answers(page).locator('.body').getByText(answerLiteral, { exact: true })).toBeVisible();
+	});
+
+	test('a 500-line stream keeps the same fold control and copies the full code', async ({ page, context }, info) => {
+		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+		await openChat(page, { locale: 'en', theme: 'dark' });
+		const source = Array.from({ length: 500 }, (_, i) => `line ${i + 1} <tag> & value`).join('\n');
+		await script(page, { reply: `Start\n\n\`\`\`text\n${source}\n\`\`\`\n\nDone.`, chunk: 96, delayMs: 60 });
+		await send(page, 'Write the examples');
+		const message = answers(page);
+		const block = message.locator('.codeblock');
+		const fold = block.locator('[data-fold]');
+		await expect(fold).toBeVisible();
+		await fold.evaluate((element) => element.setAttribute('data-original-control', 'yes'));
+		await fold.focus();
+		await fold.press('Enter');
+		await expect(fold).toHaveAccessibleName('Full height');
+		await expect(fold).toBeFocused();
+		await expect(message).toHaveClass(/streaming/);
+		await block.screenshot({ path: info.outputPath('code-folded-stream.png') });
+		await fold.press('Enter');
+		await expect(fold).toHaveAccessibleName('Collapse');
+		await fold.press('Enter');
+		const readClipboard = async () => (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n');
+		await block.getByRole('button', { name: 'Copy' }).click();
+		await expect.poll(async () => (await readClipboard()).length).toBeGreaterThan(200);
+		const partial = await readClipboard();
+		expect(source.startsWith(partial)).toBe(true);
+		await expect(message).toHaveClass(/streaming/);
+		await fold.focus();
+		await expect.poll(async () => (await block.locator('pre').textContent())?.includes('line 500'), { timeout: 20_000 }).toBe(true);
+		await expect(page.locator('.msg-ai.streaming')).toHaveCount(0, { timeout: 20_000 });
+		await expect(fold).toHaveAttribute('data-original-control', 'yes');
+		await expect(fold).toBeFocused();
+		await expect(fold).toHaveAccessibleName('Full height');
+		await block.getByRole('button', { name: 'Copy' }).click();
+		await expect.poll(async () => (await readClipboard()) === source).toBe(true);
+		await block.screenshot({ path: info.outputPath('code-folded-finished.png') });
+	});
+
+	const fence = (source: string) => '\x60\x60\x60mermaid\n' + source + '\n\x60\x60\x60';
+	const valid = (label: string) => [
+		`flowchart LR\nA["${label}"] --> B[End]`,
+		`sequenceDiagram\nparticipant A as ${label}\nA->>B: Start`,
+		`classDiagram\nclass A["${label}"]\nA <|-- B`,
+		`stateDiagram-v2\nstate "${label}" as A\n[*] --> A\nA --> [*]`,
+		`gantt\ntitle ${label}\ndateFormat YYYY-MM-DD\nWork :a1, 2026-01-01, 2d\nCheck :after a1, 1d`,
+		`erDiagram\nA ||--o{ B : "${label}"`,
+		`journey\ntitle ${label}\nsection Start\nContinue: 5: User`,
+		`pie title ${label}\n"First" : 2\n"Second" : 3`,
+		`timeline\ntitle ${label}\n2026 : Start\n2027 : Finish`,
+		`gitGraph\ncommit id: "${label}"\nbranch dev\ncommit\ncheckout main\nmerge dev`
+	];
+
+	test('40 diagrams render labels across ten families, including an initially hidden diagram', async ({ page }, info) => {
+		await openChat(page, { theme: 'dark' });
+		for (const label of ['Build', 'תכנון', 'Test 2026', 'בדיקה QA']) {
+			const diagrams = valid(label);
+			const id = await seed(page, label, diagrams.map(fence).join('\n\n'), undefined, { reasoning: fence(diagrams[0]!) });
+			await page.goto(`/#/chat/${id}`);
+			const visible = answers(page).locator('.body .mermaid-block');
+			await expect(visible.locator('svg')).toHaveCount(10, { timeout: 20_000 });
+			for (const [index, diagram] of (await visible.all()).entries()) {
+				await expect(diagram.locator('svg')).toContainText(label);
+				expect(await diagram.locator('svg').evaluate((element) => element.getBoundingClientRect().height), `diagram ${index} ${label}`).toBeGreaterThan(20);
+			}
+			expect(await visible.first().locator('svg path[marker-end]').count()).toBeGreaterThan(0);
+			const hidden = answers(page).locator('.think-body');
+			await expect(hidden).toBeHidden();
+			await expect(hidden.locator('.diagram-art svg')).toHaveCount(1);
+			await answers(page).locator('.think').click();
+			await expect(hidden.locator('.diagram-art svg')).toBeVisible();
+			await expect(hidden.locator('.diagram-art svg')).toContainText(label);
+			if (label === 'בדיקה QA') await hidden.screenshot({ path: info.outputPath('mermaid-reasoning.png') });
+		}
+	});
+
+	test('ten malformed diagrams keep their exact source and report the failure, with copy and retry', async ({ page, context }) => {
+		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+		await openChat(page);
+		const malformed = [
+			'unsupportedDiagram\n  words', 'flowchart LR\n  A[unfinished', 'sequenceDiagram\n  A >> B', 'classDiagram\n  ???',
+			'stateDiagram-v2\n  [*] ->', 'gantt\n  dateFormat YYYY-MM-DD\n  ???', 'erDiagram\n  A ||-- B',
+			'pie\n  "First" : ???', 'flowchart LR\n  A --> B[unfinished', 'gitGraph\n  ???'
+		];
+		const id = await seed(page, 'מקור פגום', malformed.map(fence).join('\n\n') + '\n\n```mermaid\nflowchart LR\n  A --> B');
+		await page.goto(`/#/chat/${id}`);
+		const diagnosed = answers(page).locator('.mermaid-block[data-diagnosis="syntax"]');
+		await expect(diagnosed).toHaveCount(10, { timeout: 20_000 });
+		for (const [index, diagram] of (await diagnosed.all()).entries()) {
+			expect(await diagram.locator('pre').textContent()).toBe(malformed[index] + '\n');
+			await expect(diagram.getByRole('button', { name: 'נסה שוב' })).toBeVisible();
+		}
+		await expect(diagnosed.nth(1).locator('.diagram-failed')).toContainText(/שורה \d/);
+		const first = diagnosed.first();
+		await first.getByRole('button', { name: 'העתקה' }).click();
+		await expect.poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n')).toBe(malformed[0]);
+		await first.getByRole('button', { name: 'נסה שוב' }).click();
+		await expect(diagnosed).toHaveCount(10);
+		const incomplete = answers(page).locator('.mermaid-block[data-diagnosis="incomplete"]');
+		await expect(incomplete.locator('pre')).toContainText('A --> B');
+		await expect(incomplete.getByRole('button', { name: 'נסה שוב' })).toHaveCount(0);
 	});
 });
 

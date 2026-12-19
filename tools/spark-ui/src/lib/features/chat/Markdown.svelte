@@ -1,65 +1,18 @@
 <script module lang="ts">
-	import DOMPurify from 'dompurify';
-
-	// The Markdown and code color libraries load with the first message, not with the app.
 	let library: Promise<typeof import('./markdown')> | null = null;
 	const markdown = () => (library ??= import('./markdown'));
-
-	type Mermaid = typeof import('mermaid').default;
-	let mermaid: Promise<Mermaid> | null = null;
-	let counter = 0;
-	// Mermaid draws one diagram at a time. The diagrams of the window, by theme and source: a message drawn again gets them at once.
-	let queue: Promise<unknown> = Promise.resolve();
-	const diagrams = new Map<string, Promise<string | null>>();
-	const finished = new Map<string, string | null>();
-
-	// The diagram as clean SVG, or null when Mermaid cannot draw it. The labels are SVG text (htmlLabels: false): DOMPurify
-	// removes the HTML that Mermaid puts in a foreignObject, so labels in HTML came out empty (8.3.2).
-	function diagramOf(source: string, theme: 'dark' | 'default', font: string): Promise<string | null> {
-		const key = `${theme}\n${source}`;
-		let job = diagrams.get(key);
-		if (job) return job;
-		job = queue
-			.then(async () => {
-				mermaid ??= import('mermaid').then((module) => module.default);
-				const drawer = await mermaid;
-				drawer.initialize({ startOnLoad: false, securityLevel: 'strict', theme, htmlLabels: false, fontFamily: font });
-				const id = `spark-diagram-${++counter}`;
-				try {
-					const { svg } = await drawer.render(id, source);
-					return DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true, html: true }, ADD_TAGS: ['foreignObject'] });
-				} catch {
-					document.getElementById(`d${id}`)?.remove();
-					return null;
-				}
-			})
-			.then((result) => {
-				finished.set(key, result);
-				return result;
-			});
-		queue = job.catch(() => undefined);
-		diagrams.set(key, job);
-		return job;
-	}
-
-	const knownDiagram = (source: string, theme: 'dark' | 'default') => finished.get(`${theme}\n${source}`);
 </script>
 
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
-	import { endsInFence, splitBlocks } from './blocks';
+	import type { MarkdownLabels } from './markdown';
+	import { needsMathNormalization } from './math-text';
+	import { diagramOf } from './mermaid';
 	import { useChat } from './chat.svelte';
 	import { createPreview, removePreview } from './preview';
 
-	// One message as Markdown (3.21): code with colors and a copy button, math, links that open outside,
-	// HTML code shown as a page in a closed frame (3.23, 8.3.3) and Mermaid diagrams with a zoom (3.22, 8.3.2).
-	// While an answer streams the text is rendered again at most once a frame, and only its last block: the blocks
-	// before it do not change any more. When the answer ends, the whole text is rendered once more as one piece.
-	// A diagram is drawn as soon as its code block is closed, also while the answer goes on. An HTML page shows once its
-	// block is closed and the answer went on to the next block: the last block is drawn again with every word, and a
-	// page would load again each time.
 	interface Props {
 		text: string;
 		// Single line breaks become line breaks, as people write in a chat.
@@ -76,211 +29,314 @@
 	const toast = useToast();
 	const PAGE_MIN = 60;
 	const PAGE_MAX = 640;
-	const CODE = '.mermaid-block, .codeblock';
+	const CODE = '.codeblock, .mermaid-block';
+	const CODE_MAX = 480;
 	let root = $state<HTMLElement | null>(null);
-	let dirty = false;
-	let running = false;
-	// The blocks on the screen, with their nodes, and the line break choice they were rendered with.
-	let drawn: { source: string; nodes: ChildNode[] }[] = [];
-	let drawnBreaks: boolean | null = null;
-	// What the reader chose for each page of this message, by its code: code or page, internet allowed, and its last height.
-	const views = new Map<string, 'page' | 'code'>();
+	type Block = { source: string; nodes: ChildNode[] };
+	let drawn = new Map<number, Block>();
+	const scrolling = new WeakMap<HTMLElement, { follow: boolean }>();
+	const diagramSources = new WeakMap<HTMLElement, string>();
+	const diagramJobs = new WeakMap<HTMLElement, symbol>();
 	const online = new Set<string>();
 	const heights = new Map<string, number>();
-	// Each code block by its place in the message: limited or full, and where its scroll is. The last block is drawn again
-	// with every word, so a new block takes its place from here; a limited block that was at its end follows the end, as
-	// the conversation does, until the reader scrolls it up (8.3.5).
-	const CODE_MAX = 480;
-	const codes = new Map<number, { folded: boolean; top: number; left: number; follow: boolean }>();
 
-	async function draw(blocks: string[], render: (source: string) => Promise<string>) {
-		const element = root;
-		if (!element) return;
-		let same = 0;
-		if (drawnBreaks === breaks) while (same < drawn.length && same < blocks.length && drawn[same]?.source === blocks[same]) same += 1;
-		// The new blocks are ready before the old ones go, so the text never flashes empty.
-		const fresh = await Promise.all(blocks.slice(same).map(render));
-		for (const item of drawn.splice(same)) for (const node of item.nodes) node.remove();
-		fresh.forEach((html, index) => {
-			const template = document.createElement('template');
-			template.innerHTML = html;
-			drawn.push({ source: blocks[same + index] ?? '', nodes: [...template.content.childNodes] });
-			element.append(template.content);
-		});
-		drawnBreaks = breaks;
-		// The text is on the screen: its height is true from now on (the list of a long conversation measures it).
-		element.dataset.ready = '';
+	function codeBlocks(nodes: ChildNode[]): HTMLElement[] {
+		return nodes.flatMap((node) => node instanceof HTMLElement
+			? [...(node.matches(CODE) ? [node] : []), ...node.querySelectorAll<HTMLElement>(CODE)] : []);
 	}
 
-	async function render() {
-		dirty = true;
-		if (running) return;
-		running = true;
-		try {
-			while (dirty) {
-				dirty = false;
-				await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-				const { renderMarkdown } = await markdown();
-				const labels = { copy: i18n.t('chat.copy'), preview: i18n.t('chat.codePreview'), code: i18n.t('chat.codeView'), enlarge: i18n.t('chat.codeEnlarge'), diagram: i18n.t('chat.diagram'), diagramWait: i18n.t('chat.diagramWait'), fold: i18n.t('chat.codeFold') };
-				await draw(streaming ? splitBlocks(text) : [text], (source) => renderMarkdown(source, labels, breaks));
-				// While words keep coming the loop goes on, so the diagrams and pages are drawn here, not only at its end.
-				decorate();
-			}
-		} finally {
-			running = false;
+	function removeFrames(node: ChildNode) {
+		if (node instanceof HTMLElement) node.querySelectorAll<HTMLIFrameElement>('.page-view iframe').forEach(removePreview);
+	}
+
+	function updateTail(current: Element, fresh: Element) {
+		const previous = [...current.childNodes];
+		const incoming = [...fresh.childNodes];
+		let same = 0;
+		while (previous[same]?.isEqualNode(incoming[same] ?? null)) same += 1;
+		const oldText = previous[same];
+		const newText = incoming[same];
+		if (oldText instanceof Text && newText instanceof Text) {
+			let prefix = 0;
+			while (prefix < oldText.length && oldText.data[prefix] === newText.data[prefix]) prefix += 1;
+			oldText.replaceData(prefix, oldText.length - prefix, newText.data.slice(prefix));
+			same += 1;
 		}
-		await tick();
-		decorate();
+		previous.slice(same).forEach((node) => node.remove());
+		current.append(...incoming.slice(same));
+	}
+
+	function keepCode(block: HTMLElement, fresh: HTMLElement) {
+		const code = fresh.querySelector('pre code');
+		if (!code) return;
+		const open = fresh.hasAttribute('data-open');
+		const wasOpen = block.hasAttribute('data-open');
+		block.toggleAttribute('data-open', open);
+		if (block.matches('.mermaid-block')) {
+			const source = codeOf(fresh);
+			if (diagramSources.get(block) !== source || wasOpen !== open) resetDiagram(block, source);
+			return;
+		}
+		const previous = block.querySelector('pre code');
+		if (!previous || (wasOpen === open && previous.isEqualNode(code))) return;
+		const pre = previous.parentElement!;
+		const { scrollTop, scrollLeft } = pre;
+		if (!previous.isEqualNode(code)) {
+			previous.className = code.className;
+			updateTail(previous, code);
+		}
+		pre.scrollTop = scrollTop;
+		pre.scrollLeft = scrollLeft;
+		if (block.hasAttribute('data-ready') && (open || block.dataset.view === 'page')) {
+			show(block, 'code');
+			delete block.dataset.ready;
+		}
+	}
+
+	let drawnSource = '';
+	let drawnFormat = '';
+
+	async function draw(element: HTMLElement, source: string, labels: MarkdownLabels, lineBreaks: boolean, active: boolean, signal: AbortSignal, format: string) {
+		const { prepareMarkdown } = await markdown();
+		if (signal.aborted) return;
+		const relabel = drawnFormat !== format;
+		// Reparse the tail of an append. References and math normalization can change earlier offsets.
+		const lookBack = active && !relabel && source.startsWith(drawnSource) && !/\[[^\]\r\n]+\]:/.test(source) &&
+			!needsMathNormalization(source) ? ([...drawn.keys()].at(-2) ?? 0) : 0;
+		const offset = lookBack ? source.lastIndexOf('\n', lookBack - 1) + 1 : 0;
+		const lineBase = offset ? (source.slice(0, offset).match(/\r\n?|\n/g)?.length ?? 0) : 0;
+		const blocks = await prepareMarkdown(source.slice(offset), labels, lineBreaks, offset, lineBase);
+		if (signal.aborted) return;
+		const prefix = [...drawn].filter(([key]) => key < offset);
+		const suffix = [...drawn.keys()].filter((key) => key >= offset);
+		const changed = new Set(suffix);
+		const next = new Map<number, Block>();
+		for (const block of blocks) {
+			const item = drawn.get(block.key);
+			if (item && item.source === block.source && !relabel) {
+				next.set(block.key, item);
+				changed.delete(block.key);
+			}
+		}
+		const oldNodes = [...changed].flatMap((key) => drawn.get(key)!.nodes);
+		const reusable = new Map(codeBlocks(oldNodes).map((block) => [block.dataset.codeKey, block]));
+		const focus = element.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+		for (const block of blocks) {
+			if (next.has(block.key)) continue;
+			const template = document.createElement('template');
+			template.innerHTML = block.render();
+			const previous = drawn.get(block.key)?.nodes[0];
+			const fresh = template.content.firstChild;
+			if (previous instanceof HTMLParagraphElement && fresh instanceof HTMLParagraphElement &&
+				previous.className === fresh.className && previous.dir === fresh.dir && template.content.childNodes.length === 1) {
+				updateTail(previous, fresh);
+				next.set(block.key, { source: block.source, nodes: [previous] });
+				continue;
+			}
+			const substitutes = new Map<ChildNode, ChildNode>();
+			for (const fresh of template.content.querySelectorAll<HTMLElement>(CODE)) {
+				const old = reusable.get(fresh.dataset.codeKey);
+				// The fence's language can still be in progress.
+				if (!old || old.className !== fresh.className || old.dataset.page !== fresh.dataset.page ||
+					old.querySelector('.codeblock-head > span')?.textContent !== fresh.querySelector('.codeblock-head > span')?.textContent) continue;
+				keepCode(old, fresh);
+				if (relabel) {
+					const head = fresh.querySelector('.codeblock-head');
+					if (head) old.querySelector('.codeblock-head')?.replaceWith(head);
+					if (old.dataset.folded) setFold(old, old.dataset.folded === 'true');
+					if (old.dataset.ready !== undefined) show(old, old.dataset.view === 'page' ? 'page' : 'code');
+					if (old.matches('.mermaid-block')) resetDiagram(old, diagramSources.get(old) ?? '');
+				}
+				if (fresh.parentNode === template.content) {
+					// Keep top-level blocks in the live DOM, including focused controls and preview frames.
+					substitutes.set(fresh, old);
+				} else fresh.replaceWith(old);
+			}
+			next.set(block.key, { source: block.source, nodes: [...template.content.childNodes].map((node) => substitutes.get(node) ?? node) });
+		}
+		const ordered = new Map(blocks.map(({ key }) => [key, next.get(key)!]));
+		const nodes = [...ordered.values()].flatMap((item) => item.nodes);
+		const wanted = new Set(nodes);
+		for (const node of oldNodes) {
+			if (wanted.has(node)) continue;
+			removeFrames(node);
+			node.remove();
+		}
+		const boundary = prefix.at(-1)?.[1].nodes.at(-1);
+		let cursor = boundary ? boundary.nextSibling : element.firstChild;
+		for (const node of nodes) {
+			if (node === cursor) cursor = cursor.nextSibling;
+			else element.insertBefore(node, cursor);
+		}
+		drawn = new Map([...prefix, ...ordered]);
+		drawnSource = source;
+		drawnFormat = format;
+		element.dataset.ready = '';
+		decorate(codeBlocks(nodes));
+		if (focus?.isConnected && document.activeElement !== focus) focus.focus({ preventScroll: true });
 	}
 
 	$effect(() => {
-		void text;
-		void breaks;
-		void streaming;
-		void render();
-	});
-
-	const nodesOf = (item: { nodes: ChildNode[] } | undefined) => item?.nodes ?? [];
-	const inside = (nodes: ChildNode[], element: Element) => nodes.some((node) => node === element || node.contains(element));
-
-	// The code block that the answer is still writing: the last one of the last block, while its fence is open.
-	function openCode(): Element | null {
-		const last = drawn.at(-1);
-		if (!streaming || !last || !endsInFence(last.source)) return null;
-		let found: Element | null = null;
-		for (const node of last.nodes) {
-			if (!(node instanceof Element)) continue;
-			if (node.matches(CODE)) found = node;
-			const within = node.querySelectorAll(CODE);
-			if (within.length) found = within[within.length - 1] ?? found;
-		}
-		return found;
-	}
-
-	function decorate() {
 		const element = root;
 		if (!element) return;
-		const open = openCode();
-		const last = streaming ? nodesOf(drawn.at(-1)) : [];
-		for (const block of element.querySelectorAll<HTMLElement>('.mermaid-block:not([data-drawn])')) if (block !== open) void drawDiagram(block);
-		for (const block of element.querySelectorAll<HTMLElement>('.codeblock[data-page]:not([data-ready])')) if (block !== open && !inside(last, block)) setUpPage(block);
-		element.querySelectorAll<HTMLElement>('.codeblock').forEach(place);
+		const source = text;
+		const active = streaming;
+		const lineBreaks = breaks;
+		const format = `${i18n.locale}:${lineBreaks}`;
+		const labels = { copy: i18n.t('chat.copy'), preview: i18n.t('chat.codePreview'), code: i18n.t('chat.codeView'), enlarge: i18n.t('chat.codeEnlarge'), diagram: i18n.t('chat.diagram'), diagramWait: i18n.t('chat.diagramWait'), fold: i18n.t('chat.codeFold') };
+		const work = new AbortController();
+		const frame = requestAnimationFrame(() => {
+			void draw(element, source, labels, lineBreaks, active, work.signal, format);
+		});
+		return () => {
+			work.abort();
+			cancelAnimationFrame(frame);
+		};
+	});
+
+	function decorate(blocks: Iterable<HTMLElement> = root?.querySelectorAll<HTMLElement>(CODE) ?? []) {
+		for (const block of blocks) {
+			if (block.matches('.mermaid-block')) {
+				if (block.hasAttribute('data-open')) {
+					if (!streaming && !block.dataset.diagnosis) showDiagramIssue(block, 'incomplete');
+				} else if (!block.dataset.drawn) void drawDiagram(block);
+				continue;
+			}
+			if (block.dataset.page && !block.hasAttribute('data-open') && !block.hasAttribute('data-ready')) setUpPage(block);
+			place(block);
+		}
 	}
 
-	const codeState = (index: number) => {
-		let state = codes.get(index);
-		if (!state) codes.set(index, (state = { folded: fold, top: 0, left: 0, follow: true }));
-		return state;
-	};
-
-	// A code block that is new on the screen gets its height, its button and its scroll back.
-	function place(block: HTMLElement, index: number) {
-		if (block.dataset.placed !== undefined) return;
-		block.dataset.placed = '';
-		const state = codeState(index);
-		setFold(block, state.folded);
+	function place(block: HTMLElement) {
 		const pre = block.querySelector('pre');
 		if (!pre) return;
-		// The button shows only when the code is longer than the limit.
+		if (!scrolling.has(block)) {
+			scrolling.set(block, { follow: true });
+			setFold(block, fold);
+		}
+		if (!pre.clientHeight) return;
 		block.dataset.long = String(pre.scrollHeight > CODE_MAX + 2);
-		pre.scrollLeft = state.left;
-		if (state.folded) pre.scrollTop = state.follow ? pre.scrollHeight : state.top;
+		if (block.dataset.folded === 'true' && scrolling.get(block)?.follow) pre.scrollTop = pre.scrollHeight;
 	}
 
 	function setFold(block: HTMLElement, folded: boolean) {
 		block.dataset.folded = String(folded);
 		const button = block.querySelector<HTMLButtonElement>('[data-fold]');
 		if (!button) return;
+		const label = i18n.t(folded ? 'chat.codeUnfold' : 'chat.codeFold');
 		button.setAttribute('aria-expanded', String(!folded));
-		button.textContent = i18n.t(folded ? 'chat.codeUnfold' : 'chat.codeFold');
+		button.setAttribute('aria-label', label);
+		button.title = label;
 	}
 
-	const indexOf = (block: Element) => [...(root?.querySelectorAll('.codeblock') ?? [])].indexOf(block);
-
-	// The reader scrolls a limited block: it keeps its place, and it follows the end again only at its end.
 	$effect(() => {
 		const element = root;
 		if (!element) return;
+		let width = -1;
+		const observer = new ResizeObserver(([entry]) => {
+			if (!entry || entry.contentRect.width === width) return;
+			width = entry.contentRect.width;
+			element.querySelectorAll<HTMLElement>('.codeblock').forEach(place);
+		});
+		observer.observe(element);
 		const scrolled = (event: Event) => {
 			const pre = event.target;
 			if (!(pre instanceof HTMLElement) || pre.tagName !== 'PRE' || !pre.parentElement?.matches('.codeblock[data-folded="true"]')) return;
-			const state = codeState(indexOf(pre.parentElement));
-			state.top = pre.scrollTop;
-			state.left = pre.scrollLeft;
-			state.follow = pre.scrollHeight - pre.scrollTop - pre.clientHeight <= 2;
+			const state = scrolling.get(pre.parentElement);
+			if (state) state.follow = pre.scrollHeight - pre.scrollTop - pre.clientHeight <= 2;
 		};
-		// A wheel up leaves the end at once: the block may be drawn again before its scroll event comes.
 		const wheel = (event: WheelEvent) => {
 			const pre = event.target instanceof Element ? event.target.closest('.codeblock[data-folded="true"] pre') : null;
 			if (!(pre instanceof HTMLElement) || !pre.parentElement || event.deltaY >= 0 || pre.scrollTop <= 0) return;
-			const state = codeState(indexOf(pre.parentElement));
-			state.follow = false;
-			state.top = Math.max(0, pre.scrollTop + event.deltaY);
+			const state = scrolling.get(pre.parentElement);
+			if (state) state.follow = false;
 		};
 		element.addEventListener('scroll', scrolled, true);
 		element.addEventListener('wheel', wheel, { capture: true, passive: true });
 		return () => {
+			observer.disconnect();
 			element.removeEventListener('scroll', scrolled, true);
 			element.removeEventListener('wheel', wheel, true);
+			removeFrames(element);
 		};
 	});
 
 	const theme = () => (scope.theme === 'dark' ? 'dark' : 'default');
 
+	function resetDiagram(block: HTMLElement, source: string) {
+		diagramJobs.delete(block);
+		diagramSources.set(block, source);
+		delete block.dataset.drawn;
+		delete block.dataset.diagnosis;
+		const wait = document.createElement('p');
+		wait.className = 'diagram-wait';
+		wait.textContent = i18n.t('chat.diagramWait');
+		const pre = document.createElement('pre');
+		pre.textContent = source;
+		block.replaceChildren(wait, pre);
+	}
+
+	function diagramButton(label: string, action: 'zoom' | 'retryDiagram' | 'copy') {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'btn btn-ghost btn-sm';
+		button.dataset[action] = '';
+		button.textContent = label;
+		return button;
+	}
+
+	function showDiagramIssue(block: HTMLElement, issue: 'incomplete' | 'load' | 'syntax' | 'render' | 'filter', line: number | undefined = undefined) {
+		const keys = { incomplete: 'chat.diagramIncomplete', load: 'chat.diagramLoadFailed', syntax: 'chat.diagramSyntax', render: 'chat.diagramRenderFailed', filter: 'chat.diagramFilterFailed' } as const;
+		block.dataset.diagnosis = issue;
+		const note = block.querySelector('.diagram-wait') ?? document.createElement('p');
+		note.className = 'muted diagram-failed';
+		note.textContent = line ? `${i18n.t(keys[issue])} ${i18n.t('chat.diagramLine', { line })}` : i18n.t(keys[issue]);
+		const actions = document.createElement('div');
+		actions.className = 'diagram-actions';
+		actions.append(diagramButton(i18n.t('chat.copy'), 'copy'));
+		if (issue !== 'incomplete') actions.append(diagramButton(i18n.t('chat.diagramRetry'), 'retryDiagram'));
+		block.prepend(note, actions);
+	}
+
 	async function drawDiagram(block: HTMLElement) {
-		const source = block.dataset.source ?? block.querySelector('pre')?.textContent ?? '';
+		const source = diagramSources.get(block) ?? codeOf(block);
 		const look = theme();
+		const job = Symbol();
+		diagramJobs.set(block, job);
+		diagramSources.set(block, source);
 		block.dataset.drawn = look;
-		block.dataset.source = source;
-		// A diagram drawn before comes back at once, so a message drawn again does not flash its code.
-		const known = knownDiagram(source, look);
-		const svg = known !== undefined ? known : await diagramOf(source, look, root ? getComputedStyle(root).fontFamily : 'sans-serif');
-		if (!block.isConnected || block.dataset.drawn !== look) return;
-		if (svg === null) {
-			block.querySelector('.diagram-wait')?.remove();
-			if (block.querySelector('.diagram-failed')) return;
-			const note = document.createElement('p');
-			note.className = 'muted diagram-failed';
-			note.textContent = i18n.t('chat.diagramFailed');
-			block.prepend(note);
+		const result = await diagramOf(source, look, getComputedStyle(block).fontFamily);
+		if (!block.isConnected || diagramJobs.get(block) !== job) return;
+		if (!('svg' in result)) {
+			showDiagramIssue(block, result.stage, result.line);
 			return;
 		}
-		// The picture is one image for a screen reader; the zoom button stays outside it, so it can be reached.
 		const art = document.createElement('div');
 		art.className = 'diagram-art';
 		art.setAttribute('role', 'img');
 		art.setAttribute('aria-label', i18n.t('chat.diagram'));
-		art.innerHTML = svg;
-		const zoom = document.createElement('button');
-		zoom.type = 'button';
-		zoom.className = 'btn btn-ghost btn-sm diagram-zoom';
-		zoom.dataset.zoom = '';
-		zoom.textContent = i18n.t('chat.diagramZoom');
+		art.innerHTML = result.svg;
+		const zoom = diagramButton(i18n.t('chat.diagramZoom'), 'zoom');
+		zoom.classList.add('diagram-zoom');
 		block.replaceChildren(art, zoom);
 	}
 
-	// A new theme draws the diagrams again in its colors.
 	$effect(() => {
 		const look = theme();
 		untrack(() => {
 			for (const block of root?.querySelectorAll<HTMLElement>('.mermaid-block[data-drawn]') ?? []) {
 				if (block.dataset.drawn === look) continue;
-				const wait = document.createElement('p');
-				wait.className = 'diagram-wait';
-				wait.textContent = i18n.t('chat.diagramWait');
-				const pre = document.createElement('pre');
-				pre.textContent = block.dataset.source ?? '';
-				block.replaceChildren(wait, pre);
+				resetDiagram(block, diagramSources.get(block) ?? '');
 				void drawDiagram(block);
 			}
 		});
 	});
 
-	const codeOf = (block: Element) => block.querySelector('pre')?.textContent ?? '';
+	const codeOf = (block: Element) => (block.querySelector('pre')?.textContent ?? '').replace(/\r?\n$/, '');
 
 	function setUpPage(block: HTMLElement) {
 		block.dataset.ready = '';
-		show(block, views.get(codeOf(block)) ?? 'page');
+		show(block, block.dataset.view === 'page' ? 'page' : 'code');
 	}
 
 	// Shows the page or its code. The page is a closed frame (preview.ts); the code stays in its <pre> for copy.
@@ -351,29 +407,29 @@
 		if (!element) return;
 		const click = (event: MouseEvent) => {
 			const target = event.target as HTMLElement;
-			const button = target.closest<HTMLElement>('[data-copy], [data-view], [data-enlarge], [data-fold], [data-allow-net], [data-zoom]');
+			const button = target.closest<HTMLElement>('[data-copy], [data-view], [data-enlarge], [data-fold], [data-allow-net], [data-zoom], [data-retry-diagram]');
 			if (!button) return;
 			if ('zoom' in button.dataset) {
 				const svg = button.closest('.mermaid-block')?.querySelector('svg')?.outerHTML;
 				if (svg) chat.viewer = { kind: 'diagram', svg };
 				return;
 			}
-			const block = button.closest<HTMLElement>('.codeblock');
+			const block = button.closest<HTMLElement>(CODE);
 			if (!block) return;
-			const code = codeOf(block);
+			const code = diagramSources.get(block) ?? codeOf(block);
+			if ('retryDiagram' in button.dataset) {
+				resetDiagram(block, code);
+				void drawDiagram(block);
+				return;
+			}
 			if ('view' in button.dataset) {
 				const view = (button as HTMLButtonElement).value === 'preview' ? 'page' : 'code';
-				views.set(code, view);
 				show(block, view);
 				return;
 			}
 			if ('fold' in button.dataset) {
-				const state = codeState(indexOf(block));
-				state.folded = !state.folded;
-				state.follow = true;
-				setFold(block, state.folded);
-				const pre = block.querySelector('pre');
-				if (pre && state.folded) pre.scrollTop = pre.scrollHeight;
+				setFold(block, block.dataset.folded !== 'true');
+				place(block);
 				return;
 			}
 			if ('enlarge' in button.dataset) {
@@ -399,6 +455,7 @@
 
 <style>
 	.md :global(p) { margin: 0 0 10px; }
+	.md :global(.literal-html) { white-space: pre-wrap; overflow-wrap: anywhere; }
 	.md :global(p:last-child) { margin-bottom: 0; }
 	.md :global(ul), .md :global(ol) { margin: 0 0 10px; padding-inline-start: 22px; }
 	.md :global(li) { margin-bottom: 4px; }
@@ -420,11 +477,13 @@
 	/* A limited block scrolls inside; the scroll stays with the code, not with the conversation. */
 	.md :global(.codeblock[data-folded="true"] pre) { max-height: 480px; overscroll-behavior: contain; }
 	.md :global(.codeblock:not([data-long="true"]) [data-fold]), .md :global(.codeblock[data-view="page"] [data-fold]) { display: none; }
+	.md :global(.codeblock [data-fold][aria-expanded="true"] svg) { rotate: 180deg; }
 	.md :global(.codeblock pre:focus-visible) { outline-offset: -2px; }
 	.md :global(.mermaid-block) { position: relative; margin-block: 4px 12px; margin-inline: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: auto; text-align: center; }
 	.md :global(.mermaid-block pre) { margin: 0; text-align: start; direction: ltr; font: 12.5px/1.6 var(--font-mono); white-space: pre-wrap; }
 	.md :global(.mermaid-block svg) { max-width: 100%; height: auto; }
 	.md :global(.diagram-zoom) { position: absolute; top: 6px; inset-inline-end: 6px; }
+	.md :global(.diagram-actions) { display: flex; justify-content: flex-end; gap: 4px; }
 	.md :global(.diagram-failed) { font-size: 12.5px; margin-block: 0 6px; margin-inline: 0; text-align: start; }
 	.md :global(.diagram-wait) { display: flex; align-items: center; gap: 8px; margin-block: 0 8px; margin-inline: 0; font-size: 12.5px; color: var(--text-2); text-align: start; }
 	/* The buttons of a page wait until its block is closed. */

@@ -94,7 +94,9 @@
 	$effect(() => {
 		const now = running !== undefined;
 		untrack(() => {
-			if (wasRunning && !now) void tick().then(() => focusComposer());
+			if (wasRunning && !now) void tick().then(() => {
+				if (!document.activeElement?.closest('.msg-ai .codeblock, .msg-ai .mermaid-block')) focusComposer();
+			});
 			wasRunning = now;
 		});
 	});

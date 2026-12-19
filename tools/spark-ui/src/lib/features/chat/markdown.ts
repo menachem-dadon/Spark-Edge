@@ -16,8 +16,9 @@ import remarkRehype from 'remark-rehype';
 import { unified, type PluggableList } from 'unified';
 import { visit } from 'unist-util-visit';
 import type { Element, Root, Text } from 'hast';
+import type { Root as MarkdownRoot } from 'mdast';
 import { icons } from '$lib/design-system/icons';
-import { normalizeMath } from './math-text';
+import { needsMathNormalization, normalizeMath } from './math-text';
 
 export interface MarkdownLabels {
 	copy: string;
@@ -42,7 +43,7 @@ const button = (data: string, text: string, extra: Record<string, string> = {}):
 // Mermaid code becomes a diagram that the message draws once its block is closed, from the source kept in its <pre>;
 // until then a note says that the diagram is being prepared. (The source cannot go in an attribute: DOMPurify removes
 // attribute values with "-->", as arrows in Mermaid have.)
-function codeBlocks(labels: MarkdownLabels) {
+function codeBlocks(labels: MarkdownLabels, lines: string[], lineBase: number) {
 	return () => (tree: Root) => {
 		visit(tree, 'element', (node: Element, index, parent) => {
 			if (node.tagName !== 'pre' || !parent || index === undefined) return;
@@ -51,14 +52,22 @@ function codeBlocks(labels: MarkdownLabels) {
 			const classes = (code.properties.className as string[] | undefined) ?? [];
 			const language = classes.find((name) => name.startsWith('language-'))?.slice(9) ?? '';
 			const source = textOf(code);
+			const position = node.position;
+			const start = position?.start;
+			const end = position?.end;
+			const fence = start && /^(`{3,}|~{3,})/.exec(lines[start.line - 1]?.slice(start.column - 1) ?? '')?.[0];
+			const closing = end && /^[>\t ]*(`+|~+)[\t ]*$/.exec(lines[end.line - 1]?.slice(0, end.column - 1) ?? '')?.[1];
+			const closed = fence && closing && closing[0] === fence[0] && closing.length >= fence.length && start && end &&
+				end.line - start.line > (source ? source.split(/\r\n?|\n/).length - 1 : 0);
+			const codePosition = { dataCodeKey: start ? `${lineBase + start.line}:${start.column}` : '', ...(fence && !closed ? { dataOpen: '' } : {}) };
 			if (language === 'mermaid') {
 				parent.children[index] = {
 					type: 'element',
 					tagName: 'div',
-					properties: { className: ['mermaid-block'] },
+					properties: { className: ['mermaid-block'], ...codePosition },
 					children: [
 						{ type: 'element', tagName: 'p', properties: { className: ['diagram-wait'] }, children: [{ type: 'text', value: labels.diagramWait }] },
-						{ type: 'element', tagName: 'pre', properties: {}, children: [{ type: 'text', value: source }] }
+						{ ...node, children: [code] }
 					]
 				};
 				return;
@@ -74,12 +83,12 @@ function codeBlocks(labels: MarkdownLabels) {
 				});
 				buttons.push(button('dataEnlarge', labels.enlarge));
 			}
-			buttons.push(button('dataFold', labels.fold, { ariaExpanded: 'true' }));
+			buttons.push(button('dataFold', '', { ariaLabel: labels.fold, title: labels.fold, ariaExpanded: 'true' }));
 			buttons.push(button('dataCopy', labels.copy));
 			parent.children[index] = {
 				type: 'element',
 				tagName: 'div',
-				properties: { className: ['codeblock'], dir: 'ltr', ...(page ? { dataPage: language } : {}) },
+				properties: { className: ['codeblock'], dir: 'ltr', ...codePosition, ...(page ? { dataPage: language } : {}) },
 				children: [
 					{ type: 'element', tagName: 'div', properties: { className: ['codeblock-head'] }, children: [{ type: 'element', tagName: 'span', properties: {}, children: [{ type: 'text', value: language || 'text' }] }, ...buttons] },
 					{ ...node, properties: { ...node.properties, tabIndex: 0 } }
@@ -135,16 +144,24 @@ function loadMath(): Promise<MathPlugins> {
 // The common languages, and the ones a Windows user meets in answers about running models.
 const languages = { ...common, cmake, dockerfile, dos, nginx, powershell };
 
-function processor(labels: MarkdownLabels, extra: MathPlugins | null, breaks: boolean) {
-	return unified()
+const parser = (extra: MathPlugins | null) => unified()
 		.use(remarkParse)
 		.use(remarkGfm)
+		.use(extra?.remark ?? []);
+
+function processor(labels: MarkdownLabels, extra: MathPlugins | null, breaks: boolean, lines: string[], lineBase: number) {
+	return unified()
 		.use(breaks ? [remarkBreaks] : [])
-		.use(extra?.remark ?? [])
-		.use(remarkRehype)
+		.use(remarkRehype, { handlers: { html(_state, node, parent) {
+			const literal: Text = { type: 'text', value: node.value };
+			if (parent && ['root', 'blockquote', 'listItem'].includes(parent.type)) {
+				return { type: 'element', tagName: 'p', properties: { className: ['literal-html'] }, children: [literal] };
+			}
+			return literal;
+		} } })
 		.use(extra?.rehype ?? [])
 		.use(rehypeHighlight, { detect: false, languages })
-		.use(codeBlocks(labels))
+		.use(codeBlocks(labels, lines, lineBase))
 		.use(safeLinks)
 		.use(autoDirection)
 		.use(rehypeStringify);
@@ -158,14 +175,40 @@ export function sanitize(html: string): string {
 	});
 }
 
-export async function renderMarkdown(text: string, labels: MarkdownLabels, breaks = true): Promise<string> {
-	const source = normalizeMath(text);
+export async function prepareMarkdown(text: string, labels: MarkdownLabels, breaks = true, offset = 0, lineBase = 0) {
+	const literal: { start: number; end: number }[] = [];
+	if (needsMathNormalization(text)) {
+		visit(parser(null).parse(text), ['code', 'inlineCode', 'html'], (node) => {
+			const start = node.position?.start.offset;
+			const end = node.position?.end.offset;
+			if (start !== undefined && end !== undefined) literal.push({ start, end });
+		});
+	}
+	const source = normalizeMath(text, literal);
 	const extra = hasMath(source) ? await loadMath() : null;
-	const file = await processor(labels, extra, breaks).process(source);
-	return withIcons(sanitize(String(file)));
+	const tree = parser(extra).parse(source);
+	const renderer = processor(labels, extra, breaks, source.split(/\r\n?|\n/), lineBase);
+	const render = (root: MarkdownRoot) => withIcons(sanitize(String(renderer.stringify(renderer.runSync(root)))));
+	// References and footnotes share state across the document.
+	let hasDefinitions = false;
+	visit(tree, ['definition', 'footnoteDefinition'], () => { hasDefinitions = true; });
+	const blocks = hasDefinitions ? [{ key: offset, source, render: () => render(tree) }] : tree.children.map((node) => {
+		const start = node.position!.start;
+		const end = node.position!.end;
+		return {
+			key: offset + start.offset!,
+			source: source.slice(start.offset, end.offset),
+			render: () => render({ type: 'root', children: [node] })
+		};
+	});
+	return blocks;
+}
+
+export async function renderMarkdown(text: string, labels: MarkdownLabels, breaks = true): Promise<string> {
+	return (await prepareMarkdown(text, labels, breaks)).map((block) => block.render()).join('\n');
 }
 
 // The icons of the buttons in a code head. Only our own buttons match: a "<" in a message is always written as an entity.
 function withIcons(html: string): string {
-	return html.replace(/<button [^>]*data-(copy|enlarge)="">/g, (tag, kind: string) => `${tag}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[kind === 'copy' ? 'copy' : 'expand']}</svg>`);
+	return html.replace(/<button [^>]*data-(copy|enlarge|fold)=""[^>]*>/g, (tag, kind: string) => `${tag}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[kind === 'copy' ? 'copy' : kind === 'fold' ? 'down' : 'expand']}</svg>`);
 }

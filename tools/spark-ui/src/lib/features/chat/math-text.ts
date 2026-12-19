@@ -85,10 +85,20 @@ function codeEnd(text: string, at: number, run: string): number {
 }
 
 // One piece of text with no code fences in it.
-function convertProse(text: string): string {
+type LiteralRange = { start: number; end: number };
+
+function convertProse(text: string, literal: readonly LiteralRange[] = []): string {
 	let out = '';
 	let at = 0;
+	let index = 0;
 	while (at < text.length) {
+		let range = literal[index];
+		while (range && range.end <= at) range = literal[++index];
+		if (range && range.start <= at) {
+			out += text.slice(at, range.end);
+			at = range.end;
+			continue;
+		}
 		const char = text[at] ?? '';
 		if (char === '`') {
 			let length = 1;
@@ -146,8 +156,11 @@ function convertProse(text: string): string {
 	return out;
 }
 
-export function normalizeMath(text: string): string {
-	if (!/\\[[(]|\\boxed\{/.test(text)) return text;
+export const needsMathNormalization = (text: string) => /\\[[(]|\\boxed\{/.test(text);
+
+export function normalizeMath(text: string, literal?: readonly LiteralRange[]): string {
+	if (!needsMathNormalization(text)) return text;
+	if (literal) return convertProse(text, literal);
 	const out: string[] = [];
 	let prose: string[] = [];
 	let fence: string | null = null;
