@@ -104,6 +104,20 @@ describe('model names', () => {
 	it('every maker with a logo has its file', () => {
 		const files = Object.keys(import.meta.glob('../../src/lib/assets/vendors/*.{svg,png,jpg}')).map((path) => path.split('/').pop()!.replace(/\.[^.]+$/, ''));
 		for (const vendor of vendors) expect(files, vendor.id).toContain(vendor.icon);
+		const orgs = vendors.flatMap((vendor) => vendor.orgs);
+		expect(new Set(orgs).size).toBe(orgs.length);
+	});
+
+	it('matches bundled company and lab marks for Inkling and other model families', () => {
+		expect(vendorOf(model('inkling', { display_name: 'Work model', path: 'C:/Models/Inkling-2-Mini-IQ4_NL.gguf' }))?.id).toBe('thinkingmachines');
+		expect(vendorOf(model('inkling', { metadata: { maker: 'Thinking Machines Lab, Inc.', repo_owner: 'ggml-org' } as LibraryModel['metadata'] }))?.id).toBe('thinkingmachines');
+		expect(vendorOf(model('inkling', { metadata: { architecture: 'inkling2_loop' } as LibraryModel['metadata'] }))?.id).toBe('thinkingmachines');
+		expect(vendorOfRepo('ggml-org/Inkling-2-Mini-GGUF')?.id).toBe('thinkingmachines');
+		expect(vendorOfRepo('unsloth/Inkling-2-Mini-GGUF')?.id).toBe('thinkingmachines');
+		expect(vendorOfRepo('unsloth/rnj-1-GGUF')?.id).toBe('essentialai');
+		expect(vendorOfRepo('stanford-crfm/BioMedLM')?.id).toBe('stanford-crfm');
+		expect(vendorOfRepo('bartowski/Apertus-v1-8B-GGUF')?.id).toBe('swiss-ai');
+		expect(vendorOfRepo('bartowski/Sheared-LLaMA-2.7B-GGUF')?.id).toBe('princeton-nlp');
 	});
 
 	it('groups a maker at the place of its first model, keeps the order inside, and puts unknown makers last', () => {

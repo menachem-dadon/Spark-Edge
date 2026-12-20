@@ -17,8 +17,7 @@
 	import ModelSettings from './ModelSettings.svelte';
 	import ModelSide from './ModelSide.svelte';
 	import { capabilitiesOf, isLoaded, libraryFit, measuredSpeed, paramsOf, quantOf, runtimeStatus } from './model-info';
-	import { makerImage, userImage, makerName, vendorOf } from './vendors';
-	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import { vendorOf } from './vendors';
 	import { contextLabel, profileChanges } from './profile';
 	import { fileNameOf } from './model-names';
 
@@ -178,7 +177,7 @@
 			<div class="mhead">
 				<BackLink href="#/models" label={i18n.t('page.back')} />
 				{#if model}
-					<span class={['hex-tile', 'lg', loaded && 'live']} title={model ? makerName(model, vendor) : undefined} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} custom={userImage(model)} /></span>
+					{#key model.id}<ModelImage {model} {vendor} {loaded} />{/key}
 					<div class="grow">
 						<h1 class="page-title title-row">
 							<bdi>{model.display_name}</bdi>
@@ -192,7 +191,6 @@
 								{/if}
 							</div>
 						{/if}
-						{#key model.id}<ModelImage {model} />{/key}
 						<div class="mtags">
 							{#if loaded}<span class="pill pill-live"><span class="d"></span>{i18n.t('artwork.loaded')}</span>{/if}
 							{#if params?.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}

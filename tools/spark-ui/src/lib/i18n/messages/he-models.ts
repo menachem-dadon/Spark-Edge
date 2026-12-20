@@ -6,6 +6,7 @@ export const heModels = {
 	'artwork.adaptedBy': 'התאמה מאת',
 	'artwork.repoBy': 'בעל המאגר',
 	'artwork.upload': 'העלאת תמונה',
+	'artwork.actions': 'פעולות לתמונת המודל',
 	'artwork.replace': 'החלפת תמונה',
 	'artwork.reset': 'חזרה לתמונה אוטומטית',
 	'artwork.preview': 'תצוגה מקדימה של התמונה',

@@ -9,6 +9,7 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'artwork.adaptedBy': 'Adapted by',
 	'artwork.repoBy': 'Repository owner',
 	'artwork.upload': 'Upload image',
+	'artwork.actions': 'Model image actions',
 	'artwork.replace': 'Replace image',
 	'artwork.reset': 'Restore automatic image',
 	'artwork.preview': 'Image preview',

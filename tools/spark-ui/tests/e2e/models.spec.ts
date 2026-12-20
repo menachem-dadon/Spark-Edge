@@ -1,6 +1,7 @@
 // Wave UI-3: the models area (library, discover, downloads), the model page and the "Models and storage" settings,
 // against the test manager in server.mjs and models-server.mjs.
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { axe, go, openApp, pushLive, type Level } from './helpers';
 
 const GB = 1024 ** 3;
@@ -152,6 +153,61 @@ test.describe('library', () => {
 		await expect(row(page, 'Plain 7B').locator('.hex-tile .vendor-mark.generic')).toBeVisible();
 		await page.goto('/#/models/lab-7b');
 		await expect(page.locator('.hex-tile.lg img.vendor-mark.maker')).toHaveAttribute('src', '/api/model-maker-image?model=lab-7b');
+		await expect(page.getByRole('button', { name: 'העלאת תמונה' })).toHaveCount(0);
+		await go(page, 'models/broken-7b');
+		await expect(page.locator('.hex-tile.lg').getByRole('button', { name: 'העלאת תמונה' })).toBeVisible();
+	});
+
+	test('uses the Inkling logo and opens the image picker inside the Spark Edge fallback', async ({ page }) => {
+		const entry = (id: string, display_name: string, file: string) => ({ id, display_name, path: `C:/Models/${file}.gguf`, size_bytes: GB, favorite: false, available: true, missing: false, draft_only: false, metadata: {} });
+		const plain = entry('plain', 'Plain 7B', 'Plain-7B');
+		const inkling = entry('inkling', 'Inkling 2 Mini', 'Inkling-2-Mini-IQ4_NL');
+		const library = { models: [plain, inkling], revision: 3, catalog_revision: 1 };
+		const png = readFileSync(new URL('../../src/lib/assets/vendors/thinkingmachines.png', import.meta.url));
+		await page.route('**/api/model-image?*', async (route) => {
+			const request = route.request();
+			const params = new URL(request.url()).searchParams;
+			expect(params.get('model')).toBe('plain');
+			switch (request.method()) {
+				case 'PUT':
+					expect(params.get('v')).toBe('');
+					expect(request.postDataBuffer()?.subarray(0, 8)).toEqual(png.subarray(0, 8));
+					await route.fulfill({ json: { ...library, models: [{ ...plain, user_image: 'uploaded' }, inkling], revision: 4 } });
+					break;
+				case 'GET':
+					await route.fulfill({ contentType: 'image/png', body: png });
+					break;
+				case 'DELETE':
+					expect(params.get('v')).toBe('uploaded');
+					await route.fulfill({ json: { ...library, revision: 5 } });
+					break;
+			}
+		});
+		await openApp(page, 'models', { live: { library } });
+		const logo = row(page, 'Inkling 2 Mini').locator('.hex-tile img.vendor-mark');
+		await expect(logo).toHaveAttribute('src', /thinkingmachines/);
+		await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+		await go(page, 'models/inkling');
+		const tile = page.locator('.mhead .hex-tile.lg');
+		await expect(tile.locator('img.vendor-mark')).toHaveAttribute('src', /thinkingmachines/);
+		await expect(tile.getByRole('button')).toHaveCount(0);
+		await go(page, 'models/plain');
+		const mark = tile.locator('.generic .brand-mark');
+		await expect(mark).toHaveCSS('background-image', /spark-edge-mono-dark/);
+		const upload = tile.getByRole('button', { name: 'העלאת תמונה' });
+		await expect(page.getByRole('button', { name: 'העלאת תמונה' })).toHaveCount(1);
+		await expect(upload).toBeVisible();
+		const [chooser] = await Promise.all([page.waitForEvent('filechooser'), upload.click()]);
+		await chooser.setFiles({ name: 'custom.png', mimeType: 'image/png', buffer: png });
+		const preview = page.getByRole('dialog', { name: 'תצוגה מקדימה של התמונה' });
+		await expect(preview.locator('canvas')).toBeVisible();
+		await preview.getByRole('button', { name: 'שמירת תמונה' }).click();
+		await expect(tile.locator('img.vendor-mark')).toHaveAttribute('src', /v=uploaded/);
+		await expect(upload).toHaveCount(0);
+		await tile.getByRole('button', { name: 'פעולות לתמונת המודל' }).click();
+		await page.getByRole('menuitem', { name: 'חזרה לתמונה אוטומטית' }).click();
+		await expect(mark).toBeVisible();
+		await expect(upload).toBeVisible();
 	});
 
 	test('shows the measured writing speed of each model, also when it is not loaded (wave UI-8.4)', async ({ page }) => {

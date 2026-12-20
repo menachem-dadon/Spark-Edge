@@ -1,7 +1,7 @@
 <script lang="ts">
 	interface Props {
-		// Width and height in pixels.
-		size: number;
+		// Width and height in pixels or as a CSS length.
+		size: number | string;
 		// "mono" is the quiet mark in one color, for a screen with nothing to use.
 		tone?: 'color' | 'mono';
 		// "ambient" floats slowly. "boot" unfolds once and stays still.
@@ -9,9 +9,10 @@
 	}
 
 	let { size, tone = 'color', motion = 'none' }: Props = $props();
+	const dimension = $derived(typeof size === 'number' ? `${size}px` : size);
 </script>
 
-<span class={['brand-mark', tone === 'mono' ? 'mono' : motion]} style:width="{size}px" style:height="{size}px" aria-hidden="true"></span>
+<span class={['brand-mark', tone === 'mono' ? 'mono' : motion]} style:width={dimension} style:height={dimension} aria-hidden="true"></span>
 
 <style>
 	/* The nearest theme gives the images, so a frame with its own theme gets the right ones. Only the image in use is loaded. */
