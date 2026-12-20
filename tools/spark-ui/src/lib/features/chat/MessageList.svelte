@@ -86,7 +86,9 @@
 	function onWheel(event: WheelEvent) {
 		if (event.deltaY >= 0 || event.ctrlKey) return;
 		for (let node = event.target as HTMLElement | null; node && node !== box; node = node.parentElement) {
-			if (node.scrollTop > 0 && node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY)) return;
+			if (node.scrollHeight <= node.clientHeight) continue;
+			const style = getComputedStyle(node);
+			if (/auto|scroll/.test(style.overflowY) && (node.scrollTop > 0 || style.overscrollBehaviorY !== 'auto')) return;
 		}
 		leave();
 	}
@@ -216,7 +218,7 @@
 					{#if turn.kind === 'user'}
 						<UserMessage message={turn.message} versions={siblingsOf(conversation.messages, turn.message.id)} {settings} {busy} />
 					{:else}
-						<AssistantMessage answer={turn} versions={siblingsOf(conversation.messages, turn.id)} {settings} {running} last={turn === lastAnswer} {busy} />
+						<AssistantMessage answer={turn} versions={siblingsOf(conversation.messages, turn.id)} {settings} {running} last={turn === lastAnswer} {busy} followCode={settings.autoScroll && atEnd} />
 					{/if}
 				{/each}
 				{#if space.after > 0}<div class="spacer" style:height="{space.after}px" aria-hidden="true"></div>{/if}

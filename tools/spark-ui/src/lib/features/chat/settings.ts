@@ -120,7 +120,7 @@ export const chatDefaults: ChatSettings = {
 	stats: 'full',
 	statsOnAll: false,
 	autoScroll: true,
-	fullHeight: true,
+	fullHeight: false,
 	userMarkdown: true,
 	continueButton: true,
 	thinkingMarkdown: true,

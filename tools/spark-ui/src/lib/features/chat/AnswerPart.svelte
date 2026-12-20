@@ -17,10 +17,11 @@
 		running: Running | undefined;
 		raw: boolean;
 		editing: boolean;
+		followCode: boolean;
 		onEdited: () => void;
 	}
 
-	let { part, settings, running, raw, editing, onEdited }: Props = $props();
+	let { part, settings, running, raw, editing, followCode, onEdited }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const toast = useToast();
@@ -50,7 +51,7 @@
 	</div>
 	<!-- The thinking grows with its text and has no scroll of its own (8.3.5). -->
 	<div class="think-body" id="{uid}-think" hidden={!showThink} role="region" aria-label={thinkLabel}>
-		{#if settings.thinkingMarkdown}<Markdown text={message.reasoning} streaming={thinking} />{:else}<p class="plain" dir="auto">{message.reasoning}</p>{/if}
+		{#if settings.thinkingMarkdown}<Markdown text={message.reasoning} streaming={thinking} fold={!settings.fullHeight} {followCode} />{:else}<p class="plain" dir="auto">{message.reasoning}</p>{/if}
 	</div>
 {/if}
 {#if editing}
@@ -67,7 +68,7 @@
 {:else if raw && message.content}
 	<pre class="raw">{message.content}</pre>
 {:else if message.content}
-	<div class="body"><Markdown text={message.content} streaming={writing} fold={!settings.fullHeight} /></div>
+	<div class="body"><Markdown text={message.content} streaming={writing} fold={!settings.fullHeight} {followCode} /></div>
 {/if}
 {#each message.tool_calls ?? [] as call, index (index)}
 	<ToolCard {call} result={part.results.find((item) => item.tool_call_id === call.id)} {active} full={settings.fullHeight} />

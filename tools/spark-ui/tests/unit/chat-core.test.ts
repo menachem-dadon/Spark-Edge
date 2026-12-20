@@ -115,8 +115,8 @@ describe('chat settings', () => {
 	it('imports the settings of the old UI', () => {
 		const imported = importOldSettings({ systemMessage: 'Answer in Hebrew', temperature: '0.6', top_k: '', sendOnEnter: false, showMessageStats: false, disableAutoScroll: true, pdfAsImage: true, renderUserContentAsMarkdown: false, apiKey: 'secret', customJson: '{"seed":1}' });
 		expect(imported).toEqual({ systemPrompt: 'Answer in Hebrew', temperature: 0.6, pdfAsImage: true, customJson: '{"seed":1}', sendKey: 'ctrl-enter', stats: 'hidden', autoScroll: false });
-		// Full height is the new default (8.3.5): the old value, off by default there, does not hide it.
-		expect(chatDefaults.fullHeight).toBe(true);
+		expect(chatDefaults.fullHeight).toBe(false);
+		expect(readSettings({ fullHeight: true }).fullHeight).toBe(true);
 		expect(importOldSettings({ fullHeightCodeBlocks: false })).toEqual({});
 	});
 });

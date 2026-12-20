@@ -21,9 +21,10 @@
 		streaming?: boolean;
 		// Long code blocks start limited in height, with a scroll inside (Settings > Chat > Full height off).
 		fold?: boolean;
+		followCode?: boolean;
 	}
 
-	let { text, breaks = true, streaming = false, fold = false }: Props = $props();
+	let { text, breaks = true, streaming = false, fold = false, followCode = false }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const scope = useUiScope();
@@ -35,7 +36,7 @@
 	let root = $state<HTMLElement | null>(null);
 	type Block = { source: string; nodes: ChildNode[] };
 	let drawn = new Map<number, Block>();
-	const scrolling = new WeakMap<HTMLElement, { follow: boolean }>();
+	const scrolling = new WeakMap<HTMLElement, { follow: boolean; top: number }>();
 	const diagramSources = new WeakMap<HTMLElement, string>();
 	const diagramJobs = new WeakMap<HTMLElement, symbol>();
 	const online = new Set<string>();
@@ -67,6 +68,15 @@
 		current.append(...incoming.slice(same));
 	}
 
+	function sameOutsideCode(current: ChildNode, fresh: ChildNode, reused: Map<ChildNode, ChildNode>): boolean {
+		const code = reused.get(fresh);
+		if (code) return current === code;
+		if (current.isEqualNode(fresh)) return true;
+		return current.childNodes.length === fresh.childNodes.length &&
+			current.cloneNode(false).isEqualNode(fresh.cloneNode(false)) &&
+			[...current.childNodes].every((child, index) => sameOutsideCode(child, fresh.childNodes[index]!, reused));
+	}
+
 	function keepCode(block: HTMLElement, fresh: HTMLElement) {
 		const code = fresh.querySelector('pre code');
 		if (!code) return;
@@ -80,22 +90,20 @@
 		}
 		const previous = block.querySelector('pre code');
 		if (!previous || (wasOpen === open && previous.isEqualNode(code))) return;
-		const pre = previous.parentElement!;
-		const { scrollTop, scrollLeft } = pre;
 		if (!previous.isEqualNode(code)) {
 			previous.className = code.className;
 			updateTail(previous, code);
 		}
-		pre.scrollTop = scrollTop;
-		pre.scrollLeft = scrollLeft;
 		if (block.hasAttribute('data-ready') && (open || block.dataset.view === 'page')) {
 			show(block, 'code');
 			delete block.dataset.ready;
 		}
+		return true;
 	}
 
 	let drawnSource = '';
 	let drawnFormat = '';
+	let drawnStreaming = false;
 
 	async function draw(element: HTMLElement, source: string, labels: MarkdownLabels, lineBreaks: boolean, active: boolean, signal: AbortSignal, format: string) {
 		const { prepareMarkdown } = await markdown();
@@ -121,12 +129,15 @@
 		}
 		const oldNodes = [...changed].flatMap((key) => drawn.get(key)!.nodes);
 		const reusable = new Map(codeBlocks(oldNodes).map((block) => [block.dataset.codeKey, block]));
+		const updatedCode = new Set<HTMLElement>();
+		const positions = new Map<HTMLElement, { top: number; left: number }>();
 		const focus = element.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
 		for (const block of blocks) {
 			if (next.has(block.key)) continue;
 			const template = document.createElement('template');
 			template.innerHTML = block.render();
-			const previous = drawn.get(block.key)?.nodes[0];
+			const previousNodes = drawn.get(block.key)?.nodes;
+			const previous = previousNodes?.[0];
 			const fresh = template.content.firstChild;
 			if (previous instanceof HTMLParagraphElement && fresh instanceof HTMLParagraphElement &&
 				previous.className === fresh.className && previous.dir === fresh.dir && template.content.childNodes.length === 1) {
@@ -139,8 +150,16 @@
 				const old = reusable.get(fresh.dataset.codeKey);
 				// The fence's language can still be in progress.
 				if (!old || old.className !== fresh.className || old.dataset.page !== fresh.dataset.page ||
-					old.querySelector('.codeblock-head > span')?.textContent !== fresh.querySelector('.codeblock-head > span')?.textContent) continue;
-				keepCode(old, fresh);
+					old.querySelector('.codeblock-head > span')?.textContent !== fresh.querySelector('.codeblock-head > span')?.textContent) {
+					updatedCode.add(fresh);
+					continue;
+				}
+				const pre = old.querySelector<HTMLElement>('.codeblock > pre');
+				if (pre && !pre.hidden) {
+					readScroll(pre);
+					positions.set(pre, { top: pre.scrollTop, left: pre.scrollLeft });
+				}
+				if (keepCode(old, fresh)) updatedCode.add(old);
 				if (relabel) {
 					const head = fresh.querySelector('.codeblock-head');
 					if (head) old.querySelector('.codeblock-head')?.replaceWith(head);
@@ -148,10 +167,17 @@
 					if (old.dataset.ready !== undefined) show(old, old.dataset.view === 'page' ? 'page' : 'code');
 					if (old.matches('.mermaid-block')) resetDiagram(old, diagramSources.get(old) ?? '');
 				}
-				if (fresh.parentNode === template.content) {
-					// Keep top-level blocks in the live DOM, including focused controls and preview frames.
-					substitutes.set(fresh, old);
-				} else fresh.replaceWith(old);
+				substitutes.set(fresh, old);
+			}
+			const incoming = [...template.content.childNodes];
+			// Keep the parent connected while code inside a list or quote grows.
+			if (substitutes.size && previousNodes?.length === incoming.length &&
+				previousNodes.every((node, index) => sameOutsideCode(node, incoming[index]!, substitutes))) {
+				next.set(block.key, { source: block.source, nodes: previousNodes });
+				continue;
+			}
+			for (const [fresh, old] of substitutes) {
+				if (fresh.parentNode !== template.content) fresh.replaceWith(old);
 			}
 			next.set(block.key, { source: block.source, nodes: [...template.content.childNodes].map((node) => substitutes.get(node) ?? node) });
 		}
@@ -169,11 +195,17 @@
 			if (node === cursor) cursor = cursor.nextSibling;
 			else element.insertBefore(node, cursor);
 		}
+		// A code block inside a list or quote can be moved into a new parent.
+		for (const [pre, position] of positions) {
+			if (pre.scrollTop !== position.top) pre.scrollTop = position.top;
+			if (pre.scrollLeft !== position.left) pre.scrollLeft = position.left;
+		}
 		drawn = new Map([...prefix, ...ordered]);
 		drawnSource = source;
 		drawnFormat = format;
 		element.dataset.ready = '';
-		decorate(codeBlocks(nodes));
+		decorate(codeBlocks(nodes), (active || drawnStreaming) && followCode ? updatedCode : undefined);
+		drawnStreaming = active;
 		if (focus?.isConnected && document.activeElement !== focus) focus.focus({ preventScroll: true });
 	}
 
@@ -195,7 +227,7 @@
 		};
 	});
 
-	function decorate(blocks: Iterable<HTMLElement> = root?.querySelectorAll<HTMLElement>(CODE) ?? []) {
+	function decorate(blocks: Iterable<HTMLElement>, follow: Set<HTMLElement> | undefined) {
 		for (const block of blocks) {
 			if (block.matches('.mermaid-block')) {
 				if (block.hasAttribute('data-open')) {
@@ -204,20 +236,41 @@
 				continue;
 			}
 			if (block.dataset.page && !block.hasAttribute('data-open') && !block.hasAttribute('data-ready')) setUpPage(block);
-			place(block);
+			place(block, follow?.has(block));
 		}
 	}
 
-	function place(block: HTMLElement) {
+	function readScroll(pre: HTMLElement) {
+		const block = pre.parentElement;
+		if (block?.dataset.folded !== 'true') return;
+		const state = scrolling.get(block);
+		const top = pre.scrollTop;
+		if (!state || top === state.top) return;
+		state.follow = top > state.top && pre.scrollHeight - top - pre.clientHeight <= 2;
+		state.top = top;
+	}
+
+	function stopFollowing(pre: Element | null) {
+		if (!(pre instanceof HTMLPreElement) || pre.scrollTop <= 0 || pre.parentElement?.dataset.folded !== 'true') return;
+		const state = scrolling.get(pre.parentElement);
+		if (state) state.follow = false;
+	}
+
+	function place(block: HTMLElement, follow = false) {
 		const pre = block.querySelector('pre');
 		if (!pre) return;
-		if (!scrolling.has(block)) {
-			scrolling.set(block, { follow: true });
+		let state = scrolling.get(block);
+		if (!state) {
+			state = { follow: true, top: 0 };
+			scrolling.set(block, state);
 			setFold(block, fold);
 		}
 		if (!pre.clientHeight) return;
 		block.dataset.long = String(pre.scrollHeight > CODE_MAX + 2);
-		if (block.dataset.folded === 'true' && scrolling.get(block)?.follow) pre.scrollTop = pre.scrollHeight;
+		if (follow && state.follow && block.dataset.folded === 'true' && block.dataset.long === 'true') {
+			pre.scrollTop = pre.scrollHeight;
+			state.top = pre.scrollTop;
+		}
 	}
 
 	function setFold(block: HTMLElement, folded: boolean) {
@@ -228,6 +281,8 @@
 		button.setAttribute('aria-expanded', String(!folded));
 		button.setAttribute('aria-label', label);
 		button.title = label;
+		const icon = button.querySelector('svg');
+		if (icon) icon.innerHTML = icons[folded ? 'expandVertical' : 'collapseVertical'];
 	}
 
 	$effect(() => {
@@ -237,27 +292,37 @@
 		const observer = new ResizeObserver(([entry]) => {
 			if (!entry || entry.contentRect.width === width) return;
 			width = entry.contentRect.width;
-			element.querySelectorAll<HTMLElement>('.codeblock').forEach(place);
+			element.querySelectorAll<HTMLElement>('.codeblock').forEach((block) => place(block));
 		});
 		observer.observe(element);
 		const scrolled = (event: Event) => {
 			const pre = event.target;
-			if (!(pre instanceof HTMLElement) || pre.tagName !== 'PRE' || !pre.parentElement?.matches('.codeblock[data-folded="true"]')) return;
-			const state = scrolling.get(pre.parentElement);
-			if (state) state.follow = pre.scrollHeight - pre.scrollTop - pre.clientHeight <= 2;
+			if (pre instanceof HTMLPreElement) readScroll(pre);
 		};
 		const wheel = (event: WheelEvent) => {
-			const pre = event.target instanceof Element ? event.target.closest('.codeblock[data-folded="true"] pre') : null;
-			if (!(pre instanceof HTMLElement) || !pre.parentElement || event.deltaY >= 0 || pre.scrollTop <= 0) return;
+			if (event.deltaY < 0 && !event.ctrlKey && event.target instanceof Element) stopFollowing(event.target.closest('pre'));
+		};
+		const keydown = (event: KeyboardEvent) => {
+			const pre = event.target;
+			if (event.ctrlKey || event.altKey || event.metaKey || !(pre instanceof HTMLPreElement)) return;
+			if (['ArrowUp', 'PageUp', 'Home'].includes(event.code) || (event.code === 'Space' && event.shiftKey)) stopFollowing(pre);
+			if (event.code !== 'End' || event.shiftKey || pre.parentElement?.dataset.folded !== 'true' || pre.scrollHeight <= pre.clientHeight) return;
 			const state = scrolling.get(pre.parentElement);
-			if (state) state.follow = false;
+			if (!state) return;
+			// End must reach the latest line even if more lines arrive before a smooth scroll would finish.
+			event.preventDefault();
+			pre.scrollTop = pre.scrollHeight;
+			state.top = pre.scrollTop;
+			state.follow = true;
 		};
 		element.addEventListener('scroll', scrolled, true);
 		element.addEventListener('wheel', wheel, { capture: true, passive: true });
+		element.addEventListener('keydown', keydown, true);
 		return () => {
 			observer.disconnect();
 			element.removeEventListener('scroll', scrolled, true);
 			element.removeEventListener('wheel', wheel, true);
+			element.removeEventListener('keydown', keydown, true);
 			removeFrames(element);
 		};
 	});
@@ -436,11 +501,14 @@
 			if ('view' in button.dataset) {
 				const view = (button as HTMLButtonElement).value === 'preview' ? 'page' : 'code';
 				show(block, view);
+				if (view === 'code') place(block);
 				return;
 			}
 			if ('fold' in button.dataset) {
 				setFold(block, block.dataset.folded !== 'true');
 				place(block);
+				const state = scrolling.get(block);
+				if (state) state.top = block.querySelector('pre')?.scrollTop ?? 0;
 				return;
 			}
 			if ('enlarge' in button.dataset) {
@@ -462,7 +530,7 @@
 </script>
 
 <!-- The nodes inside come from the rendered and cleaned Markdown (see draw). -->
-<div class="md" bind:this={root}></div>
+<div class="md" style:--code-max="{CODE_MAX}px" bind:this={root}></div>
 
 <style>
 	.md :global(p) { margin: 0 0 10px; }
@@ -485,10 +553,9 @@
 	.md :global(.codeblock-head) { display: flex; align-items: center; gap: 4px; padding-block: 4px; padding-inline: 14px 6px; font-size: 12px; color: var(--text-2); border-bottom: 1px solid var(--border); background: var(--layer); }
 	.md :global(.codeblock-head span) { margin-inline-end: auto; }
 	.md :global(.codeblock pre) { margin: 0; padding: 12px 14px; font: 13px/1.65 var(--font-mono); overflow: auto; }
-	/* A limited block scrolls inside; the scroll stays with the code, not with the conversation. */
-	.md :global(.codeblock[data-folded="true"] pre) { max-height: 480px; overscroll-behavior: contain; }
+	.md :global(.codeblock[data-folded="true"] pre) { max-height: var(--code-max); overflow-anchor: none; }
+	.md :global(.codeblock[data-folded="true"][data-long="true"] pre) { overscroll-behavior-y: contain; }
 	.md :global(.codeblock:not([data-long="true"]) [data-fold]), .md :global(.codeblock[data-view="page"] [data-fold]) { display: none; }
-	.md :global(.codeblock [data-fold][aria-expanded="true"] svg) { rotate: 180deg; }
 	.md :global(.codeblock pre:focus-visible) { outline-offset: -2px; }
 	.md :global(.mermaid-block) { position: relative; margin-block: 4px 12px; margin-inline: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: auto; text-align: center; }
 	.md :global(.mermaid-block pre) { margin: 0; text-align: start; direction: ltr; font: 12.5px/1.6 var(--font-mono); white-space: pre-wrap; }

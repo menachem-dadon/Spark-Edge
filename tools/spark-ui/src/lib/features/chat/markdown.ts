@@ -210,5 +210,5 @@ export async function renderMarkdown(text: string, labels: MarkdownLabels, break
 
 // The icons of the buttons in a code head. Only our own buttons match: a "<" in a message is always written as an entity.
 function withIcons(html: string): string {
-	return html.replace(/<button [^>]*data-(copy|enlarge|fold)=""[^>]*>/g, (tag, kind: string) => `${tag}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[kind === 'copy' ? 'copy' : kind === 'fold' ? 'down' : 'expand']}</svg>`);
+	return html.replace(/<button [^>]*data-(copy|enlarge|fold)=""[^>]*>/g, (tag, kind: string) => `${tag}<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[kind === 'copy' ? 'copy' : kind === 'fold' ? 'collapseVertical' : 'expand']}</svg>`);
 }

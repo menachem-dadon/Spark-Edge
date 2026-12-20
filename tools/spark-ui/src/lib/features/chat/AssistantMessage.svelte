@@ -28,9 +28,10 @@
 		running: Running | undefined;
 		last: boolean;
 		busy: boolean;
+		followCode: boolean;
 	}
 
-	let { answer, versions, settings, running, last, busy }: Props = $props();
+	let { answer, versions, settings, running, last, busy, followCode }: Props = $props();
 	const chat = useChat();
 	const tools = useTools();
 	const i18n = useI18n();
@@ -87,7 +88,7 @@
 {#snippet target({ props })}
 <div {...props} class={['msg-ai', writing && 'streaming']} data-message={answer.id} aria-busy={writing}>
 	{#each answer.parts as part (part.message.id)}
-		<AnswerPart {part} {settings} {running} {raw} editing={editing && part.message.id === edited} onEdited={() => (editing = false)} />
+		<AnswerPart {part} {settings} {running} {raw} {followCode} editing={editing && part.message.id === edited} onEdited={() => (editing = false)} />
 	{/each}
 	{#if writing && running?.phase === 'limit'}
 		<div class="limit" role="group" aria-label={i18n.t('chat.statusLimit')}>

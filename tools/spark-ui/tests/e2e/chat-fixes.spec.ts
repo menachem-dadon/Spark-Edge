@@ -567,39 +567,43 @@ test.describe('The list and the settings over the conversation (8.3.4)', () => {
 const CODE = '```python\n' + Array.from({ length: 70 }, (_, index) => `print("line ${index + 1}")`).join('\n') + '\n```\n\nסוף.';
 
 test.describe('Code blocks and the thinking (8.3.5)', () => {
-	test('a long code block has its full height by default, and a button collapses it and gives it back', async ({ page }) => {
+	test('a long code block starts collapsed at its first line and the two arrows show what the button does', async ({ page }) => {
 		await openChat(page);
 		const id = await seed(page, 'קוד', CODE);
 		await page.goto(`/#/chat/${id}`);
 		const block = page.locator('.msg-ai .codeblock');
-		await expect(block).toHaveAttribute('data-folded', 'false');
 		const pre = block.locator('pre');
-		expect(await pre.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
-		const fold = block.getByRole('button', { name: 'כיווץ' });
-		await expect(fold).toHaveAttribute('aria-expanded', 'true');
-		await fold.click();
+		const toggle = block.locator('[data-fold]');
+		const arrows = () => toggle.locator('svg path').evaluateAll((paths) => paths.map((path) => {
+			const arrow = path as SVGPathElement;
+			return Math.sign(arrow.getPointAtLength(arrow.getTotalLength() / 2).y - arrow.getPointAtLength(0).y);
+		}));
 		await expect(block).toHaveAttribute('data-folded', 'true');
 		expect(await pre.evaluate((element) => element.clientHeight)).toBeLessThanOrEqual(480);
-		const unfold = block.getByRole('button', { name: 'גובה מלא' });
-		await expect(unfold).toHaveAttribute('aria-expanded', 'false');
+		expect(await pre.evaluate((element) => element.scrollTop)).toBe(0);
+		await expect(toggle).toHaveAccessibleName('גובה מלא');
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		expect(await arrows()).toEqual([-1, 1]);
 		expect(await axe(page)).toEqual([]);
-		await unfold.click();
+		await toggle.click();
 		await expect(block).toHaveAttribute('data-folded', 'false');
+		expect(await pre.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+		await expect(toggle).toHaveAccessibleName('כיווץ');
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		expect(await arrows()).toEqual([1, -1]);
+		await toggle.click();
+		await expect(block).toHaveAttribute('data-folded', 'true');
 		// A short block has nothing to collapse.
 		const short = await seed(page, 'קצר', '```js\nlet a = 1;\n```');
 		await page.goto(`/#/chat/${short}`);
-		await expect(page.locator('.msg-ai .codeblock [data-fold]')).toBeHidden();
+		await expect(pre).toHaveText('let a = 1;');
+		await expect(toggle).toBeHidden();
 	});
 
-	test('with full height off, a block written now follows its end, stops when scrolled up and never jumps to its top', async ({ page }) => {
-		await openApp(page, 'settings/chat', { level: 'advanced', live: loaded() });
-		const toggle = page.getByRole('switch', { name: 'גובה מלא לקוד, לחשיבה ולקריאות כלים' });
-		await expect(toggle).toBeChecked();
-		await toggle.uncheck();
-		await expect(toggle).not.toBeChecked();
-		await page.goto('/#/chat');
-		await expect(composer(page)).toBeVisible();
-		await script(page, { reply: CODE, chunk: 8, delayMs: 30 });
+	test('a block follows its end while streaming and keeps the place chosen by wheel or keyboard', async ({ page }) => {
+		await openChat(page);
+		const quotedCode = CODE.split('\n').map((line) => `> ${line}`).join('\n');
+		await script(page, { reply: quotedCode, chunk: 8, delayMs: 30 });
 		await send(page, 'כתוב קוד ארוך');
 		const block = page.locator('.msg-ai .codeblock').first();
 		await expect(block).toHaveAttribute('data-folded', 'true');
@@ -617,7 +621,7 @@ test.describe('Code blocks and the thinking (8.3.5)', () => {
 		const start = await look();
 		await page.mouse.move(start.x, start.y);
 		await page.mouse.wheel(0, -120);
-		await page.waitForTimeout(150);
+		await expect.poll(async () => (await look()).fromEnd).toBeGreaterThan(90);
 		const tops: number[] = [];
 		const ends: number[] = [];
 		for (let index = 0; index < 8; index += 1) {
@@ -630,7 +634,61 @@ test.describe('Code blocks and the thinking (8.3.5)', () => {
 		expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
 		// The code goes on below the place of the reader.
 		expect(Math.max(...ends)).toBeGreaterThan(Math.min(...ends));
+		const pre = block.locator('pre');
+		await pre.press('End');
+		await expect.poll(async () => (await look()).fromEnd).toBeLessThan(4);
+		const resumed = (await look()).room;
+		await expect.poll(async () => (await look()).room).toBeGreaterThan(resumed + 40);
+		expect((await look()).fromEnd).toBeLessThan(4);
+		const beforeKey = await look();
+		await pre.press('ArrowUp');
+		await expect.poll(async () => (await look()).top).toBeLessThan(beforeKey.top - 10);
+		await expect.poll(async () => (await look()).room).toBeGreaterThan(beforeKey.room + 80);
+		const paused = await look();
+		expect(paused.top).toBeGreaterThan(0);
+		expect(paused.top).toBeLessThan(beforeKey.top - 10);
 		await expect(page.locator('.msg-ai.streaming')).toHaveCount(0, { timeout: 20_000 });
+		expect((await look()).top).toBeCloseTo(paused.top, 0);
+	});
+
+	test('disabling scroll while writing leaves the code at its first line', async ({ page }) => {
+		await openApp(page, 'settings/chat', { live: loaded() });
+		const autoScroll = page.getByRole('switch', { name: 'גלילה אוטומטית בזמן כתיבה' });
+		await autoScroll.uncheck();
+		await expect(autoScroll).not.toBeChecked();
+		await page.goto('/#/chat');
+		await script(page, { reply: CODE, chunk: 40, delayMs: 50 });
+		await send(page, 'כתוב קוד ארוך');
+		const block = answers(page).locator('.codeblock');
+		await expect(block).toHaveAttribute('data-long', 'true');
+		await expect(answers(page)).toHaveClass(/streaming/);
+		const pre = block.locator('pre');
+		expect(await pre.evaluate((element) => element.scrollTop)).toBe(0);
+		await expect(answers(page)).toContainText('line 70');
+		expect(await pre.evaluate((element) => element.scrollTop)).toBe(0);
+	});
+
+	test('scrolling up in the conversation pauses the code until the reader returns to the end', async ({ page }) => {
+		await page.setViewportSize({ width: 1400, height: 540 });
+		await openChat(page);
+		await script(page, { reply: CODE, chunk: 8, delayMs: 30 });
+		await send(page, 'כתוב קוד ארוך');
+		const pre = answers(page).locator('.codeblock pre');
+		const position = () => pre.evaluate((element) => ({ top: element.scrollTop, room: element.scrollHeight - element.clientHeight }));
+		await expect.poll(async () => (await position()).top).toBeGreaterThan(100);
+		const box = (await list(page).boundingBox())!;
+		await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2);
+		await page.mouse.wheel(0, -150);
+		const end = page.getByRole('button', { name: 'להודעה האחרונה' });
+		await expect(end).toBeVisible();
+		const paused = await position();
+		await expect.poll(async () => (await position()).room).toBeGreaterThan(paused.room + 60);
+		expect((await position()).top).toBe(paused.top);
+		await end.click();
+		await expect.poll(async () => {
+			const { top, room } = await position();
+			return room - top;
+		}).toBeLessThan(4);
 	});
 
 	test('the thinking has no scroll of its own: it grows with its text', async ({ page }) => {
@@ -702,7 +760,6 @@ test.describe('Wave E rendering', () => {
 		await expect(fold).toBeVisible();
 		await fold.evaluate((element) => element.setAttribute('data-original-control', 'yes'));
 		await fold.focus();
-		await fold.press('Enter');
 		await expect(fold).toHaveAccessibleName('Full height');
 		await expect(fold).toBeFocused();
 		await expect(message).toHaveClass(/streaming/);
