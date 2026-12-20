@@ -567,6 +567,55 @@ test.describe('The list and the settings over the conversation (8.3.4)', () => {
 const CODE = '```python\n' + Array.from({ length: 70 }, (_, index) => `print("line ${index + 1}")`).join('\n') + '\n```\n\nסוף.';
 
 test.describe('Code blocks and the thinking (8.3.5)', () => {
+	test('wheel down over a clipped code block scrolls the conversation before the code ends', async ({ page }) => {
+		await page.setViewportSize({ width: 920, height: 540 });
+		await openChat(page);
+		const id = await seed(page, 'קוד', `${CODE}\n\n${LONG}`);
+		await page.goto(`/#/chat/${id}`);
+		const pre = answers(page).locator('.codeblock[data-folded="true"][data-long="true"] pre');
+		const start = await pre.evaluate((code) => {
+			const box = code.closest<HTMLElement>('.msgs')!;
+			const bottom = box.getBoundingClientRect().bottom;
+			box.scrollTop += code.getBoundingClientRect().top - bottom + 140;
+			code.scrollTop = 120;
+			const rect = code.getBoundingClientRect();
+			return { x: rect.left + rect.width / 2, y: rect.top + 60, clipped: rect.bottom > bottom, codeTop: code.scrollTop, chatTop: box.scrollTop };
+		});
+		expect(start.clipped).toBe(true);
+		expect(await fromEnd(page)).toBeGreaterThan(120);
+		expect(await pre.evaluate((code) => code.scrollHeight - code.clientHeight - code.scrollTop)).toBeGreaterThan(120);
+		await page.mouse.move(start.x, start.y);
+		await page.mouse.wheel(0, 120);
+		await expect.poll(() => list(page).evaluate((box) => box.scrollTop)).toBeGreaterThan(start.chatTop);
+		expect(await pre.evaluate((code) => code.scrollTop)).toBe(start.codeTop);
+	});
+
+	test('wheel scrolls visible code on both axes and continues down the conversation at the end', async ({ page }) => {
+		await openChat(page);
+		const wideCode = CODE.replace('print("line 1")', 'x'.repeat(400));
+		const id = await seed(page, 'קוד', `${wideCode}\n\n${LONG}`);
+		await page.goto(`/#/chat/${id}`);
+		const pre = answers(page).locator('.codeblock[data-folded="true"][data-long="true"] pre');
+		const start = await pre.evaluate((code) => {
+			const box = code.closest<HTMLElement>('.msgs')!;
+			const viewport = box.getBoundingClientRect();
+			box.scrollTop += code.getBoundingClientRect().top - viewport.top - 48;
+			const rect = code.getBoundingClientRect();
+			return { x: rect.left + rect.width / 2, y: rect.top + 60, visible: rect.top >= viewport.top && rect.bottom <= viewport.bottom, chatTop: box.scrollTop };
+		});
+		expect(start.visible).toBe(true);
+		expect(await fromEnd(page)).toBeGreaterThan(120);
+		await page.mouse.move(start.x, start.y);
+		await page.mouse.wheel(120, 0);
+		await expect.poll(() => pre.evaluate((code) => code.scrollLeft)).toBeGreaterThan(0);
+		await page.mouse.wheel(0, 120);
+		await expect.poll(() => pre.evaluate((code) => code.scrollTop)).toBeGreaterThan(0);
+		expect(await list(page).evaluate((box) => box.scrollTop)).toBe(start.chatTop);
+		await pre.evaluate((code) => { code.scrollTop = code.scrollHeight; });
+		await page.mouse.wheel(0, 120);
+		await expect.poll(() => list(page).evaluate((box) => box.scrollTop)).toBeGreaterThan(start.chatTop);
+	});
+
 	test('a long code block starts collapsed at its first line and the two arrows show what the button does', async ({ page }) => {
 		await openChat(page);
 		const id = await seed(page, 'קוד', CODE);

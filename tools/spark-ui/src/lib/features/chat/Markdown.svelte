@@ -554,7 +554,6 @@
 	.md :global(.codeblock-head span) { margin-inline-end: auto; }
 	.md :global(.codeblock pre) { margin: 0; padding: 12px 14px; font: 13px/1.65 var(--font-mono); overflow: auto; }
 	.md :global(.codeblock[data-folded="true"] pre) { max-height: var(--code-max); overflow-anchor: none; }
-	.md :global(.codeblock[data-folded="true"][data-long="true"] pre) { overscroll-behavior-y: contain; }
 	.md :global(.codeblock:not([data-long="true"]) [data-fold]), .md :global(.codeblock[data-view="page"] [data-fold]) { display: none; }
 	.md :global(.codeblock pre:focus-visible) { outline-offset: -2px; }
 	.md :global(.mermaid-block) { position: relative; margin-block: 4px 12px; margin-inline: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: auto; text-align: center; }

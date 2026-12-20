@@ -82,10 +82,28 @@
 		measure();
 	}
 
-	// A wheel up leaves the end at once, before the browser moves the list, unless a box inside a message takes it.
 	function onWheel(event: WheelEvent) {
-		if (event.deltaY >= 0 || event.ctrlKey) return;
-		for (let node = event.target as HTMLElement | null; node && node !== box; node = node.parentElement) {
+		const list = box;
+		const target = event.target;
+		if (!list || !(target instanceof Element) || event.defaultPrevented || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
+		const mode = event.deltaMode;
+		const delta = event.deltaY;
+		if (Math.abs(delta) <= Math.abs(event.deltaX)) return;
+		if (delta > 0) {
+			const code = target.closest<HTMLPreElement>('.codeblock[data-folded="true"] > pre');
+			if (!code || !event.cancelable || code.scrollHeight <= code.clientHeight || fromEnd(list) <= 1) return;
+			// Reveal the rest of the code block in the conversation before scrolling inside it.
+			const bottom = list.getBoundingClientRect().top + list.clientTop + list.clientHeight;
+			if (code.getBoundingClientRect().bottom <= bottom + 1) return;
+			let pixels = delta;
+			if (mode === WheelEvent.DOM_DELTA_LINE) pixels *= parseFloat(getComputedStyle(code).lineHeight);
+			if (mode === WheelEvent.DOM_DELTA_PAGE) pixels *= list.clientHeight;
+			event.preventDefault();
+			list.scrollBy({ top: pixels, behavior: 'instant' });
+			return;
+		}
+		// A wheel up leaves the end before the browser moves the list, unless a box inside a message takes it.
+		for (let node: Element | null = target; node && node !== list; node = node.parentElement) {
 			if (node.scrollHeight <= node.clientHeight) continue;
 			const style = getComputedStyle(node);
 			if (/auto|scroll/.test(style.overflowY) && (node.scrollTop > 0 || style.overscrollBehaviorY !== 'auto')) return;
