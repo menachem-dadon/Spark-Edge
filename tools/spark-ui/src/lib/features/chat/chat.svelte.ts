@@ -12,7 +12,7 @@ import type { LiveState } from '$lib/state/live.svelte';
 import * as engine from './engine';
 import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles, readOldDatabase, type OldData, type PendingFile } from './import';
 import { buildPreEncode, buildRequest } from './request';
-import { chatDefaults, effectiveSettings, importOldSettings, readSettings, type ChatSettings } from './settings';
+import { chatDefaults, effectiveSettings, importOldSettings, readSettings, type ChatSettings, type ConversationKey } from './settings';
 import { mergeToolCalls, readChat, readSse, textChunks, type StreamEvent } from './stream';
 import { argumentsOf, filesOf, infoOf, isOpen, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from './tool-run';
 import { helperTitleBody, ownTitleBody, titlePrompt, writeTitle } from './title';
@@ -32,9 +32,10 @@ export interface Running {
 	progress: number;
 	done: number;
 	total: number;
-	// Pieces of the answer so far; the engine sends about one token in each.
+	// Pieces of the visible answer so far; the engine sends about one token in each.
 	tokens: number;
 	started: number;
+	thinkingSince?: number;
 	controller: AbortController;
 	// The paging counter of the model when the answer started, to tell how much this answer read from the drive.
 	driveStart: number | null;
@@ -457,7 +458,7 @@ export class ChatStore {
 		const conversation = this.current;
 		const running = conversation ? this.running[conversation.id] : undefined;
 		const message = conversation?.messages.find((item) => item.id === running?.message);
-		if (!running || !message?.completion_id) return false;
+		if (running?.phase !== 'thinking' || !message?.completion_id) return false;
 		return engine.endThinking(message.completion_id, running.model);
 	}
 
@@ -479,12 +480,14 @@ export class ChatStore {
 		await this.save(this.current);
 	}
 
-	async resetConversationSettings(): Promise<void> {
+	async resetConversationSettings(keys: readonly ConversationKey[]): Promise<void> {
+		const settings = { ...(this.current?.settings ?? this.draft.settings) };
+		for (const key of keys) delete settings[key];
 		if (!this.current) {
-			this.draft.settings = {};
+			this.draft.settings = settings;
 			return;
 		}
-		this.current.settings = {};
+		this.current.settings = settings;
 		await this.save(this.current);
 	}
 
@@ -539,8 +542,8 @@ export class ChatStore {
 		await this.refresh();
 	}
 
-	async search(query: string): Promise<ConversationSummary[]> {
-		return (await api.listConversations(query.trim())).conversations;
+	async search(query: string, signal?: AbortSignal): Promise<ConversationSummary[]> {
+		return (await api.listConversations(query.trim(), false, signal)).conversations;
 	}
 
 	// Saves the conversation. Saves of one conversation run one after the other, so this window never
@@ -794,7 +797,7 @@ export class ChatStore {
 		if (!message) return;
 		const { model } = running;
 		const { signal } = running.controller;
-		Object.assign(running, { phase: 'waiting', progress: 0, done: 0, total: 0, tokens: 0, started: Date.now(), driveStart: this.#driveBytes(model), resumed: false });
+		Object.assign(running, { phase: 'waiting', progress: 0, done: 0, total: 0, tokens: 0, started: Date.now(), thinkingSince: undefined, driveStart: this.#driveBytes(model), resumed: false });
 		message.finish = null;
 		delete message.error;
 		// Calls that were cut in the middle: the model writes them again.
@@ -802,6 +805,7 @@ export class ChatStore {
 		if (!step.continueLast) {
 			message.content = '';
 			delete message.reasoning;
+			delete message.thinking_ms;
 		}
 		const base = message.content;
 		engine.rememberAnswer({ conversation: conversation.id, message: message.id, model, started: running.started, kept: base.length }, this.storage);
@@ -957,14 +961,14 @@ export class ChatStore {
 
 	async #apply(conversation: Conversation, message: ChatMessage, stream: ReadableStream<Uint8Array>, signal: AbortSignal, base: string): Promise<void> {
 		const running = this.running[conversation.id];
-		let thinkingSince: number | null = null;
 		message.content = base;
-		for await (const event of readChat(readSse(textChunks(stream)))) {
-			if (signal.aborted) break;
-			this.#event(message, running, event, (now) => {
-				if (thinkingSince === null) thinkingSince = now;
-				return thinkingSince;
-			});
+		try {
+			for await (const event of readChat(readSse(textChunks(stream)))) {
+				if (signal.aborted) break;
+				this.#event(message, running, event);
+			}
+		} finally {
+			if (running?.thinkingSince !== undefined && running.phase === 'thinking') message.thinking_ms = Date.now() - running.thinkingSince;
 		}
 		if (message.finish) return;
 		// The engine always ends an answer with a reason. Without one the connection broke, and the text is a part of it.
@@ -981,7 +985,7 @@ export class ChatStore {
 		this.#leaving = false;
 	}
 
-	#event(message: ChatMessage, running: Running | undefined, event: StreamEvent, thinking: (now: number) => number): void {
+	#event(message: ChatMessage, running: Running | undefined, event: StreamEvent): void {
 		const now = Date.now();
 		switch (event.type) {
 			case 'meta':
@@ -989,7 +993,7 @@ export class ChatStore {
 				if (event.model) message.model = event.model;
 				break;
 			case 'progress':
-				if (running) {
+				if (running && (running.phase === 'waiting' || running.phase === 'reading')) {
 					// "processed" counts the cached tokens too; only the rest is read now.
 					running.phase = 'reading';
 					running.done = Math.max(0, event.processed - event.cache);
@@ -999,16 +1003,21 @@ export class ChatStore {
 				break;
 			case 'delta':
 				if (message.first_token_ms === undefined && running && !running.resumed) message.first_token_ms = now - running.started;
-				if (running && (event.content || event.reasoning)) running.tokens += 1;
 				if (event.reasoning) {
-					const since = thinking(now);
 					message.reasoning = (message.reasoning ?? '') + event.reasoning;
-					message.thinking_ms = now - since;
-					if (running) running.phase = 'thinking';
+					if (running) {
+						if (running.phase !== 'thinking') running.thinkingSince = now;
+						running.phase = 'thinking';
+						message.thinking_ms = now - (running.thinkingSince ?? now);
+					}
 				}
 				if (event.content) {
 					message.content += event.content;
-					if (running) running.phase = 'writing';
+					if (running) {
+						if (running.phase === 'thinking' && running.thinkingSince !== undefined) message.thinking_ms = now - running.thinkingSince;
+						running.phase = 'writing';
+						running.tokens += 1;
+					}
 				}
 				if (event.toolCalls.length) message.tool_calls = mergeToolCalls(message.tool_calls ?? [], event.toolCalls);
 				break;

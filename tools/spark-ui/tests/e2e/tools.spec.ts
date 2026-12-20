@@ -35,7 +35,7 @@ test.describe('tools in an answer', () => {
 		await turns(page, { calls: [{ name: 'move_file', arguments: { path: 'a.txt', to: 'b.txt' } }] }, { reply: 'הקובץ הועבר.' });
 		await send(page, 'העבר את הקובץ');
 		const card = cards(page);
-		await expect(card).toContainText('מחכה לאישור שלך');
+		await expect(card.locator('.approve')).toBeVisible();
 		await expect(card.locator('.tool-card code')).toHaveText('a.txt');
 		await expect(card.locator('.tool-body')).toContainText('"to": "b.txt"');
 		await expect(card.locator('.approve')).toContainText('filesystem');
@@ -96,7 +96,7 @@ test.describe('tools in an answer', () => {
 		await open(page, 'chat', { results: { computer_status: { delayMs: 20_000 } } });
 		await turns(page, { calls: [{ name: 'computer_status' }] }, { reply: 'ממשיך בלי הנתון.' });
 		await send(page, 'בדוק');
-		await expect(cards(page)).toContainText('פועל...');
+		await expect(page.locator('.gen-status [role="status"]')).toHaveText('מפעיל כלי');
 		await sendButton(page).click();
 		await expect(cards(page)).toContainText('נעצר');
 		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
@@ -189,12 +189,12 @@ test.describe('windows', () => {
 		await open(page, 'chat', { results: { computer_status: { delayMs: 20_000 } } });
 		await turns(page, { calls: [{ name: 'move_file', arguments: { path: 'a.txt' } }] }, { calls: [{ name: 'computer_status' }] }, { reply: 'סיימתי.' });
 		await send(page, 'העבר ובדוק');
-		await expect(cards(page)).toContainText('מחכה לאישור שלך');
+		await expect(cards(page).locator('.approve')).toBeVisible();
 		await page.waitForTimeout(400);
 		await page.reload();
-		await expect(cards(page)).toContainText('מחכה לאישור שלך');
+		await expect(cards(page).locator('.approve')).toBeVisible();
 		await cards(page).getByRole('button', { name: 'אישור', exact: true }).click();
-		await expect(cards(page).last()).toContainText('פועל...');
+		await expect(page.locator('.gen-status [role="status"]')).toHaveText('מפעיל כלי');
 		await page.waitForTimeout(400);
 		await page.reload();
 		await expect(answers(page)).toContainText('סיימתי.');
@@ -205,7 +205,7 @@ test.describe('windows', () => {
 		await open(page, 'chat');
 		await turns(page, { calls: [{ name: 'move_file', arguments: { path: 'a.txt' } }] }, { reply: 'סיימתי.' });
 		await send(page, 'העבר');
-		await expect(cards(page)).toContainText('מחכה לאישור שלך');
+		await expect(cards(page).locator('.approve')).toBeVisible();
 		const other = await context.newPage();
 		await other.goto(page.url());
 		await expect(composer(other)).toBeVisible();
@@ -234,7 +234,7 @@ test.describe('windows', () => {
 		await open(page, 'chat');
 		await turns(page, { calls: [{ name: 'move_file', arguments: { path: 'a.txt' } }] }, { reply: 'סיימתי.' });
 		await send(page, 'העבר');
-		await expect(cards(page)).toContainText('מחכה לאישור שלך');
+		await expect(cards(page).locator('.approve')).toBeVisible();
 		await page.waitForTimeout(400);
 		// A new address in the bar loads the page again.
 		await page.goto('/#/models');

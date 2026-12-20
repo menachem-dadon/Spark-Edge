@@ -43,6 +43,7 @@ const chatCases: FrameCase[] = [
 	{ name: 'list top', theirs: `${C} .conv-top`, ours: '.conv-top', props: ['display', 'row-gap', ...box] },
 	{ name: 'new chat button', theirs: `${C} .conv-top .btn-primary`, ours: '.conv-top .btn-primary', props: ['justify-content', 'height', ...paint, ...text] },
 	{ name: 'new chat keys', theirs: `${C} .conv-top .btn-primary kbd`, ours: '.conv-top .btn-primary kbd', props: ['margin-inline-start', 'background-color', 'color'] },
+	{ name: 'search toggle', theirs: '#chatSearchToggle', ours: '.conv-new [aria-expanded="false"]', props: ['display', 'height', 'width', 'color'] },
 	{ name: 'list scroll', theirs: `${C} .conv-scroll`, ours: '.conv-scroll', props: ['overflow-y', ...box] },
 	{ name: 'group title', theirs: `${C} .conv-group`, ours: '.conv-group', props: [...text, 'color', ...box] },
 	{ name: 'conversation', theirs: `${C} .conv:not([aria-current])`, ours: '.conv:not([aria-current])', props: ['display', 'align-items', 'column-gap', 'height', ...box, ...paint, 'font-size', 'font-weight'] },
@@ -51,6 +52,7 @@ const chatCases: FrameCase[] = [
 	{ name: 'head', theirs: `${C} .chat-head`, ours: '.chat-head', props: ['height', 'display', 'align-items', 'column-gap', 'padding-inline-start', 'padding-inline-end', 'border-bottom-width', 'border-bottom-color'] },
 	{ name: 'title', theirs: `${C} .chat-title`, ours: '.chat-title', props: ['font-size', 'font-weight'] },
 	{ name: 'model chip', theirs: `${C} .chat-head .model-chip`, ours: '.chat-head .model-chip', props: ['column-gap', 'height', ...box, 'background-color', 'font-size'] },
+	{ name: 'model actions', theirs: `${C} .model-actions`, ours: '.chat-head .model-actions', props: ['display', 'align-items', 'column-gap'] },
 	{ name: 'messages', theirs: `${C} .msgs`, ours: '.msgs', props: ['overflow-y', 'padding-top', 'padding-bottom', 'padding-inline-start', 'padding-inline-end'] },
 	{ name: 'messages column', theirs: `${C} .msgs-inner`, ours: '.msgs-inner', props: ['max-width', 'display', 'flex-direction', 'row-gap', 'font-size'] },
 	{ name: 'user message', theirs: `${C} .msg-user`, ours: '.msg-user', props: ['align-self', 'max-width', 'display', 'row-gap', 'justify-items'] },
@@ -75,7 +77,7 @@ const chatCases: FrameCase[] = [
 	{ name: 'composer', theirs: `${C} .composer`, ours: '.composer', props: [...box, 'background-color', 'box-shadow'] },
 	{ name: 'composer field', theirs: `${C} .composer textarea`, ours: '.composer textarea', props: ['min-height', 'max-height', 'padding-top', 'padding-inline-start', 'font-size', 'line-height', 'background-color', 'border-top-width'] },
 	{ name: 'composer row', theirs: `${C} .composer-row`, ours: '.composer-row', props: ['display', 'align-items', 'column-gap', 'margin-top'] },
-	{ name: 'thinking chip', theirs: `${C} .composer-row .chip`, ours: '.composer-row .chip', props: ['display', 'column-gap', 'height', ...box, 'color', 'font-size'] },
+	{ name: 'thinking chip', theirs: `${C} .composer-row .chip:not([data-min])`, ours: '.composer-row .chip[aria-haspopup="menu"]', props: ['display', 'column-gap', 'height', ...box, 'color', 'font-size'] },
 	{ name: 'send button', theirs: `${C} .send-btn`, ours: '.send-btn', props: ['width', 'height', 'border-top-left-radius', ...paint] },
 	{ name: 'hint', theirs: `${C} .composer-hint`, ours: '.composer-hint', props: ['font-size', 'color', 'margin-top', 'display', 'justify-content', 'column-gap'] },
 	{ name: 'inspector', theirs: `${C} .inspector`, ours: '.inspector', props: ['background-color', 'border-inline-start-width', 'border-inline-start-color', 'overflow-y'] },
@@ -153,7 +155,7 @@ async function compareSpots(prototype: Page, page: Page, spots: Spot[]): Promise
 const chatSpots: Spot[] = [
 	{ name: 'microphone next to send', measure: 'gap', theirs: [`${C} .composer-row .icon-btn:has(use[href="#i-mic"])`, `${C} .send-btn`], ours: ['.composer-row .spacer + .icon-btn', '.send-btn'] },
 	{ name: 'answer under the question', measure: 'below', theirs: [`${C} .msg-user .bubble`, `${C} .msg-ai .think`], ours: ['.msg-user .bubble', '.msg-ai .think'] },
-	{ name: 'model page link under the bar', measure: 'below', theirs: [`${C} .insp-model .tier`, `${C} .insp-model + *, ${C} .insp-section + .insp-section`], ours: ['.insp-model .tier', '.insp-section + .insp-section'] }
+	{ name: 'context usage below the model link', measure: 'below', theirs: [`${C} .insp-model .model-link`, `${C} .insp-model .ctx-row`], ours: ['.insp-model .model-link', '.insp-model .ctx-row'] }
 ];
 const newChatSpots: Spot[] = [
 	{ name: 'mark above the title', measure: 'centers', theirs: [`${C} .new-chat .brand-mark`, `${C} .new-chat h2`], ours: ['.new-chat .brand-mark', '.new-chat h2'] },

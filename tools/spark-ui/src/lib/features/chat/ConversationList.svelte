@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { tick } from 'svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import ContextMenu from '$lib/design-system/components/ContextMenu.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
@@ -25,10 +26,17 @@
 	const i18n = useI18n();
 	const toast = useToast();
 
+	const uid = $props.id();
+	let searchOpen = $state(false);
 	let query = $state('');
-	let results = $state<ConversationSummary[] | null>(null);
-	// Not reactive: the search effect below counts with it, and must not run again because of that.
-	let searching = 0;
+	const term = $derived(query.trim());
+	let response = $state<{ term: string; items: ConversationSummary[] } | null>(null);
+	const results = $derived(searchOpen && response?.term === term ? response.items : null);
+	let searchField = $state<HTMLInputElement | null>(null);
+	let searchButton = $state<HTMLButtonElement | null>(null);
+	let listScroll = $state<HTMLDivElement | null>(null);
+	let listPosition = 0;
+	let shownTerm = '';
 	let renameText = $state('');
 	let renameField = $state<HTMLInputElement | null>(null);
 
@@ -45,34 +53,34 @@
 
 	// Search after a short pause in typing. Two letters at least, as in the prototype.
 	$effect(() => {
-		const text = query.trim();
-		if (text.length < 2) {
-			results = null;
-			return;
-		}
-		const ticket = ++searching;
+		if (!searchOpen || term.length < 2) return;
+		const text = term;
+		void chat.live.conversations;
+		const request = new AbortController();
 		const timer = setTimeout(() => {
 			chat
-				.search(text)
+				.search(text, request.signal)
 				.then((found) => {
-					if (ticket === searching) results = found;
+					if (!request.signal.aborted && searchOpen && term === text) response = { term: text, items: found };
 				})
 				.catch(() => {
-					if (ticket === searching) results = [];
+					if (!request.signal.aborted && searchOpen && term === text) response = { term: text, items: [] };
 				});
 		}, 180);
-		return () => clearTimeout(timer);
+		return () => {
+			clearTimeout(timer);
+			request.abort();
+		};
 	});
 
-	// The list follows changes from other windows.
 	$effect(() => {
-		void chat.live.conversations;
-		if (results !== null && query.trim().length >= 2) {
-			const text = query.trim();
-			void chat.search(text).then((found) => {
-				if (query.trim() === text) results = found;
-			});
-		}
+		if (!chat.listOpen && searchOpen) void closeSearch(false);
+	});
+
+	$effect(() => {
+		const shown = results === null ? '' : term;
+		if (shown && shown !== shownTerm && listScroll) listScroll.scrollTop = 0;
+		shownTerm = shown;
 	});
 
 	$effect(() => {
@@ -81,11 +89,36 @@
 		queueMicrotask(() => renameField?.select());
 	});
 
+	async function toggleSearch() {
+		if (searchOpen) return closeSearch();
+		listPosition = listScroll?.scrollTop ?? 0;
+		searchOpen = true;
+		await tick();
+		searchField?.focus({ preventScroll: true });
+	}
+
+	async function clearSearch() {
+		query = '';
+		response = null;
+		await tick();
+		if (listScroll) listScroll.scrollTop = listPosition;
+		searchField?.focus({ preventScroll: true });
+	}
+
+	async function closeSearch(restoreFocus = true) {
+		searchOpen = false;
+		query = '';
+		response = null;
+		await tick();
+		if (listScroll) listScroll.scrollTop = listPosition;
+		if (restoreFocus) searchButton?.focus({ preventScroll: true });
+	}
+
 	function searchKey(event: KeyboardEvent) {
-		if (event.key === 'Escape' && query) {
-			event.stopPropagation();
-			query = '';
-		}
+		if (event.key !== 'Escape' || !searchOpen || event.defaultPrevented || event.isComposing) return;
+		event.preventDefault();
+		event.stopPropagation();
+		void closeSearch();
 	}
 
 	async function saveRename(id: string) {
@@ -126,16 +159,24 @@
 	}
 </script>
 
-<aside class="conv-list" aria-label={i18n.t('chat.list')}>
+<!-- Escape closes search from the field, the toggle or any of the results. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<aside class="conv-list" aria-label={i18n.t('chat.list')} onkeydown={searchKey}>
 	<div class="conv-top">
 		<div class="conv-new">
 			<Button variant="primary" icon="plus" onclick={newChat}>{i18n.t('chat.new')}<kbd>{'Ctrl N'}</kbd></Button>
+			<IconButton bind:ref={searchButton} icon="search" label={i18n.t(searchOpen ? 'chat.searchClose' : 'chat.search')} aria-expanded={searchOpen} aria-controls={searchOpen ? uid : undefined} onclick={toggleSearch} />
 			<!-- Shows only while the list lies over the conversation (a narrow window or 200% zoom). -->
 			<IconButton icon="x" class="list-close" label={i18n.t('chat.listClose')} onclick={closeList} />
 		</div>
-		<TextField search placeholder={i18n.t('chat.search')} aria-label={i18n.t('chat.search')} bind:value={query} onkeydown={searchKey} />
+		{#if searchOpen}
+			<div class="conv-search" id={uid} role="search">
+				<TextField search type="search" placeholder={i18n.t('chat.search')} aria-label={i18n.t('chat.search')} bind:value={query} bind:ref={searchField} oninput={() => (response = null)} />
+				{#if query}<IconButton icon="x" size="sm" label={i18n.t('chat.searchClear')} onclick={clearSearch} />{/if}
+			</div>
+		{/if}
 	</div>
-	<div class="conv-scroll">
+	<div class="conv-scroll" bind:this={listScroll}>
 		{#if results !== null}
 			<div class="sresults" role="region" aria-label={i18n.t('chat.searchResults')}>
 				<div class="sres-head"><span>{i18n.t('chat.searchCount', { count: results.length })}</span><span>{i18n.t('chat.searchWhere')}</span></div>
@@ -199,8 +240,13 @@
 	.conv-top :global(.btn-primary) { justify-content: flex-start; }
 	.conv-new { display: flex; align-items: center; gap: 6px; }
 	.conv-new :global(.btn-primary) { flex: 1; min-width: 0; }
+	.conv-search { position: relative; }
+	.conv-search :global(input) { padding-inline-end: 36px; }
+	.conv-search :global(input::-webkit-search-cancel-button) { display: none; }
+	.conv-search :global(button) { position: absolute; inset-inline-end: 4px; inset-block-start: 50%; translate: 0 -50%; }
 	.conv-new :global(.list-close) { display: none; flex: none; }
 	@media (max-width: 999px) { .conv-new :global(.list-close) { display: inline-grid; } }
+	@media (max-width: 1100px) { .conv-top :global(kbd) { display: none; } }
 	.conv-top :global(.btn-primary kbd) { margin-inline-start: auto; background: transparent; color: inherit; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); }
 	.conv-scroll { flex: 1; overflow: auto; padding: 0 8px 16px; }
 	.conv-group { font-size: 12px; font-weight: 600; color: var(--text-2); padding: 14px 10px 4px; }

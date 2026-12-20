@@ -118,7 +118,7 @@ test('the window of the shortcuts opens from the palette and lists every shortcu
 	await expect(panel.locator('.krow').filter({ hasText: 'CtrlShiftSpace' })).toContainText('UI-10');
 });
 
-test('Esc closes the panels that lie over the conversation: the settings give the focus to the message box, the list to its button', async ({ page }) => {
+test('Esc closes the panels that lie over the conversation and restores their toggles', async ({ page }) => {
 	// Up to 1180 points the settings of the conversation lie over it, and below 1000 the list does too.
 	await page.setViewportSize({ width: 1100, height: 800 });
 	await openApp(page, 'chat', { level: 'advanced', live: busyEngine() });
@@ -127,7 +127,7 @@ test('Esc closes the panels that lie over the conversation: the settings give th
 	await page.locator('.inspector').getByRole('button').first().focus();
 	await page.keyboard.press('Escape');
 	await expect(chat).toHaveClass(/insp-closed/);
-	await expect(composer(page)).toBeFocused();
+	await expect(page.locator('.chat-head [data-toggle="inspector"]')).toBeFocused();
 
 	await page.setViewportSize({ width: 720, height: 450 });
 	await expect(chat).toHaveClass(/list-closed/);

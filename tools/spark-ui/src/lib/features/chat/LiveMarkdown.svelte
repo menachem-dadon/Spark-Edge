@@ -12,6 +12,7 @@
 	let selection = $state<{ start: number; end: number } | null>(null);
 	let width = $state(0);
 	let scroll = $state(0);
+	let selected = $state(false);
 
 	const lines = $derived(liveLines(text));
 	const active = $derived(selection ? linesOf(text, selection.start, selection.end) : null);
@@ -19,7 +20,11 @@
 	$effect(() => {
 		const element = field;
 		if (!element) return;
-		const select = () => (selection = document.activeElement === element ? { start: element.selectionStart, end: element.selectionEnd } : null);
+		const select = () => {
+			const { selectionStart: start, selectionEnd: end } = element;
+			selected = start !== end;
+			selection = document.activeElement === element ? { start, end } : null;
+		};
 		const move = () => (scroll = element.scrollTop);
 		const size = new ResizeObserver(() => {
 			width = element.clientWidth;
@@ -28,6 +33,7 @@
 		size.observe(element);
 		document.addEventListener('selectionchange', select);
 		element.addEventListener('input', select);
+		element.addEventListener('select', select);
 		element.addEventListener('focus', select);
 		element.addEventListener('blur', select);
 		element.addEventListener('scroll', move);
@@ -36,6 +42,7 @@
 			size.disconnect();
 			document.removeEventListener('selectionchange', select);
 			element.removeEventListener('input', select);
+			element.removeEventListener('select', select);
 			element.removeEventListener('focus', select);
 			element.removeEventListener('blur', select);
 			element.removeEventListener('scroll', move);
@@ -57,7 +64,7 @@
 	}
 </script>
 
-<div class="live" aria-hidden="true" style:width="{width}px">
+<div class="live" data-selecting={selected || undefined} aria-hidden="true" style:width="{width}px">
 	<div class="lines" style:transform="translateY({-scroll}px)">
 		{#each lines as line, index (index)}
 			{@const writing = active !== null && index >= active.from && index <= active.to}
@@ -77,6 +84,10 @@
 
 <style>
 	.live { position: absolute; inset-block: 0; inset-inline-start: 0; overflow: hidden; pointer-events: none; padding: 4px 10px; font-size: 15px; line-height: 1.6; }
+	.live[data-selecting] { opacity: 0; }
+	@media (forced-colors: active) {
+		.live { display: none; }
+	}
 	.line { position: relative; white-space: pre-wrap; overflow-wrap: break-word; }
 	.source { visibility: hidden; }
 	.writing .source, .line:global(.tall) .source { visibility: visible; }

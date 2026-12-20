@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
+	import { useToast } from '$lib/design-system/toast.svelte';
 	import { runtimeStatus, speedOf } from '$lib/features/models/model-info';
 	import { callLabel } from '$lib/features/tools/messages';
 	import { useTools } from '$lib/features/tools/tools.svelte';
@@ -8,7 +10,8 @@
 	import { loadFraction } from '$lib/state/engine';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
-	import type { Running } from './chat.svelte';
+	import { useChat, type Running } from './chat.svelte';
+	import { focusComposer } from './focus';
 	import type { ChatMessage } from './types';
 
 	// The honest line above the message box (3.29): what the engine does now (loading the model, reading the
@@ -24,11 +27,14 @@
 	const live = useLive();
 	const tools = useTools();
 	const i18n = useI18n();
+	const chat = useChat();
+	const toast = useToast();
 
 	// A clock for the thinking time.
 	let now = $state(Date.now());
 	$effect(() => {
 		if (running?.phase !== 'thinking') return;
+		now = Date.now();
 		const timer = setInterval(() => (now = Date.now()), 500);
 		return () => clearInterval(timer);
 	});
@@ -42,7 +48,7 @@
 		if (!timings) return 0;
 		return (timings.prompt_n ?? 0) + (timings.cache_n ?? 0) + (timings.predicted_n ?? 0);
 	});
-	const thinkingSeconds = $derived(running && last?.thinking_ms !== undefined ? Math.max(0, Math.round(last.thinking_ms / 1000)) : running ? Math.max(0, Math.round((now - running.started) / 1000)) : 0);
+	const thinkingSeconds = $derived(running?.thinkingSince !== undefined ? Math.max(0, Math.floor((now - running.thinkingSince) / 1000)) : 0);
 
 	type View = { icon: 'file' | 'models' | 'shield' | 'dot' | 'none'; key: MessageKey; params: Params; progress?: number; warn?: boolean; phase: MessageKey };
 	const view = $derived.by((): View | null => {
@@ -51,14 +57,16 @@
 			if (running.phase === 'limit') return { icon: 'shield', key: 'chat.statusLimit', params: {}, phase: 'chat.statusLimit' };
 			if (running.phase === 'tools') {
 				const entry = tools.all.find((item) => item.name === running.tool);
-				return { icon: 'dot', key: 'chat.statusTools', params: { name: callLabel(entry ?? { name: running.tool }, false, i18n.t) }, phase: 'chat.statusTools' };
+				return { icon: 'dot', key: 'chat.statusTools', params: { name: callLabel(entry ?? { name: running.tool }, false, i18n.t) }, phase: 'chat.phaseTools' };
 			}
 			if (loading && running.phase === 'waiting') {
 				const percent = Math.round(loadFraction(runtime?.status.progress) * 100);
 				return { icon: 'models', key: 'chat.statusLoading', params: { model: name, percent }, progress: percent / 100, phase: 'chat.phaseLoading' };
 			}
-			if (running.phase === 'reading' && running.total > 0) {
-				return { icon: 'file', key: 'chat.statusReading', params: { done: running.done, total: running.total }, progress: running.progress, phase: 'chat.phaseReading' };
+			if (running.phase === 'reading') {
+				return running.total > 0
+					? { icon: 'file', key: 'chat.statusReading', params: { done: running.done, total: running.total }, progress: running.progress, phase: 'chat.phaseReading' }
+					: { icon: 'file', key: 'chat.phaseReading', params: {}, phase: 'chat.phaseReading' };
 			}
 			if (running.phase === 'thinking') return { icon: 'dot', key: 'chat.statusThinking', params: { seconds: thinkingSeconds }, phase: 'chat.thinking' };
 			if (running.phase === 'writing') {
@@ -85,6 +93,21 @@
 	});
 	// Screen readers hear the phase when it changes, not every number in it.
 	const spoken = $derived(view && running ? i18n.t(view.phase, view.phase === view.key ? view.params : {}) : ended ? i18n.t('chat.answerDone') : '');
+	let ending = $state(false);
+
+	$effect.pre(() => {
+		if (running?.phase !== 'thinking' && document.activeElement?.closest('[data-end-thinking]')) focusComposer();
+	});
+
+	async function endThinking() {
+		const target = running;
+		ending = true;
+		try {
+			if (!(await chat.endThinking()) && running === target && running?.phase === 'thinking') toast.show(i18n.t('chat.thinkingEndFailed'), { tone: 'error' });
+		} finally {
+			ending = false;
+		}
+	}
 </script>
 
 <div class="gen-status">
@@ -95,6 +118,9 @@
 			<span>{#each translateParts(i18n.locale, view.key, view.params) as part, index (index)}{#if part.param && part.param !== 'model'}<b>{part.text}</b>{:else if part.param}<bdi>{part.text}</bdi>{:else}{part.text}{/if}{/each}</span>
 			{#if view.progress !== undefined}<span class={['mini-progress', view.warn && 'warn']}><i style:width="{Math.round(view.progress * 100)}%"></i></span>{/if}
 		</span>
+	{/if}
+	{#if running?.phase === 'thinking'}
+		<span data-end-thinking><LinkButton aria-disabled={ending} onclick={() => { if (!ending) void endThinking(); }}>{i18n.t('chat.thinkingEnd')}</LinkButton></span>
 	{/if}
 </div>
 

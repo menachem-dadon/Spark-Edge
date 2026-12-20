@@ -295,7 +295,7 @@ test.describe('library', () => {
 });
 
 test.describe('the memory bar (wave UI-8.4)', () => {
-	test('is the whole model, the same in the row, the model page, the chat inspector and the agent sheet', async ({ page }) => {
+	test('is the whole model, the same in the row, model page and agent sheet, linked from the chat', async ({ page }) => {
 		await openApp(page, 'models');
 		const read = async (bar: ReturnType<Page['locator']>) => ({ parts: await bar.getAttribute('data-parts'), label: await bar.locator('.tier').getAttribute('aria-label') });
 		const inRow = await read(row(page, 'Gemma 3 12B').locator('[data-memory-bar]'));
@@ -317,9 +317,7 @@ test.describe('the memory bar (wave UI-8.4)', () => {
 		await page.goto('/#/chat');
 		await page.locator('.chat-head .model-chip').click();
 		await page.getByRole('dialog', { name: 'בחירת מודל לשיחה' }).locator('[data-model="gemma-3-12b"]').click();
-		const inspector = page.locator('.insp-model [data-memory-bar]');
-		await expect(inspector).toBeVisible();
-		expect(await read(inspector)).toEqual(inRow);
+		await expect(page.locator('.insp-model').getByRole('link', { name: 'Gemma 3 12B' })).toHaveAttribute('href', '#/models/gemma-3-12b');
 
 		await page.goto('/#/agents');
 		await page.locator('[data-agent="claude-code"] .btn-primary').click();

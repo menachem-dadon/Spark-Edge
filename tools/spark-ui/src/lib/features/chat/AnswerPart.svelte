@@ -1,7 +1,5 @@
 <script lang="ts">
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
-	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat, type Running } from './chat.svelte';
 	import Markdown from './Markdown.svelte';
@@ -24,7 +22,6 @@
 	let { part, settings, running, raw, editing, followCode, onEdited }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
-	const toast = useToast();
 	// null: the thinking follows the setting (open while it is written); a click decides from then on.
 	let thinkOpen = $state<boolean | null>(null);
 	const uid = $props.id();
@@ -35,19 +32,17 @@
 	const thinking = $derived(active && running?.phase === 'thinking');
 	const showThink = $derived(thinkOpen ?? (writing && settings.showThinking && !message.content));
 	const seconds = $derived(Math.round((message.thinking_ms ?? 0) / 1000));
-	const thinkLabel = $derived(thinking ? i18n.t('chat.thinking') : seconds < 1 ? i18n.t('chat.thoughtShort') : i18n.t('chat.thought', { count: seconds }));
-
-	async function endThinking() {
-		if (!(await chat.endThinking())) toast.show(i18n.t('chat.thinkingEndFailed'), { tone: 'error' });
-	}
+	const thinkLabel = $derived(i18n.t('chat.thinkingProcess'));
+	const duration = $derived(seconds < 1 ? i18n.t('chat.thoughtShort') : i18n.t('chat.thought', { count: seconds }));
 </script>
 
 {#if message.reasoning}
 	<div class="think-row">
 		<button class="think" aria-expanded={showThink} aria-controls="{uid}-think" onclick={() => (thinkOpen = !showThink)}>
-			{#if thinking}<span class="gen-dot" aria-hidden="true"></span>{:else}<Icon name="brain" />{/if}{thinkLabel}<Icon name="down" class="chev" />
+			<Icon name="brain" />{thinkLabel}
+			{#if !thinking && message.thinking_ms !== undefined}<span>· {duration}</span>{/if}
+			<Icon name="down" class="chev" />
 		</button>
-		{#if thinking}<LinkButton onclick={() => void endThinking()}>{i18n.t('chat.thinkingEnd')}</LinkButton>{/if}
 	</div>
 	<!-- The thinking grows with its text and has no scroll of its own (8.3.5). -->
 	<div class="think-body" id="{uid}-think" hidden={!showThink} role="region" aria-label={thinkLabel}>

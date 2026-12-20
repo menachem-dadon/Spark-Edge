@@ -12,7 +12,7 @@ import { swapQuestion, useSwapAsk } from './swap.svelte';
 export interface ModelActions {
 	error(error: unknown): void;
 	load(model: LibraryModel): Promise<boolean>;
-	unload(model: LibraryModel): Promise<boolean>;
+	unload(model: Pick<LibraryModel, 'id'>): Promise<boolean>;
 	reload(model: LibraryModel): Promise<boolean>;
 	favorite(model: LibraryModel, value: boolean): Promise<void>;
 	rename(model: LibraryModel, name: string): Promise<boolean>;

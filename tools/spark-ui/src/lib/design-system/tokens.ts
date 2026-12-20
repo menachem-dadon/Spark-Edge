@@ -10,6 +10,8 @@ export const palettes = {
 		surface3: '#E4E8EE',
 		text: '#252B36',
 		text2: '#5F6A7D',
+		selection: '#075985',
+		onSelection: '#FFFFFF',
 		border: '#DDE1E8',
 		controlBorder: '#7C8594',
 		fill: 'rgba(30, 41, 59, .06)',
@@ -53,6 +55,8 @@ export const palettes = {
 		surface3: '#2B3240',
 		text: '#EDF0F7',
 		text2: '#A5AFC0',
+		selection: '#A5F3FC',
+		onSelection: '#0B1220',
 		border: '#2D3442',
 		controlBorder: '#8893A6',
 		fill: 'rgba(255, 255, 255, .07)',
@@ -146,6 +150,7 @@ export function tokensToCss(): string {
 
 // Text and icon pairs that the components draw. Text needs 4.5:1 (WCAG 1.4.3), control edges and icons need 3:1 (WCAG 1.4.11).
 export const textPairs: ReadonlyArray<readonly [ColorRole, ColorRole]> = [
+	['onSelection', 'selection'],
 	['text', 'bg'],
 	['text', 'layer'],
 	['text', 'surface'],

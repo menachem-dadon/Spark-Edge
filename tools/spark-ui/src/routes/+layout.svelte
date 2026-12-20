@@ -309,7 +309,7 @@
 		<ConnectionNotice />
 		<PortNotice url={apiUrl} onCopy={() => void copyApiUrl()} />
 	</main>
-	<EngineStrip />
+	<EngineStrip answerModel={current === 'chat' && chat.current ? chat.running[chat.current.id]?.model : undefined} />
 </div>
 <CommandPalette bind:open={shell.paletteOpen} {commands} />
 <Onboarding />

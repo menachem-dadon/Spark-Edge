@@ -377,13 +377,13 @@
 				</Menu>
 				<input bind:this={picker} type="file" multiple hidden onchange={picked} />
 				<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} onclick={() => soon('chat.prompts', 'UI-11')} />
+				<LevelGate min="advanced"><ToolsPopover {can} /></LevelGate>
 				<Menu label={i18n.t('chat.reasoningMenu')} onCloseFocus={menuClosed}>
 					{#snippet trigger({ props })}<button {...props} class="chip"><Icon name="brain" />{i18n.t('chat.reasoning', { value: i18n.t(reasoningText[settings.reasoning]) })}</button>{/snippet}
 					{#each choices as choice (choice)}
 						<MenuItem icon={choice === settings.reasoning ? 'check' : 'brain'} hint={i18n.t(reasoningHint[choice])} onSelect={() => void chat.setConversationSettings({ reasoning: choice })}>{i18n.t(reasoningText[choice])}</MenuItem>
 					{/each}
 				</Menu>
-				<LevelGate min="advanced"><ToolsPopover {can} /></LevelGate>
 				<span class="spacer"></span>
 				<IconButton icon="mic" label={i18n.t('chat.mic')} title={i18n.t('chat.mic')} onclick={() => soon('chat.mic', 'UI-11')} />
 				<button class={['send-btn', running && 'stop']} aria-label={running ? i18n.t('chat.stop') : i18n.t('chat.send')} onclick={() => void send()}><Icon name={running ? 'stop' : 'up'} /></button>
@@ -404,6 +404,10 @@
 	.box { position: relative; }
 	/* The formatted lines show in its place; the cursor and the selection stay. */
 	.composer textarea.formatted { color: transparent; caret-color: var(--text); }
+	.box:has(:global(.live[data-selecting])) textarea.formatted { color: var(--text); }
+	@media (forced-colors: active) {
+		.composer textarea.formatted { color: FieldText; caret-color: FieldText; }
+	}
 	.composer textarea::placeholder { color: var(--text-2); }
 	.files { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px 8px; }
 	.preparing { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); padding-inline: 6px; }

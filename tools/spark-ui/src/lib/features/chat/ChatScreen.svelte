@@ -86,16 +86,27 @@
 	// puts the focus on the page after each move, so this runs after it.
 	afterNavigate(() => focusComposer());
 
-	// The settings of the conversation closed: the focus that was in them, or on their button, goes to the message box.
-	let inspectorWas = chat.inspectorOpen;
+	let overlayWas = false;
+	let inspectorWas = false;
+	let inspectorOpener: HTMLElement | null = null;
 	$effect(() => {
 		const open = chat.inspectorOpen;
+		const overlay = covering.current && open;
 		untrack(() => {
 			const active = document.activeElement;
-			if (inspectorWas && !open && (!active || active === document.body || active.closest('.inspector, [data-toggle="inspector"]'))) {
+			if (overlay && !overlayWas) {
+				inspectorOpener = active instanceof HTMLElement && active !== document.body && !active.closest('.inspector, .conv-list') ? active : null;
+				void tick().then(() => {
+					if (chat.inspectorOpen && covering.current) document.querySelector<HTMLElement>('.inspector .insp-head button')?.focus({ preventScroll: true });
+				});
+			} else if (overlayWas && !open && (active === document.body || active?.closest('.inspector, [data-toggle="inspector"]'))) {
+				const target = inspectorOpener?.isConnected ? inspectorOpener : document.querySelector<HTMLElement>('[data-toggle="inspector"]');
+				target?.focus({ preventScroll: true });
+			} else if (inspectorWas && !open && (!active || active === document.body || active.closest('.inspector, [data-toggle="inspector"]'))) {
 				focusComposer(document.querySelector('.inspector'));
 			}
 			inspectorWas = open;
+			overlayWas = overlay;
 		});
 	});
 
@@ -119,7 +130,10 @@
 	// A press on the dim part beside them closes them, and the focus goes to the message box.
 	function closeCovers() {
 		if (narrow.current) chat.listOpen = false;
-		if (covering.current) chat.inspectorOpen = false;
+		if (covering.current && chat.inspectorOpen) {
+			chat.inspectorOpen = false;
+			return;
+		}
 		focusComposer(document.querySelector('.inspector'));
 	}
 
@@ -183,6 +197,8 @@
 
 	// Shortcuts of the chat (Settings > Keyboard shortcuts). The key codes work with a Hebrew keyboard layout too.
 	function keydown(event: KeyboardEvent) {
+		if (event.defaultPrevented) return;
+		if (covering.current && chat.inspectorOpen && event.key === 'Tab') keepPanelFocus(event);
 		// A key that writes a letter, out of every field, writes it in the message box (type-to-focus).
 		if (typesToComposer(event)) {
 			const field = composerField();
@@ -219,18 +235,25 @@
 	function closeCover(event: KeyboardEvent) {
 		if (event.defaultPrevented) return;
 		const inside = (selector: string) => event.target instanceof Element && event.target.closest(selector) !== null;
-		let toggle: 'list' | 'inspector';
 		if (narrow.current && chat.listOpen && inside('.conv-list')) {
 			chat.listOpen = false;
-			toggle = 'list';
-		} else if (chat.inspectorOpen && inside('.inspector')) {
+			event.preventDefault();
+			document.querySelector<HTMLElement>('.chat-head [data-toggle="list"]')?.focus();
+		} else if (chat.inspectorOpen && inside('.inspector, [data-toggle="inspector"]')) {
 			chat.inspectorOpen = false;
-			toggle = 'inspector';
-		} else return;
+			event.preventDefault();
+		}
+	}
+
+	function keepPanelFocus(event: KeyboardEvent) {
+		const panel = document.querySelector('.inspector');
+		if (!panel?.contains(document.activeElement)) return;
+		const focusable = [...panel.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), summary')].filter((element) => element.checkVisibility());
+		const first = focusable[0];
+		const last = focusable.at(-1);
+		if (event.shiftKey ? document.activeElement !== first : document.activeElement !== last) return;
 		event.preventDefault();
-		// The settings give the focus to the message box (8.3.7); the list gives it back to its button.
-		if (toggle === 'inspector' && focusComposer(document.querySelector('.inspector'))) return;
-		document.querySelector<HTMLElement>(`.chat-head [data-toggle="${toggle}"]`)?.focus();
+		(event.shiftKey ? last : first)?.focus();
 	}
 
 	function hasFiles(event: DragEvent) {
@@ -284,7 +307,7 @@
 			</div>
 		{/if}
 	</div>
-	<Inspector {settings} contextSize={info?.contextSize ?? 0} defaults={info?.defaults} />
+	<Inspector {settings} contextSize={info?.contextSize ?? 0} defaults={info?.defaults} covering={covering.current} />
 	{#if covered}
 		<!-- The keyboard closes the panels with Esc or with their close button. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

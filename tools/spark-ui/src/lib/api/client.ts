@@ -219,7 +219,7 @@ export const api = {
 	clearPromptCache: () => post<{ used_mib: number; entries: number }>('/api/prompt-disk-cache/clear'),
 
 	// Conversations, kept by the manager so every window sees the same ones. A save needs the revision it read.
-	listConversations: (search = '', trash = false) => request<ConversationList>('/api/conversations' + (search || trash ? '?' + query({ ...(search ? { q: search } : {}), ...(trash ? { trash: 1 } : {}) }) : '')),
+	listConversations: (search = '', trash = false, signal?: AbortSignal) => request<ConversationList>('/api/conversations' + (search || trash ? '?' + query({ ...(search ? { q: search } : {}), ...(trash ? { trash: 1 } : {}) }) : ''), { signal }),
 	getConversation: (id: string) => request<Conversation>('/api/conversations/' + encodeURIComponent(id)),
 	createConversation: (conversation: Partial<Conversation>) => post<Conversation>('/api/conversations', conversation),
 	saveConversation: (id: string, conversation: Omit<Conversation, 'revision'>, revision: number) =>
