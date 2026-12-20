@@ -92,13 +92,14 @@ test.describe('writing and answers', () => {
 		await expect(page.locator('.new-chat')).toContainText('Qwen3 30B A3B');
 		// A suggestion fills the message box, it does not send.
 		const choices = page.locator('[data-starter]');
-		await expect(choices).toHaveCount(4);
+		await expect(choices).toHaveCount(3);
 		const id = await choices.first().getAttribute('data-starter');
 		const catalog: string[][] = JSON.parse(readFileSync(new URL('../../src/lib/features/chat/starter-catalog.json', import.meta.url), 'utf8'));
 		const suggestion = catalog.find((item) => item[0] === id)!;
 		expect(suggestion[2]).toBe('none');
+		await expect(choices.first()).toHaveAccessibleName(suggestion[4]!);
 		await choices.first().click();
-		await expect(composer(page)).toHaveValue(suggestion[4]!);
+		await expect(composer(page)).toHaveValue(`${suggestion[4]} ${suggestion[5]}`);
 		expect((await state(page)).requests).toHaveLength(0);
 		await send(page, 'מה שלומך היום?');
 		await expect(page).toHaveURL(/#\/chat\/[0-9a-f]+$/);

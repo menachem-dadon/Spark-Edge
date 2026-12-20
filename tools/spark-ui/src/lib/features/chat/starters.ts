@@ -8,20 +8,16 @@ type Starter = {
 	domain: string;
 	needs: Requirement;
 	icon: IconName;
-	he: { title: string; prompt: string };
-	en: { title: string; prompt: string };
+	he: { preview: string; prompt: string };
+	en: { preview: string; prompt: string };
 };
 
-const icons: Record<string, IconName> = {
-	science: 'sparkle', code: 'code', writing: 'edit', language: 'lang', home: 'folder',
-	math: 'code', nature: 'sparkle', design: 'photo', travel: 'folder', organization: 'check',
-	history: 'book', community: 'chat', data: 'file', work: 'check', creativity: 'photo'
-};
-type CatalogRow = [string, string, Requirement, string, string, string, string];
+type CatalogRow = [id: string, domain: string, needs: Requirement, icon: IconName, hePreview: string, heDetails: string, enPreview: string, enDetails: string];
 
-export const starters: readonly Starter[] = (catalog as CatalogRow[]).map(([id, domain, needs, heTitle, hePrompt, enTitle, enPrompt]) => ({
-	id, domain, needs, icon: icons[domain] ?? 'sparkle',
-	he: { title: heTitle, prompt: hePrompt }, en: { title: enTitle, prompt: enPrompt }
+export const starters: readonly Starter[] = (catalog as CatalogRow[]).map(([id, domain, needs, icon, hePreview, heDetails, enPreview, enDetails]) => ({
+	id, domain, needs, icon,
+	he: { preview: hePreview, prompt: `${hePreview} ${heDetails}` },
+	en: { preview: enPreview, prompt: `${enPreview} ${enDetails}` }
 }));
 
 const HISTORY = 'spark-edge.chat.starter-history';
@@ -57,14 +53,12 @@ export class StarterDeck {
 
 	visible(inputs: readonly Requirement[]): readonly Starter[] {
 		if (!this.#general.length) {
-			const recent = new Set(this.#history());
 			const domains = new Set<string>();
-			const candidates = shuffled(starters.filter((item) => item.needs === 'none' && !recent.has(item.id)), this.random);
-			this.#general = candidates.filter((item) => {
+			this.#general = this.#candidates('none').filter((item) => {
 				if (domains.has(item.domain)) return false;
 				domains.add(item.domain);
 				return true;
-			}).slice(0, 4);
+			}).slice(0, 3);
 			this.#remember(this.#general);
 		}
 		const requirement = inputs.find((input) => input !== 'none');
@@ -72,9 +66,7 @@ export class StarterDeck {
 
 		let extra = this.#variants.get(requirement);
 		if (!extra) {
-			const recent = new Set(this.#history());
-			const candidates = starters.filter((item) => item.needs === requirement);
-			extra = shuffled(candidates.filter((item) => !recent.has(item.id)), this.random)[0];
+			extra = this.#candidates(requirement)[0];
 			if (!extra) return this.#general;
 			this.#variants.set(requirement, extra);
 			this.#remember([extra]);
@@ -82,6 +74,12 @@ export class StarterDeck {
 		const duplicate = this.#general.findIndex((item) => item.domain === extra.domain);
 		const index = duplicate < 0 ? this.#general.length - 1 : duplicate;
 		return this.#general.map((item, at) => at === index ? extra : item);
+	}
+
+	#candidates(requirement: Requirement): Starter[] {
+		const oldestFirst = this.#history().reverse();
+		return shuffled(starters.filter((item) => item.needs === requirement), this.random)
+			.sort((a, b) => oldestFirst.indexOf(a.id) - oldestFirst.indexOf(b.id));
 	}
 
 	#history(): string[] {
