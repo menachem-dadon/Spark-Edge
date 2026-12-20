@@ -782,9 +782,20 @@ test.describe('Wave E rendering', () => {
 		}
 		await expect(diagnosed.nth(1).locator('.diagram-failed')).toContainText(/שורה \d/);
 		const first = diagnosed.first();
-		await first.getByRole('button', { name: 'העתקה' }).click();
+		const copy = first.getByRole('button', { name: 'העתקה' });
+		const retry = first.getByRole('button', { name: 'נסה שוב' });
+		const frame = (await first.boundingBox())!;
+		const source = (await first.locator('pre').boundingBox())!;
+		for (const button of [copy, retry]) {
+			await expect(button).toHaveText('');
+			await expect(button.locator('svg[aria-hidden="true"]')).toBeVisible();
+			const box = (await button.boundingBox())!;
+			expect(box.y - frame.y).toBeLessThan(box.height);
+			expect(box.y + box.height).toBeLessThanOrEqual(source.y);
+		}
+		await copy.click();
 		await expect.poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n')).toBe(malformed[0]);
-		await first.getByRole('button', { name: 'נסה שוב' }).click();
+		await retry.click();
 		await expect(diagnosed).toHaveCount(10);
 		const incomplete = answers(page).locator('.mermaid-block[data-diagnosis="incomplete"]');
 		await expect(incomplete.locator('pre')).toContainText('A --> B');

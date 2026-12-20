@@ -5,6 +5,7 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { icons } from '$lib/design-system/icons';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
 	import type { MarkdownLabels } from './markdown';
@@ -281,7 +282,14 @@
 		button.type = 'button';
 		button.className = 'btn btn-ghost btn-sm';
 		button.dataset[action] = '';
-		button.textContent = label;
+		const icon = { copy: icons.copy, retryDiagram: icons.refresh, zoom: null }[action];
+		if (icon) {
+			button.setAttribute('aria-label', label);
+			button.title = label;
+			button.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icon}</svg>`;
+		} else {
+			button.textContent = label;
+		}
 		return button;
 	}
 
@@ -291,11 +299,14 @@
 		const note = block.querySelector('.diagram-wait') ?? document.createElement('p');
 		note.className = 'muted diagram-failed';
 		note.textContent = line ? `${i18n.t(keys[issue])} ${i18n.t('chat.diagramLine', { line })}` : i18n.t(keys[issue]);
+		const head = document.createElement('div');
+		head.className = 'diagram-head';
 		const actions = document.createElement('div');
 		actions.className = 'diagram-actions';
 		actions.append(diagramButton(i18n.t('chat.copy'), 'copy'));
 		if (issue !== 'incomplete') actions.append(diagramButton(i18n.t('chat.diagramRetry'), 'retryDiagram'));
-		block.prepend(note, actions);
+		head.append(note, actions);
+		block.prepend(head);
 	}
 
 	async function drawDiagram(block: HTMLElement) {
@@ -481,10 +492,12 @@
 	.md :global(.codeblock pre:focus-visible) { outline-offset: -2px; }
 	.md :global(.mermaid-block) { position: relative; margin-block: 4px 12px; margin-inline: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: auto; text-align: center; }
 	.md :global(.mermaid-block pre) { margin: 0; text-align: start; direction: ltr; font: 12.5px/1.6 var(--font-mono); white-space: pre-wrap; }
-	.md :global(.mermaid-block svg) { max-width: 100%; height: auto; }
+	.md :global(.diagram-art svg) { max-width: 100%; height: auto; }
 	.md :global(.diagram-zoom) { position: absolute; top: 6px; inset-inline-end: 6px; }
-	.md :global(.diagram-actions) { display: flex; justify-content: flex-end; gap: 4px; }
-	.md :global(.diagram-failed) { font-size: 12.5px; margin-block: 0 6px; margin-inline: 0; text-align: start; }
+	.md :global(.diagram-head) { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-block-end: 6px; }
+	.md :global(.diagram-actions) { display: flex; flex: none; gap: 4px; }
+	.md :global(.diagram-actions .btn) { width: 30px; padding-inline: 0; }
+	.md :global(.diagram-failed) { align-self: center; min-width: 0; margin: 0; font-size: 12.5px; text-align: start; overflow-wrap: anywhere; }
 	.md :global(.diagram-wait) { display: flex; align-items: center; gap: 8px; margin-block: 0 8px; margin-inline: 0; font-size: 12.5px; color: var(--text-2); text-align: start; }
 	/* The buttons of a page wait until its block is closed. */
 	.md :global(.codeblock[data-page]:not([data-ready]) .view-toggle), .md :global(.codeblock[data-page]:not([data-ready]) [data-enlarge]) { display: none; }
