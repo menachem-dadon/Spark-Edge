@@ -88,20 +88,15 @@
 
 	let overlayWas = false;
 	let inspectorWas = false;
-	let inspectorOpener: HTMLElement | null = null;
 	$effect(() => {
 		const open = chat.inspectorOpen;
 		const overlay = covering.current && open;
 		untrack(() => {
 			const active = document.activeElement;
 			if (overlay && !overlayWas) {
-				inspectorOpener = active instanceof HTMLElement && active !== document.body && !active.closest('.inspector, .conv-list') ? active : null;
 				void tick().then(() => {
 					if (chat.inspectorOpen && covering.current) document.querySelector<HTMLElement>('.inspector .insp-head button')?.focus({ preventScroll: true });
 				});
-			} else if (overlayWas && !open && (active === document.body || active?.closest('.inspector, [data-toggle="inspector"]'))) {
-				const target = inspectorOpener?.isConnected ? inspectorOpener : document.querySelector<HTMLElement>('[data-toggle="inspector"]');
-				target?.focus({ preventScroll: true });
 			} else if (inspectorWas && !open && (!active || active === document.body || active.closest('.inspector, [data-toggle="inspector"]'))) {
 				focusComposer(document.querySelector('.inspector'));
 			}
@@ -130,10 +125,7 @@
 	// A press on the dim part beside them closes them, and the focus goes to the message box.
 	function closeCovers() {
 		if (narrow.current) chat.listOpen = false;
-		if (covering.current && chat.inspectorOpen) {
-			chat.inspectorOpen = false;
-			return;
-		}
+		if (covering.current) chat.inspectorOpen = false;
 		focusComposer(document.querySelector('.inspector'));
 	}
 

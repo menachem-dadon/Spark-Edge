@@ -33,10 +33,12 @@
 	const i18n = useI18n();
 	const level = useLevel();
 	const uid = $props.id();
+	const MAX_TOKENS = 8192;
 
 	let system = $state('');
 	let temperature = $state(0.8);
 	let topP = $state(0.95);
+	let maxTokens = $state(MAX_TOKENS);
 	let stop = $state('');
 	let schema = $state('');
 	let schemaBad = $state(false);
@@ -53,6 +55,7 @@
 		system = settings.systemPrompt;
 		temperature = settings.temperature ?? fallback('temperature');
 		topP = settings.top_p ?? fallback('top_p');
+		maxTokens = settings.max_tokens === null || settings.max_tokens <= 0 ? MAX_TOKENS : Math.min(MAX_TOKENS, settings.max_tokens);
 		stop = settings.stop;
 		schema = settings.json_schema;
 	});
@@ -62,6 +65,10 @@
 		resetOpen = false;
 	});
 
+	// A saved numeric limit from the previous field remains in effect until the slider is changed.
+	const maxTokensEndLabel = $derived(settings.max_tokens !== null && settings.max_tokens >= MAX_TOKENS
+		? formatNumber(i18n.locale, settings.max_tokens)
+		: i18n.t('chat.unlimited'));
 	const shown = (value: number) => formatNumber(i18n.locale, value, 2);
 	const numbers: { key: Default | 'seed'; label: 'chat.topK' | 'chat.minP' | 'chat.repeatPenalty' | 'chat.presencePenalty' | 'chat.frequencyPenalty' | 'chat.seed'; min: number; max: number; decimal: boolean }[] = [
 		{ key: 'top_k', label: 'chat.topK', min: 0, max: 1000, decimal: false },
@@ -76,10 +83,9 @@
 	const changed = $derived.by(() => {
 		const fields: { key: ConversationKey; label: MessageKey }[] = [
 			{ key: 'systemPrompt', label: 'chat.inspSystem' },
-			{ key: 'max_tokens', label: 'chat.maxTokens' },
 			{ key: 'temperature', label: 'chat.temperature' }
 		];
-		if (level.atLeast('advanced')) fields.push({ key: 'top_p', label: 'chat.topP' }, ...numbers, { key: 'stop', label: 'chat.stopStrings' });
+		if (level.atLeast('advanced')) fields.push({ key: 'max_tokens', label: 'chat.maxTokens' }, { key: 'top_p', label: 'chat.topP' }, ...numbers, { key: 'stop', label: 'chat.stopStrings' });
 		if (level.atLeast('developer')) fields.push({ key: 'json_schema', label: 'chat.jsonSchema' });
 		return fields.filter(({ key }) => Object.hasOwn(overrides, key));
 	});
@@ -148,10 +154,22 @@
 				<div class="ctx-row"><label class="pname" for="{uid}-system">{i18n.t('chat.inspSystem')}</label><span id="{uid}-system-source">{i18n.t(source('systemPrompt'))}</span></div>
 				<textarea class="field" id="{uid}-system" aria-describedby="{uid}-system-source" bind:this={systemField} bind:value={system} placeholder={i18n.t('chat.inspSystemPlaceholder')} onchange={() => void chat.setConversationSettings({ systemPrompt: system })}></textarea>
 			</div>
-			<div class="param-block">
-				<div class="ctx-row"><span class="pname" id="{uid}-length">{i18n.t('chat.maxTokens')}</span><span id="{uid}-length-source">{i18n.t(source('max_tokens'))}</span></div>
-				<OptionalNumber value={settings.max_tokens !== null && settings.max_tokens > 0 ? settings.max_tokens : null} placeholder={i18n.t('chat.unlimited')} min={1} max={1_000_000} labelledby="{uid}-length" describedby="{uid}-length-source" onCommit={(value) => void chat.setConversationSettings({ max_tokens: value })} />
-			</div>
+			<LevelGate min="advanced">
+				<div class="param-block">
+					<Range
+						label={i18n.t('chat.maxTokens')}
+						min={0}
+						max={MAX_TOKENS}
+						step={256}
+						unlimitedAt={MAX_TOKENS}
+						unlimitedLabel={maxTokensEndLabel}
+						bind:value={maxTokens}
+						aria-describedby="{uid}-length-source"
+						onchange={() => void chat.setConversationSettings({ max_tokens: maxTokens >= MAX_TOKENS || maxTokens <= 0 ? null : maxTokens })}
+					/>
+					<span class="hint source" id="{uid}-length-source">{i18n.t(source('max_tokens'))}</span>
+				</div>
+			</LevelGate>
 			<div class="param-block">
 				<Range label={i18n.t('chat.temperature')} min={0} max={2} step={0.05} bind:value={temperature} format={shown} aria-describedby="{uid}-temperature-source" onchange={() => void chat.setConversationSettings({ temperature })} />
 				<span class="hint source" id="{uid}-temperature-source">{i18n.t(source('temperature'))}</span>

@@ -123,7 +123,7 @@ test.describe('writing and answers', () => {
 		await send(page, 'כתוב משהו ארוך');
 		await expect(page.locator('.msg-ai.streaming')).toBeVisible();
 		await expect(page.locator('.gen-status')).toContainText('כותב');
-		await expect(page.locator('.engine-strip [data-strip="speed"]')).toHaveCount(0);
+		await expect(page.locator('.engine-strip [data-strip="speed"]')).toBeVisible();
 		await expect(sendButton(page)).toHaveAccessibleName('עצירה');
 		await sendButton(page).click();
 		await expect(answers(page).locator('.engine-card')).toContainText('נעצר');
@@ -242,6 +242,14 @@ test.describe('writing and answers', () => {
 		expect(phases.filter((phase) => phase === 'חושב...')).toHaveLength(1);
 		expect(phases.filter((phase) => phase === 'כותב תשובה')).toHaveLength(1);
 		expect(phases.indexOf('חושב...')).toBeLessThan(phases.indexOf('כותב תשובה'));
+	});
+
+	test('the writing count includes the reasoning already streamed', async ({ page }) => {
+		await openChat(page);
+		await script(page, { reasoning: 'א'.repeat(40), reply: 'ב'.repeat(20), chunk: 2, delayMs: 90 });
+		await send(page, 'תחשוב ותענה');
+		await expect(page.locator('.gen-status')).toContainText(/כותב.*(?:2[1-9]|30) טוקנים/);
+		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
 	});
 
 	test('an engine error keeps the text, tells what happened and offers a retry', async ({ page }) => {
@@ -572,13 +580,16 @@ test.describe('settings of the conversation and of the chat', () => {
 	});
 
 	test('reset previews the visible overrides and preserves reasoning and hidden imported settings', async ({ page }) => {
-		await openApp(page, 'models', { live: loaded() });
+		await openApp(page, 'models', { live: loaded(), level: 'advanced' });
 		const id = await seed(page, 'הגדרות שמורות', 'שאלה', 'תשובה', {
 			settings: { systemPrompt: 'בקצרה', temperature: 0.4, max_tokens: 16384, reasoning: 'low', json_schema: '{"type":"object"}', dry_multiplier: 0.7 }
 		});
 		await page.goto(`/#/chat/${id}`);
 		const panel = page.getByRole('complementary', { name: 'הגדרות השיחה' });
-		await expect(panel.getByRole('textbox', { name: 'אורך תשובה מרבי (Max Tokens)' })).toHaveValue('16384');
+		const limit = panel.getByRole('slider', { name: 'אורך תשובה מרבי (Max Tokens)' });
+		await expect(limit).toHaveValue('8192');
+		await expect(limit).toHaveAttribute('aria-valuetext', /16,?384/);
+		expect((await state(page)).conversations[0]?.settings?.max_tokens).toBe(16384);
 		await expect(panel.getByRole('textbox', { name: 'הנחיית מערכת' })).toHaveAccessibleDescription('הוגדר בשיחה');
 		await panel.getByRole('button', { name: 'איפוס', exact: true }).click();
 		const reset = page.getByRole('alertdialog');
@@ -591,6 +602,27 @@ test.describe('settings of the conversation and of the chat', () => {
 			reasoning: 'low', json_schema: '{"type":"object"}', dry_multiplier: 0.7
 		});
 		await expect(panel.getByRole('textbox', { name: 'הנחיית מערכת' })).toHaveValue('');
+	});
+
+	test('the answer length slider sends its stepped limit or uses the default at the end', async ({ page }) => {
+		await openChat(page, { level: 'advanced' });
+		const limit = page.getByRole('slider', { name: 'אורך תשובה מרבי (Max Tokens)' });
+		await expect(limit).toHaveAttribute('step', '256');
+		await expect(limit).toHaveValue('8192');
+		await limit.press('ArrowDown');
+		await expect(limit).toHaveValue('7936');
+		const streamedRequest = () => page.waitForRequest((request) =>
+			request.url().endsWith('/v1/chat/completions') && request.method() === 'POST' && request.postDataJSON().stream === true);
+		const limited = streamedRequest();
+		await send(page, 'תשובה עם הגבלה');
+		expect((await limited).postDataJSON().max_tokens).toBe(7936);
+		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await limit.press('End');
+		await expect(limit).toHaveAttribute('aria-valuetext', 'ללא הגבלה');
+		const unlimited = streamedRequest();
+		await send(page, 'תשובה ללא הגבלה');
+		expect((await unlimited).postDataJSON().max_tokens).toBeUndefined();
+		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
 	});
 
 	test('the thinking depth is a choice of each conversation', async ({ page }) => {

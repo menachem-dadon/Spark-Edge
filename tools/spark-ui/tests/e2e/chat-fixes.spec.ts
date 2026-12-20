@@ -546,7 +546,7 @@ test.describe('The list and the settings over the conversation (8.3.4)', () => {
 			expect(await reachable(page, '.inspector .insp-head button')).toBe(true);
 			await page.locator('.inspector').getByRole('button', { name: 'סגירת הלוח' }).click();
 			await expect(chat).toHaveClass(/insp-closed/);
-			await expect(page.locator(settingsToggle)).toBeFocused();
+			await expect(composer(page)).toBeFocused();
 			await page.locator(settingsToggle).click();
 			const dim2 = (await page.locator('.cover-dim').boundingBox())!;
 			const panel = (await page.locator('.inspector').boundingBox())!;
@@ -560,7 +560,7 @@ test.describe('The list and the settings over the conversation (8.3.4)', () => {
 			await page.locator('.inspector').getByRole('button').first().focus();
 			await page.keyboard.press('Escape');
 			await expect(chat).toHaveClass(/insp-closed/);
-			await expect(page.locator(settingsToggle)).toBeFocused();
+			await expect(composer(page)).toBeFocused();
 			await context.close();
 		});
 	}

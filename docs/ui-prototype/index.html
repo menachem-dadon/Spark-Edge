@@ -1302,7 +1302,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="insp-section stack">
               <h3 class="insp-label flat">הנחיות ותשובה</h3>
               <div><div class="ctx-row"><label for="inspSystem">הנחיית מערכת</label><span id="inspSystemSource">הוגדר בשיחה</span></div><textarea class="field" id="inspSystem" aria-describedby="inspSystemSource">עונים בעברית, בקצרה ובדיוק. כשיש מספרים, מסבירים מה הם אומרים.</textarea></div>
-              <div><div class="ctx-row"><label for="inspMaxTokens">אורך תשובה מרבי (Max Tokens)</label><span>ברירת מחדל</span></div><input class="field" type="number" id="inspMaxTokens" placeholder="ללא הגבלה" min="1" max="1000000"></div>
+              <div data-min="advanced"><div class="range-row"><label for="inspMaxTokens">אורך תשובה מרבי (Max Tokens)</label><output id="inspMaxTokensValue" for="inspMaxTokens">ללא הגבלה</output></div><input class="range" type="range" id="inspMaxTokens" min="0" max="8192" step="256" value="8192" aria-valuetext="ללא הגבלה"><div class="ctx-row">ברירת מחדל</div></div>
               <div><div class="range-row"><span>טמפרטורה (Temperature)</span><output>0.7</output></div><input class="range" type="range" min="0" max="2" step="0.05" value="0.7" aria-label="טמפרטורה"><div class="ctx-row">ברירת המחדל של המודל</div></div>
             </div>
 
@@ -2764,7 +2764,17 @@ api-server/   local API experiments</pre>
   }));
 
   /* ---------- inspector ---------- */
-  function setInspector(open) { $('#chat').classList.toggle('insp-closed', !open); $('#inspToggle').setAttribute('aria-pressed', String(open)); }
+  function setInspector(open) {
+    $('#chat').classList.toggle('insp-closed', !open);
+    $('#inspToggle').setAttribute('aria-pressed', String(open));
+    if (!open && document.activeElement?.closest('#inspector, #inspToggle')) $('#composerInput').focus({ preventScroll: true });
+  }
+  $('#inspMaxTokens').addEventListener('input', (event) => {
+    const input = event.target;
+    const label = Number(input.value) === 0 || Number(input.value) === Number(input.max) ? 'ללא הגבלה' : input.value;
+    $('#inspMaxTokensValue').textContent = label;
+    input.setAttribute('aria-valuetext', label);
+  });
   $('#inspToggle').addEventListener('click', () => setInspector($('#chat').classList.contains('insp-closed')));
   $('#inspClose').addEventListener('click', () => setInspector(false));
   $('#inspReset').addEventListener('click', () => {

@@ -35,6 +35,7 @@ test.describe('tools in an answer', () => {
 		await turns(page, { calls: [{ name: 'move_file', arguments: { path: 'a.txt', to: 'b.txt' } }] }, { reply: 'הקובץ הועבר.' });
 		await send(page, 'העבר את הקובץ');
 		const card = cards(page);
+		await expect(card).toContainText('מחכה לאישור שלך');
 		await expect(card.locator('.approve')).toBeVisible();
 		await expect(card.locator('.tool-card code')).toHaveText('a.txt');
 		await expect(card.locator('.tool-body')).toContainText('"to": "b.txt"');
@@ -96,6 +97,7 @@ test.describe('tools in an answer', () => {
 		await open(page, 'chat', { results: { computer_status: { delayMs: 20_000 } } });
 		await turns(page, { calls: [{ name: 'computer_status' }] }, { reply: 'ממשיך בלי הנתון.' });
 		await send(page, 'בדוק');
+		await expect(cards(page)).toContainText('פועל...');
 		await expect(page.locator('.gen-status [role="status"]')).toHaveText('מפעיל כלי');
 		await sendButton(page).click();
 		await expect(cards(page)).toContainText('נעצר');

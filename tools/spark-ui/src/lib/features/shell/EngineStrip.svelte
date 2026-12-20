@@ -10,7 +10,6 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
 
-	let { answerModel }: { answerModel?: string } = $props();
 	const live = useLive();
 	const i18n = useI18n();
 	const level = useLevel();
@@ -27,13 +26,10 @@
 		})
 	);
 	const hasModel = $derived(view.modelId !== undefined);
-	const inChatStatus = $derived(hasModel && view.modelId === answerModel);
-	const showProgress = $derived(!inChatStatus || view.state === 'reloading');
 	const dot = $derived(view.state === 'loading' || view.state === 'reloading' ? 'busy' : view.state === 'failed' ? 'bad' : view.state === 'loaded' || view.state === 'generating' ? '' : 'off');
 	// While a model loads: how much of it, in whole percent (wave UI-8.2). Nothing else moves in the strip.
 	const percent = $derived(view.state === 'loading' || view.state === 'reloading' ? Math.floor((view.progress ?? 0) * 100) : undefined);
 	const stateText = $derived.by(() => {
-		if (inChatStatus && view.state === 'generating') return i18n.t('strip.loaded');
 		switch (view.state) {
 			case 'offline':
 				return i18n.t('strip.offline');
@@ -80,14 +76,14 @@
 </script>
 
 <footer class="engine-strip" data-state={view.state} aria-label={i18n.t('strip.label')}>
-	{#if percent !== undefined && showProgress}
+	{#if percent !== undefined}
 		<!-- A thin bar of one color along the top of the strip. The text next to the model says the same percent. -->
 		<span class="strip-progress" role="progressbar" aria-label={stateText} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style:width="{percent}%"></i></span>
 	{/if}
 	<span class="es-item" data-strip="state">
 		{#if view.state === 'starting'}<span class="gen-dot" aria-hidden="true"></span>{:else}<span class={['live-dot', dot]} aria-hidden="true"></span>{/if}
 		{#if hasModel}<b><bdi>{view.modelName}</bdi></b>{/if}
-		{#if percent === undefined || showProgress}<span aria-live={inChatStatus ? 'off' : 'polite'}>{stateText}</span>{/if}
+		<span aria-live="polite">{stateText}</span>
 		{#if reason}<span class="reason" data-strip="reason" title={reason}>{reason}</span>{/if}
 		{#if view.otherLoaded > 0}<span class="more">{i18n.t('strip.more', { count: view.otherLoaded })}</span>{/if}
 	</span>
@@ -103,7 +99,7 @@
 			{i18n.t(view.tier.throughDrive ? 'strip.throughDrive' : 'strip.inMemory')}
 		</span>
 	{/if}
-	{#if hasModel && view.tokensPerSecond !== undefined && !inChatStatus}
+	{#if hasModel && view.tokensPerSecond !== undefined}
 		<span class="es-item" data-strip="speed">
 			<Icon name="bolt" />
 			<span>{#each parts('strip.speed', { value: formatNumber(i18n.locale, view.tokensPerSecond) }) as part, i (i)}{#if part.param}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>

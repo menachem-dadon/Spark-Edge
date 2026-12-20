@@ -32,7 +32,7 @@ export interface Running {
 	progress: number;
 	done: number;
 	total: number;
-	// Pieces of the visible answer so far; the engine sends about one token in each.
+	// Pieces of the answer so far; the engine sends about one token in each.
 	tokens: number;
 	started: number;
 	thinkingSince?: number;
@@ -1003,6 +1003,7 @@ export class ChatStore {
 				break;
 			case 'delta':
 				if (message.first_token_ms === undefined && running && !running.resumed) message.first_token_ms = now - running.started;
+				if (running && (event.content || event.reasoning)) running.tokens += 1;
 				if (event.reasoning) {
 					message.reasoning = (message.reasoning ?? '') + event.reasoning;
 					if (running) {
@@ -1016,7 +1017,6 @@ export class ChatStore {
 					if (running) {
 						if (running.phase === 'thinking' && running.thinkingSince !== undefined) message.thinking_ms = now - running.thinkingSince;
 						running.phase = 'writing';
-						running.tokens += 1;
 					}
 				}
 				if (event.toolCalls.length) message.tool_calls = mergeToolCalls(message.tool_calls ?? [], event.toolCalls);

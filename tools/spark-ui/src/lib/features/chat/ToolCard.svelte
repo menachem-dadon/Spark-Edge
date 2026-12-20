@@ -51,10 +51,12 @@
 		}
 	});
 
-	type View = { key: MessageKey; icon: IconName; tone: 'ok' | 'bad' | 'warn' | 'quiet' };
+	type View = { key: MessageKey; icon: IconName | 'dot'; tone: 'ok' | 'bad' | 'warn' | 'quiet' };
 	const view = $derived.by((): View => {
 		if (isOpen(status)) {
 			if (!active) return { key: 'call.open', icon: 'alert', tone: 'warn' };
+			if (status === 'approval') return { key: 'call.waiting', icon: 'shield', tone: 'warn' };
+			if (status === 'running') return { key: 'call.running', icon: 'dot', tone: 'quiet' };
 			return { key: 'call.queued', icon: 'clock', tone: 'quiet' };
 		}
 		switch (status) {
@@ -84,9 +86,7 @@
 <div class={['tool', open && 'open']} data-call={status}>
 	<button class="tool-card" aria-expanded={open} aria-controls="{uid}-body" title={i18n.t('call.details', { name })} onclick={() => (opened = !open)}>
 		<span class="ti" aria-hidden="true"><Icon name={iconOf(name, info?.source)} /></span><span class="label">{label}</span><code>{value || name}</code>
-		{#if !active || (status !== 'approval' && status !== 'running')}
-			<span class={['end', view.tone]}><Icon name={view.icon} />{i18n.t(view.key, { seconds })}</span>
-		{/if}
+		<span class={['end', view.tone]}>{#if view.icon === 'dot'}<span class="gen-dot" aria-hidden="true"></span>{:else}<Icon name={view.icon} />{/if}{i18n.t(view.key, { seconds })}</span>
 	</button>
 	<div class="tool-body" id="{uid}-body" hidden={!open}>
 		{#if value}<div class="part"><code>{name}</code></div>{/if}
