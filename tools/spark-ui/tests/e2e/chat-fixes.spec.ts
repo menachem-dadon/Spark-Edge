@@ -325,6 +325,8 @@ test.describe('The focus of the message box (8.3.7)', () => {
 		await sendButton(page).click();
 		await expect(composer(page)).toBeFocused();
 		await expect(answers(page)).toContainText('שלום!');
+		// Enter stops an answer that is still written instead of sending, so the first answer must end first.
+		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
 		await script(page, { reply: 'תשובה ארוכה שנכתבת לאט מאוד, מילה אחרי מילה.', chunk: 2, delayMs: 150 });
 		await send(page, 'שאלה שנייה');
 		await expect(composer(page)).toBeFocused();

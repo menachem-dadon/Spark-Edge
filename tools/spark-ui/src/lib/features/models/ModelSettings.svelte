@@ -467,12 +467,12 @@
 			<Select options={reasoningChoices} value={profile.reasoning} aria-labelledby={titleId} aria-describedby={descId} onchange={(value) => onSave({ reasoning: value })} />
 		{/snippet}
 	</SettingRow>
-	<SettingRow icon="edit" title={i18n.t('row.knowledgeCutoff')}>
+	<SettingRow icon="edit" min="advanced" title={i18n.t('row.knowledgeCutoff')}>
 		{#snippet control({ controlId, titleId })}
 			<input class="field" id={controlId} aria-labelledby={titleId} value={profile.knowledge_cutoff ?? ''} maxlength={128} onchange={(event) => onSave({ knowledge_cutoff: event.currentTarget.value.trim() })} />
 		{/snippet}
 	</SettingRow>
-	<SettingRow icon="brain" title={i18n.t('row.reasonLevels')} description={i18n.t('row.reasonLevelsDesc')}>
+	<SettingRow icon="brain" min="developer" title={i18n.t('row.reasonLevels')} description={i18n.t('row.reasonLevelsDesc')}>
 		{#snippet control({ controlId, titleId, descId })}
 			<input class="field" id={controlId} aria-labelledby={titleId} aria-describedby={descId} value={profile.chat_reasoning?.levels?.join(', ') ?? ''} onchange={(event) => {
 				const levels = event.currentTarget.value.split(',').map((value) => value.trim()).filter(Boolean);
@@ -481,28 +481,30 @@
 			}} />
 		{/snippet}
 	</SettingRow>
-	<SettingRow icon="brain" title={i18n.t('row.reasonOffValue')}>
+	<SettingRow icon="brain" min="developer" title={i18n.t('row.reasonOffValue')}>
 		{#snippet control({ controlId, titleId })}
 			<input class="field" id={controlId} aria-labelledby={titleId} value={profile.chat_reasoning?.off ?? ''} maxlength={64} onchange={(event) => onSave({ chat_reasoning: { ...profile.chat_reasoning, off: event.currentTarget.value.trim() } })} />
 		{/snippet}
 	</SettingRow>
-	<SettingRow icon="edit" title={i18n.t('row.reasonMessage')}>
+	<SettingRow icon="edit" min="developer" title={i18n.t('row.reasonMessage')}>
 		{#snippet control({ controlId, titleId })}
 			<input class="field" id={controlId} aria-labelledby={titleId} value={profile.chat_reasoning?.message ?? ''} maxlength={1024} onchange={(event) => onSave({ chat_reasoning: { ...profile.chat_reasoning, message: event.currentTarget.value } })} />
 		{/snippet}
 	</SettingRow>
 	{#each (['tokens', 'seconds'] as const) as unit (unit)}
-		<SettingRow icon="brain" title={i18n.t(unit === 'tokens' ? 'cs.reasonTokenUnit' : 'cs.reasonTimeUnit')} description={i18n.t('row.reasonOverridesDesc')}>
+		<SettingRow icon="brain" min="developer" layout="stack" title={i18n.t(unit === 'tokens' ? 'cs.reasonTokenUnit' : 'cs.reasonTimeUnit')} description={i18n.t('row.reasonOverridesDesc')}>
 			{#snippet control()}
-				{#each budgetLevels as level (level)}
-					<label>{i18n.t(level === 'low' ? 'chat.reasonLow' : level === 'medium' ? 'chat.reasonMedium' : level === 'high' ? 'chat.reasonHigh' : 'chat.reasonMax')}
-					<OptionalNumber value={profile.chat_reasoning?.[unit]?.[level] ?? null} placeholder="—" min={-1} max={2147483} onCommit={(value) => {
-						const budgets: Partial<Record<BudgetLevel, number>> = { ...profile.chat_reasoning?.[unit] };
-						if (value === null) delete budgets[level];
-						else budgets[level] = value;
-						onSave({ chat_reasoning: { ...profile.chat_reasoning, [unit]: budgets } });
-					}} /></label>
-				{/each}
+				<div class="mfields">
+					{#each budgetLevels as level (level)}
+						<label class="mf"><span>{i18n.t(level === 'low' ? 'chat.reasonLow' : level === 'medium' ? 'chat.reasonMedium' : level === 'high' ? 'chat.reasonHigh' : 'chat.reasonMax')}</span>
+						<OptionalNumber value={profile.chat_reasoning?.[unit]?.[level] ?? null} placeholder="" min={-1} max={2147483} onCommit={(value) => {
+							const budgets: Partial<Record<BudgetLevel, number>> = { ...profile.chat_reasoning?.[unit] };
+							if (value === null) delete budgets[level];
+							else budgets[level] = value;
+							onSave({ chat_reasoning: { ...profile.chat_reasoning, [unit]: budgets } });
+						}} /></label>
+					{/each}
+				</div>
 			{/snippet}
 		</SettingRow>
 	{/each}
