@@ -40,7 +40,12 @@ export function ownTitleBody(conversation: Record<string, unknown>, template: st
 	const question = template.trim() ? titlePrompt(template, user, assistant) : TITLE_FOLLOW_UP;
 	const messages = [...((conversation.messages as unknown[] | undefined) ?? []), { role: 'user', content: question }];
 	const tools = conversation.tools ? { tools: conversation.tools, tool_choice: 'none' } : {};
-	return { model: conversation.model, messages, ...tools, stream: false, max_tokens: 32, temperature: 0.3, chat_template_kwargs: { enable_thinking: false } };
+	return {
+		model: conversation.model, messages, ...tools, stream: false, max_tokens: 32, temperature: 0.3,
+		...(conversation.reasoning_effort === undefined ? {} : { reasoning_effort: conversation.reasoning_effort }),
+		...(conversation.thinking_budget_tokens === undefined ? {} : { thinking_budget_tokens: conversation.thinking_budget_tokens }),
+		...(conversation.chat_template_kwargs === undefined ? {} : { chat_template_kwargs: conversation.chat_template_kwargs })
+	};
 }
 
 // The conversation id goes with the request, so the list of requests can say what it was for.

@@ -113,7 +113,7 @@ test.describe('writing and answers', () => {
 		const sent = await state(page);
 		expect(sent.requests[0]?.body.stream).toBe(true);
 		expect(sent.requests[0]?.body.model).toBe('qwen3-30b-a3b');
-		expect(sent.requests[0]?.body.messages.at(-1)).toEqual({ role: 'user', content: 'מה שלומך היום?' });
+		expect(sent.requests[0]?.body.messages.at(-1)).toEqual({ role: 'user', content: expect.stringMatching(/^<meta>[\s\S]+<\/meta>\nמה שלומך היום\?$/) });
 		await expect.poll(async () => (await state(page)).conversations[0]?.messages.length).toBe(2);
 	});
 
@@ -246,10 +246,31 @@ test.describe('writing and answers', () => {
 
 	test('the writing count includes the reasoning already streamed', async ({ page }) => {
 		await openChat(page);
-		await script(page, { reasoning: 'א'.repeat(40), reply: 'ב'.repeat(20), chunk: 2, delayMs: 90 });
+		await script(page, { reasoning: 'א'.repeat(40), reply: 'ב'.repeat(20), chunk: 2, delayMs: 150 });
 		await send(page, 'תחשוב ותענה');
 		await expect(page.locator('.gen-status')).toContainText(/כותב.*(?:2[1-9]|30) טוקנים/);
 		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+	});
+
+	test('a time budget waits for the first thinking token and sends one control request', async ({ page }) => {
+		await openChat(page);
+		await page.request.post('/api/ui-preferences', { data: { values: { chat: { reasoning: 'low', reasoningUnit: 'time', reasoningLowSeconds: 1 } } } });
+		await page.reload();
+		await expect(composer(page)).toBeVisible();
+		await script(page, { firstDelayMs: 3400, reasoning: 'א'.repeat(32), reply: 'תשובה', chunk: 2, delayMs: 160 });
+		const control: number[] = [];
+		page.on('request', (request) => {
+			if (request.url().endsWith('/v1/chat/completions/control')) control.push(Date.now());
+		});
+		const request = page.waitForRequest((next) => next.url().endsWith('/v1/chat/completions') && next.method() === 'POST');
+		await send(page, 'חשוב ואז תענה');
+		const body = (await request).postDataJSON();
+		expect(body).toMatchObject({ reasoning_control: true, thinking_budget_tokens: -1 });
+		await expect(page.locator('.gen-status')).toContainText('חושב');
+		expect(control).toHaveLength(0);
+		await expect.poll(() => control.length).toBe(1);
+		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		expect(control).toHaveLength(1);
 	});
 
 	test('an engine error keeps the text, tells what happened and offers a retry', async ({ page }) => {
@@ -564,7 +585,7 @@ test.describe('settings of the conversation and of the chat', () => {
 		await expect.poll(async () => (await state(page)).conversations[0]?.settings.systemPrompt).toBe('עונים בקצרה.');
 		await answers(page).getByRole('button', { name: 'יצירה מחדש' }).click();
 		await expect(answers(page).getByRole('group', { name: 'גרסאות של ההודעה' })).toContainText('2/2');
-		expect((await state(page)).requests.at(-1)?.body.messages[0]).toEqual({ role: 'system', content: 'עונים בקצרה.' });
+		expect((await state(page)).requests.at(-1)?.body.messages[0]).toEqual({ role: 'system', content: expect.stringMatching(/^עונים בקצרה\.\n\nYou are /) });
 		await expect(inspector.getByText('מהירות כתיבה', { exact: true })).toBeHidden();
 		await inspector.locator('summary').filter({ hasText: 'ביצועים' }).click();
 		await expect(inspector.getByText('מהירות כתיבה', { exact: true })).toBeVisible();
@@ -660,7 +681,7 @@ test.describe('settings of the conversation and of the chat', () => {
 		await expect(answers(page)).toContainText('שלום!');
 		const body = (await state(page)).requests[0]?.body;
 		expect(body?.seed).toBe(42);
-		expect(body?.messages[0]).toEqual({ role: 'system', content: 'תמיד בעברית.' });
+		expect(body?.messages[0]).toEqual({ role: 'system', content: expect.stringMatching(/^תמיד בעברית\.\n\nYou are /) });
 	});
 
 	test('with formatting while writing, every line but the current one shows as it will look', async ({ page }) => {

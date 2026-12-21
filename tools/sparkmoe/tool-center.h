@@ -16,7 +16,6 @@ struct tool_settings {
     bool computer = false;
     // it reads only the conversations on this computer
     bool conversations = false;
-    bool time = false;
     std::filesystem::path folder;
     bool folder_enabled = false;
     // The implicit working folder, used when an enabled profile has no chosen path.

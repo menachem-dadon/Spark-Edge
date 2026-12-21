@@ -4,6 +4,7 @@ import { countOldMessages, mapConversation, placeFiles, type OldMessage } from '
 import { hasMath, renderMarkdown } from '$lib/features/chat/markdown';
 import { readDefaults } from '$lib/features/chat/engine';
 import { buildPreEncode, buildRequest, parseCustom, stopStrings } from '$lib/features/chat/request';
+import { readReasoningCapabilities, reasoningRequest } from '$lib/features/chat/reasoning';
 import { chatDefaults, effectiveSettings, importOldSettings, readSettings } from '$lib/features/chat/settings';
 import { mergeToolCalls, readChat, readSse, type StreamEvent } from '$lib/features/chat/stream';
 import { appendMessage, leafOf, pathTo, siblingsOf, switchVersion, titleFrom } from '$lib/features/chat/tree';
@@ -152,7 +153,7 @@ describe('the request to the engine', () => {
 	});
 
 	it('drops images for a model without vision, and thinking when asked', async () => {
-		const body = await buildRequest(path, { ...chatDefaults, excludeReasoning: true, reasoning: 'off' }, { model: 'm', vision: false }, read);
+		const body = await buildRequest(path, { ...chatDefaults, excludeReasoning: true, reasoning: 'off' }, { model: 'm', vision: false, reasoning: reasoningRequest({ ...chatDefaults, reasoning: 'off' }, readReasoningCapabilities({ supports_thinking_toggle: true })) }, read);
 		const messages = body.messages as { content: unknown; reasoning_content?: string }[];
 		expect(JSON.stringify(messages[0]?.content)).not.toContain('image_url');
 		expect(messages[1]?.reasoning_content).toBeUndefined();
@@ -161,8 +162,8 @@ describe('the request to the engine', () => {
 	});
 
 	it('sends the thinking depth, the chosen sampling values and the extra JSON last', async () => {
-		const body = await buildRequest(path, { ...chatDefaults, reasoning: 'high', temperature: 0.3, max_tokens: 0, samplers: 'top_k; temperature', customJson: '{"seed": 42, "temperature": 0.1}', rawOutput: true }, { model: 'm', vision: true, continueLast: true }, read);
-		expect(body).toMatchObject({ chat_template_kwargs: { enable_thinking: true }, reasoning_effort: 'high', thinking_budget_tokens: 8192, temperature: 0.1, seed: 42, max_tokens: -1, samplers: ['top_k', 'temperature'], reasoning_format: 'none', continue_final_message: true, add_generation_prompt: false });
+		const body = await buildRequest(path, { ...chatDefaults, reasoning: 'high', temperature: 0.3, max_tokens: 0, samplers: 'top_k; temperature', customJson: '{"seed": 42, "temperature": 0.1}', rawOutput: true }, { model: 'm', vision: true, continueLast: true, reasoning: reasoningRequest({ ...chatDefaults, reasoning: 'high' }, readReasoningCapabilities({ supports_thinking: true })) }, read);
+		expect(body).toMatchObject({ chat_template_kwargs: { enable_thinking: true }, thinking_budget_tokens: 8192, temperature: 0.1, seed: 42, max_tokens: -1, samplers: ['top_k', 'temperature'], reasoning_format: 'none', continue_final_message: true, add_generation_prompt: false });
 	});
 
 	it('sends every sampling setting under the name the engine knows, also a zero, and nothing that is not set', async () => {

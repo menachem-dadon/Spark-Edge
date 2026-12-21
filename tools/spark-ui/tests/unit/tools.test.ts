@@ -118,7 +118,6 @@ describe('the settings of the tools', () => {
 			['builtin:computer_status', false],
 			['builtin:run_javascript', false],
 			['builtin:search_conversations', false],
-			['builtin:current_time', false],
 			['builtin:symbolic_math', false],
 			['builtin:read_attachment', false],
 			['folder', false],
@@ -131,7 +130,7 @@ describe('the settings of the tools', () => {
 });
 
 describe('the tools a model gets', () => {
-	const managed = [entry('current_time'), entry('read_media', { source: 'folder' }), entry('move', { source: 'mcp', server: 's1', kind: 'files', permission: 'ask' }), entry('gone', { source: 'mcp', server: 's1', permission: 'block' })];
+	const managed = [entry('computer_status'), entry('read_media', { source: 'folder' }), entry('move', { source: 'mcp', server: 's1', kind: 'files', permission: 'ask' }), entry('gone', { source: 'mcp', server: 's1', permission: 'block' })];
 	const context = { supported: true as boolean | null, off: [] as string[], files: false, vision: false, audio: false };
 	const names = (list: ToolEntry[]) => list.map((item) => item.name);
 
@@ -141,15 +140,15 @@ describe('the tools a model gets', () => {
 	});
 
 	it('leaves out blocked tools, sources that are off, and tools with nothing to work on', () => {
-		const settings = readToolSettings({ builtin: { time: true, javascript: 'always', math: true, attachments: true },
+		const settings = readToolSettings({ builtin: { computer: true, javascript: 'always', math: true, attachments: true },
 			behavior: { mcp: true }, folder: { enabled: true, read: true } });
-		expect(names(toolsFor(managed, settings, context))).toEqual(['current_time', 'move', 'run_javascript', 'symbolic_math']);
-		expect(names(toolsFor(managed, settings, { ...context, files: true, vision: true }))).toEqual(['current_time', 'read_media', 'move', 'run_javascript', 'symbolic_math', 'read_attachment']);
-		expect(names(toolsFor(managed, settings, { ...context, off: ['mcp:s1', 'builtin:run_javascript'] }))).toEqual(['current_time', 'symbolic_math']);
+		expect(names(toolsFor(managed, settings, context))).toEqual(['computer_status', 'move', 'run_javascript', 'symbolic_math']);
+		expect(names(toolsFor(managed, settings, { ...context, files: true, vision: true }))).toEqual(['computer_status', 'read_media', 'move', 'run_javascript', 'symbolic_math', 'read_attachment']);
+		expect(names(toolsFor(managed, settings, { ...context, off: ['mcp:s1', 'builtin:run_javascript'] }))).toEqual(['computer_status', 'symbolic_math']);
 	});
 
 	it('does not let a custom tool replace a real one', () => {
-		const settings = { ...toolDefaults, custom: JSON.stringify([define('current_time'), define('get_weather')]) };
+		const settings = { ...toolDefaults, custom: JSON.stringify([define('computer_status'), define('get_weather')]) };
 		const custom = allTools(managed, settings).filter((item) => item.source === 'custom');
 		expect(names(custom)).toEqual(['get_weather']);
 		expect(custom.map(sourceOf)).toEqual(['builtin:get_weather']);
@@ -170,14 +169,14 @@ describe('the tools a model gets', () => {
 	});
 
 	it('keeps its own icons away from a server that uses the same name', () => {
-		expect(iconOf('current_time', 'builtin')).toBe('clock');
-		expect(iconOf('current_time', 'mcp')).toBe('tool');
+		expect(iconOf('computer_status', 'builtin')).toBe('gauge');
+		expect(iconOf('computer_status', 'mcp')).toBe('tool');
 	});
 });
 
 describe('one call of a tool', () => {
-	const kit: ToolKit = { entries: [entry('current_time')], definitions: [], revoked: new Set(), files: [], math: true, vision: false, audio: false, maxText: 50 };
-	const run = (item: ToolEntry | undefined, values: Record<string, unknown> | null = {}, signal = new AbortController().signal) => runCall(item, 'current_time', values, { conversation: 'c', approved: false, kit, signal });
+	const kit: ToolKit = { entries: [entry('computer_status')], definitions: [], revoked: new Set(), files: [], math: true, vision: false, audio: false, maxText: 50 };
+	const run = (item: ToolEntry | undefined, values: Record<string, unknown> | null = {}, signal = new AbortController().signal) => runCall(item, 'computer_status', values, { conversation: 'c', approved: false, kit, signal });
 	const answer = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })));
 
 	it('reads the arguments, also when there are none', () => {
@@ -193,36 +192,36 @@ describe('one call of a tool', () => {
 	});
 
 	it('tells the model about a tool that is not there, bad arguments and a custom tool', async () => {
-		expect(await run(undefined)).toEqual({ state: 'error', text: expect.stringContaining('current_time') });
-		expect((await run(entry('current_time'), null)).text).toContain('JSON');
+		expect(await run(undefined)).toEqual({ state: 'error', text: expect.stringContaining('computer_status') });
+		expect((await run(entry('computer_status'), null)).text).toContain('JSON');
 		expect(await run(entry('get_weather', { source: 'custom' }))).toEqual({ state: 'custom', text: notRun.custom });
 	});
 
 	it('keeps the result, cut to what fits, without files the model cannot see', async () => {
 		answer(200, { text: 'x'.repeat(80), error: false, attachments: [], milliseconds: 5 });
-		const long = await run(entry('current_time'));
+		const long = await run(entry('computer_status'));
 		expect(long.state).toBe('done');
 		expect(long.text).toContain('[The result was cut: 50 of 80 characters');
 		answer(200, { text: 'ok', error: false, attachments: [{ id: 'f', name: 'a.png', mime: 'image/png', size: 1 }], milliseconds: 5 });
-		const hidden = await run(entry('current_time'));
+		const hidden = await run(entry('computer_status'));
 		expect(hidden.text).toContain('cannot see');
 		expect(hidden.extra).toBeUndefined();
 	});
 
 	it('tells apart an approval, a block, a tool that failed, a stop and a broken connection', async () => {
 		answer(409, { error: 'x', reason: 'approval' });
-		expect((await run(entry('current_time'))).state).toBe('approval');
+		expect((await run(entry('computer_status'))).state).toBe('approval');
 		answer(403, { error: 'x', reason: 'blocked' });
-		expect((await run(entry('current_time'))).state).toBe('blocked');
+		expect((await run(entry('computer_status'))).state).toBe('blocked');
 		answer(504, { error: 'No answer', reason: 'timeout' });
-		expect(await run(entry('current_time'))).toEqual(expect.objectContaining({ state: 'error', text: 'The tool failed: No answer' }));
+		expect(await run(entry('computer_status'))).toEqual(expect.objectContaining({ state: 'error', text: 'The tool failed: No answer' }));
 		const controller = new AbortController();
 		controller.abort();
 		vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new DOMException('stopped', 'AbortError'))));
-		expect((await run(entry('current_time'), {}, controller.signal)).state).toBe('stopped');
+		expect((await run(entry('computer_status'), {}, controller.signal)).state).toBe('stopped');
 		// No answer at all: the tool may have done its work, so it is not called a failure.
 		vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
-		expect(await run(entry('current_time'))).toEqual(expect.objectContaining({ state: 'unknown', text: notRun.unknown }));
+		expect(await run(entry('computer_status'))).toEqual(expect.objectContaining({ state: 'unknown', text: notRun.unknown }));
 		vi.unstubAllGlobals();
 		expect(new ApiError(1, 'x')).toBeInstanceOf(Error);
 	});
@@ -263,7 +262,7 @@ describe('an answer with tools, as the reader sees it', () => {
 
 	it('adds up the numbers of its rounds', () => {
 		const [first] = answers(path);
-		expect(first && timingsOf(first)).toEqual({ predicted_n: 40, predicted_ms: 4000, prompt_n: 20, prompt_ms: 100, drive_bytes: 10, predicted_per_second: 10 });
+		expect(first && timingsOf(first)).toEqual({ predicted_n: 40, predicted_ms: 4000, prompt_n: 20, prompt_ms: 100, drive_bytes: 10, predicted_per_second: 9.5 });
 		expect(first && roundsOf(first)).toEqual([
 			{ number: 1, writeMs: 1050, tokens: 10, toolMs: 500 },
 			{ number: 2, writeMs: 3050, tokens: 30, toolMs: 0 }
@@ -430,8 +429,8 @@ describe('the title from the helper model', () => {
 
 	it('asks the model of the conversation after the conversation itself, with its tools and no new tool calls', () => {
 		const conversation = { model: 'm', messages: [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'a' }], tools: [{ type: 'function' }], stream: true, temperature: 1.5 };
-		const body = ownTitleBody(conversation, '', 'q', 'a');
-		expect(body).toMatchObject({ model: 'm', tool_choice: 'none', stream: false, max_tokens: 32, chat_template_kwargs: { enable_thinking: false } });
+		const body = ownTitleBody({ ...conversation, thinking_budget_tokens: 0, chat_template_kwargs: { enable_thinking: true, spark_message_metadata: true } }, '', 'q', 'a');
+		expect(body).toMatchObject({ model: 'm', tool_choice: 'none', stream: false, max_tokens: 32, thinking_budget_tokens: 0, chat_template_kwargs: { enable_thinking: true, spark_message_metadata: true } });
 		expect(body.messages).toEqual([...conversation.messages, { role: 'user', content: TITLE_FOLLOW_UP }]);
 		expect(body.tools).toBe(conversation.tools);
 		expect('tools' in ownTitleBody({ model: 'm', messages: [] }, '', 'q', 'a')).toBe(false);

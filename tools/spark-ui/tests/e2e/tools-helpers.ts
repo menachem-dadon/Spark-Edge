@@ -40,7 +40,7 @@ export async function open(page: Page, route: string, { servers = [filesServer],
 	await openApp(page, 'gallery', { level: 'advanced', live: loaded, ...options });
 	const chosen = fresh ? tools ?? {} : {
 		...tools,
-		builtin: { computer: true, time: true, conversations: true, javascript: 'always', math: true, attachments: true, ...tools?.builtin as object },
+		builtin: { computer: true, conversations: true, javascript: 'always', math: true, attachments: true, ...tools?.builtin as object },
 		folder: { enabled: true, read: true, ...tools?.folder as object },
 		behavior: { mcp: true, ...tools?.behavior as object }
 	};

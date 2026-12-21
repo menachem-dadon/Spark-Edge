@@ -26,6 +26,7 @@
 	import SuggestMenu, { type Suggestion } from './SuggestMenu.svelte';
 	import ToolsPopover from './ToolsPopover.svelte';
 	import type { Attachment } from './types';
+	import { budgetFor, reasoningMenu, type BudgetLevel, type ReasoningCapabilities, type ReasoningProfile } from './reasoning';
 
 	// The message box (3.12 to 3.18, 15.2, 15.3): text, attached files, files of the working folder after "@", prompts of MCP
 	// servers after "/", the thinking depth, the tools, and send or stop.
@@ -33,10 +34,12 @@
 		settings: ChatSettings;
 		can: Capability;
 		contextSize: number;
+		reasoning?: ReasoningCapabilities;
+		reasoningProfile?: ReasoningProfile;
 		onFilesChanged?: (files: readonly Attachment[]) => void;
 	}
 
-	let { settings, can, contextSize, onFilesChanged }: Props = $props();
+	let { settings, can, contextSize, reasoning, reasoningProfile = {}, onFilesChanged }: Props = $props();
 	const chat = useChat();
 	const tools = useTools();
 	const i18n = useI18n();
@@ -63,9 +66,19 @@
 	const running = $derived(conversationId ? chat.running[conversationId] : undefined);
 	// The message being written, or the last one with numbers.
 	const last = $derived(chat.path.findLast((message) => message.role === 'assistant' && (running !== undefined || message.timings !== undefined)));
-	const reasoningText: Record<ReasoningChoice, MessageKey> = { model: 'chat.reasonModel', off: 'chat.reasonOff', low: 'chat.reasonLow', medium: 'chat.reasonMedium', high: 'chat.reasonHigh', max: 'chat.reasonMax' };
-	const reasoningHint: Record<ReasoningChoice, MessageKey> = { model: 'chat.reasonModelHint', off: 'chat.reasonOffHint', low: 'chat.reasonLowHint', medium: 'chat.reasonMediumHint', high: 'chat.reasonHighHint', max: 'chat.reasonMaxHint' };
-	const choices: ReasoningChoice[] = ['model', 'off', 'low', 'medium', 'high', 'max'];
+	const reasoningText: Partial<Record<ReasoningChoice, MessageKey>> = { model: 'chat.reasonModel', off: 'chat.reasonOff', low: 'chat.reasonLow', medium: 'chat.reasonMedium', high: 'chat.reasonHigh', max: 'chat.reasonMax' };
+	const menuReasoning = $derived(reasoningMenu(reasoning, reasoningProfile));
+	const chosenReasoning = $derived(menuReasoning.choices.includes(settings.reasoning) ? settings.reasoning : 'model');
+	const reasoningLabel = (choice: string) => reasoningText[choice] ? i18n.t(reasoningText[choice]) : choice;
+	function reasoningHint(choice: string): string | undefined {
+		if (choice === 'model' || choice === 'off' || menuReasoning.native.length) return;
+		const budget = budgetFor(settings, reasoningProfile, choice as BudgetLevel);
+		if (budget < 0) return i18n.t('chat.reasonUnlimited');
+		if (settings.reasoningUnit === 'tokens') return i18n.t('chat.reasonTokens', { count: budget });
+		return budget >= 60 && budget % 60 === 0
+			? i18n.t('chat.reasonMinutes', { count: budget / 60 })
+			: i18n.t('chat.reasonSeconds', { count: budget });
+	}
 	const problemText: Record<FileProblem, MessageKey> = { empty: 'chat.fileEmpty', unreadable: 'chat.fileUnreadable', vision: 'chat.fileVision', audio: 'chat.fileAudio', tooLarge: 'chat.fileTooLarge' };
 	const prompts = $derived(trigger?.kind === 'prompt' ? findPrompts(tools.servers, trigger.query).slice(0, MENU_ITEMS) : []);
 	const matches = $derived(trigger?.kind === 'file' ? (found?.files ?? []).slice(0, MENU_ITEMS) : []);
@@ -378,12 +391,22 @@
 				<input bind:this={picker} type="file" multiple hidden onchange={picked} />
 				<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} onclick={() => soon('chat.prompts', 'UI-11')} />
 				<LevelGate min="advanced"><ToolsPopover {can} /></LevelGate>
-				<Menu label={i18n.t('chat.reasoningMenu')} onCloseFocus={menuClosed}>
-					{#snippet trigger({ props })}<button {...props} class="chip"><Icon name="brain" />{i18n.t('chat.reasoning', { value: i18n.t(reasoningText[settings.reasoning]) })}</button>{/snippet}
-					{#each choices as choice (choice)}
-						<MenuItem icon={choice === settings.reasoning ? 'check' : 'brain'} hint={i18n.t(reasoningHint[choice])} onSelect={() => void chat.setConversationSettings({ reasoning: choice })}>{i18n.t(reasoningText[choice])}</MenuItem>
-					{/each}
-				</Menu>
+				{#if menuReasoning.choices.length}
+					<Menu label={i18n.t('chat.reasoningMenu')} onCloseFocus={menuClosed}>
+						{#snippet trigger({ props })}<button {...props} class="chip"><Icon name="brain" />{i18n.t('chat.reasoning', { value: reasoningLabel(chosenReasoning) })}</button>{/snippet}
+						{#each menuReasoning.choices as choice (choice)}
+							<MenuItem icon={choice === chosenReasoning ? 'check' : 'brain'} hint={reasoningHint(choice)} onSelect={() => void chat.setConversationSettings({ reasoning: choice })}>
+								{reasoningLabel(choice)}
+								{#if choice === 'off' && menuReasoning.forcedOff}
+									<span role="img" title={i18n.t('chat.reasonForcedOff')} aria-label={i18n.t('chat.reasonForcedOff')}>ⓘ</span>
+								{/if}
+							</MenuItem>
+						{/each}
+						{#if reasoning?.prefix && menuReasoning.native.length && chat.path.length}
+							<MenuItem icon="brain" disabled>{i18n.t('chat.reasonPrefix')}</MenuItem>
+						{/if}
+					</Menu>
+				{/if}
 				<span class="spacer"></span>
 				<IconButton icon="mic" label={i18n.t('chat.mic')} title={i18n.t('chat.mic')} onclick={() => soon('chat.mic', 'UI-11')} />
 				<button class={['send-btn', running && 'stop']} aria-label={running ? i18n.t('chat.stop') : i18n.t('chat.send')} onclick={() => void send()}><Icon name={running ? 'stop' : 'up'} /></button>

@@ -19,6 +19,8 @@ struct caps {
 
     // supports reasoning effort levels
     bool supports_reasoning_effort = false;
+    bool supports_thinking_toggle = false;
+    bool reasoning_effort_changes_prefix = false;
 
     // reasoning effort levels the template renders distinctly, from lowest to highest
     std::vector<std::string> reasoning_effort_levels;

@@ -92,8 +92,8 @@ export interface ToolSource {
 }
 
 // The built-in tools with Boolean switches, in the same order as the settings page.
-export const builtinFlags = { computer_status: 'computer', current_time: 'time', search_conversations: 'conversations', symbolic_math: 'math', read_attachment: 'attachments' } as const;
-const builtinOrder = ['computer_status', 'run_javascript', 'search_conversations', 'current_time', 'symbolic_math', 'read_attachment'] as const;
+export const builtinFlags = { computer_status: 'computer', search_conversations: 'conversations', symbolic_math: 'math', read_attachment: 'attachments' } as const;
+const builtinOrder = ['computer_status', 'run_javascript', 'search_conversations', 'symbolic_math', 'read_attachment'] as const;
 
 // The settings catalog includes sources even when they are unavailable or switched off.
 export function globalSources(settings: ToolSettings, servers: readonly McpServer[]): ToolSource[] {
@@ -113,9 +113,9 @@ export function globalSources(settings: ToolSettings, servers: readonly McpServe
 
 // Whether a request needs the manager's tool list. Window tools and custom definitions are local.
 export function needsManagedTools(settings: ToolSettings, servers: readonly McpServer[] | null): boolean {
-	const { computer, conversations, time } = settings.builtin;
+	const { computer, conversations } = settings.builtin;
 	const { enabled, read, write, shell } = settings.folder;
-	return computer || conversations || time || (enabled && (read || write || shell))
+	return computer || conversations || (enabled && (read || write || shell))
 		|| (settings.behavior.mcp && (servers === null || servers.some((server) => server.enabled)));
 }
 
@@ -137,7 +137,6 @@ export function canAlwaysAllow(kind: ToolKind, approveChanges: boolean): boolean
 
 const icons: Record<string, IconName> = {
 	computer_status: 'gauge',
-	current_time: 'clock',
 	search_conversations: 'search',
 	run_javascript: 'code',
 	symbolic_math: 'grid',

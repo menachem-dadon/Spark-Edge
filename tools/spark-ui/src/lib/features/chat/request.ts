@@ -2,6 +2,7 @@
 // old UI does, so answers stay the same: attachments become content parts, and only chosen settings are sent.
 import type { ToolDefinition } from '$lib/features/tools/types';
 import type { ChatSettings } from './settings';
+import type { reasoningRequest } from './reasoning';
 import type { Attachment, ChatMessage } from './types';
 
 export type ContentPart =
@@ -20,9 +21,6 @@ export interface ApiMessage {
 
 // Reads a stored file as a data URL (data:<mime>;base64,...).
 export type FileReader = (id: string) => Promise<string>;
-
-// The thinking budget, in tokens, for each depth. -1 is without a limit.
-export const reasoningBudget: Record<string, number> = { low: 512, medium: 2048, high: 8192, max: -1 };
 
 export function attachmentText(label: string, name: string, content: string): string {
 	return `\n\n--- ${label}: ${name} ---\n${content}`;
@@ -75,6 +73,8 @@ export async function contentOf(message: ChatMessage, read: FileReader, vision: 
 }
 
 export interface RequestOptions {
+	sparkContext?: string;
+	reasoning?: ReturnType<typeof reasoningRequest>;
 	model: string;
 	vision: boolean;
 	// Asks the model to go on with the last answer instead of writing a new one.
@@ -129,16 +129,23 @@ const sampling = [
 
 export async function buildRequest(path: readonly ChatMessage[], settings: ChatSettings, options: RequestOptions, read: FileReader): Promise<Record<string, unknown>> {
 	const messages: ApiMessage[] = [];
-	if (settings.systemPrompt.trim() && !path.some((message) => message.role === 'system')) {
-		messages.push({ role: 'system', content: settings.systemPrompt });
-	}
+	const hasSystem = path.some((message) => message.role === 'system');
+	const initial = [!hasSystem && settings.systemPrompt, options.sparkContext].filter(Boolean).join('\n\n');
+	if (initial && !hasSystem) messages.push({ role: 'system', content: initial });
 	const sent = new Set<string>();
 	for (const [index, message] of path.entries()) {
 		const calls = message.role === 'assistant' ? callsOf(path, index) : [];
 		for (const call of calls) sent.add((call as { id: string }).id);
 		if (message.role === 'tool' && !sent.has(message.tool_call_id ?? '')) continue;
 		if (message.role === 'assistant' && !message.content && !message.reasoning && calls.length === 0 && index !== path.length - 1) continue;
-		const mapped: ApiMessage = { role: message.role, content: await contentOf(message, read, options.vision) };
+		let content = await contentOf(message, read, options.vision);
+		if (options.sparkContext && message.role === 'user' && message.spark_meta) {
+			content = typeof content === 'string' ? message.spark_meta + content : [{ type: 'text', text: message.spark_meta }, ...content];
+		}
+		if (options.sparkContext && message.role === 'system' && !messages.some((item) => item.role === 'system') && typeof content === 'string') {
+			content += '\n\n' + options.sparkContext;
+		}
+		const mapped: ApiMessage = { role: message.role, content };
 		if (message.role === 'tool' && !mapped.content.length) mapped.content = NO_RESULT;
 		if (message.reasoning && !settings.excludeReasoning) mapped.reasoning_content = message.reasoning;
 		if (calls.length) mapped.tool_calls = calls;
@@ -155,13 +162,15 @@ export async function buildRequest(path: readonly ChatMessage[], settings: ChatS
 		reasoning_format: settings.rawOutput ? 'none' : 'auto',
 		reasoning_control: true
 	};
-	if (settings.reasoning !== 'model') {
-		const thinking = settings.reasoning !== 'off';
-		body.chat_template_kwargs = { enable_thinking: thinking };
-		if (thinking) {
-			body.reasoning_effort = settings.reasoning;
-			body.thinking_budget_tokens = reasoningBudget[settings.reasoning];
-		}
+	const reasoning = options.reasoning;
+	if (reasoning?.template.reasoning_effort !== undefined) body.reasoning_effort = reasoning.template.reasoning_effort;
+	if (reasoning?.budget !== undefined) body.thinking_budget_tokens = reasoning.budget;
+	if (reasoning?.message) body.reasoning_budget_message = reasoning.message;
+	if (reasoning?.template.enable_thinking !== undefined || options.sparkContext) {
+		body.chat_template_kwargs = {
+			...(reasoning?.template.enable_thinking === undefined ? {} : { enable_thinking: reasoning.template.enable_thinking }),
+			...(options.sparkContext ? { spark_message_metadata: true } : {})
+		};
 	}
 	if (options.continueLast) {
 		body.continue_final_message = true;
@@ -192,7 +201,11 @@ export async function buildRequest(path: readonly ChatMessage[], settings: ChatS
 // (the "prepare the cache" setting). Nothing is written: n_predict is 0.
 export async function buildPreEncode(path: readonly ChatMessage[], settings: ChatSettings, options: RequestOptions, read: FileReader): Promise<Record<string, unknown>> {
 	const full = await buildRequest(path, settings, options, read);
-	return { messages: full.messages, ...(full.tools ? { tools: full.tools } : {}), model: options.model, n_predict: 0, stream: false };
+	return {
+		messages: full.messages, model: options.model, n_predict: 0, stream: false,
+		...Object.fromEntries(['tools', 'chat_template_kwargs', 'reasoning_effort', 'thinking_budget_tokens', 'reasoning_budget_message', 'reasoning_format']
+			.filter((key) => key in full).map((key) => [key, full[key]]))
+	};
 }
 
 // The stop strings, one on each line. Spaces are kept: they can be part of a stop string.

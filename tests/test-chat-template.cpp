@@ -38,6 +38,7 @@ Options:
   --stop-on-first-fail     Stop testing on the first failure (default: false).
   --no-common              Use direct Jinja engine instead of common chat templates (default: use common).
   --dump-prog              Dump the parsed program for debugging (only for single template runs).
+  --caps                   Print detected capabilities in JSON for one template.
   --output <path>          Path to output results (only for single template runs).
 If PATH_TO_TEMPLATE is a file, runs that single template.
 If PATH_TO_TEMPLATE is a directory, runs all .jinja files in that directory.
@@ -122,6 +123,7 @@ int main(int argc, char ** argv) {
     bool stop_on_first_fail = false;
     bool use_common = true;
     bool dump_prog = false;
+    bool caps_only = false;
 
     for (size_t i = 1; i < args.size(); i++) {
         if (args[i] == "--help" || args[i] == "-h") {
@@ -140,6 +142,8 @@ int main(int argc, char ** argv) {
             i++;
         } else if (args[i] == "--no-common") {
             use_common = false;
+        } else if (args[i] == "--caps") {
+            caps_only = true;
         } else if (args[i] == "--dump-prog") {
             dump_prog = true;
         } else if (tmpl_path.empty()) {
@@ -178,7 +182,14 @@ int main(int argc, char ** argv) {
         std::string contents = std::string(
             std::istreambuf_iterator<char>(infile),
             std::istreambuf_iterator<char>());
-        run_single(contents, input_json, use_common, dump_prog, output_path);
+        if (caps_only) {
+            auto templates = common_chat_templates_init(nullptr, contents, "", "");
+            auto caps = common_chat_templates_get_caps(templates.get());
+            caps["supports_thinking"] = common_chat_templates_support_enable_thinking(templates.get());
+            std::cout << caps.dump() << "\n";
+        } else {
+            run_single(contents, input_json, use_common, dump_prog, output_path);
+        }
     } else {
         std::cerr << "Error: PATH_TO_TEMPLATE is not a valid file or directory: " << tmpl_path << "\n";
         return 1;

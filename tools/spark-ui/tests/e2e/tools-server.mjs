@@ -9,7 +9,6 @@ const define = (name, description, properties, required) => ({ type: 'function',
 
 const builtin = {
 	computer: { name: 'computer_status', kind: 'read', definition: define('computer_status', 'Free memory, loaded models and drive speed.') },
-	time: { name: 'current_time', kind: 'read', definition: define('current_time', 'The date and the time.') },
 	conversations: { name: 'search_conversations', kind: 'read', definition: define('search_conversations', 'Searches earlier conversations.', { query: { type: 'string' } }, ['query']) }
 };
 const inFolder = {

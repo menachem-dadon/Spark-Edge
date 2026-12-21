@@ -165,7 +165,7 @@ test.describe('built-in tools and behavior', () => {
 		expect(await axe(page)).toEqual([]);
 		// The folder was deleted or its drive is not connected.
 		await page.request.post('/api/test/tools', { data: { missing: true } });
-		await page.getByRole('switch', { name: 'שעה ותאריך' }).click();
+		await page.reload();
 		await expect(page.locator('#tools-panel .callout.err')).toBeVisible();
 	});
 
@@ -206,8 +206,8 @@ test.describe('built-in tools and behavior', () => {
 		await page.getByRole('tab', { name: /שרתי MCP/ }).click();
 		await expect(page.locator('.callout.note')).toContainText('שרתי MCP כבויים לכל השיחות');
 		await page.locator('.rail [data-area="chat"]').click();
-		// The computer, the time, the search in conversations, JavaScript and the math; no MCP.
-		await expect(page.getByRole('button', { name: /^כלים:/ })).toHaveText('כלים: 5');
+		// The computer, search in conversations, JavaScript and math; no MCP.
+		await expect(page.getByRole('button', { name: /^כלים:/ })).toHaveText('כלים: 4');
 	});
 
 	test('the arrows move between the tabs, and the dark theme is readable', async ({ page }) => {

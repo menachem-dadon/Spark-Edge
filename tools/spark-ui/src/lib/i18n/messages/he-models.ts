@@ -354,6 +354,12 @@ export const heModels = {
 	'row.imageTokensDesc': 'תמונה גדולה מוקטנת עד הגבול הזה. פחות טוקנים, קידוד מהיר יותר. 0 = ברירת המחדל של המודל.',
 
 	'group.reasoning': 'חשיבה',
+	'row.knowledgeCutoff': 'תאריך סף הידע',
+	'row.reasonLevels': 'דרגות חשיבה מובנות',
+	'row.reasonLevelsDesc': 'ערכים מופרדים בפסיקים, מהנמוכה לגבוהה. שדה ריק מפעיל זיהוי אוטומטי.',
+	'row.reasonOffValue': 'ערך הכיבוי המובנה',
+	'row.reasonMessage': 'הודעה כשהמנוע מסיים את החשיבה',
+	'row.reasonOverridesDesc': 'שדה ריק משתמש בתקציב הגלובלי. \u200e-1 מסמן ללא הגבלה.',
 	'row.reasoning': 'עומק חשיבה כברירת מחדל',
 	'row.reasoningDesc': 'כמה המודל חושב לפני שהוא עונה. אפשר לשנות בכל שיחה.',
 	'row.reasoningUnsupported': 'בתבנית השיחה של המודל הזה לא נמצאה חשיבה, ולכן ייתכן שההגדרה לא תשפיע.',

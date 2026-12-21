@@ -179,6 +179,8 @@ struct model_profile {
     std::string cache_type_v = "f16";
     bool context_shift = false;
     std::string reasoning = "default";
+    json chat_reasoning = json::object();
+    std::string knowledge_cutoff;
     std::string speculative_types;
     bool mtp_enabled = false;
     std::string mtp_model;
@@ -515,6 +517,8 @@ json profile_json(const model_profile & profile) {
         {"cache_type_v", profile.cache_type_v},
         {"context_shift", profile.context_shift},
         {"reasoning", profile.reasoning},
+        {"chat_reasoning", profile.chat_reasoning},
+        {"knowledge_cutoff", profile.knowledge_cutoff},
         {"speculative_types", profile.speculative_types},
         {"mtp_enabled", profile.mtp_enabled},
         {"mtp_model", profile.mtp_model},
@@ -562,6 +566,8 @@ model_profile profile_from_json(const json & input, const model_profile & base) 
     profile.cache_type_v = input.value("cache_type_v", profile.cache_type_v);
     profile.context_shift = input.value("context_shift", profile.context_shift);
     profile.reasoning = input.value("reasoning", profile.reasoning);
+    profile.chat_reasoning = input.value("chat_reasoning", profile.chat_reasoning);
+    profile.knowledge_cutoff = input.value("knowledge_cutoff", profile.knowledge_cutoff);
     if (profile.reasoning == "auto") profile.reasoning = "default";
     if (profile.reasoning == "on") profile.reasoning = "max";
     profile.speculative_types = input.value("speculative_types", profile.speculative_types);
@@ -768,6 +774,37 @@ void validate_profile(const model_profile & profile, bool validate_files = true)
     }
     if (cache_types.count(profile.cache_type_k) == 0 || cache_types.count(profile.cache_type_v) == 0) {
         throw std::runtime_error("unsupported KV cache type");
+    }
+    if (!profile.chat_reasoning.is_object() || profile.knowledge_cutoff.size() > 128) {
+        throw std::runtime_error("Invalid chat reasoning or knowledge cutoff.");
+    }
+    const auto & chat = profile.chat_reasoning;
+    for (const auto & key : {"off", "message"}) {
+        if (chat.contains(key) && (!chat[key].is_string() || chat[key].get_ref<const std::string &>().size() > 4096)) {
+            throw std::runtime_error("Invalid chat reasoning text.");
+        }
+    }
+    if (chat.contains("levels")) {
+        const auto & levels = chat["levels"];
+        if (!levels.is_array() || levels.size() > 32 || std::any_of(levels.begin(), levels.end(), [](const auto & level) {
+            return !level.is_string() || level.template get_ref<const std::string &>().empty() ||
+                level.template get_ref<const std::string &>().size() > 64;
+        })) {
+            throw std::runtime_error("Invalid chat reasoning levels.");
+        }
+    }
+    for (const auto & unit : {"tokens", "seconds"}) {
+        if (!chat.contains(unit)) { continue; }
+        const auto & budget = chat[unit];
+        if (!budget.is_object() || budget.size() > 4) { throw std::runtime_error("Invalid chat reasoning budget."); }
+        for (const auto & item : budget.items()) {
+            const std::string key = item.key();
+            const auto & value = item.value();
+            if ((key != "low" && key != "medium" && key != "high" && key != "max") ||
+                !value.is_number_integer() || value < -1 || value > 2147483) {
+                throw std::runtime_error("Invalid chat reasoning budget.");
+            }
+        }
     }
     if (profile.reasoning != "default" && profile.reasoning != "off" && profile.reasoning != "low" &&
             profile.reasoning != "medium" && profile.reasoning != "high" && profile.reasoning != "max") {

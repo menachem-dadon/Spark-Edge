@@ -357,6 +357,12 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'row.imageTokensDesc': 'A large image is made smaller down to this limit. Fewer tokens, faster encoding. 0 = the model default.',
 
 	'group.reasoning': 'Reasoning',
+	'row.knowledgeCutoff': 'Knowledge cutoff',
+	'row.reasonLevels': 'Native reasoning levels',
+	'row.reasonLevelsDesc': 'Comma-separated values from lowest to highest. Leave empty for detection.',
+	'row.reasonOffValue': 'Native Off value',
+	'row.reasonMessage': 'Message when the engine ends reasoning',
+	'row.reasonOverridesDesc': 'Leave blank to use the global budget. Use -1 for unlimited.',
 	'row.reasoning': 'Default reasoning depth',
 	'row.reasoningDesc': 'How much the model thinks before it answers. You can change it in each chat.',
 	'row.reasoningUnsupported': 'The chat template of this model has no reasoning part, so the setting may have no effect.',

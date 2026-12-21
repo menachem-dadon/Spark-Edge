@@ -55,6 +55,7 @@ using visitor_fn = std::function<void(bool, const statement *, std::vector<visit
 struct context {
     std::shared_ptr<std::string> src; // for debugging; use shared_ptr to avoid copying on scope creation
     std::time_t current_time; // for functions that need current time
+    bool date_in_message_metadata = false;
 
     bool is_get_stats = false; // whether to collect stats
 
@@ -79,6 +80,7 @@ struct context {
     context(const context & parent) :
         src(parent.src),
         current_time(parent.current_time),
+        date_in_message_metadata(parent.date_in_message_metadata),
         is_get_stats(parent.is_get_stats),
         macro_depth(parent.macro_depth),
         // child scope: own variables only, lookups fall back to the parent (which must outlive this scope)

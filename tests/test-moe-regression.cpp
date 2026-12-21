@@ -20,13 +20,13 @@ static void require(bool ok, const char * message) {
     if (!ok) { throw std::runtime_error(message); }
 }
 
-static void fixture(const char * path, bool moe) {
+static void fixture(const char * path, bool moe, bool harmony = false, uint32_t context = 256) {
     ggml_init_params init{2 * 1024 * 1024, nullptr, false};
     ggml_context_ptr ctx(ggml_init(init));
     gguf_context_ptr file(gguf_init_empty());
     gguf_set_val_str(file.get(), "general.architecture", "llama");
     gguf_set_val_str(file.get(), "general.name", "SparkMoE deterministic test fixture");
-    gguf_set_val_u32(file.get(), "llama.context_length", 256);
+    gguf_set_val_u32(file.get(), "llama.context_length", context);
     gguf_set_val_u32(file.get(), "llama.embedding_length", 32);
     gguf_set_val_u32(file.get(), "llama.feed_forward_length", 64);
     gguf_set_val_u32(file.get(), "llama.block_count", 2);
@@ -43,13 +43,19 @@ static void fixture(const char * path, bool moe) {
         std::snprintf(token, sizeof(token), "<0x%02X>", i);
         tokens.emplace_back(token);
     }
+    const size_t byte_vocab_size = tokens.size();
+    if (harmony) {
+        tokens.insert(tokens.end(), {"<|start|>", "<|channel|>", "<|message|>", "<|end|>", "<|return|>", "<|constrain|>", "<|call|>"});
+    }
     std::vector<const char *> text;
     for (const auto & token : tokens) { text.push_back(token.c_str()); }
     std::vector<int32_t> types(tokens.size(), LLAMA_TOKEN_TYPE_BYTE);
     types[0] = LLAMA_TOKEN_TYPE_UNKNOWN;
     types[1] = types[2] = LLAMA_TOKEN_TYPE_CONTROL;
+    std::fill(types.begin() + byte_vocab_size, types.end(), LLAMA_TOKEN_TYPE_CONTROL);
     std::vector<float> scores(tokens.size(), 0.0f);
     gguf_set_val_str(file.get(), "tokenizer.ggml.model", "llama");
+    if (harmony) { gguf_set_val_bool(file.get(), "tokenizer.ggml.add_space_prefix", false); }
     gguf_set_arr_str(file.get(), "tokenizer.ggml.tokens", text.data(), text.size());
     gguf_set_arr_data(file.get(), "tokenizer.ggml.scores", GGUF_TYPE_FLOAT32, scores.data(), scores.size());
     gguf_set_arr_data(file.get(), "tokenizer.ggml.token_type", GGUF_TYPE_INT32, types.data(), types.size());
@@ -114,14 +120,14 @@ static void fixture(const char * path, bool moe) {
     }
 }
 
-static void qwen_fixture(const char * path, bool draft, ggml_type ple_type = GGML_TYPE_IQ4_NL, bool accepting = false) {
+static void qwen_fixture(const char * path, bool draft, ggml_type ple_type = GGML_TYPE_IQ4_NL, bool accepting = false, uint32_t context = 256) {
     gguf_context_ptr tokenizer(gguf_init_from_file("test-dense-regression.gguf", {true, nullptr}));
     gguf_context_ptr file(gguf_init_empty());
     gguf_set_kv(file.get(), tokenizer.get());
     gguf_set_val_str(file.get(), "general.architecture", "qwen4exp");
     ggml_context_ptr ctx(ggml_init({16 * 1024 * 1024, nullptr, false}));
     auto key = [&](const char * name, uint32_t value) { gguf_set_val_u32(file.get(), (std::string("qwen4exp.") + name).c_str(), value); };
-    key("context_length", 256); key("embedding_length", 128); key("feed_forward_length", 64);
+    key("context_length", context); key("embedding_length", 128); key("feed_forward_length", 64);
     key("block_count", draft ? 3 : 2); key("attention.head_count", 4); key("attention.head_count_kv", 2);
     key("expert_count", 8); key("expert_used_count", 2);
     key("expert_feed_forward_length", 64); key("expert_shared_feed_forward_length", 64);
@@ -165,7 +171,8 @@ static void qwen_fixture(const char * path, bool draft, ggml_type ple_type = GGM
         ggml_quantize_chunk(type, values.data(), t->data, 0, values.size() / t->ne[0], t->ne[0], nullptr);
         gguf_add_tensor(file.get(), t);
     };
-    tensor("token_embd.weight", {128, 259}); tensor("output.weight", {128, 259});
+    const int64_t vocab_size = gguf_get_arr_n(tokenizer.get(), gguf_find_key(tokenizer.get(), "tokenizer.ggml.tokens"));
+    tensor("token_embd.weight", {128, vocab_size}); tensor("output.weight", {128, vocab_size});
     tensor("output_hc_norm.weight", {512}); tensor("output_hc_down.weight", {512, 8}); tensor("output_hc_up.weight", {8, 512});
     if (!draft) { tensor("per_layer_token_embd.weight", {32, 256}, ple_type); }
     for (int il = draft ? 2 : 0; il < (draft ? 3 : 2); ++il) {
@@ -423,6 +430,12 @@ int main(int argc, char ** argv) {
             parity(baseline, evaluate(argv[2], LLAMA_MOE_PAGING_MODE_EXPLICIT, 0, LLAMA_MOE_IO_MODE_BUFFERED, false, true, true, true));
             llama_backend_free();
             std::puts("SparkMoE real-model full-logit regression PASS");
+            return 0;
+        }
+        if (argc == 2 && std::string(argv[1]) == "--wave-c-fixtures-only") {
+            fixture("test-dense-regression.gguf", false, true, 4096);
+            qwen_fixture("test-qwen38.gguf", false, GGML_TYPE_IQ4_NL, false, 4096);
+            llama_backend_free();
             return 0;
         }
         fixture("test-moe-regression.gguf", true);

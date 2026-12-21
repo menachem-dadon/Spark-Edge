@@ -21,9 +21,10 @@ test.describe('tools in an answer', () => {
 		const { requests, conversations } = await chatState(page);
 		expect(requests).toHaveLength(2);
 		const [first, second] = requests;
-		expect(first?.body.tools?.map((tool) => tool.function.name)).toEqual(['computer_status', 'current_time', 'search_conversations', 'list_directory', 'move_file', 'notify', 'run_javascript', 'symbolic_math']);
+		expect(first?.body.tools?.map((tool) => tool.function.name)).toEqual(['computer_status', 'search_conversations', 'list_directory', 'move_file', 'notify', 'run_javascript', 'symbolic_math']);
 		expect(second?.body.tools).toEqual(first?.body.tools);
-		const [, asked, result] = second?.body.messages ?? [];
+		const asked = second?.body.messages.find((message) => message.role === 'assistant');
+		const result = second?.body.messages.find((message) => message.role === 'tool');
 		expect(asked?.tool_calls?.[0]?.function).toEqual({ name: 'computer_status', arguments: '{}' });
 		expect(result).toEqual({ role: 'tool', content: '{ "available_gib": 9.4 }', tool_call_id: asked?.tool_calls?.[0]?.id });
 		await expect.poll(async () => (await chatState(page)).conversations[0]?.messages.map((message) => message.role)).toEqual(['user', 'assistant', 'tool', 'assistant']);
@@ -79,18 +80,18 @@ test.describe('tools in an answer', () => {
 		const blocked = { ...filesServer, tools: filesServer.tools.map((tool) => (tool.name === 'notify' ? { ...tool, permission: 'block' } : tool)) };
 		await open(page, 'chat', { servers: [blocked] });
 		const chip = page.getByRole('button', { name: /^כלים:/ });
-		await expect(chip).toHaveText('כלים: 7');
+		await expect(chip).toHaveText('כלים: 6');
 		await chip.click();
 		const panel = page.getByRole('dialog', { name: 'הכלים שהמודל מקבל' });
 		await expect(panel).toContainText('filesystem');
 		await panel.getByRole('switch', { name: 'בדיקה של מצב המחשב' }).click();
-		await expect(chip).toHaveText('כלים: 6');
+		await expect(chip).toHaveText('כלים: 5');
 		await page.keyboard.press('Escape');
 		await turns(page, { reply: 'שלום' });
 		await send(page, 'שלום');
 		await expect(answers(page)).toContainText('שלום');
 		const { requests } = await chatState(page);
-		expect(requests[0]?.body.tools?.map((tool) => tool.function.name)).toEqual(['current_time', 'search_conversations', 'list_directory', 'move_file', 'run_javascript', 'symbolic_math']);
+		expect(requests[0]?.body.tools?.map((tool) => tool.function.name)).toEqual(['search_conversations', 'list_directory', 'move_file', 'run_javascript', 'symbolic_math']);
 	});
 
 	test('stop ends a tool that runs, and the answer can go on from there', async ({ page }) => {
@@ -126,7 +127,7 @@ test.describe('tools in an answer', () => {
 
 	test('after the limit the user chooses: more tools, or an answer now', async ({ page }) => {
 		await open(page, 'chat', { tools: { behavior: { max_rounds: 1 } } });
-		const call = { calls: [{ name: 'current_time' }] };
+		const call = { calls: [{ name: 'computer_status' }] };
 		await turns(page, call, call, call, { reply: 'זה מה שמצאתי.' });
 		await send(page, 'המשך לבדוק');
 		const limit = page.locator('.limit');
@@ -173,7 +174,7 @@ test.describe('tools in an answer', () => {
 
 	test('a new version of an answer replaces all of it', async ({ page }) => {
 		await open(page, 'chat');
-		await turns(page, { reply: 'בודק רגע.', calls: [{ name: 'current_time' }] }, { reply: 'השעה עשר.' }, { reply: 'תשובה אחרת.' });
+		await turns(page, { reply: 'בודק רגע.', calls: [{ name: 'computer_status' }] }, { reply: 'השעה עשר.' }, { reply: 'תשובה אחרת.' });
 		await send(page, 'מה השעה?');
 		await expect(answers(page)).toContainText('השעה עשר.');
 		await page.getByRole('button', { name: 'יצירה מחדש' }).click();
@@ -371,7 +372,7 @@ test.describe('global tool settings', () => {
 	test('the switches of the tools button change the Tools screen, and a new conversation gets the same choice', async ({ page }) => {
 		await open(page, 'chat');
 		const chip = page.getByRole('button', { name: /^כלים:/ });
-		await expect(chip).toHaveText('כלים: 8');
+		await expect(chip).toHaveText('כלים: 7');
 		await chip.click();
 		const panel = page.getByRole('dialog', { name: 'הכלים שהמודל מקבל' });
 		await expect(panel).toContainText('השינויים כאן חלים על כל השיחות, כמו במסך הכלים.');
@@ -379,23 +380,23 @@ test.describe('global tool settings', () => {
 		expect(await axe(page)).toEqual([]);
 		// A built-in tool: the choice of every conversation, kept by the manager.
 		await panel.getByRole('switch', { name: 'בדיקה של מצב המחשב' }).click();
-		await expect(chip).toHaveText('כלים: 7');
+		await expect(chip).toHaveText('כלים: 6');
 		await expect.poll(async () => (await prefs(page))?.builtin?.computer).toBe(false);
 		// An MCP server: turned off on the manager, and its switch stays to turn it on again.
 		await panel.getByRole('switch', { name: 'filesystem' }).click();
 		await expect.poll(async () => (await toolState(page)).servers[0]?.enabled).toBe(false);
-		await expect(chip).toHaveText('כלים: 4');
+		await expect(chip).toHaveText('כלים: 3');
 		await expect(panel.getByRole('switch', { name: 'filesystem' })).not.toBeChecked();
 		await panel.getByRole('switch', { name: 'filesystem' }).click();
 		await expect.poll(async () => (await toolState(page)).servers[0]?.enabled).toBe(true);
-		await expect(chip).toHaveText('כלים: 7');
+		await expect(chip).toHaveText('כלים: 6');
 		await page.keyboard.press('Escape');
 		// The Tools screen shows the same choice.
 		await page.locator('.rail [data-area="tools"]').click();
 		await expect(page.getByRole('switch', { name: 'מצב המחשב והמנוע' })).not.toBeChecked();
 		// A new conversation uses the same settings.
 		await page.keyboard.press('Control+n');
-		await expect(chip).toHaveText('כלים: 7');
+		await expect(chip).toHaveText('כלים: 6');
 		await turns(page, { reply: 'שלום' });
 		await send(page, 'שלום');
 		await expect(answers(page)).toContainText('שלום');
@@ -423,21 +424,21 @@ test.describe('global tool settings', () => {
 		await open(page, 'chat');
 		const user = { id: 'u1', parent: null, children: ['a1'], role: 'user', content: 'שאלה', created_at: Date.now() };
 		const reply = { id: 'a1', parent: 'u1', children: [], role: 'assistant', content: 'תשובה', model: 'qwen3-30b-a3b', created_at: Date.now(), finish: 'stop' };
-		const response = await page.request.post('/api/conversations', { data: { name: 'ישנה', model: 'qwen3-30b-a3b', settings: { toolsOff: ['builtin:current_time'] }, messages: [user, reply], current: 'a1' } });
+		const response = await page.request.post('/api/conversations', { data: { name: 'ישנה', model: 'qwen3-30b-a3b', settings: { toolsOff: ['builtin:search_conversations'] }, messages: [user, reply], current: 'a1' } });
 		const { id } = (await response.json()) as { id: string };
 		await page.goto(`/#/chat/${id}`);
 		await expect(page.getByRole('status').filter({ hasText: 'בשיחה הזו נחסמו כלים' })).toBeVisible();
 		await turns(page, { reply: 'המשך ראשון' }, { reply: 'המשך שני' });
 		await send(page, 'לפני אישור');
 		await expect(answers(page).last()).toContainText('המשך ראשון');
-		expect((await chatState(page)).requests.at(-1)?.body.tools?.map((tool) => tool.function.name)).not.toContain('current_time');
+		expect((await chatState(page)).requests.at(-1)?.body.tools?.map((tool) => tool.function.name)).not.toContain('search_conversations');
 		await page.getByRole('button', { name: 'השתמש בהגדרות הכלים הגלובליות' }).click();
-		await expect.poll(async () => (await conversation(page, id))?.settings).toMatchObject({ toolsFollowGlobal: true, toolsOff: ['builtin:current_time'] });
+		await expect.poll(async () => (await conversation(page, id))?.settings).toMatchObject({ toolsFollowGlobal: true, toolsOff: ['builtin:search_conversations'] });
 		await page.reload();
 		await expect(page.getByRole('button', { name: 'השתמש בהגדרות הכלים הגלובליות' })).toHaveCount(0);
 		await send(page, 'אחרי אישור');
 		await expect(answers(page).last()).toContainText('המשך שני');
-		expect((await chatState(page)).requests.at(-1)?.body.tools?.map((tool) => tool.function.name)).toContain('current_time');
+		expect((await chatState(page)).requests.at(-1)?.body.tools?.map((tool) => tool.function.name)).toContain('search_conversations');
 	});
 });
 

@@ -72,7 +72,7 @@
 	}
 </script>
 
-{#snippet own(key: 'computer' | 'conversations' | 'time' | 'math' | 'attachments', ids: { controlId: string; titleId: string; descId: string | undefined })}
+{#snippet own(key: 'computer' | 'conversations' | 'math' | 'attachments', ids: { controlId: string; titleId: string; descId: string | undefined })}
 	<ToolSwitch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={builtin[key]} onToggle={(value) => change(tools.save({ builtin: { [key]: value } }))} />
 {/snippet}
 
@@ -92,9 +92,6 @@
 	</SettingRow>
 	<SettingRow icon="search" title={i18n.t('builtin.conversations')} description={i18n.t('builtin.conversationsDesc')}>
 		{#snippet control(ids)}{@render own('conversations', ids)}{/snippet}
-	</SettingRow>
-	<SettingRow icon="clock" title={i18n.t('builtin.time')} description={i18n.t('builtin.timeDesc')}>
-		{#snippet control(ids)}{@render own('time', ids)}{/snippet}
 	</SettingRow>
 	<SettingRow icon="grid" title={i18n.t('builtin.math')} description={i18n.t('builtin.mathDesc')}>
 		{#snippet control(ids)}{@render own('math', ids)}{/snippet}

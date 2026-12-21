@@ -41,6 +41,7 @@
 	let dragging = $state(0);
 	let attachments = $state<readonly Attachment[]>([]);
 	let info = $state<engine.ModelProps | null>(null);
+	let reasoningProfile = $state<import('./reasoning').ReasoningProfile>();
 	// The conversation whose name is edited in the list (from the list or from the menu at the top).
 	let renaming = $state<string | null>(null);
 
@@ -158,12 +159,16 @@
 		const name = model;
 		void status;
 		info = null;
+		reasoningProfile = undefined;
 		if (!name) return;
 		if (status === 'loaded') engine.forgetProps(name);
 		let current = true;
 		void engine.modelProps(name).then((value) => {
 			if (current) info = value;
 		});
+		void api.getModelProfile(name).then((value) => {
+			if (current) reasoningProfile = value.profile.chat_reasoning;
+		}).catch(() => {});
 		return () => (current = false);
 	});
 
@@ -299,7 +304,7 @@
 				<Button size="sm" onclick={() => void chat.followGlobalTools().catch(() => undefined)}>{i18n.t('chat.toolsUseGlobal')}</Button>
 			</div>
 		{/if}
-		<Composer bind:this={composer} {settings} {can} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
+		<Composer bind:this={composer} {settings} {can} reasoning={info?.reasoning} {reasoningProfile} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
 		{#if dragging > 0}
 			<div class="drop-overlay" aria-hidden="true">
 				<div class="drop-card"><Icon name="upload" /><b>{i18n.t('chat.dropTitle')}</b><span>{i18n.t('chat.dropText')}</span></div>

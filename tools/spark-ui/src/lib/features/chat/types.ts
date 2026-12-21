@@ -42,6 +42,8 @@ export interface ToolCallInfo {
 }
 
 export interface ChatMessage {
+	spark_meta?: string;
+	spark_reasoning?: { reasoning_effort?: string; enable_thinking?: boolean };
 	id: string;
 	parent: string | null;
 	children: string[];

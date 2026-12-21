@@ -34,7 +34,7 @@ def tools(manager):
     def choose(**values):
         chosen = {
             "version": 1,
-            "builtin": {"computer": True, "time": True, "conversations": True, **values.get("builtin", {})},
+            "builtin": {"computer": True, "conversations": True, **values.get("builtin", {})},
             "folder": {"enabled": True, "read": True, **values.get("folder", {})},
             "behavior": {"mcp": True, **values.get("behavior", {})},
         }
@@ -73,13 +73,12 @@ def connected(manager, server_id):
 
 def test_built_in_tools(manager, tools, models):
     listed = built_in(manager)
-    assert set(listed) == {"computer_status", "current_time", "search_conversations"}
+    assert set(listed) == {"computer_status", "search_conversations"}
     for tool in listed.values():
         assert tool["permission"] == "always" and tool["kind"] == "read"
         assert tool["definition"]["function"]["name"] == tool["name"]
 
-    now = json.loads(call(manager, "current_time")["text"])
-    assert now["local_time"].startswith(time.strftime("%Y-%m-%dT%H:")) and now["day_of_week"] == time.strftime("%A")
+    assert call(manager, "current_time", status=404)["reason"] == "off"
 
     state = json.loads(call(manager, "computer_status")["text"])
     assert state["memory"]["total_gb"] > 0 and state["drive"]["free_gb"] > 0 and state["engine"]["state"] == "ready"
@@ -104,7 +103,7 @@ def test_new_profile_tools_are_off(manager):
     assert manager.api("GET", "/api/workspace/files?q=a")["files"] == []
     assert call(manager, "current_time", approved=True, status=404)["reason"] == "off"
     prefs = manager.api("GET", "/api/ui-preferences")["values"]["tools"]
-    assert prefs["builtin"] == {"computer": False, "conversations": False, "time": False, "math": False, "javascript": "block", "attachments": False}
+    assert prefs["builtin"] == {"computer": False, "conversations": False, "math": False, "javascript": "block", "attachments": False}
     assert prefs["behavior"]["mcp"] is False
     command = quoted(sys.executable, HERE / "fake_mcp_server.py")
     server = manager.api("POST", "/api/mcp/servers", {"name": "Paused", "kind": "stdio", "command": command})
@@ -134,7 +133,7 @@ def test_old_profile_materializes_partial_tool_settings_once(bin_dir_option, tmp
             ui = instance.api("GET", "/api/ui-preferences")["values"]
             assert ui["theme"] == "dark"
             assert ui["tools"]["version"] == 1
-            assert ui["tools"]["builtin"] == {"time": False, "javascript": "ask", "computer": True, "conversations": True, "math": True, "attachments": False}
+            assert ui["tools"]["builtin"] == {"javascript": "ask", "computer": True, "conversations": True, "math": True, "attachments": False}
             assert ui["tools"]["folder"] == {"read": False, "write": True, "enabled": True}
             assert ui["tools"]["behavior"]["mcp"] is False
             assert json.loads(config.read_text(encoding="utf-8"))["ui"]["tools"] == ui["tools"]
@@ -215,7 +214,7 @@ def test_text_for_the_model_is_english(manager, tools, tmp_path):
     definitions = json.dumps([tool["definition"] for tool in manager.api("GET", "/api/tools")["tools"]], ensure_ascii=False)
     assert not hebrew.search(definitions)
     answers = [call(manager, "read_file", {"path": "../outside.txt"}, status=403), call(manager, "read_file", {"path": "missing.txt"}),
-               call(manager, "current_time"), call(manager, "search_conversations", {"query": "nothing-like-this"}),
+               call(manager, "search_conversations", {"query": "nothing-like-this"}),
                call(manager, "write_file", {"path": "a.txt", "content": "x"}, status=409), call(manager, "no_such_tool", status=404)]
     for answer in answers:
         text = json.dumps(answer, ensure_ascii=False)

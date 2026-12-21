@@ -324,7 +324,7 @@ export function createChat({ publish }) {
 			return 'sent';
 		}
 		// The values a model file recommends, as the engine reports them (Qwen3 asks for these).
-		if (route === 'GET /props') return [200, { default_generation_settings: { n_ctx: script.nCtx, params: { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, repeat_penalty: 1, presence_penalty: 1.5, frequency_penalty: 0, seed: -1 } }, modalities: { vision: true, audio: false } }];
+		if (route === 'GET /props') return [200, { default_generation_settings: { n_ctx: script.nCtx, params: { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, repeat_penalty: 1, presence_penalty: 1.5, frequency_penalty: 0, seed: -1 } }, modalities: { vision: true, audio: false }, chat_template_caps: { supports_thinking: true, supports_thinking_toggle: true } }];
 		return null;
 	}
 

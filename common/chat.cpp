@@ -1269,6 +1269,13 @@ common_chat_prompt common_chat_template_direct_apply_impl(
     if (inputs.add_generation_prompt) {
         inp["add_generation_prompt"] = true;
     }
+    // Spark's local chat owns date metadata. Keep templates that render their own date cacheable
+    // without changing the standard API rendering or modifying their Jinja source.
+    if (inp.contains("spark_message_metadata") && inp["spark_message_metadata"] == true) {
+        ctx.date_in_message_metadata = true;
+        inp["datetime"] = "see user message metadata";
+        inp["date_string"] = "see user message metadata";
+    }
     if (inp.contains("preserve_reasoning") && inp["preserve_reasoning"].is_boolean()) {
         bool enabled = inp["preserve_reasoning"].get<bool>();
         jinja::caps_apply_preserve_reasoning(ctx, enabled);

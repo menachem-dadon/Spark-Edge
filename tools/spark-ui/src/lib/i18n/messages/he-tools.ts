@@ -165,8 +165,6 @@ export const heTools = {
 	'builtin.javascriptLabel': 'הרשאה להרצת קוד',
 	'builtin.conversations': 'חיפוש בשיחות הקודמות',
 	'builtin.conversationsDesc': 'המודל יכול לחפש בשיחות השמורות שלך כדי להיזכר במה שכבר דיברתם עליו. החיפוש מקומי: הוא קורא רק את השיחות שבמחשב הזה, ושום דבר לא יוצא ממנו.',
-	'builtin.time': 'שעה ותאריך',
-	'builtin.timeDesc': 'המודל יודע מה השעה והתאריך עכשיו.',
 	'builtin.math': 'חישוב מתמטי מדויק',
 	'builtin.mathDesc': 'המודל יכול לפתור משוואות, לפשט ביטויים ולגזור, בחישוב סימבולי מדויק (symbolic math), בלי טעויות עיגול.',
 	'builtin.custom': 'כלים מותאמים אישית (JSON)',
@@ -217,7 +215,6 @@ export const heTools = {
 
 	// The names of the tools of Spark Edge, before and while they run, and after they ended.
 	'tool.computer_status': 'בדיקה של מצב המחשב',
-	'tool.current_time': 'בדיקה של השעה והתאריך',
 	'tool.search_conversations': 'חיפוש בשיחות הקודמות',
 	'tool.run_javascript': 'הרצת קוד',
 	'tool.symbolic_math': 'חישוב מדויק',
@@ -231,7 +228,6 @@ export const heTools = {
 	'tool.exec_shell_command': 'הרצת פקודה',
 	'tool.background_task': 'בדיקה של פקודה ברקע',
 	'tool.did.computer_status': 'בדק את מצב המחשב',
-	'tool.did.current_time': 'בדק את השעה והתאריך',
 	'tool.did.search_conversations': 'חיפש בשיחות הקודמות',
 	'tool.did.run_javascript': 'הריץ קוד',
 	'tool.did.symbolic_math': 'חישב חישוב מדויק',

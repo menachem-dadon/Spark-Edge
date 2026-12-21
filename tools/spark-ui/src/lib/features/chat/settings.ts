@@ -2,12 +2,23 @@
 // preferences under "chat"), and the values one conversation changes for itself (the inspector, 4.8).
 // A sampling value of null is not sent, so the engine and the model page decide.
 
-export type ReasoningChoice = 'model' | 'off' | 'low' | 'medium' | 'high' | 'max';
+export type ReasoningChoice = string;
 export type StatsMode = 'hidden' | 'short' | 'full';
 
 export interface ChatSettings {
 	systemPrompt: string;
 	reasoning: ReasoningChoice;
+	reasoningUnit: 'tokens' | 'time';
+	reasoningLow: number;
+	reasoningMedium: number;
+	reasoningHigh: number;
+	reasoningMax: number;
+	reasoningLowSeconds: number;
+	reasoningMediumSeconds: number;
+	reasoningHighSeconds: number;
+	reasoningMaxSeconds: number;
+	metaUser: string;
+	metaLocale: string;
 	temperature: number | null;
 	top_p: number | null;
 	top_k: number | null;
@@ -86,6 +97,17 @@ export const defaultSamplers = 'penalties;dry;top_n_sigma;top_k;typ_p;top_p;min_
 export const chatDefaults: ChatSettings = {
 	systemPrompt: '',
 	reasoning: 'model',
+	reasoningUnit: 'tokens',
+	reasoningLow: 512,
+	reasoningMedium: 2048,
+	reasoningHigh: 8192,
+	reasoningMax: -1,
+	reasoningLowSeconds: 60,
+	reasoningMediumSeconds: 300,
+	reasoningHighSeconds: 1200,
+	reasoningMaxSeconds: -1,
+	metaUser: '',
+	metaLocale: '',
 	temperature: null,
 	top_p: null,
 	top_k: null,
@@ -167,11 +189,11 @@ export const conversationKeys = [
 
 export type ConversationKey = (typeof conversationKeys)[number];
 
-const reasoningChoices: readonly ReasoningChoice[] = ['model', 'off', 'low', 'medium', 'high', 'max'];
-
 function valid(key: keyof ChatSettings, value: unknown): boolean {
 	const fallback = chatDefaults[key];
-	if (key === 'reasoning') return reasoningChoices.includes(value as ReasoningChoice);
+	if (key === 'reasoning') return typeof value === 'string' && value.length > 0 && value.length <= 64;
+	if (key === 'reasoningUnit') return value === 'tokens' || value === 'time';
+	if (key.startsWith('reasoning')) return typeof value === 'number' && Number.isSafeInteger(value) && value >= -1 && value <= 2_147_483;
 	if (key === 'stats') return value === 'hidden' || value === 'short' || value === 'full';
 	if (key === 'sendKey') return value === 'enter' || value === 'ctrl-enter';
 	if (key === 'titleMode') return value === 'first-line' || value === 'helper';

@@ -1,6 +1,7 @@
 // The chat routes of the engine, reached through the manager: an answer, resuming an answer after a reload,
 // stopping one, ending the thinking early, and what a loaded model can do.
 import { ApiError, errorFromBody } from '$lib/api/client';
+import { readReasoningCapabilities, type ReasoningCapabilities, type ReasoningClock } from './reasoning';
 
 export interface StreamSession {
 	conversation_id: string;
@@ -12,6 +13,7 @@ export interface StreamSession {
 
 export interface ModelProps {
 	contextSize: number;
+	reasoning: ReasoningCapabilities;
 	vision: boolean;
 	audio: boolean;
 	// The values the engine uses when a request does not set them: the ones the model file recommends, or its own.
@@ -103,9 +105,9 @@ export async function modelProps(model: string): Promise<ModelProps | null> {
 	try {
 		const response = await fetch('/props?' + new URLSearchParams({ model, autoload: 'false' }).toString());
 		if (!response.ok) return null;
-		const body = (await response.json()) as { default_generation_settings?: { n_ctx?: number; params?: unknown }; modalities?: { vision?: boolean; audio?: boolean } };
+		const body = (await response.json()) as { default_generation_settings?: { n_ctx?: number; params?: unknown }; modalities?: { vision?: boolean; audio?: boolean }; chat_template_caps?: unknown };
 		const settings = body.default_generation_settings;
-		const result = { contextSize: settings?.n_ctx ?? 0, vision: body.modalities?.vision === true, audio: body.modalities?.audio === true, defaults: readDefaults(settings?.params) };
+		const result = { contextSize: settings?.n_ctx ?? 0, vision: body.modalities?.vision === true, audio: body.modalities?.audio === true, defaults: readDefaults(settings?.params), reasoning: readReasoningCapabilities(body.chat_template_caps) };
 		props.set(model, result);
 		return result;
 	} catch {
@@ -131,6 +133,8 @@ export interface PendingAnswer {
 	kept?: number;
 	// The answer is at its tools: the message asked for them, and the engine is not writing.
 	tools?: boolean;
+	reasoningSeconds?: number;
+	reasoningClock?: ReasoningClock;
 }
 
 export function pendingAnswers(storage: Storage | undefined = globalThis.localStorage): PendingAnswer[] {

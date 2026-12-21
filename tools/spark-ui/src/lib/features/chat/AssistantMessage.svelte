@@ -104,7 +104,7 @@
 	{/if}
 	{#if showCard && timings}
 		<div class={['engine-card', !last && !settings.statsOnAll && 'on-hover']} role="group" aria-label={i18n.t('chat.engineCard')}>
-			{#if timings.predicted_per_second}{@render stat('chat.ecSpeed', formatNumber(i18n.locale, timings.predicted_per_second), 'bolt', 'chat.ecSpeedTitle')}{/if}
+			{#if timings.predicted_per_second !== undefined}{@render stat('chat.ecSpeed', formatNumber(i18n.locale, timings.predicted_per_second, 1, 1), 'bolt', 'chat.ecSpeedTitle')}{/if}
 			{#if settings.stats === 'full'}
 				<LevelGate min="advanced">
 					{#if firstToken !== undefined}{@render stat('chat.ecFirst', seconds(firstToken), 'clock', 'chat.ecFirstTitle')}{/if}

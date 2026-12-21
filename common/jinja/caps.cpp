@@ -115,6 +115,8 @@ std::map<std::string, bool> caps::to_map() const {
         {"supports_system_role", supports_system_role},
         {"supports_preserve_reasoning", supports_preserve_reasoning},
         {"supports_reasoning_effort", supports_reasoning_effort},
+        {"supports_thinking_toggle", supports_thinking_toggle},
+        {"reasoning_effort_changes_prefix", reasoning_effort_changes_prefix},
         {"supports_object_arguments", supports_object_arguments},
     };
 }
@@ -590,6 +592,24 @@ caps caps_get(jinja::program & prog) {
         }
     );
 
+    const std::string reasoning_user = "SPARK_USER_CONTENT_MARKER";
+    const auto reasoning_messages = [&]() {
+        return json::array({{{"role", "user"}, {"content", reasoning_user}}});
+    };
+    const auto render_thinking = [&](bool enabled) {
+        std::optional<std::string> rendered;
+        caps_try_execute(prog, reasoning_messages, [&](context & ctx) {
+            ctx.date_in_message_metadata = true;
+            ctx.set_val("enable_thinking", mk_val<value_bool>(enabled));
+        }, nullptr, [&](context &, bool success, value &, value &, const std::string & output) {
+            if (success) { rendered = output; }
+        });
+        return rendered;
+    };
+    const auto enabled = render_thinking(true);
+    const auto disabled = render_thinking(false);
+    result.supports_thinking_toggle = enabled && disabled && *enabled != *disabled;
+
     if (result.supports_reasoning_effort) {
         JJ_DEBUG("%s\n", ">>> Running capability check: reasoning effort levels");
 
@@ -600,16 +620,9 @@ caps caps_get(jinja::program & prog) {
             std::optional<std::string> rendered;
             caps_try_execute(
                 prog,
-                [&]() {
-                    // messages
-                    return json::array({
-                        {
-                            {"role", "user"},
-                            {"content", "User message"}
-                        },
-                    });
-                },
+                reasoning_messages,
                 [&](context & ctx) {
+                    ctx.date_in_message_metadata = true;
                     ctx.set_val("enable_thinking", mk_val<value_bool>(true));
                     caps_apply_reasoning_effort(ctx, effort);
                 },
@@ -652,6 +665,17 @@ caps caps_get(jinja::program & prog) {
         // a template that renders no level fails the probe for another reason, so its failures say nothing about the levels
         if (!result.reasoning_effort_levels.empty()) {
             result.reasoning_effort_rejected = rejected;
+        }
+        std::optional<std::string> prefix;
+        for (const auto & rendered : renders) {
+            const auto position = rendered.find(reasoning_user);
+            if (position == std::string::npos) { continue; }
+            const auto current = rendered.substr(0, position);
+            if (prefix && *prefix != current) {
+                result.reasoning_effort_changes_prefix = true;
+                break;
+            }
+            prefix = current;
         }
     }
 

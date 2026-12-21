@@ -70,7 +70,10 @@ export function timingsOf(answer: Answer): Timings | undefined {
 	const predicted = sum('predicted_n');
 	const ms = sum('predicted_ms');
 	const result: Timings = { predicted_n: predicted, predicted_ms: ms, prompt_n: sum('prompt_n'), prompt_ms: sum('prompt_ms'), cache_n: sum('cache_n'), drive_bytes: sum('drive_bytes') };
-	result.predicted_per_second = predicted && ms ? predicted / (ms / 1000) : all.at(-1)?.predicted_per_second;
+	const measured = all.filter((item) => item.predicted_ms !== undefined && item.predicted_ms > 0 && item.predicted_n !== undefined);
+	const generated = measured.reduce((total, item) => total + Math.max(0, item.predicted_n! - 1), 0);
+	const generationMs = measured.reduce((total, item) => total + item.predicted_ms!, 0);
+	result.predicted_per_second = generationMs > 0 ? generated * 1000 / generationMs : all.findLast((item) => item.predicted_per_second !== undefined)?.predicted_per_second;
 	result.expert_hit_rate = all.findLast((item) => item.expert_hit_rate !== undefined)?.expert_hit_rate;
 	return Object.fromEntries(Object.entries(result).filter(([, value]) => value !== undefined)) as Timings;
 }

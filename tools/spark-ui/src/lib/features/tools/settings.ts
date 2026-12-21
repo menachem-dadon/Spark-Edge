@@ -6,7 +6,6 @@ export interface ToolSettings {
 	builtin: {
 		computer: boolean;
 		conversations: boolean;
-		time: boolean;
 		javascript: Permission;
 		math: boolean;
 		attachments: boolean;
@@ -38,7 +37,7 @@ export interface ToolSettings {
 }
 
 export const toolDefaults: ToolSettings = {
-	builtin: { computer: false, conversations: false, time: false, javascript: 'block', math: false, attachments: false },
+	builtin: { computer: false, conversations: false, javascript: 'block', math: false, attachments: false },
 	folder: { path: '', enabled: false, read: false, write: false, shell: false, depth: 4, full_path: false },
 	behavior: { mcp: false, approve_changes: true, max_rounds: 0, timeout: 60, show_content: false, round_stats: false, row_param: 'path' },
 	custom: '',

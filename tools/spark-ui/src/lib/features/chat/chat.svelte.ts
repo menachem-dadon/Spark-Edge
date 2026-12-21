@@ -13,6 +13,8 @@ import type { LiveState } from '$lib/state/live.svelte';
 import * as engine from './engine';
 import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles, readOldDatabase, type OldData, type PendingFile } from './import';
 import { buildPreEncode, buildRequest } from './request';
+import { messageMeta, sparkInstructions } from './message-meta';
+import { ReasoningTimer, reasoningRequest } from './reasoning';
 import { chatDefaults, effectiveSettings, importOldSettings, readSettings, type ChatSettings, type ConversationKey } from './settings';
 import { mergeToolCalls, readChat, readSse, textChunks, type StreamEvent } from './stream';
 import { argumentsOf, filesOf, infoOf, isOpen, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from './tool-run';
@@ -143,6 +145,7 @@ export class ChatStore {
 	#started = false;
 	#leaving = false;
 	#resumed = false;
+	#reasoningTimers = new Map<string, ReasoningTimer>();
 
 	constructor(
 		readonly live: LiveState,
@@ -159,7 +162,7 @@ export class ChatStore {
 
 	// The settings of the open conversation, or of the new chat.
 	get settings(): ChatSettings {
-		return effectiveSettings(this.defaults, this.current?.settings ?? this.draft.settings);
+		return effectiveSettings(this.current ? { ...this.defaults, reasoning: 'model' } : this.defaults, this.current?.settings ?? this.draft.settings);
 	}
 
 	async saveDefaults(patch: Partial<ChatSettings>): Promise<void> {
@@ -298,7 +301,7 @@ export class ChatStore {
 		}
 		if (!conversation) {
 			try {
-				const created = await api.createConversation({ name: titleFrom(content || extra[0]?.name || ''), model, settings: $state.snapshot(this.draft.settings), messages: [], current: null });
+				const created = await api.createConversation({ name: titleFrom(content || extra[0]?.name || ''), model, settings: { reasoning: this.defaults.reasoning, ...$state.snapshot(this.draft.settings) }, messages: [], current: null });
 				conversation = reactive(created);
 				this.#cache.set(created.id, conversation);
 				this.current = conversation;
@@ -313,7 +316,7 @@ export class ChatStore {
 		}
 		const release = await this.#claim(conversation.id);
 		if (!release) return null;
-		const user: ChatMessage = { id: newId(), parent: conversation.current, children: [], role: 'user', content, created_at: Date.now() };
+		const user: ChatMessage = { id: newId(), parent: conversation.current, children: [], role: 'user', content, created_at: Date.now(), spark_meta: messageMeta(new Date(), globalThis.navigator?.onLine) };
 		if (extra.length) user.extra = extra;
 		const answer: ChatMessage = { id: newId(), parent: user.id, children: [], role: 'assistant', content: '', model, created_at: Date.now() };
 		conversation.messages = appendMessage(appendMessage(conversation.messages, user), answer);
@@ -366,7 +369,7 @@ export class ChatStore {
 		const release = await this.#claim(conversation.id);
 		if (!release) return;
 		const model = this.model;
-		const user: ChatMessage = { id: newId(), parent: old.parent, children: [], role: 'user', content: text.trim(), created_at: Date.now() };
+		const user: ChatMessage = { id: newId(), parent: old.parent, children: [], role: 'user', content: text.trim(), created_at: Date.now(), spark_meta: messageMeta(new Date(), globalThis.navigator?.onLine) };
 		if (old.extra?.length) user.extra = $state.snapshot(old.extra);
 		const answer: ChatMessage = { id: newId(), parent: user.id, children: [], role: 'assistant', content: '', model, created_at: Date.now() };
 		conversation.messages = appendMessage(appendMessage(conversation.messages, user), answer);
@@ -460,7 +463,7 @@ export class ChatStore {
 		const running = conversation ? this.running[conversation.id] : undefined;
 		const message = conversation?.messages.find((item) => item.id === running?.message);
 		if (running?.phase !== 'thinking' || !message?.completion_id) return false;
-		return engine.endThinking(message.completion_id, running.model);
+		return this.#reasoningTimers.get(conversation!.id)?.stop() ?? engine.endThinking(message.completion_id, running.model);
 	}
 
 	async setModel(model: string): Promise<void> {
@@ -748,9 +751,9 @@ export class ChatStore {
 
 	// What the model may use in this answer. Without tools in its template it gets none.
 	async #kit(conversation: Conversation, model: string, signal: AbortSignal): Promise<ToolKit> {
-		const props = await engine.modelProps(model);
+		const [props, profile] = await Promise.all([engine.modelProps(model), api.getModelProfile(model).catch(() => null)]);
 		const files = filesOf(pathTo(conversation.messages, conversation.current));
-		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), files, math: false, vision: this.#vision(model, props), audio: props?.audio ?? false, maxText: longestResult(props?.contextSize ?? 0) };
+		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), files, math: false, vision: this.#vision(model, props), audio: props?.audio ?? false, maxText: longestResult(props?.contextSize ?? 0), reasoning: profile?.profile.chat_reasoning, knowledgeCutoff: profile?.profile.knowledge_cutoff };
 		const supported = this.supportsTools(model);
 		if (supported !== true) return kit;
 		const prefs = await api.getUiPreferences().catch(() => null);
@@ -777,7 +780,7 @@ export class ChatStore {
 		const model = start.model || this.model;
 		const running = this.#begin(conversation.id, { message: first.message, model, ...(first.kind === 'replay' ? { resumed: true, started: first.started } : {}) });
 		const { signal } = running.controller;
-		const settings = effectiveSettings(this.defaults, conversation.settings);
+		const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
 		let kit: ToolKit | null = null;
 		// 0: no limit on tool rounds
 		let allowed = this.tools.settings.behavior.max_rounds || Infinity;
@@ -843,7 +846,9 @@ export class ChatStore {
 			if (!this.live.status?.config?.background_model) {
 				const tools = kit ?? (await this.#kit(conversation, model, new AbortController().signal));
 				const settings = effectiveSettings(this.defaults, conversation.settings);
-				const next = await buildRequest(path, settings, { model, vision: tools.vision, tools: tools.definitions }, this.readFile);
+				const sparkContext = this.#sparkContext(conversation, path, model, tools, settings);
+				const reasoning = { template: this.#lastTemplateReasoning(conversation, model) ?? {}, budget: 0, seconds: undefined, message: undefined };
+				const next = await buildRequest(path, settings, { model, vision: tools.vision, tools: tools.definitions, sparkContext, reasoning }, this.readFile);
 				body = ownTitleBody(next, titleTemplate, first.content, answer.content);
 			}
 			const title = await writeTitle(body, conversation.id);
@@ -875,9 +880,20 @@ export class ChatStore {
 			signal.throwIfAborted();
 			const path = pathTo(conversation.messages, step.continueLast ? message.id : message.parent);
 			const props = await engine.modelProps(model);
-			const body = await buildRequest(path, settings, { model, vision: this.#vision(model, props), continueLast: step.continueLast, tools: kit.definitions, answerNow }, this.readFile);
+			const previous = this.#lastTemplateReasoning(conversation, model);
+			const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous);
+			const sparkContext = this.#sparkContext(conversation, path, model, kit, settings);
+			const body = await buildRequest(path, settings, { model, vision: this.#vision(model, props), continueLast: step.continueLast, tools: kit.definitions, answerNow, sparkContext, reasoning }, this.readFile);
+			const template = body.chat_template_kwargs as { enable_thinking?: unknown } | undefined;
+			message.spark_reasoning = {
+				...(typeof body.reasoning_effort === 'string' ? { reasoning_effort: body.reasoning_effort } : {}),
+				...(typeof template?.enable_thinking === 'boolean' ? { enable_thinking: template.enable_thinking } : {})
+			};
 			const stream = await engine.startAnswer(body, conversation.id, signal);
-			await this.#apply(conversation, message, stream, signal, base);
+			conversation.settings.sparkLastReasoning = { ...this.#templateReasoningByModel(conversation), [model]: message.spark_reasoning };
+			const pending = engine.pendingAnswers(this.storage).find((item) => item.conversation === conversation.id && item.message === message.id);
+			if (pending && reasoning.seconds !== undefined) engine.rememberAnswer({ ...pending, reasoningSeconds: reasoning.seconds }, this.storage);
+			await this.#apply(conversation, message, stream, signal, base, reasoning.seconds);
 		} catch (reason) {
 			if (!signal.aborted) await this.#stillHere();
 			this.#failed(message, reason, signal.aborted);
@@ -1049,15 +1065,32 @@ export class ChatStore {
 		return !signal.aborted && (results.length === 0 || results.some((message) => message.tool?.state !== 'custom'));
 	}
 
-	async #apply(conversation: Conversation, message: ChatMessage, stream: ReadableStream<Uint8Array>, signal: AbortSignal, base: string): Promise<void> {
+	async #apply(conversation: Conversation, message: ChatMessage, stream: ReadableStream<Uint8Array>, signal: AbortSignal, base: string, seconds?: number): Promise<void> {
 		const running = this.running[conversation.id];
 		message.content = base;
+		const pending = running?.watching ? undefined : engine.pendingAnswers(this.storage)
+			.find((item) => item.conversation === conversation.id && item.message === message.id);
+		const timer = new ReasoningTimer(pending?.reasoningSeconds ?? seconds, () => !signal.aborted && message.completion_id
+			? engine.endThinking(message.completion_id, running?.model ?? message.model ?? '')
+			: Promise.resolve(false), pending?.reasoningClock, (clock) => {
+				if (pending && pending.reasoningSeconds !== undefined) engine.rememberAnswer({ ...pending, reasoningClock: clock }, this.storage);
+			});
+		this.#reasoningTimers.set(conversation.id, timer);
+		const abort = () => timer.finish();
+		signal.addEventListener('abort', abort, { once: true });
 		try {
 			for await (const event of readChat(readSse(textChunks(stream)))) {
 				if (signal.aborted) break;
 				this.#event(message, running, event);
+				if (event.type === 'delta') {
+					if (event.reasoning) timer.start();
+					if (event.content || event.toolCalls.length) timer.finish();
+				}
 			}
 		} finally {
+			timer.finish();
+			signal.removeEventListener('abort', abort);
+			if (this.#reasoningTimers.get(conversation.id) === timer) this.#reasoningTimers.delete(conversation.id);
 			if (running?.thinkingSince !== undefined && running.phase === 'thinking') message.thinking_ms = Date.now() - running.thinkingSince;
 		}
 		if (message.finish) return;
@@ -1154,11 +1187,36 @@ export class ChatStore {
 		this.running = rest;
 	}
 
+	#templateReasoningByModel(conversation: Conversation): Record<string, ChatMessage['spark_reasoning']> {
+		return (conversation.settings.sparkLastReasoning ?? {}) as Record<string, ChatMessage['spark_reasoning']>;
+	}
+
+	#lastTemplateReasoning(conversation: Conversation, model: string): ChatMessage['spark_reasoning'] {
+		const settings = this.#templateReasoningByModel(conversation);
+		return Object.hasOwn(settings, model) ? settings[model] : undefined;
+	}
+
+	#sparkContext(conversation: Conversation, path: readonly ChatMessage[], model: string, kit: ToolKit, settings: ChatSettings): string | undefined {
+		if (!path.some((message) => message.role === 'user' && message.spark_meta)) return;
+		const contexts = (conversation.settings.sparkContexts ?? {}) as Record<string, unknown>;
+		const saved = Object.hasOwn(contexts, model) ? contexts[model] : undefined;
+		if (typeof saved === 'string') return saved;
+		const locale = settings.metaLocale || globalThis.navigator?.language || '';
+		const context = sparkInstructions(model, kit.knowledgeCutoff ?? '', settings.metaUser, locale);
+		conversation.settings.sparkContexts = { ...contexts, [model]: context };
+		return context;
+	}
+
 	async #readAhead(conversation: Conversation, model: string, kit: ToolKit): Promise<void> {
 		const controller = new AbortController();
 		this.#preEncode = controller;
-		const settings = effectiveSettings(this.defaults, conversation.settings);
-		const body = await buildPreEncode(pathTo(conversation.messages, conversation.current), settings, { model, vision: kit.vision, tools: kit.definitions }, this.readFile);
+		const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
+		const path = pathTo(conversation.messages, conversation.current);
+		const props = await engine.modelProps(model);
+		const previous = this.#lastTemplateReasoning(conversation, model);
+		const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous);
+		const sparkContext = this.#sparkContext(conversation, path, model, kit, settings);
+		const body = await buildPreEncode(path, settings, { model, vision: kit.vision, tools: kit.definitions, sparkContext, reasoning }, this.readFile);
 		await engine.preEncode(body, controller.signal);
 	}
 

@@ -4126,9 +4126,11 @@ private:
                                 return;
                             }
 
+                            int common_prefix = 0;
                             if (slot.task->params.cache_prompt && !slot.task->is_stateless()) {
                                 // reuse any previously computed tokens that are common with the new prompt
                                 n_past = slot.prompt.tokens.get_common_prefix(input_tokens);
+                                common_prefix = n_past;
 
                                 // the children start from the shared prefix, do not go past it
                                 if (slot.task->n_tokens_shared > 0) {
@@ -4298,6 +4300,9 @@ private:
                                 pos_next = reuse.pos_next;
                                 n_past   = reuse.n_past;
                             }
+
+                            SLT_DBG(slot, "prompt cache: common_prefix=%d matched=%d reused=%d checkpoint_rewind=%d task=%d\n",
+                                    common_prefix, n_prefix, n_past, n_prefix - n_past, int(slot.task->type));
 
                             {
                                 // erase any checkpoints with pos_max > pos_next, or that cover tokens not shared with the new prompt
@@ -5257,7 +5262,12 @@ server_context_meta server_context::get_meta() const {
         /* pooling_type            */ llama_pooling_type(impl->ctx_tgt),
 
         /* chat_params             */ impl->chat_params,
-        /* chat_template_caps      */ common_chat_templates_get_caps(impl->chat_params.tmpls.get()),
+        /* chat_template_caps      */ [&]() {
+            auto caps = common_chat_templates_get_caps(impl->chat_params.tmpls.get());
+            caps["supports_thinking"] = impl->params_base.use_jinja &&
+                common_chat_templates_support_enable_thinking(impl->chat_params.tmpls.get());
+            return caps;
+        }(),
 
         /* bos_token_str           */ bos_token_str,
         /* eos_token_str           */ eos_token_str,

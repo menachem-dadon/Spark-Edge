@@ -8,8 +8,13 @@
     "SECURITY.md",
     "common/CMakeLists.txt",
     "common/arg.cpp",
+    "common/chat.cpp",
     "common/common.cpp",
     "common/common.h",
+    "common/jinja/caps.cpp",
+    "common/jinja/caps.h",
+    "common/jinja/runtime.h",
+    "common/jinja/value.cpp",
     "common/log.cpp",
     "common/preset.cpp",
     "common/speculative.cpp",
@@ -32,6 +37,7 @@
     "src/llama-model.h",
     "src/models/qwen4exp.cpp",
     "tests/CMakeLists.txt",
+    "tests/test-chat-template.cpp",
     "tests/test-chat.cpp",
     "tests/test-model-resolution.cpp",
     "tests/test-mtmd-model.cpp",
@@ -329,6 +335,35 @@
         "common/sparkmoe.cpp": [
           "--moe-ple-cache-mib",
           "--moe-draft-cache-mib"
+        ]
+      }
+    },
+    {
+      "id": "chat-template-caps",
+      "files": {
+        "common/jinja/caps.h": [
+          "bool supports_thinking_toggle",
+          "bool reasoning_effort_changes_prefix"
+        ],
+        "common/jinja/caps.cpp": [
+          "{\"supports_thinking_toggle\", supports_thinking_toggle}",
+          "result.reasoning_effort_changes_prefix = true"
+        ],
+        "common/jinja/runtime.h": [
+          "date_in_message_metadata(parent.date_in_message_metadata)"
+        ],
+        "common/jinja/value.cpp": [
+          "if (args.ctx.date_in_message_metadata)"
+        ],
+        "common/chat.cpp": [
+          "inp[\"spark_message_metadata\"] == true"
+        ],
+        "tools/server/server-context.cpp": [
+          "prompt cache: common_prefix=%d",
+          "caps[\"supports_thinking\"] = impl->params_base.use_jinja"
+        ],
+        "tests/test-chat-template.cpp": [
+          "--caps"
         ]
       }
     }

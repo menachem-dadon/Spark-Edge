@@ -107,28 +107,6 @@ bool skipped_folder(const std::string & name) {
     return known.count(lower(name)) > 0;
 }
 
-json current_time() {
-    const auto now = std::chrono::system_clock::now();
-    const std::time_t seconds = std::chrono::system_clock::to_time_t(now);
-    std::tm local{}, utc{};
-#if defined(_WIN32)
-    localtime_s(&local, &seconds);
-    gmtime_s(&utc, &seconds);
-#else
-    localtime_r(&seconds, &local);
-    gmtime_r(&seconds, &utc);
-#endif
-    std::tm copy = utc;
-    copy.tm_isdst = local.tm_isdst;
-    const int offset = static_cast<int>(std::difftime(std::mktime(&local), std::mktime(&copy)) / 60);
-    static const char * const days[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
-    char text[40], zone[16], universal[40];
-    std::strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%S", &local);
-    std::strftime(universal, sizeof(universal), "%Y-%m-%dT%H:%M:%SZ", &utc);
-    std::snprintf(zone, sizeof(zone), "%c%02d:%02d", offset < 0 ? '-' : '+', std::abs(offset) / 60, std::abs(offset) % 60);
-    return {{"local_time", std::string(text) + zone}, {"day_of_week", days[local.tm_wday]}, {"utc_time", universal}};
-}
-
 std::string local_date(int64_t milliseconds_since_1970) {
     const std::time_t when = static_cast<std::time_t>(milliseconds_since_1970 / 1000);
     std::tm date{};
@@ -163,9 +141,6 @@ own_tool computer_tool() {
     return {"computer_status", "read", function_definition("computer_status", "Get the state of this computer and of the local model engine: free memory, the models in the library and which "
         "are loaded, and the drive. Read only.", nullptr, json::array())};
 }
-own_tool time_tool() {
-    return {"current_time", "read", function_definition("current_time", "Get the current local date, time, day of the week and time zone.", nullptr, json::array())};
-}
 own_tool search_tool() {
     return {"search_conversations", "read", function_definition("search_conversations", "Search the earlier conversations of the user with this app, to recall what was already discussed. "
         "Returns the best matches with short excerpts.", {{"query", {{"type", "string"}, {"description", "Words to look for, in the language of the conversation"}}},
@@ -179,13 +154,14 @@ own_tool media_tool() {
 
 json tool_settings::initialize(json saved, bool existing_profile) {
     if (!saved.is_object()) saved = json::object();
+    if (saved.contains("builtin") && saved["builtin"].is_object()) saved["builtin"].erase("time");
     if (saved.contains("version") && saved["version"] == 1) return saved;
     const auto fill = [&](const char * section, const char * key, const json & fallback) {
         auto & data = saved[section];
         if (!data.is_object()) data = json::object();
         if (!data.contains(key) || data[key].type() != fallback.type()) data[key] = fallback;
     };
-    for (const char * name : {"computer", "conversations", "time", "math"}) fill("builtin", name, existing_profile);
+    for (const char * name : {"computer", "conversations", "math"}) fill("builtin", name, existing_profile);
     auto & builtin = saved["builtin"];
     const auto javascript = text_or(builtin, "javascript");
     if (javascript != "ask" && javascript != "always" && javascript != "block") builtin["javascript"] = existing_profile ? "always" : "block";
@@ -207,7 +183,6 @@ tool_settings tool_settings::from(const json & saved) {
     const json builtin = part("builtin"), folder = part("folder"), behavior = part("behavior");
     flag(builtin, "computer", result.computer);
     flag(builtin, "conversations", result.conversations);
-    flag(builtin, "time", result.time);
     const std::string path = text_or(folder, "path");
     if (!path.empty()) {
         try { result.folder = fs::u8path(path); } catch (const std::exception &) {}
@@ -390,7 +365,6 @@ struct tool_center::impl {
         };
         const auto add_own = [&](const own_tool & tool) { add("builtin", tool.kind, "always", tool.definition); };
         if (choice.computer) add_own(computer_tool());
-        if (choice.time) add_own(time_tool());
         if (choice.conversations) add_own(search_tool());
         std::error_code error;
         const bool folder = !choice.folder.empty() && fs::is_directory(choice.folder, error);
@@ -672,8 +646,6 @@ json tool_center::call(const json & request, const mcp_client::cancel_check & ca
         }
     } else if (source == "folder") {
         result = state->run_host(name, arguments, choice, conversation, cancelled);
-    } else if (name == "current_time") {
-        result = {{"text", dump(current_time())}, {"error", false}};
     } else if (name == "search_conversations") {
         result = state->search(arguments, conversation);
     } else {

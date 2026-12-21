@@ -18,8 +18,9 @@
 	import { useChat } from './chat.svelte';
 	import OptionalNumber from './OptionalNumber.svelte';
 	import { parseCustom } from './request';
-	import { defaultSamplers, engineDefaults, type ChatSettings, type ReasoningChoice, type StatsMode } from './settings';
+	import { chatDefaults, defaultSamplers, engineDefaults, type ChatSettings, type ReasoningChoice, type StatsMode } from './settings';
 	import { TITLE_TEMPLATE } from './title';
+	import { budgetLevels, timeKeys, tokenKeys } from './reasoning';
 
 	// Settings > Chat (4.1 to 4.7): the defaults of every new chat. A value equal to the default is not stored,
 	// and an empty number means the engine decides (its value shows faded in the box).
@@ -71,7 +72,12 @@
 	}
 
 	const reasoningText: Record<ReasoningChoice, MessageKey> = { model: 'chat.reasonModel', off: 'chat.reasonOff', low: 'chat.reasonLow', medium: 'chat.reasonMedium', high: 'chat.reasonHigh', max: 'chat.reasonMax' };
-	const reasoningOptions = $derived((['model', 'off', 'low', 'medium', 'high', 'max'] as const).map((value) => ({ value, label: i18n.t(reasoningText[value]) })));
+	const reasoningOptions = $derived([...new Set(['model', 'off', ...budgetLevels, 'minimal', 'xhigh', s.reasoning])].map((value) => ({ value, label: reasoningText[value] ? i18n.t(reasoningText[value]) : value })));
+	const budgetFields = $derived(s.reasoningUnit === 'tokens' ? tokenKeys : timeKeys);
+	const budgetUnits = $derived([
+		{ value: 'tokens' as const, label: i18n.t('cs.reasonTokenUnit') },
+		{ value: 'time' as const, label: i18n.t('cs.reasonTimeUnit') }
+	]);
 	const imageOptions = $derived(['0', '1', '2', '4'].map((value) => ({ value, label: value === '0' ? i18n.t('cs.imageByModel') : i18n.t('cs.megapixels', { count: Number(value) }) })));
 	const statsOptions = $derived<{ value: StatsMode; label: string }[]>([
 		{ value: 'hidden', label: i18n.t('cs.statsHidden') },
@@ -113,6 +119,29 @@
 		<SettingRow icon="brain" title={i18n.t('cs.reasoning')} description={i18n.t('cs.reasoningDesc')}>
 			{#snippet control(ids)}
 				<Select id={ids.controlId} aria-label={i18n.t('cs.reasoningLabel')} aria-describedby={ids.descId} options={reasoningOptions} value={s.reasoning} onchange={(value) => void save({ reasoning: value })} />
+			{/snippet}
+		</SettingRow>
+		<SettingRow icon="brain" title={i18n.t('cs.reasonUnit')}>
+			{#snippet control({ titleId })}
+				<Select options={budgetUnits} value={s.reasoningUnit} aria-labelledby={titleId} onchange={(value) => void save({ reasoningUnit: value })} />
+			{/snippet}
+		</SettingRow>
+		{#each budgetLevels as level (level)}
+			{@const key = budgetFields[level]}
+			<SettingRow icon="brain" title={i18n.t(reasoningText[level] ?? 'cs.reasoning')} description={i18n.t('cs.reasonLimitDesc')}>
+				{#snippet control()}
+					<OptionalNumber value={s[key]} placeholder={String(chatDefaults[key])} min={-1} max={2147483} label={i18n.t(reasoningText[level] ?? 'cs.reasoning')} onCommit={(value) => void save({ [key]: value ?? chatDefaults[key] })} />
+				{/snippet}
+			</SettingRow>
+		{/each}
+		<SettingRow icon="edit" title={i18n.t('cs.metaUser')}>
+			{#snippet control({ controlId, titleId })}
+				<input class="field" id={controlId} aria-labelledby={titleId} value={s.metaUser} maxlength={128} onchange={(event) => void save({ metaUser: event.currentTarget.value.trim() })} />
+			{/snippet}
+		</SettingRow>
+		<SettingRow icon="edit" title={i18n.t('cs.metaLocale')} description={i18n.t('cs.metaLocaleDesc')}>
+			{#snippet control({ controlId, titleId, descId })}
+				<input class="field" id={controlId} aria-labelledby={titleId} aria-describedby={descId} value={s.metaLocale} maxlength={256} onchange={(event) => void save({ metaLocale: event.currentTarget.value.trim() })} />
 			{/snippet}
 		</SettingRow>
 	</SettingGroup>

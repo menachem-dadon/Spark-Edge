@@ -430,6 +430,9 @@ const func_builtins & global_builtins() {
         }},
         {"strftime_now", [](const func_args & args) -> value {
             args.ensure_vals<value_string>();
+            if (args.ctx.date_in_message_metadata) {
+                return mk_val<value_string>("see user message metadata");
+            }
             std::string format = args.get_pos(0)->as_string().str();
             // get current time
             // TODO: make sure this is the same behavior as Python's strftime

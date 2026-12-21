@@ -4,8 +4,8 @@ import { localeInfo, type Locale } from '$lib/i18n';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 
-export function formatNumber(locale: Locale, value: number, digits = 1): string {
-	return new Intl.NumberFormat(localeInfo[locale].tag, { maximumFractionDigits: digits, minimumFractionDigits: 0 }).format(value);
+export function formatNumber(locale: Locale, value: number, digits = 1, minimumDigits = 0): string {
+	return new Intl.NumberFormat(localeInfo[locale].tag, { maximumFractionDigits: digits, minimumFractionDigits: minimumDigits }).format(value);
 }
 
 // One decimal under 100 (11.2GB), whole numbers above (117GB).

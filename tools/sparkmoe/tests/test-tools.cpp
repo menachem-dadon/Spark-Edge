@@ -510,9 +510,8 @@ static void test_center(const std::string & self, const fs::path & base) {
     };
     center.list();
     CHECK(wait_for([&]() { return has("read_note"); }));
-    CHECK(has("computer_status") && has("current_time") && has("search_conversations") && !has("read_media"));
+    CHECK(has("computer_status") && !has("current_time") && has("search_conversations") && !has("read_media"));
 
-    CHECK(center.call({{"name", "current_time"}})["text"].get<std::string>().find("day_of_week") != std::string::npos);
     CHECK(center.call({{"name", "computer_status"}})["text"].get<std::string>().find("enough") != std::string::npos);
     const std::string found = center.call({{"name", "search_conversations"}, {"arguments", {{"query", "tomatoes basil"}}}})["text"];
     const json matches = json::parse(found);
@@ -539,7 +538,6 @@ static void test_center(const std::string & self, const fs::path & base) {
     saved["behavior"]["mcp"] = false;
     CHECK(!has("read_note"));
     CHECK(reason_of([&]() { center.call(approved); }) == "off");
-    saved["builtin"]["time"] = false;
     CHECK(reason_of([&]() { center.call({{"name", "current_time"}}); }) == "off");
 
     // The files for "@", and a picture from the working folder.

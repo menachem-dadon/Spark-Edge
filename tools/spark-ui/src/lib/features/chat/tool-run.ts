@@ -4,6 +4,7 @@ import { api, ApiError } from '$lib/api/client';
 import type { StoredFile, ToolDefinition, ToolEntry } from '$lib/features/tools/types';
 import { runWindowTool } from '$lib/features/tools/window-tools';
 import type { ToolCallDelta } from './stream';
+import type { ReasoningProfile } from './reasoning';
 import type { Attachment, CallState, ChatMessage, ToolCallInfo } from './types';
 
 // The tools of one answer. They stay the same until it ends, so the engine does not read the start of the conversation again.
@@ -18,6 +19,8 @@ export interface ToolKit {
 	audio: boolean;
 	// The longest result that the model gets, in characters.
 	maxText: number;
+	reasoning?: ReasoningProfile;
+	knowledgeCutoff?: string;
 }
 
 export interface CallOutcome {

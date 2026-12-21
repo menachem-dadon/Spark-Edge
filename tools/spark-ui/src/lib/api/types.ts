@@ -345,6 +345,8 @@ export interface ModelProfile {
 	cache_type_v: string;
 	context_shift: boolean;
 	reasoning: ReasoningLevel;
+	chat_reasoning?: import('$lib/features/chat/reasoning').ReasoningProfile;
+	knowledge_cutoff?: string;
 	speculative_types: string;
 	mtp_enabled: boolean;
 	mtp_model: string;
