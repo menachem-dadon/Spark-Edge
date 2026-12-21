@@ -158,8 +158,9 @@ fs::path find_program(const std::string & name) {
 #else
     const std::vector<std::string> suffixes = {""};
 #endif
-    for (const auto & suffix : suffixes) {
-        for (const auto & directory : directories) {
+    // folder by folder, as Windows does: an earlier folder wins over a better suffix in a later one
+    for (const auto & directory : directories) {
+        for (const auto & suffix : suffixes) {
             const auto candidate = directory / (name + suffix);
             std::error_code error;
             if (fs::is_regular_file(candidate, error)) {

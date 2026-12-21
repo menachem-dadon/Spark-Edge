@@ -75,12 +75,14 @@ def isolated(bin_dir_option):
         home = root / "home"
         models.mkdir()
         generate_fixtures(bin_dir_option, models)
-        for name in ("AppData/Roaming", "AppData/Local", "Programs", "bin"):
+        for name in ("AppData/Roaming", "AppData/Local", "Programs", "bin", "bin-later"):
             (home / name).mkdir(parents=True)
+        # "bin-later" comes after "bin", as a real install later in PATH does
+        path = os.pathsep.join([str(home / "bin"), str(home / "bin-later"), os.environ["PATH"]])
         env = dict(USERPROFILE=str(home), APPDATA=str(home / "AppData" / "Roaming"), LOCALAPPDATA=str(home / "AppData" / "Local"),
                    ProgramFiles=str(home / "Programs"), SMARTI_DATA_DIR=str(home / "smarti"), OPENCLAW_CONFIG_PATH=str(home / "openclaw.json"),
                    # other computers cannot reach this address, but a second server can listen on it
-                   SPARKMOE_NETWORK_HOST="127.0.0.2", PATH=str(home / "bin") + os.pathsep + os.environ["PATH"])
+                   SPARKMOE_NETWORK_HOST="127.0.0.2", PATH=path)
         instance = Manager(bin_dir_option, root / "manager-state", root / "manager.log", env)
         instance.home = home
         try:

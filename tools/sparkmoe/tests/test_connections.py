@@ -27,7 +27,9 @@ renameSync(file + '.part', file);
 
 @pytest.fixture(scope="module")
 def programs(isolated):
-    """Claude Code and OpenClaw as npm programs. Both only write down how they were started."""
+    """Claude Code and OpenClaw as npm programs. Both only write down how they were started.
+
+    A later PATH folder has a native program with the same name, as a real install of this computer can have."""
     folder = isolated.home / "bin"
     for name in ("claude", "openclaw"):
         package = folder / "node_modules" / name
@@ -35,7 +37,17 @@ def programs(isolated):
         (package / "package.json").write_text(json.dumps({"name": name, "version": "9.8.7"}), encoding="utf-8")
         (package / "cli.mjs").write_text(SCRIPT.replace("FILE", json.dumps(str(folder / f"{name}.json"))), encoding="utf-8")
         (folder / f"{name}.cmd").write_text(SHIM.replace("NAME", name), encoding="utf-8")
+        (isolated.home / "bin-later" / f"{name}.exe").write_bytes(b"not a program")
     return folder
+
+
+def fixture_connector(isolated, programs, connector):
+    """The connector as the manager lists it. Stops the test when the program is not the fixture, so a test never starts a real program of this computer."""
+    row = next(item for item in isolated.api("GET", "/api/connections")["connectors"] if item["id"] == connector)
+    found = os.path.normcase(os.path.normpath(row["executable"]))
+    if os.path.dirname(found) != os.path.normcase(os.path.normpath(str(programs))):
+        pytest.fail(f"{connector} was found outside the test folder: {row['executable']}")
+    return row
 
 
 def test_list(isolated, programs):
@@ -43,6 +55,9 @@ def test_list(isolated, programs):
     by_id = {item["id"]: item for item in listed["connectors"]}
     assert list(by_id) == ["claude-code", "codex", "smartiai", "continue", "opencode", "openclaw", "codex-desktop",
                            "claude-desktop", "opencode-desktop", "aider", "pi", "cline", "kilo-code", "goose", "hermes-agent"]
+    # an earlier PATH folder wins, also over a native program in a later one
+    for connector in ("claude-code", "openclaw"):
+        assert fixture_connector(isolated, programs, connector)["executable"].endswith(".cmd")
     claude = by_id["claude-code"]
     assert claude["installed"] and claude["version"] == "9.8.7" and claude["support"] == "experimental"
     assert by_id["openclaw"]["installed"] and not by_id["openclaw"]["project"]
@@ -138,6 +153,7 @@ def test_settings_of_other_programs(isolated, programs, models, connector):
 def test_launch(isolated, programs, models, tmp_path):
     """The agent gets its own credential and opens in the project folder."""
     body = {"connector": "claude-code", "model_id": models.agent, "project_dir": str(tmp_path), "experimental": True, "launch_arguments": "--permission-mode plan"}
+    fixture_connector(isolated, programs, "claude-code")
     saved = isolated.api("POST", "/api/connections/configure", body)["connection"]
     before = time.time() * 1000
     answer = isolated.api("POST", "/api/connections/launch", {"id": saved["id"]})
