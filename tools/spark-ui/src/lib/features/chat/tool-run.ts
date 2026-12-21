@@ -10,6 +10,7 @@ import type { Attachment, CallState, ChatMessage, ToolCallInfo } from './types';
 export interface ToolKit {
 	entries: ToolEntry[];
 	definitions: ToolDefinition[];
+	revoked: Set<string>;
 	// The files attached to the conversation.
 	files: Attachment[];
 	math: boolean;
@@ -107,7 +108,7 @@ export async function runCall(entry: ToolEntry | undefined, name: string, values
 			const result = await runWindowTool(entry.name, values, { files: kit.files, math: kit.math, vision: kit.vision, audio: kit.audio, signal });
 			return { state: result.error ? 'error' : 'done', text: cutResult(result.text, kit.maxText), milliseconds: spent(), ...(result.extra?.length ? { extra: result.extra } : {}) };
 		}
-		const result = await api.callTool({ name: entry.name, arguments: values, conversation: options.conversation, approved: options.approved }, signal);
+		const result = await api.callTool({ name: entry.name, source: entry.source, server: entry.server, tool: entry.tool, arguments: values, conversation: options.conversation, approved: options.approved }, signal);
 		const extra = mediaOf(result.attachments, kit);
 		const hidden = result.attachments.length - extra.length;
 		const text = hidden > 0 ? `${result.text}\n[${hidden} attached files that you cannot see or hear were left out. The user can see them.]`.trim() : result.text;

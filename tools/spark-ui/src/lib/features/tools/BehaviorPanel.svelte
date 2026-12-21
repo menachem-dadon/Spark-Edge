@@ -6,6 +6,7 @@
 	import NumberInput from '$lib/features/models/NumberInput.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { toolLimits, type ToolSettings } from './settings';
+	import ToolSwitch from './ToolSwitch.svelte';
 	import { useTools } from './tools.svelte';
 
 	// How the model may use tools (5.10 to 5.14): the general approval rule, the limits, and what the chat shows.
@@ -24,13 +25,20 @@
 	}
 </script>
 
-{#snippet toggle(key: 'mcp' | 'approve_changes' | 'show_content' | 'round_stats', ids: { controlId: string; titleId: string; descId: string | undefined })}
+{#snippet toggle(key: 'approve_changes' | 'show_content' | 'round_stats', ids: { controlId: string; titleId: string; descId: string | undefined })}
 	<Switch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={behavior[key]} onchange={(event) => save({ [key]: event.currentTarget.checked })} />
 {/snippet}
 
 <div class="sgroup">
 	<SettingRow icon="plug" title={i18n.t('behavior.mcp')} description={i18n.t('behavior.mcpDesc')}>
-		{#snippet control(ids)}{@render toggle('mcp', ids)}{/snippet}
+		{#snippet control(ids)}
+			<ToolSwitch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={behavior.mcp} onToggle={async (value) => {
+				try { await tools.setSource('mcp', value); } catch (reason) {
+					toast.show(i18n.t('tools.saveFailed', { error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
+					throw reason;
+				}
+			}} />
+		{/snippet}
 	</SettingRow>
 	<SettingRow icon="shield" title={i18n.t('behavior.approve')} description={i18n.t('behavior.approveDesc')}>
 		{#snippet control(ids)}{@render toggle('approve_changes', ids)}{/snippet}

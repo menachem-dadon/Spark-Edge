@@ -62,7 +62,9 @@
 	]);
 	const pasted = $derived(jsonOpen && json.trim() ? readServers(json) : null);
 	const many = $derived((pasted?.length ?? 0) > 1);
-	const testable = $derived(!many && (kind === 'stdio' ? command.trim() !== '' : url.trim().length > 'https://'.length));
+	const urlValid = $derived(validUrl(url));
+	const invalidUrl = $derived(kind === 'http' && url.trim() !== '' && !urlValid);
+	const testable = $derived(!many && (kind === 'stdio' ? command.trim() !== '' : urlValid));
 	const ready = $derived(many || (name.trim() !== '' && testable));
 	const found = $derived.by(() => {
 		if (!result?.ok) return '';
@@ -88,7 +90,7 @@
 		command = from?.command ?? '';
 		directory = from?.directory ?? '';
 		environment = (from?.environment ?? []).map(pair);
-		url = from?.url ?? 'https://';
+		url = from?.url ?? '';
 		auth = '';
 		authSaved = (from?.headers ?? []).some(isAuth);
 		headers = (from?.headers ?? []).filter((item) => !isAuth(item)).map(pair);
@@ -110,13 +112,24 @@
 		command = from.command ?? '';
 		directory = from.directory ?? '';
 		environment = pairs(from.environment);
-		url = from.url ?? 'https://';
+		url = from.url ?? '';
 		const list = pairs(from.headers);
 		auth = list.find((item) => isAuth(item.name))?.value ?? '';
 		headers = list.filter((item) => !isAuth(item.name));
 		authSaved = false;
 		filled = from.name || name;
 		touched();
+	}
+
+	function validUrl(value: string): boolean {
+		const text = value.trim();
+		if (text.length > 4000 || !/^https?:\/\/[^/]/i.test(text) || /[\s\\]/.test(text)) return false;
+		try {
+			const address = new URL(text);
+			return Boolean(address.hostname && !address.username && !address.password);
+		} catch {
+			return false;
+		}
 	}
 
 	function touched() {
@@ -217,8 +230,10 @@
 					</FormField>
 				</LevelGate>
 			{:else}
-				<FormField label={i18n.t('mcp.url')}>
-					{#snippet children({ id })}<TextField {id} variant="mono" type="url" spellcheck={false} bind:value={url} oninput={touched} />{/snippet}
+				<FormField label={i18n.t('mcp.url')} hint={invalidUrl ? i18n.t('mcp.urlInvalid') : undefined}>
+					{#snippet children({ id, hintId })}
+						<TextField {id} variant="mono" type="url" spellcheck={false} placeholder={i18n.t('mcp.urlPlaceholder')} aria-invalid={invalidUrl} aria-describedby={hintId} bind:value={url} oninput={touched} />
+					{/snippet}
 				</FormField>
 				<FormField label={i18n.t('mcp.auth')} hint={i18n.t('mcp.authHint')}>
 					{#snippet children({ id, hintId })}

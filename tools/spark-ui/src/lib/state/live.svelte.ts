@@ -134,7 +134,13 @@ export class LiveState {
 			}
 			case 'mcp': {
 				const servers = (value as Partial<McpState>).servers;
-				if (Array.isArray(servers)) this.mcp = servers;
+				if (Array.isArray(servers)) {
+					const previous = new Map(this.mcp?.map((server) => [server.id, server]));
+					this.mcp = servers.map((server) => {
+						const newer = previous.get(server.id);
+						return newer && (newer.revision ?? 0) > (server.revision ?? 0) ? newer : server;
+					});
+				}
 				break;
 			}
 			case 'requests':

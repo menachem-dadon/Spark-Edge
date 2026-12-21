@@ -53,6 +53,7 @@ export interface McpServer {
 	name: string;
 	kind: 'stdio' | 'http';
 	enabled: boolean;
+	revision?: number;
 	// kind http. The values of the headers stay on the manager: only their names arrive here.
 	url?: string;
 	headers?: string[];
@@ -83,6 +84,7 @@ export interface McpServerInput {
 	name?: string;
 	kind?: 'stdio' | 'http';
 	enabled?: boolean;
+	revision?: number;
 	url?: string;
 	headers?: Record<string, string | null>;
 	command?: string;

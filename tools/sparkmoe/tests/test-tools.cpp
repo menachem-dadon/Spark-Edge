@@ -493,7 +493,7 @@ static void test_center(const std::string & self, const fs::path & base) {
     hub_options.timeout = []() { return std::chrono::seconds(5); };
     sparkmoe::mcp_hub hub(hub_options);
     const std::string id = hub.add({{"name", "Notes"}, {"kind", "stdio"}, {"command", sparkmoe::join_command({self, "--server"})}})["id"];
-    json saved = {{"builtin", {{"conversations", true}}}};
+    json saved = sparkmoe::tool_settings::initialize({{"builtin", {{"conversations", true}}}}, true);
     sparkmoe::tool_center::options options;
     options.settings = [&]() { return saved; };
     options.computer = []() { return json{{"memory", "enough"}}; };
@@ -530,7 +530,7 @@ static void test_center(const std::string & self, const fs::path & base) {
     CHECK(center.call(call)["text"] == "read_note {\"id\":7}");
     // "Always" does not cover a tool that changes something, unless the user turned that rule off.
     CHECK(reason_of([&]() { center.call({{"name", "write_note"}}); }) == "approval");
-    saved["behavior"] = {{"approve_changes", false}};
+    saved["behavior"]["approve_changes"] = false;
     CHECK(center.call({{"name", "write_note"}, {"arguments", {{"a", 1}}}})["error"] == false);
     CHECK(center.call({{"name", "write_note"}})["error"] == true);
     CHECK(reason_of([&]() { center.call({{"name", "env"}, {"approved", true}}); }) == "blocked");
@@ -545,7 +545,7 @@ static void test_center(const std::string & self, const fs::path & base) {
     // The files for "@", and a picture from the working folder.
     std::ofstream(folder / "sub" / "deep.png", std::ios::binary) << "picture";
     fs::create_directories(folder / "node_modules" / "deep");
-    saved["folder"] = {{"path", folder.u8string()}, {"depth", 1}};
+    saved["folder"] = {{"path", folder.u8string()}, {"enabled", true}, {"read", true}, {"depth", 1}};
     CHECK(center.files("dee")["files"].empty());
     saved["folder"]["depth"] = 3;
     const json files = center.files("deep");

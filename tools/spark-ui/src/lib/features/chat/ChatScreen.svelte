@@ -3,6 +3,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { api } from '$lib/api/client';
+	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { runtimeStatus } from '$lib/features/models/model-info';
@@ -292,6 +293,12 @@
 		{:else}
 			<NewChat {attachments} onSuggest={(text) => composer?.fill(text)} />
 		{/if}
+		{#if chat.legacyToolsConflict}
+			<div class="callout info tools-transition">
+				<p role="status">{i18n.t('chat.toolsLegacy')}</p>
+				<Button size="sm" onclick={() => void chat.followGlobalTools().catch(() => undefined)}>{i18n.t('chat.toolsUseGlobal')}</Button>
+			</div>
+		{/if}
 		<Composer bind:this={composer} {settings} {can} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
 		{#if dragging > 0}
 			<div class="drop-overlay" aria-hidden="true">
@@ -316,6 +323,8 @@
 	.chat.list-closed { grid-template-columns: 0px minmax(0, 1fr) var(--insp-w) 0px; }
 	.chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr) 0px 0px; }
 	.chat.list-closed :global(.conv-list) { visibility: hidden; overflow: hidden; border: 0; }
+	.tools-transition { margin: 0 16px 8px; align-items: center; }
+	.tools-transition p { flex: 1; margin: 0; }
 	.chat-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
 	.drop-overlay { position: absolute; inset: 8px; z-index: 6; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, transparent); pointer-events: none; }
 	.drop-card { display: grid; justify-items: center; gap: 6px; text-align: center; font-size: 13px; color: var(--text-2); }

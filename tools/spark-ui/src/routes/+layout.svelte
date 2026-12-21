@@ -68,6 +68,11 @@
 	const tools = setTools(new ToolsStore(live));
 	// The conversations live for the whole window, so an answer keeps writing while another screen is open.
 	const chat = setChat(new ChatStore(live, tools, storage()));
+	$effect(() => {
+		void live.ui?.values.tools;
+		void live.mcp;
+		untrack(() => chat.recheckToolApprovals());
+	});
 	// Svelte keeps the "?" of an optional arrow parameter in its output, so params has a default instead.
 	const t = (key: MessageKey, params: Params = {}) => translate(prefs.locale, key, params);
 

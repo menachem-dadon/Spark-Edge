@@ -177,6 +177,26 @@ own_tool media_tool() {
 }
 }
 
+json tool_settings::initialize(json saved, bool existing_profile) {
+    if (!saved.is_object()) saved = json::object();
+    if (saved.contains("version") && saved["version"] == 1) return saved;
+    const auto fill = [&](const char * section, const char * key, const json & fallback) {
+        auto & data = saved[section];
+        if (!data.is_object()) data = json::object();
+        if (!data.contains(key) || data[key].type() != fallback.type()) data[key] = fallback;
+    };
+    for (const char * name : {"computer", "conversations", "time", "math"}) fill("builtin", name, existing_profile);
+    auto & builtin = saved["builtin"];
+    const auto javascript = text_or(builtin, "javascript");
+    if (javascript != "ask" && javascript != "always" && javascript != "block") builtin["javascript"] = existing_profile ? "always" : "block";
+    fill("builtin", "attachments", existing_profile);
+    fill("folder", "read", existing_profile);
+    fill("folder", "enabled", existing_profile);
+    fill("behavior", "mcp", existing_profile);
+    saved["version"] = 1;
+    return saved;
+}
+
 tool_settings tool_settings::from(const json & saved) {
     tool_settings result;
     const auto part = [&](const char * name) { return saved.is_object() && saved.contains(name) && saved[name].is_object() ? saved[name] : json::object(); };
@@ -192,6 +212,7 @@ tool_settings tool_settings::from(const json & saved) {
     if (!path.empty()) {
         try { result.folder = fs::u8path(path); } catch (const std::exception &) {}
     }
+    flag(folder, "enabled", result.folder_enabled);
     flag(folder, "read", result.folder_read);
     flag(folder, "write", result.folder_write);
     flag(folder, "shell", result.folder_shell);
@@ -268,7 +289,7 @@ struct tool_center::impl {
     void log(const std::string & text) const { if (settings.log) settings.log(text); }
     tool_settings current() const {
         auto result = tool_settings::from(settings.settings ? settings.settings() : json::object());
-        if (result.folder.empty() && !settings.default_folder.empty()) {
+        if (result.folder_enabled && result.folder.empty() && !settings.default_folder.empty()) {
             result.folder = settings.default_folder;
             result.folder_default = true;
             std::error_code error;
@@ -373,7 +394,7 @@ struct tool_center::impl {
         if (choice.conversations) add_own(search_tool());
         std::error_code error;
         const bool folder = !choice.folder.empty() && fs::is_directory(choice.folder, error);
-        if (folder && (choice.folder_read || choice.folder_write || choice.folder_shell)) {
+        if (choice.folder_enabled && folder && (choice.folder_read || choice.folder_write || choice.folder_shell)) {
             std::lock_guard<std::mutex> lock(host_mutex);
             if (ensure_host_locked()) {
                 for (const auto & tool : host_tools) {
@@ -627,7 +648,11 @@ json tool_center::call(const json & request, const mcp_client::cancel_check & ca
     const json arguments = request.contains("arguments") && request["arguments"].is_object() ? request["arguments"] : json::object();
     const auto choice = state->current();
     const json tools = state->all_tools(choice);
-    const auto tool = std::find_if(tools.begin(), tools.end(), [&](const json & item) { return item["name"] == name; });
+    const auto tool = std::find_if(tools.begin(), tools.end(), [&](const json & item) {
+        if (!request.contains("tool")) return item["name"] == name;
+        return item["source"] == request.value("source", std::string()) && item["tool"] == request["tool"]
+            && text_or(item, "server") == text_or(request, "server");
+    });
     if (tool == tools.end()) throw tool_error(404, "off", "The tool '" + name + "' is not available. It may be turned off.");
     if ((*tool)["permission"] == "block") throw tool_error(403, "blocked", "The user blocked this tool.");
     if ((*tool)["permission"] == "ask" && !(request.contains("approved") && request["approved"] == true)) throw tool_error(409, "approval", "This tool needs the approval of the user.");
@@ -661,7 +686,7 @@ json tool_center::call(const json & request, const mcp_client::cancel_check & ca
 
 json tool_center::files(const std::string & text) {
     const auto choice = state->current();
-    if (choice.folder.empty()) return {{"folder", nullptr}, {"files", json::array()}, {"cut", false}};
+    if (!choice.folder_enabled || choice.folder.empty()) return {{"folder", nullptr}, {"files", json::array()}, {"cut", false}};
     const fs::path root = path_in_folder(choice.folder, ".");
     std::lock_guard<std::mutex> lock(state->files_mutex);
     if (state->files_folder != root || state->files_depth != choice.mention_depth || steady::now() - state->files_at > std::chrono::seconds(5)) {
@@ -685,7 +710,9 @@ json tool_center::files(const std::string & text) {
 }
 
 conversation_store::attachment tool_center::read_file(const std::string & text) {
-    const fs::path path = path_in_folder(state->current().folder, text);
+    const auto choice = state->current();
+    if (!choice.folder_enabled) throw tool_error(403, "off", "The working folder is turned off.");
+    const fs::path path = path_in_folder(choice.folder, text);
     std::error_code error;
     if (!fs::is_regular_file(path, error)) throw tool_error(404, "missing_file", "The file was not found.");
     if (fs::file_size(path, error) > conversation_store::max_attachment_bytes || error) throw tool_error(413, "too_large", "The file is larger than 64 MB.");

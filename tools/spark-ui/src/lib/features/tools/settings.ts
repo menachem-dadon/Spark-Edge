@@ -9,9 +9,11 @@ export interface ToolSettings {
 		time: boolean;
 		javascript: Permission;
 		math: boolean;
+		attachments: boolean;
 	};
 	folder: {
 		path: string;
+		enabled: boolean;
 		read: boolean;
 		write: boolean;
 		shell: boolean;
@@ -36,9 +38,9 @@ export interface ToolSettings {
 }
 
 export const toolDefaults: ToolSettings = {
-	builtin: { computer: true, conversations: true, time: true, javascript: 'always', math: true },
-	folder: { path: '', read: true, write: false, shell: false, depth: 4, full_path: false },
-	behavior: { mcp: true, approve_changes: true, max_rounds: 0, timeout: 60, show_content: false, round_stats: false, row_param: 'path' },
+	builtin: { computer: false, conversations: false, time: false, javascript: 'block', math: false, attachments: false },
+	folder: { path: '', enabled: false, read: false, write: false, shell: false, depth: 4, full_path: false },
+	behavior: { mcp: false, approve_changes: true, max_rounds: 0, timeout: 60, show_content: false, round_stats: false, row_param: 'path' },
 	custom: '',
 	custom_off: []
 };
@@ -72,34 +74,38 @@ function clean(key: string, value: unknown, fallback: unknown): unknown {
 
 const names = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === 'string'))] : []);
 
-// Reads the stored values. Missing and wrong ones get the defaults; keys that are no longer settings (such as the old
-// switch for attached files) are left out.
+// Reads the choices initialized by the manager. Missing and invalid values use the new-profile defaults.
 export function readToolSettings(stored: unknown): ToolSettings {
 	const saved = record(stored);
 	const result: Record<string, unknown> = { custom: typeof saved.custom === 'string' ? saved.custom : toolDefaults.custom, custom_off: names(saved.custom_off) };
 	for (const section of sections) {
-		const values = record(saved[section]);
+		const raw = record(saved[section]);
+		const values = section === 'folder' && raw.enabled === false ? { ...raw, ...record(raw.permissions) } : raw;
 		result[section] = Object.fromEntries(Object.entries(toolDefaults[section]).map(([key, fallback]) => [key, clean(key, values[key], fallback)]));
 	}
 	return result as unknown as ToolSettings;
 }
 
-// The stored values after a change. Only what differs from the defaults is kept, so a new default reaches everyone who
-// did not choose, and null removes the whole key.
-export function patchToolSettings(stored: unknown, patch: ToolPatch): Record<string, unknown> | null {
+// Keep the capabilities explicit so a previous version can read its supported choices after a downgrade.
+export function patchToolSettings(stored: unknown, patch: ToolPatch): Record<string, unknown> {
 	const current = readToolSettings(stored);
-	const result: Record<string, unknown> = {};
+	const result: Record<string, unknown> = { version: 1 };
 	for (const section of sections) {
 		const merged: Record<string, unknown> = { ...current[section], ...patch[section] };
 		const fallback = toolDefaults[section] as Record<string, unknown>;
-		const changed = Object.entries(merged).filter(([key, value]) => clean(key, value, fallback[key]) !== fallback[key]);
-		if (changed.length) result[section] = Object.fromEntries(changed.map(([key, value]) => [key, clean(key, value, fallback[key])]));
+		result[section] = Object.fromEntries(Object.entries(fallback).map(([key, value]) => [key, clean(key, merged[key], value)]));
+	}
+	const folder = result.folder as Record<string, unknown>;
+	// Older versions read the effective permissions and ignore the saved choices while the folder is off.
+	if (!folder.enabled) {
+		folder.permissions = { read: folder.read, write: folder.write, shell: folder.shell };
+		folder.read = folder.write = folder.shell = false;
 	}
 	const custom = patch.custom ?? current.custom;
 	if (custom.trim()) result.custom = custom;
 	const off = names(patch.custom_off ?? current.custom_off);
 	if (off.length) result.custom_off = off;
-	return Object.keys(result).length ? result : null;
+	return result;
 }
 
 // The custom tools, or null when the text is not a JSON list of functions. Empty text is an empty list.
@@ -127,6 +133,7 @@ export const OFF_KEY = 'toolsOff';
 // The conversation has its own choice of tools ("only in this conversation"). Without it the conversation follows the
 // choice of the Tools screen, which the tools button of the chat changes too (8.3.8).
 export const OWN_KEY = 'toolsOwn';
+export const FOLLOW_GLOBAL_KEY = 'toolsFollowGlobal';
 
 export function sourcesOff(settings: Record<string, unknown>): string[] {
 	const value = settings[OFF_KEY];
@@ -141,5 +148,5 @@ export function ownTools(settings: Record<string, unknown>): boolean {
 
 // The sources that are off in this conversation, on top of the choice of the Tools screen.
 export function conversationOff(settings: Record<string, unknown>): string[] {
-	return ownTools(settings) ? sourcesOff(settings) : [];
+	return settings[FOLLOW_GLOBAL_KEY] !== true && ownTools(settings) ? sourcesOff(settings) : [];
 }

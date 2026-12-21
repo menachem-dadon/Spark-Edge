@@ -13,21 +13,23 @@
 namespace sparkmoe {
 // The choices of the Tools screen, kept in the UI preferences under "tools". Missing or wrong values get the defaults.
 struct tool_settings {
-    bool computer = true;
+    bool computer = false;
     // it reads only the conversations on this computer
-    bool conversations = true;
-    bool time = true;
+    bool conversations = false;
+    bool time = false;
     std::filesystem::path folder;
-    // the folder is the default one, as the user chose none
+    bool folder_enabled = false;
+    // The implicit working folder, used when an enabled profile has no chosen path.
     bool folder_default = false;
-    bool folder_read = true;
+    bool folder_read = false;
     bool folder_write = false;
     bool folder_shell = false;
     int mention_depth = 4;
-    bool mcp = true;
+    bool mcp = false;
     bool approve_changes = true;
     // 0: a tool call of an MCP server has no time limit, the stop button still ends it
     int timeout_seconds = 60;
+    static nlohmann::ordered_json initialize(nlohmann::ordered_json saved, bool existing_profile);
     static tool_settings from(const nlohmann::ordered_json & saved);
 };
 

@@ -58,16 +58,20 @@ export function sourceOf(entry: Pick<ToolEntry, 'source' | 'server' | 'name'>): 
 	return `builtin:${entry.name}`;
 }
 
-// Every tool that is on in the Tools screen, before the choices of one conversation.
+// Every globally enabled tool, before filtering for the conversation and model.
 export function allTools(managed: readonly ToolEntry[], settings: ToolSettings): ToolEntry[] {
 	const own = (name: string, permission: ToolEntry['permission'], value: ToolDefinition): ToolEntry => ({ name, source: 'window', tool: name, kind: 'read', permission, definition: value });
-	const result = [...managed];
-	const { javascript, math } = settings.builtin;
+	const result: ToolEntry[] = [];
+	for (const entry of managed) {
+		if (entry.source === 'folder' && settings.folder.enabled) result.push(entry);
+		else if (entry.source === 'mcp' && settings.behavior.mcp) result.push(entry);
+		else if (entry.source === 'builtin' && settings.builtin[builtinFlags[entry.name as keyof typeof builtinFlags]]) result.push(entry);
+	}
+	const { javascript, math, attachments } = settings.builtin;
 	if (javascript !== 'block') result.push(own('run_javascript', javascript, javascriptTool(math)));
 	if (math) result.push(own('symbolic_math', 'always', mathTool));
-	// Attached files are always readable (8.3.9); the tool is offered only when the conversation has some.
-	result.push(own('read_attachment', 'always', attachmentTool));
-	const taken = new Set(result.map((entry) => entry.name));
+	if (attachments) result.push(own('read_attachment', 'always', attachmentTool));
+	const taken = new Set<string>([...builtinOrder, ...result.map((entry) => entry.name)]);
 	for (const item of parseCustomTools(settings.custom) ?? []) {
 		const { name } = item.function;
 		if (taken.has(name) || settings.custom_off.includes(name)) continue;
@@ -81,22 +85,22 @@ export function allTools(managed: readonly ToolEntry[], settings: ToolSettings):
 // and whether it is on.
 export interface ToolSource {
 	source: string;
-	kind: 'builtin' | 'folder' | 'mcp' | 'custom';
+	kind: 'builtin' | 'folder' | 'mcp' | 'mcpGroup' | 'custom';
 	// The tool of a built-in or custom switch, or the name of an MCP server.
 	name: string;
 	on: boolean;
 }
 
-// The built-in tools that have a switch of their own, with the setting that holds it. read_attachment has none (8.3.9).
-export const builtinFlags = { computer_status: 'computer', current_time: 'time', search_conversations: 'conversations', symbolic_math: 'math' } as const;
-const builtinOrder = ['computer_status', 'current_time', 'search_conversations', 'run_javascript', 'symbolic_math'] as const;
+// The built-in tools with Boolean switches, in the same order as the settings page.
+export const builtinFlags = { computer_status: 'computer', current_time: 'time', search_conversations: 'conversations', symbolic_math: 'math', read_attachment: 'attachments' } as const;
+const builtinOrder = ['computer_status', 'run_javascript', 'search_conversations', 'current_time', 'symbolic_math', 'read_attachment'] as const;
 
-// Every source the Tools screen can turn on, on or off now: the built-in tools, the working folder when one is chosen, the
-// MCP servers when MCP is on, and the custom tools.
+// The settings catalog includes sources even when they are unavailable or switched off.
 export function globalSources(settings: ToolSettings, servers: readonly McpServer[]): ToolSource[] {
 	const result: ToolSource[] = builtinOrder.map((name) => ({ source: `builtin:${name}`, kind: 'builtin', name, on: name === 'run_javascript' ? settings.builtin.javascript !== 'block' : settings.builtin[builtinFlags[name]] }));
-	if (settings.folder.path) result.push({ source: 'folder', kind: 'folder', name: '', on: settings.folder.read || settings.folder.write || settings.folder.shell });
-	if (settings.behavior.mcp) for (const server of servers) result.push({ source: `mcp:${server.id}`, kind: 'mcp', name: server.name, on: server.enabled });
+	result.push({ source: 'folder', kind: 'folder', name: '', on: settings.folder.enabled });
+	result.push({ source: 'mcp', kind: 'mcpGroup', name: '', on: settings.behavior.mcp });
+	for (const server of servers) result.push({ source: `mcp:${server.id}`, kind: 'mcp', name: server.name, on: server.enabled });
 	const taken = new Set<string>([...builtinOrder, 'read_attachment']);
 	for (const item of parseCustomTools(settings.custom) ?? []) {
 		const { name } = item.function;
@@ -105,6 +109,14 @@ export function globalSources(settings: ToolSettings, servers: readonly McpServe
 		result.push({ source: `builtin:${name}`, kind: 'custom', name, on: !settings.custom_off.includes(name) });
 	}
 	return result;
+}
+
+// Whether a request needs the manager's tool list. Window tools and custom definitions are local.
+export function needsManagedTools(settings: ToolSettings, servers: readonly McpServer[] | null): boolean {
+	const { computer, conversations, time } = settings.builtin;
+	const { enabled, read, write, shell } = settings.folder;
+	return computer || conversations || time || (enabled && (read || write || shell))
+		|| (settings.behavior.mcp && (servers === null || servers.some((server) => server.enabled)));
 }
 
 // The tools the model gets in one conversation.

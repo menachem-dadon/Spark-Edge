@@ -255,7 +255,7 @@ export const api = {
 
 	// The tools the manager runs for a model. approved says that the user allowed this call.
 	getTools: () => request<ToolList>('/api/tools'),
-	callTool: (call: { name: string; arguments: Record<string, unknown>; conversation: string; approved: boolean }, signal?: AbortSignal) =>
+	callTool: (call: { name: string; source?: string; server?: string; tool?: string; arguments: Record<string, unknown>; conversation: string; approved: boolean }, signal?: AbortSignal) =>
 		request<ToolResult>('/api/tools/call', { method: 'POST', body: JSON.stringify(call), signal }),
 
 	// The working folder, for "@" in the message box.

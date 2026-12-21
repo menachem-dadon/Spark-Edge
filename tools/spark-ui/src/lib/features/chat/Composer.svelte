@@ -141,7 +141,7 @@
 		if (!same || trigger?.query !== next.query) selected = 0;
 		trigger = next;
 		if (next.kind === 'file') void search(next.query);
-		else if (!same && !tools.servers.length) tools.connect().catch(() => undefined);
+		else if (!same && tools.settings.behavior.mcp && !tools.servers.length) tools.connect().catch(() => undefined);
 	}
 
 	async function search(query: string) {

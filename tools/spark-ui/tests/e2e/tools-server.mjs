@@ -45,7 +45,7 @@ export function createTools({ ui, publish }) {
 
 	function create(input) {
 		const kind = input.kind ?? 'stdio';
-		const server = { id: id(), name: input.name, kind, enabled: input.enabled !== false, status: 'connected', attempted: Date.now(), tools: [], resources: [], templates: [], prompts: [], ...input };
+		const server = { id: id(), name: input.name, kind, enabled: input.enabled !== false, revision: 0, status: 'connected', attempted: Date.now(), tools: [], resources: [], templates: [], prompts: [], ...input };
 		return clean(server);
 	}
 
@@ -68,17 +68,15 @@ export function createTools({ ui, publish }) {
 	function tools() {
 		const chosen = settings();
 		const list = [];
-		// The defaults of the manager (tool-center.cpp): the search in conversations is on since wave UI-8.1.
-		const defaults = { computer: true, time: true, conversations: true };
-		for (const [key, tool] of Object.entries(builtin)) if (chosen.builtin?.[key] ?? defaults[key]) list.push({ ...tool, source: 'builtin', tool: tool.name, permission: 'always' });
+		for (const [key, tool] of Object.entries(builtin)) if (chosen.builtin?.[key]) list.push({ ...tool, source: 'builtin', tool: tool.name, permission: 'always' });
 		const folder = chosen.folder ?? {};
-		if (folder.path && !missing) {
+		if (folder.enabled && folder.path && !missing) {
 			for (const key of ['read', 'write', 'shell']) {
-				if (!(folder[key] ?? key === 'read')) continue;
+				if (!folder[key]) continue;
 				for (const tool of inFolder[key]) list.push({ ...tool, source: 'folder', tool: tool.name, permission: permissionOf(tool.kind, 'always') });
 			}
 		}
-		if (chosen.behavior?.mcp !== false) {
+		if (chosen.behavior?.mcp) {
 			for (const server of servers) {
 				if (!server.enabled || server.status !== 'connected') continue;
 				for (const tool of server.tools ?? []) {
@@ -193,8 +191,9 @@ export function createTools({ ui, publish }) {
 				return [200, { ok: true }];
 			}
 			if (method === 'PATCH') {
-				const { permissions = {}, row_params: rowParams = {}, ...rest } = body;
-				const next = clean({ ...server, ...rest, tools: (server.tools ?? []).map((tool) => ({ ...tool, permission: permissions[tool.name] ?? tool.permission, row_param: rowParams[tool.name] ?? tool.row_param })) });
+				const { permissions = {}, row_params: rowParams = {}, revision, ...rest } = body;
+				if (revision !== undefined && revision !== server.revision) return refuse(409, 'conflict', 'The server changed in another window.');
+				const next = clean({ ...server, ...rest, revision: server.revision + 1, tools: (server.tools ?? []).map((tool) => ({ ...tool, permission: permissions[tool.name] ?? tool.permission, row_param: rowParams[tool.name] ?? tool.row_param })) });
 				if (rest.enabled) next.status = 'connected';
 				servers = servers.map((item) => (item === server ? next : item));
 				publish(state());

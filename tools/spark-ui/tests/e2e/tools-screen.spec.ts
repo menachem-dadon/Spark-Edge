@@ -358,3 +358,38 @@ test('a change of the servers in another window shows here', async ({ page }) =>
 	await expect(page.locator('[data-server]')).toHaveCount(1);
 	await pushLive(page, {});
 });
+
+test('remote MCP validates pasted HTTP and HTTPS addresses, and resets the input on cancel', async ({ page }) => {
+	await open(page, 'tools/servers', { servers: [], fresh: true, locale: 'en' });
+	const add = page.getByRole('button', { name: 'Add MCP server' });
+	await add.click();
+	const sheet = page.getByRole('dialog');
+	const remote = sheet.getByText('Address (HTTP)', { exact: true });
+	await remote.click();
+	const url = sheet.getByRole('textbox', { name: 'Address', exact: true });
+	await expect(url).toHaveValue('');
+	await expect(url).toHaveAttribute('placeholder', 'https://example.com/mcp');
+	await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Remote fixture');
+	const testConnection = sheet.getByRole('button', { name: /test connection/i });
+	for (const invalid of ['https://', 'http:///mcp', 'https://example.com/a b', 'https://example.com:bad/mcp']) {
+		await url.fill(invalid);
+		await expect(url).toHaveAttribute('aria-invalid', 'true');
+		await expect(testConnection).toBeDisabled();
+	}
+	for (const valid of ['  http://127.0.0.1:8123/mcp?client=spark  ', 'https://example.com/path/mcp?client=spark&mode=chat']) {
+		await url.fill(valid);
+		await expect(testConnection).toBeEnabled();
+	}
+	await sheet.getByRole('button', { name: 'Cancel' }).click();
+	await add.click();
+	await remote.click();
+	await expect(url).toHaveValue('');
+	const address = 'https://example.com/custom/mcp?client=spark&mode=chat';
+	await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Remote fixture');
+	await url.fill(address);
+	await sheet.getByRole('button', { name: 'Add', exact: true }).click();
+	const server = card(page, 'Remote fixture');
+	await server.getByRole('button', { name: 'Show the tools of Remote fixture' }).click();
+	await server.getByRole('button', { name: 'Edit the server' }).click();
+	await expect(url).toHaveValue(address);
+});

@@ -146,8 +146,10 @@ json server_config(const json & input, const json & saved) {
         config.erase("headers");
     } else {
         const std::string url = trimmed(text_or(input, "url", text_or(config, "url")));
-        const bool web = url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
-        if (!web || url.size() > 4000 || has_control(url) || url.find(' ') != std::string::npos || url.size() <= url.find("://") + 3) throw tool_error(400, "url", "The address begins with http:// or https://.");
+        if ((input.contains("url") || !config.contains("url"))
+            && (url.size() > 4000 || has_control(url) || url.find(' ') != std::string::npos || !valid_mcp_http_url(url))) {
+            throw tool_error(400, "url", "Enter a valid HTTP or HTTPS address. Use the Authorization field for credentials.");
+        }
         // A secret saved for one address never goes to another one.
         const auto origin = [](const std::string & address) { return address.substr(0, address.find_first_of("/?#", address.find("://") + 3)); };
         const bool moved = config.contains("url") && origin(config["url"]) != origin(url);
@@ -340,8 +342,10 @@ struct mcp_hub::impl {
         while (server.log.size() > max_log_lines) server.log.pop_front();
     }
 
+    bool enabled() const { return !settings.enabled || settings.enabled(); }
+
     void launch_locked(const entry_ptr & server) {
-        if (!started || !server->config.value("enabled", true) || server->worker.joinable()) return;
+        if (!enabled() || !started || !server->config.value("enabled", true) || server->worker.joinable()) return;
         server->status = "connecting";
         server->worker = std::thread([this, server]() { run(*server); });
     }
@@ -366,7 +370,8 @@ struct mcp_hub::impl {
             std::shared_ptr<mcp_client> client;
             json config;
             {
-                std::lock_guard<std::mutex> lock(mutex);
+                std::unique_lock<std::mutex> lock(mutex);
+                wake.wait(lock, [&]() { return server.stopping || enabled(); });
                 if (server.stopping) return;
                 server.status = "connecting";
                 server.attempted = now_ms();
@@ -402,6 +407,12 @@ struct mcp_hub::impl {
                 }
                 const json hello = client->connect(start_timeout(config));
                 while (true) {
+                    {
+                        std::unique_lock<std::mutex> lock(mutex);
+                        wake.wait(lock, [&]() { return server.stopping || server.lost || enabled(); });
+                        if (server.stopping) break;
+                        if (server.lost) throw mcp_error("ended", "The server closed the connection.");
+                    }
                     server_lists lists;
                     read_lists(*client, hello, connect_timeout(), lists, [&](const std::string & text) { note(server, "error", text); });
                     {
@@ -469,7 +480,8 @@ struct mcp_hub::impl {
 
     json public_locked(const entry & server) const {
         const json & config = server.config;
-        json result = {{"id", config["id"]}, {"name", config["name"]}, {"kind", config["kind"]}, {"enabled", config.value("enabled", true)}};
+        json result = {{"id", config["id"]}, {"name", config["name"]}, {"kind", config["kind"]},
+            {"enabled", config.value("enabled", true)}, {"revision", config.value("revision", uint64_t(0))}};
         if (config["kind"] == "http") {
             result["url"] = config["url"];
             result["headers"] = names_of(config.value("headers", json::object()));
@@ -499,8 +511,8 @@ struct mcp_hub::impl {
         const auto until = std::chrono::steady_clock::now() + connect_timeout();
         while (true) {
             const auto server = find_locked(id);
+            if (!enabled() || !server->config.value("enabled", true) || server->status == "off") throw tool_error(409, "off", "The MCP server is turned off.");
             if (server->status == "connected" && server->client && server->client->alive()) return server->client;
-            if (server->status == "off") throw tool_error(409, "off", "The MCP server is turned off.");
             if (server->status == "error") throw tool_error(502, server->reason, server->detail);
             if (std::chrono::steady_clock::now() >= until) throw tool_error(504, "timeout", "The MCP server is not connected yet.");
             wake.wait_for(lock, milliseconds(100));
@@ -566,9 +578,10 @@ mcp_hub::~mcp_hub() {
 
 void mcp_hub::start() {
     std::lock_guard<std::mutex> lock(state->mutex);
-    if (state->started) return;
+    if (!state->enabled()) return;
     state->started = true;
     for (const auto & server : state->servers) state->launch_locked(server);
+    state->wake.notify_all();
 }
 
 json mcp_hub::list() const {
@@ -608,7 +621,12 @@ json mcp_hub::update(const std::string & id, const json & input) {
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         const auto server = state->find_locked(id);
-        const json config = server_config(input, server->config);
+        const auto revision = server->config.value("revision", uint64_t(0));
+        if (input.contains("revision") && input["revision"] != revision) {
+            throw tool_error(409, "conflict", "The MCP server settings changed in another window.");
+        }
+        json config = server_config(input, server->config);
+        config["revision"] = revision + 1;
         if (same_connection(config, server->config)) {
             const json before = server->config;
             server->config = config;
@@ -788,7 +806,8 @@ json mcp_hub::refresh(const std::string & id) {
     {
         std::lock_guard<std::mutex> lock(state->mutex);
         const auto server = state->find_locked(id);
-        if (!server->config.value("enabled", true)) throw tool_error(409, "off", "The MCP server is turned off.");
+        if (!state->enabled() || !server->config.value("enabled", true)) throw tool_error(409, "off", "The MCP server is turned off.");
+        state->launch_locked(server);
         server->refresh = true;
         if (server->status == "error") server->status = "connecting";
         result = state->public_locked(*server);
@@ -820,7 +839,9 @@ json mcp_hub::tools() const {
     json result = json::array();
     for (const auto & server : state->servers) {
         if (server->lists.tools.empty() || !server->config.value("enabled", true)) continue;
-        for (const auto & tool : server->lists.tools) {
+        auto tools = server->lists.tools;
+        std::stable_sort(tools.begin(), tools.end(), [](const json & a, const json & b) { return a["name"] < b["name"]; });
+        for (const auto & tool : tools) {
             json row = {{"server", server->config["id"]}, {"server_name", server->config["name"]}};
             row.update(public_tool(tool, server->config));
             row["schema"] = tool.contains("inputSchema") && tool["inputSchema"].is_object() ? tool["inputSchema"] : json{{"type", "object"}, {"properties", json::object()}};

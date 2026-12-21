@@ -1,9 +1,9 @@
 // The tools of Spark Edge for the whole window: the MCP servers with their live state, the choices of the Tools screen, and
 // the list of tools the manager runs now.
 import { getContext, setContext } from 'svelte';
-import { api } from '$lib/api/client';
+import { api, ApiError } from '$lib/api/client';
 import type { LiveState } from '$lib/state/live.svelte';
-import { allTools, builtinFlags } from './catalog';
+import { allTools, builtinFlags, needsManagedTools } from './catalog';
 import { patchToolSettings, readToolSettings, type ToolPatch, type ToolSettings } from './settings';
 import type { McpImportResult, McpServer, McpServerInput, Permission, ToolEntry, ToolList } from './types';
 
@@ -65,9 +65,10 @@ export class ToolsStore {
 
 	// The tools for an answer that starts now. A server that just started to connect gets a moment, so the first answer after
 	// the program opens has its tools.
-	async ready(signal?: AbortSignal): Promise<ToolEntry[]> {
+	async ready(settings: ToolSettings, signal?: AbortSignal): Promise<ToolEntry[]> {
+		if (!needsManagedTools(settings, this.live.mcp)) return [];
 		let list = await this.refresh();
-		const busy = () => this.settings.behavior.mcp && this.servers.some((server) => server.enabled && server.status === 'connecting' && Date.now() - (server.attempted ?? 0) < CONNECT_WAIT_MS);
+		const busy = () => settings.behavior.mcp && this.settings.behavior.mcp && this.servers.some((server) => server.enabled && server.status === 'connecting' && Date.now() - (server.attempted ?? 0) < CONNECT_WAIT_MS);
 		if (busy()) {
 			while (busy() && !signal?.aborted) await new Promise((resolve) => setTimeout(resolve, 150));
 			list = await this.refresh();
@@ -76,12 +77,28 @@ export class ToolsStore {
 	}
 
 	// Saves one change after the other, so two quick clicks do not undo each other.
-	save(patch: ToolPatch): Promise<void> {
-		const next = this.#saving.then(async () => {
-			this.live.apply('ui', await api.setUiPreferences({ tools: patchToolSettings(this.live.ui?.values.tools, patch) }));
-			await this.#changed();
+	save(patch: ToolPatch | ((settings: ToolSettings) => ToolPatch)): Promise<void> {
+		return this.#enqueue(async () => {
+			let prefs = this.live.ui ?? await api.getUiPreferences();
+			for (let attempt = 0; ; attempt++) {
+				const settings = prefs.values.tools;
+				const next = patchToolSettings(settings, typeof patch === 'function' ? patch(readToolSettings(settings)) : patch);
+				try {
+					this.live.apply('ui', await api.setUiPreferences({ tools: next }, prefs.revision));
+					break;
+				} catch (reason) {
+					if (!(reason instanceof ApiError) || reason.status !== 409 || attempt === 4) throw reason;
+					prefs = await api.getUiPreferences();
+					this.live.apply('ui', prefs);
+				}
+			}
+			void this.#changed();
 		});
-		this.#saving = next.catch(() => undefined);
+	}
+
+	#enqueue<T>(work: () => Promise<T>): Promise<T> {
+		const next = this.#saving.then(work);
+		this.#saving = next.then(() => undefined, () => undefined);
 		return next;
 	}
 
@@ -102,10 +119,21 @@ export class ToolsStore {
 	}
 
 	async update(id: string, patch: McpServerInput): Promise<McpServer> {
-		const server = await api.updateMcpServer(id, patch);
-		this.#put(server);
-		await this.#changed();
-		return server;
+		return this.#enqueue(async () => {
+			for (let attempt = 0; ; attempt++) {
+				const revision = this.servers.find((server) => server.id === id)?.revision;
+				try {
+					const server = await api.updateMcpServer(id, { ...patch, revision });
+					this.#put(server);
+					if (patch.enabled && this.settings.behavior.mcp) await this.connect().catch(() => undefined);
+					void this.#changed();
+					return server;
+				} catch (reason) {
+					if (!(reason instanceof ApiError) || reason.status !== 409 || reason.reason !== 'conflict' || attempt === 4) throw reason;
+					await this.connect();
+				}
+			}
+		});
 	}
 
 	async remove(id: string): Promise<void> {
@@ -133,19 +161,25 @@ export class ToolsStore {
 		return this.update(server, { permissions: { [tool]: permission } });
 	}
 
-	// Turns one source on or off for every conversation, as the Tools screen does (8.3.8). The folder comes back with
-	// reading only; writing and commands stay a choice of the Tools screen.
+	// The switches in the composer and in the settings edit the same choices.
 	async setSource(source: string, on: boolean): Promise<void> {
 		if (source.startsWith('mcp:')) {
 			await this.update(source.slice(4), { enabled: on });
 			return;
 		}
-		if (source === 'folder') return this.save({ folder: on ? { read: true } : { read: false, write: false, shell: false } });
+		if (source === 'mcp') {
+			await this.save({ behavior: { mcp: on } });
+			if (on) await this.connect().catch(() => undefined);
+			return;
+		}
+		if (source === 'folder') return this.save({ folder: { enabled: on } });
 		const name = source.slice('builtin:'.length);
 		if (name in builtinFlags) return this.save({ builtin: { [builtinFlags[name as keyof typeof builtinFlags]]: on } });
-		if (name === 'run_javascript') return this.save({ builtin: { javascript: on ? 'always' : 'block' } });
-		const off = this.settings.custom_off.filter((item) => item !== name);
-		return this.save({ custom_off: on ? off : [...off, name] });
+		if (name === 'run_javascript') return this.save({ builtin: { javascript: on ? 'ask' : 'block' } });
+		return this.save((settings) => {
+			const off = settings.custom_off.filter((item) => item !== name);
+			return { custom_off: on ? off : [...off, name] };
+		});
 	}
 
 	// The user allowed this tool for good, from a card in the chat.

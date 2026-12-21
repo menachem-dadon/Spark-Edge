@@ -32,12 +32,19 @@ export interface Setup extends OpenOptions {
 	results?: Record<string, unknown>;
 	// The saved settings of the tools.
 	tools?: Record<string, unknown>;
+	fresh?: boolean;
 }
 
 // Opens a screen after the servers and the tool settings are in the manager.
-export async function open(page: Page, route: string, { servers = [filesServer], results = {}, tools, ...options }: Setup = {}): Promise<void> {
+export async function open(page: Page, route: string, { servers = [filesServer], results = {}, tools, fresh = false, ...options }: Setup = {}): Promise<void> {
 	await openApp(page, 'gallery', { level: 'advanced', live: loaded, ...options });
-	if (tools) await page.request.post('/api/ui-preferences', { data: { values: { tools } } });
+	const chosen = fresh ? tools ?? {} : {
+		...tools,
+		builtin: { computer: true, time: true, conversations: true, javascript: 'always', math: true, attachments: true, ...tools?.builtin as object },
+		folder: { enabled: true, read: true, ...tools?.folder as object },
+		behavior: { mcp: true, ...tools?.behavior as object }
+	};
+	await page.request.post('/api/ui-preferences', { data: { values: { tools: chosen } } });
 	await page.request.post('/api/test/tools', { data: { servers, results } });
 	await page.evaluate((value) => (location.hash = value), `#/${route}`);
 	await expect(route.startsWith('chat') ? composer(page) : page.locator('main h1').first()).toBeVisible();

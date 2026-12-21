@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 namespace sparkmoe {
+bool valid_mcp_http_url(const std::string & url);
 // Why an MCP server did not answer. The UI has a text for each reason; what() holds the details.
 class mcp_error : public std::runtime_error {
 public:

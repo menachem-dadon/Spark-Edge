@@ -1084,6 +1084,11 @@ void migrate_defaults(json & profile, int saved_revision) {
 void load_config(app_state & state) {
     if (!std::filesystem::exists(state.config_path)) {
         std::lock_guard<std::mutex> lock(state.mutex);
+        const bool existing_profile = std::filesystem::exists(state.data_directory / "mcp.json")
+            || std::filesystem::exists(state.data_directory / "conversations")
+            || std::filesystem::exists(state.data_directory / "WebView2")
+            || std::filesystem::is_regular_file(state.data_directory / "endpoint.json");
+        state.ui["tools"] = sparkmoe::tool_settings::initialize(nullptr, existing_profile);
         save_config_locked(state);
         return;
     }
@@ -1163,6 +1168,9 @@ void load_config(app_state & state) {
     state.application.update(application);
     const json saved_ui = root.value("ui", json::object());
     state.ui = saved_ui.is_object() ? saved_ui : json::object();
+    const auto saved_tools = state.ui.value("tools", json(nullptr));
+    const auto initialized_tools = sparkmoe::tool_settings::initialize(saved_tools, true);
+    state.ui["tools"] = initialized_tools;
     const json saved_maintenance = root.value("maintenance", json::object());
     for (const char * key : {"backup", "update"}) {
         if (saved_maintenance.contains(key) && saved_maintenance[key].is_object()) state.maintenance[key].update(saved_maintenance[key]);
@@ -1182,7 +1190,7 @@ void load_config(app_state & state) {
     if (forgotten.is_array()) state.forgotten_models = forgotten;
     if (version == 1) std::filesystem::copy_file(state.config_path, state.data_directory / "config-v1-backup.json", std::filesystem::copy_options::skip_existing);
     // the moved defaults are saved once, so they move once
-    if (saved_revision < defaults_revision) {
+    if (saved_revision < defaults_revision || saved_tools != initialized_tools) {
         try { save_config_locked(state); } catch (const std::exception &) {}
     }
 }
@@ -4805,6 +4813,7 @@ int run_manager() {
     mcp_options.home = home_directory();
     mcp_options.changed = [&]() { if (mcp_servers) events.publish("mcp", mcp_servers->list()); };
     mcp_options.log = tool_log;
+    mcp_options.enabled = [&]() { return sparkmoe::tool_settings::from(tool_preferences()).mcp; };
     mcp_options.timeout = [&]() { return std::chrono::seconds(sparkmoe::tool_settings::from(tool_preferences()).timeout_seconds); };
     mcp_servers = std::make_unique<sparkmoe::mcp_hub>(std::move(mcp_options));
     std::mutex metrics_mutex;
@@ -5622,9 +5631,10 @@ int run_manager() {
             for (const auto & field : imported_ui.items()) {
                 const auto & key = field.key();
                 if (local_ui_preference(key) || key.empty() || key.size() > 64) continue;
-                if (state.ui.value(key, json(nullptr)) == field.value()) continue;
-                ui[key] = field.value();
-                change("ui", key, state.ui.value(key, json(nullptr)), field.value());
+                const json value = key == "tools" ? sparkmoe::tool_settings::initialize(field.value(), field.value().is_object()) : field.value();
+                if (state.ui.value(key, json(nullptr)) == value) continue;
+                ui[key] = value;
+                change("ui", key, state.ui.value(key, json(nullptr)), value);
             }
             if (ui.dump().size() > 256 * 1024) { skip("ui", "", "UI preferences are limited to 256 KB."); ui = state.ui; }
             if (apply) {
@@ -5769,6 +5779,7 @@ int run_manager() {
                 const auto previous_ui = state.ui;
                 json ui = json::object();
                 for (const auto & field : state.ui.items()) if (local_ui_preference(field.key())) ui[field.key()] = field.value();
+                ui["tools"] = sparkmoe::tool_settings::initialize(nullptr, false);
                 state.router = router;
                 state.default_profile = recommended_default_profile();
                 for (const auto & entry : state.overrides) ++state.profile_revisions[entry.first];
@@ -5823,7 +5834,8 @@ int run_manager() {
                 const auto & value = field.value();
                 if (key == "theme" && !(value.is_null() || value == "light" || value == "dark" || value == "system")) throw std::runtime_error("Choose a light, dark or system theme.");
                 if (key == "level" && !(value.is_null() || value == "basic" || value == "advanced" || value == "developer")) throw std::runtime_error("Choose the basic, advanced or developer level.");
-                if (value.is_null()) next.erase(key);
+                if (key == "tools") next[key] = sparkmoe::tool_settings::initialize(value, false);
+                else if (value.is_null()) next.erase(key);
                 else next[key] = value;
             }
             if (next.dump().size() > 256 * 1024) throw std::runtime_error("UI preferences are limited to 256 KB.");
@@ -5836,7 +5848,9 @@ int run_manager() {
                 --state.revision;
                 throw;
             }
-            json_response(response, ui_preferences_json_locked(state));
+            const auto preferences = ui_preferences_json_locked(state);
+            if (input["values"].contains("tools")) events.publish("ui", preferences);
+            json_response(response, preferences);
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
     server.Get("/api/model-profile", [&](const httplib::Request & request, httplib::Response & response) {

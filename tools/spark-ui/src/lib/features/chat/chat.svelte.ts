@@ -5,8 +5,9 @@
 import { StarterDeck } from './starters';
 import { getContext, setContext } from 'svelte';
 import { api, ApiError, attachmentUrl } from '$lib/api/client';
-import { canAlwaysAllow, toolsFor } from '$lib/features/tools/catalog';
-import { conversationOff } from '$lib/features/tools/settings';
+import { allTools, canAlwaysAllow, globalSources, sourceOf, toolsFor } from '$lib/features/tools/catalog';
+import { conversationOff, FOLLOW_GLOBAL_KEY, readToolSettings } from '$lib/features/tools/settings';
+import type { ToolEntry } from '$lib/features/tools/types';
 import type { ToolsStore } from '$lib/features/tools/tools.svelte';
 import type { LiveState } from '$lib/state/live.svelte';
 import * as engine from './engine';
@@ -572,6 +573,7 @@ export class ChatStore {
 			conversation.messages = merged;
 			conversation.name = theirs.name;
 			conversation.pinned = theirs.pinned;
+			if (theirs.settings[FOLLOW_GLOBAL_KEY] === true) conversation.settings = { ...conversation.settings, [FOLLOW_GLOBAL_KEY]: true };
 			const saved = await api.saveConversation(conversation.id, payload(conversation), theirs.revision);
 			conversation.revision = saved.revision;
 			conversation.updated_at = saved.updated_at;
@@ -688,21 +690,78 @@ export class ChatStore {
 		return this.live.library?.models.find((item) => item.id === model)?.metadata?.supports_tools ?? null;
 	}
 
+	get legacyToolsConflict(): boolean {
+		if (!this.current) return false;
+		const off = conversationOff(this.current.settings);
+		const settings = this.tools.settings;
+		return globalSources(settings, this.tools.servers).some((source) =>
+			source.on && off.includes(source.source) && (source.kind !== 'mcp' || settings.behavior.mcp)
+		);
+	}
+
+	async followGlobalTools(): Promise<void> {
+		const conversation = this.current;
+		if (!conversation || !this.legacyToolsConflict) return;
+		const previous = this.#saving.get(conversation.id) ?? Promise.resolve();
+		const next = previous.then(async () => {
+			conversation.settings = { ...conversation.settings, [FOLLOW_GLOBAL_KEY]: true };
+			try {
+				await this.#saveNow(conversation);
+			} catch (reason) {
+				const restored = { ...conversation.settings };
+				delete restored[FOLLOW_GLOBAL_KEY];
+				conversation.settings = restored;
+				throw reason;
+			}
+		});
+		this.#saving.set(conversation.id, next.catch((reason: unknown) => this.#saveError(reason)));
+		await next;
+	}
+
+	// Recheck queued approvals after a global settings change, even if another window made it.
+	recheckToolApprovals(): void {
+		for (const kit of this.#activeKits.values()) {
+			for (const entry of kit.entries) if (!this.#toolAllowed(entry)) kit.revoked.add(entry.name);
+		}
+		for (const conversation of this.#cache.values()) {
+			if (!this.isRunning(conversation.id)) continue;
+			for (const message of conversation.messages) if (message.tool?.state === 'approval') this.#wake(message.id);
+		}
+	}
+
+	#activeKits = new Map<string, ToolKit>();
+
+	#toolAllowed(entry: ToolEntry): boolean {
+		const settings = this.tools.settings;
+		if (entry.source === 'mcp') {
+			const server = this.tools.servers.find((item) => item.id === entry.server);
+			return settings.behavior.mcp && (this.tools.live.mcp === null || server?.enabled === true)
+				&& server?.tools?.find((item) => item.name === entry.tool)?.permission !== 'block';
+		}
+		if (entry.source === 'folder') {
+			const folder = settings.folder;
+			const permission = entry.name === 'background_task' || entry.kind === 'act' ? folder.shell : entry.kind === 'files' ? folder.write : folder.read;
+			return folder.enabled && permission;
+		}
+		return allTools(entry.source === 'builtin' ? [entry] : [], settings).some((item) => item.source === entry.source && sourceOf(item) === sourceOf(entry));
+	}
+
 	// What the model may use in this answer. Without tools in its template it gets none.
 	async #kit(conversation: Conversation, model: string, signal: AbortSignal): Promise<ToolKit> {
 		const props = await engine.modelProps(model);
 		const files = filesOf(pathTo(conversation.messages, conversation.current));
-		const kit: ToolKit = { entries: [], definitions: [], files, math: this.tools.settings.builtin.math, vision: this.#vision(model, props), audio: props?.audio ?? false, maxText: longestResult(props?.contextSize ?? 0) };
+		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), files, math: false, vision: this.#vision(model, props), audio: props?.audio ?? false, maxText: longestResult(props?.contextSize ?? 0) };
 		const supported = this.supportsTools(model);
 		if (supported !== true) return kit;
-		try {
-			const managed = await this.tools.ready(signal);
-			kit.entries = toolsFor(managed, this.tools.settings, { supported, off: conversationOff(conversation.settings), files: files.length > 0, vision: kit.vision, audio: kit.audio });
-			// Plain copies, so the engine gets the same text in every round.
-			kit.definitions = kit.entries.map((entry) => $state.snapshot(entry.definition));
-		} catch {
-			// The manager did not answer about tools. The model still answers, without them.
-		}
+		const prefs = await api.getUiPreferences().catch(() => null);
+		if (!prefs || signal.aborted) return kit;
+		if (!this.live.ui || prefs.revision > this.live.ui.revision) this.live.apply('ui', prefs);
+		const settings = this.tools.settings;
+		kit.math = settings.builtin.math;
+		const managed = await this.tools.ready(settings, signal).catch(() => []);
+		kit.entries = toolsFor(managed, settings, { supported, off: conversationOff(conversation.settings), files: files.length > 0, vision: kit.vision, audio: kit.audio });
+		// Plain copies, so the engine gets the same text in every round.
+		kit.definitions = kit.entries.map((entry) => $state.snapshot(entry.definition));
 		return kit;
 	}
 
@@ -730,6 +789,7 @@ export class ChatStore {
 				if (step.kind === 'replay') await this.#replay(conversation, running, step);
 				if (step.kind === 'write') {
 					kit ??= await this.#kit(conversation, model, signal);
+					this.#activeKits.set(conversation.id, kit);
 					await this.#request(conversation, running, step, settings, kit, answerNow);
 				}
 				const message = find(step.message);
@@ -741,6 +801,7 @@ export class ChatStore {
 					break;
 				}
 				kit ??= await this.#kit(conversation, model, signal);
+				this.#activeKits.set(conversation.id, kit);
 				// The first answer loads the model, and only then its size is known.
 				kit.maxText = longestResult((await engine.modelProps(model))?.contextSize ?? 0);
 				this.#plan(conversation, step.message, kit);
@@ -758,6 +819,7 @@ export class ChatStore {
 			}
 			if (settings.preEncode && find(running.message)?.finish === 'stop') void this.#readAhead(conversation, model, kit ?? (await this.#kit(conversation, model, signal)));
 		} finally {
+			this.#activeKits.delete(conversation.id);
 			this.#finish(conversation);
 			release();
 		}
@@ -903,7 +965,14 @@ export class ChatStore {
 		// A tool of this answer, with the permission it has now.
 		const entryOf = (name: string) => {
 			const offered = kit.entries.find((entry) => entry.name === name);
-			return offered && (this.tools.all.find((entry) => entry.name === name) ?? offered);
+			if (!offered || kit.revoked.has(name) || !this.#toolAllowed(offered)) return undefined;
+			const current = this.tools.all.find((entry) => entry.source === offered.source && entry.server === offered.server && entry.tool === offered.tool) ?? offered;
+			if (current.source === 'mcp') {
+				const permission = this.tools.servers.find((server) => server.id === current.server)?.tools?.find((tool) => tool.name === current.tool)?.permission;
+				if (permission === 'always' && !canAlwaysAllow(current.kind, this.tools.settings.behavior.approve_changes)) return { ...current, permission: 'ask' as const };
+				if (permission) return { ...current, permission };
+			}
+			return current;
 		};
 		running.phase = 'tools';
 		this.#atTools(conversation, running);
@@ -924,6 +993,11 @@ export class ChatStore {
 					break;
 				}
 				running.tool = info.name;
+				const entry = entryOf(info.name);
+				if (entry?.permission === 'block' || (!entry && kit.entries.some((offered) => offered.name === info.name))) {
+					this.#settle(message, 'blocked', notRun.blocked);
+					break;
+				}
 				if (info.state === 'approval') {
 					running.phase = 'approval';
 					this.#tellWaiting(conversation);
@@ -931,16 +1005,32 @@ export class ChatStore {
 					continue;
 				}
 				running.phase = 'tools';
-				const entry = entryOf(info.name);
-				if (entry?.permission === 'block') {
-					this.#settle(message, 'blocked', notRun.blocked);
-					break;
+				let math = kit.math;
+				if (entry?.source === 'window') {
+					// The manager owns the switches, including for tools that execute inside this window.
+					const prefs = await api.getUiPreferences().catch(() => null);
+					if (prefs && (!this.live.ui || prefs.revision > this.live.ui.revision)) this.live.apply('ui', prefs);
+					const latest = prefs ? allTools([], readToolSettings(this.live.ui?.values.tools)).find((item) => item.name === entry.name) : undefined;
+					if (!latest || latest.permission === 'block' || kit.revoked.has(info.name)) {
+						this.#settle(message, 'blocked', notRun.blocked);
+						break;
+					}
+					if (latest.permission === 'ask' && !info.approved) {
+						info.state = 'approval';
+						continue;
+					}
+					math = math && this.tools.settings.builtin.math;
 				}
+				if (signal.aborted) continue;
 				info.state = 'running';
 				// A tool that changes something is written down before it starts, so a window that closes never runs it twice.
 				const saved = this.save(conversation);
 				if (entry && entry.kind !== 'read') await saved;
-				const outcome = await runCall(entry, info.name, values, { conversation: conversation.id, approved: info.approved === true, kit, signal });
+				if (entry && (kit.revoked.has(info.name) || !this.#toolAllowed(entry))) {
+					this.#settle(message, 'blocked', notRun.blocked);
+					break;
+				}
+				const outcome = await runCall(entry, info.name, values, { conversation: conversation.id, approved: info.approved === true, kit: { ...kit, math }, signal });
 				// A window that closes writes nothing more: the one that opens next goes on from here.
 				if (!signal.aborted) await this.#stillHere();
 				if (outcome.state === 'approval') {

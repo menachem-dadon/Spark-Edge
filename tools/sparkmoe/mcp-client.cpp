@@ -81,6 +81,15 @@ std::string shortened(const std::string & text, size_t size) {
 
 std::string text_of(const json & value) { return value.dump(-1, ' ', false, json::error_handler_t::replace); }
 
+#if defined(_WIN32)
+bool crack_http_url(const std::wstring & address, URL_COMPONENTS & parts) {
+    parts.dwStructSize = sizeof(parts);
+    parts.dwHostNameLength = parts.dwUrlPathLength = parts.dwExtraInfoLength = parts.dwUserNameLength = parts.dwPasswordLength = DWORD(-1);
+    return WinHttpCrackUrl(address.c_str(), static_cast<DWORD>(address.size()), 0, &parts) && parts.dwHostNameLength
+        && (parts.nScheme == INTERNET_SCHEME_HTTP || parts.nScheme == INTERNET_SCHEME_HTTPS);
+}
+#endif
+
 // "https://host:port" of an address.
 std::string origin_of(const std::string & url) {
     const size_t scheme = url.find("://");
@@ -182,9 +191,7 @@ public:
         for (int hop = 0; hop < 4; ++hop) {
             const std::wstring address = wide(url);
             URL_COMPONENTS parts{};
-            parts.dwStructSize = sizeof(parts);
-            parts.dwHostNameLength = parts.dwUrlPathLength = parts.dwExtraInfoLength = parts.dwUserNameLength = parts.dwPasswordLength = DWORD(-1);
-            if (!WinHttpCrackUrl(address.c_str(), static_cast<DWORD>(address.size()), 0, &parts) || !parts.dwHostNameLength) throw mcp_error("protocol", "The address is not valid. It begins with http:// or https://.");
+            if (!crack_http_url(address, parts)) throw mcp_error("protocol", "The address is not valid. It begins with http:// or https://.");
             if (parts.dwUserNameLength) throw mcp_error("protocol", "Write the credentials in the Authorization field, not in the address.");
             const std::wstring host(parts.lpszHostName, parts.dwHostNameLength);
             std::wstring path = std::wstring(parts.lpszUrlPath, parts.dwUrlPathLength) + std::wstring(parts.lpszExtraInfo, parts.dwExtraInfoLength);
@@ -268,6 +275,22 @@ public:
         throw mcp_error("network", "An MCP server at an address needs the Windows desktop build.");
     }
 };
+#endif
+}
+
+bool valid_mcp_http_url(const std::string & url) {
+    const auto scheme_end = url.find("://");
+    if (scheme_end == std::string::npos) return false;
+    const auto scheme = lower(url.substr(0, scheme_end));
+    if (scheme != "http" && scheme != "https") return false;
+    const size_t start = scheme_end + 3;
+    const auto host = url.substr(start, url.find_first_of("/?#", start) - start);
+    if (host.empty() || host.find('@') != std::string::npos || url.find('\\') != std::string::npos) return false;
+#if defined(_WIN32)
+    URL_COMPONENTS parts{};
+    return crack_http_url(wide(url), parts) && !parts.dwUserNameLength && !parts.dwPasswordLength;
+#else
+    return true;
 #endif
 }
 

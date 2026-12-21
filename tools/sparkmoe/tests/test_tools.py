@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from harness import NO_WINDOW, wait_until
+from harness import Manager, NO_WINDOW, wait_until
 from test_conversations import Events, chat
 
 HERE = Path(__file__).parent
@@ -29,13 +29,22 @@ def quoted(*parts):
 def tools(manager):
     """Sets the choices of the Tools screen, and puts everything back at the end."""
 
-    def choose(**values):
-        manager.api("POST", "/api/ui-preferences", {"values": {"tools": values or None}})
+    initial = manager.api("GET", "/api/ui-preferences")["values"]["tools"]
 
-    yield choose
+    def choose(**values):
+        chosen = {
+            "version": 1,
+            "builtin": {"computer": True, "time": True, "conversations": True, **values.get("builtin", {})},
+            "folder": {"enabled": True, "read": True, **values.get("folder", {})},
+            "behavior": {"mcp": True, **values.get("behavior", {})},
+        }
+        manager.api("POST", "/api/ui-preferences", {"values": {"tools": chosen}})
+
     choose()
+    yield choose
     for server in manager.api("GET", "/api/mcp")["servers"]:
         manager.api("DELETE", f"/api/mcp/servers/{server['id']}")
+    manager.api("POST", "/api/ui-preferences", {"values": {"tools": initial}})
 
 
 def names(manager):
@@ -64,7 +73,6 @@ def connected(manager, server_id):
 
 def test_built_in_tools(manager, tools, models):
     listed = built_in(manager)
-    # Searching earlier conversations is on from the start: it reads only the conversations on this computer.
     assert set(listed) == {"computer_status", "current_time", "search_conversations"}
     for tool in listed.values():
         assert tool["permission"] == "always" and tool["kind"] == "read"
@@ -89,6 +97,49 @@ def test_built_in_tools(manager, tools, models):
     finally:
         manager.api("DELETE", f"/api/conversations/{created['id']}")
         manager.api("DELETE", f"/api/conversations/{created['id']}?permanent=1")
+
+
+def test_new_profile_tools_are_off(manager):
+    assert manager.api("GET", "/api/tools") == {"tools": [], "folder": None}
+    assert manager.api("GET", "/api/workspace/files?q=a")["files"] == []
+    assert call(manager, "current_time", approved=True, status=404)["reason"] == "off"
+    prefs = manager.api("GET", "/api/ui-preferences")["values"]["tools"]
+    assert prefs["builtin"] == {"computer": False, "conversations": False, "time": False, "math": False, "javascript": "block", "attachments": False}
+    assert prefs["behavior"]["mcp"] is False
+    command = quoted(sys.executable, HERE / "fake_mcp_server.py")
+    server = manager.api("POST", "/api/mcp/servers", {"name": "Paused", "kind": "stdio", "command": command})
+    try:
+        current = manager.api("GET", "/api/mcp")["servers"][0]
+        assert current["attempted"] == 0
+        assert manager.api("GET", "/api/tools")["tools"] == []
+    finally:
+        manager.api("DELETE", f"/api/mcp/servers/{server['id']}")
+
+
+def test_old_profile_materializes_partial_tool_settings_once(bin_dir_option, tmp_path):
+    profile = tmp_path / "profile"
+    models = tmp_path / "models"
+    profile.mkdir()
+    models.mkdir()
+    config = profile / "config.json"
+    config.write_text(json.dumps({"version": 2, "defaults_revision": 5, "ui": {"theme": "dark", "tools": {
+        "builtin": {"time": False, "javascript": "ask", "attachments": False},
+        "folder": {"read": False, "write": True},
+        "behavior": {"mcp": False},
+    }}}), encoding="utf-8")
+    for _ in range(2):
+        instance = Manager(bin_dir_option, profile, tmp_path / "manager.log")
+        try:
+            instance.start(models)
+            ui = instance.api("GET", "/api/ui-preferences")["values"]
+            assert ui["theme"] == "dark"
+            assert ui["tools"]["version"] == 1
+            assert ui["tools"]["builtin"] == {"time": False, "javascript": "ask", "computer": True, "conversations": True, "math": True, "attachments": False}
+            assert ui["tools"]["folder"] == {"read": False, "write": True, "enabled": True}
+            assert ui["tools"]["behavior"]["mcp"] is False
+            assert json.loads(config.read_text(encoding="utf-8"))["ui"]["tools"] == ui["tools"]
+        finally:
+            instance.stop()
 
 
 def test_tools_refuse_other_pages(manager):
@@ -218,6 +269,8 @@ def test_mcp_server_on_this_computer(manager, tools):
     assert call(manager, "read_note", {"id": "א"}, status=409)["reason"] == "approval"
     assert json.loads(call(manager, "read_note", {"id": "א"}, approved=True)["text"]) == {"id": "א"}
     manager.api("PATCH", route, {"permissions": {"read_note": "always", "delete_note": "always", "secret": "block"}})
+    stale = manager.call("PATCH", route, {"enabled": False, "revision": server["revision"]})
+    assert stale.status_code == 409 and stale.json()["reason"] == "conflict"
     assert call(manager, "read_note", {"id": "1"})["error"] is False
     assert call(manager, "delete_note", {"id": "1"}, status=409)["reason"] == "approval"
     assert call(manager, "secret", approved=True, status=403)["reason"] == "blocked"
@@ -231,6 +284,7 @@ def test_mcp_server_on_this_computer(manager, tools):
     # Turned off for all conversations, the server stays connected and its tools go.
     tools(behavior={"mcp": False})
     assert "read_note" not in names(manager)
+    assert manager.call("POST", f"{route}/resource", {"uri": "note:///1"}).json()["reason"] == "off"
     tools()
     manager.api("PATCH", route, {"enabled": False})
     assert "read_note" not in names(manager)

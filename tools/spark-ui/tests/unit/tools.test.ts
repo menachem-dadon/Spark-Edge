@@ -40,22 +40,24 @@ describe('the settings of the tools', () => {
 		expect(read.custom).toBe('');
 	});
 
-	it('has the defaults of wave UI-8.1: no round limit, 60 seconds for a tool, the conversation search on', () => {
+	it('keeps the round and timeout defaults while disabling tools in a fresh profile', () => {
 		expect(toolDefaults.behavior.max_rounds).toBe(0);
 		expect(toolDefaults.behavior.timeout).toBe(60);
-		expect(toolDefaults.builtin.conversations).toBe(true);
+		expect(toolDefaults.builtin.conversations).toBe(false);
+		expect(toolDefaults.behavior.mcp).toBe(false);
 		// 0 is a valid choice: no limit
 		expect(toolLimits.max_rounds[0]).toBe(0);
 		expect(toolLimits.timeout[0]).toBe(0);
 		expect(readToolSettings({ behavior: { max_rounds: 0, timeout: 0 } }).behavior).toMatchObject({ max_rounds: 0, timeout: 0 });
 		// a user who chose the old default keeps it
-		expect(patchToolSettings(undefined, { behavior: { max_rounds: 10, timeout: 30 } })).toEqual({ behavior: { max_rounds: 10, timeout: 30 } });
+		expect(patchToolSettings(undefined, { behavior: { max_rounds: 10, timeout: 30 } })).toMatchObject({ behavior: { max_rounds: 10, timeout: 30 } });
 	});
 
-	it('stores only what differs from the defaults', () => {
-		expect(patchToolSettings(undefined, { builtin: { math: false } })).toEqual({ builtin: { math: false } });
-		expect(patchToolSettings({ builtin: { math: false } }, { builtin: { math: true } })).toBeNull();
-		expect(patchToolSettings({ builtin: { math: false } }, { behavior: { max_rounds: 5 } })).toEqual({ builtin: { math: false }, behavior: { max_rounds: 5 } });
+	it('keeps downgradable settings explicit and restores folder permissions when re-enabled', () => {
+		const stored = patchToolSettings({ folder: { enabled: true, read: true } }, { folder: { enabled: false } });
+		expect(stored).toMatchObject({ version: 1, builtin: { computer: false, math: false }, behavior: { mcp: false },
+			folder: { enabled: false, read: false, write: false, shell: false, permissions: { read: true, write: false, shell: false } } });
+		expect(patchToolSettings(stored, { folder: { enabled: true } })).toMatchObject({ folder: { enabled: true, read: true, write: false, shell: false } });
 	});
 
 	it('has the same defaults and limits as the manager', () => {
@@ -84,18 +86,16 @@ describe('the settings of the tools', () => {
 		expect(sourcesOff({})).toEqual([]);
 	});
 
-	it('has no switch for attached files any more, and a stored one is left out (8.3.9)', () => {
-		expect('attachments' in toolDefaults.builtin).toBe(false);
-		expect(readToolSettings({ builtin: { attachments: false, math: false } }).builtin).toEqual({ ...toolDefaults.builtin, math: false });
-		expect(patchToolSettings({ builtin: { attachments: false } }, { behavior: { max_rounds: 5 } })).toEqual({ behavior: { max_rounds: 5 } });
-		const settings = readToolSettings({ builtin: { attachments: false } });
+	it('requires explicit permission to offer the attachment reader', () => {
+		expect(allTools([], toolDefaults)).toEqual([]);
+		const settings = readToolSettings({ builtin: { attachments: true } });
 		expect(allTools([], settings).map((item) => item.name)).toContain('read_attachment');
 	});
 
 	it('keeps the custom tools that are off for every conversation (8.3.8)', () => {
 		expect(readToolSettings({ custom_off: ['a', 'a', 2] }).custom_off).toEqual(['a']);
-		expect(patchToolSettings(undefined, { custom_off: ['get_weather'] })).toEqual({ custom_off: ['get_weather'] });
-		expect(patchToolSettings({ custom_off: ['get_weather'] }, { custom_off: [] })).toBeNull();
+		expect(patchToolSettings(undefined, { custom_off: ['get_weather'] })).toMatchObject({ custom_off: ['get_weather'] });
+		expect(patchToolSettings({ custom_off: ['get_weather'] }, { custom_off: [] })).not.toHaveProperty('custom_off');
 		const settings = { ...toolDefaults, custom: JSON.stringify([define('get_weather'), define('get_news')]), custom_off: ['get_weather'] };
 		expect(allTools([], settings).filter((item) => item.source === 'custom').map((item) => item.name)).toEqual(['get_news']);
 	});
@@ -108,6 +108,7 @@ describe('the settings of the tools', () => {
 		expect(ownTools({ toolsOff: ['folder'] })).toBe(true);
 		expect(ownTools({ toolsOff: [] })).toBe(false);
 		expect(ownTools({ toolsOwn: true })).toBe(true);
+		expect(conversationOff({ toolsOff: ['folder'], toolsFollowGlobal: true })).toEqual([]);
 	});
 
 	it('lists every source the tools button can turn on, also the ones that are off', () => {
@@ -115,17 +116,17 @@ describe('the settings of the tools', () => {
 		const servers = [{ id: 's1', name: 'files', enabled: false }] as unknown as Parameters<typeof globalSources>[1];
 		expect(globalSources(settings, servers).map((item) => [item.source, item.on])).toEqual([
 			['builtin:computer_status', false],
-			['builtin:current_time', true],
-			['builtin:search_conversations', true],
 			['builtin:run_javascript', false],
-			['builtin:symbolic_math', true],
+			['builtin:search_conversations', false],
+			['builtin:current_time', false],
+			['builtin:symbolic_math', false],
+			['builtin:read_attachment', false],
 			['folder', false],
+			['mcp', false],
 			['mcp:s1', false],
 			['builtin:get_weather', false]
 		]);
-		// No folder chosen: no folder switch. MCP off: no servers.
-		expect(globalSources(readToolSettings({ behavior: { mcp: false } }), servers).map((item) => item.source)).not.toContain('mcp:s1');
-		expect(globalSources(toolDefaults, []).map((item) => item.source)).not.toContain('folder');
+		expect(globalSources(toolDefaults, []).map((item) => item.source)).toContain('folder');
 	});
 });
 
@@ -140,9 +141,11 @@ describe('the tools a model gets', () => {
 	});
 
 	it('leaves out blocked tools, sources that are off, and tools with nothing to work on', () => {
-		expect(names(toolsFor(managed, toolDefaults, context))).toEqual(['current_time', 'move', 'run_javascript', 'symbolic_math']);
-		expect(names(toolsFor(managed, toolDefaults, { ...context, files: true, vision: true }))).toEqual(['current_time', 'read_media', 'move', 'run_javascript', 'symbolic_math', 'read_attachment']);
-		expect(names(toolsFor(managed, toolDefaults, { ...context, off: ['mcp:s1', 'builtin:run_javascript'] }))).toEqual(['current_time', 'symbolic_math']);
+		const settings = readToolSettings({ builtin: { time: true, javascript: 'always', math: true, attachments: true },
+			behavior: { mcp: true }, folder: { enabled: true, read: true } });
+		expect(names(toolsFor(managed, settings, context))).toEqual(['current_time', 'move', 'run_javascript', 'symbolic_math']);
+		expect(names(toolsFor(managed, settings, { ...context, files: true, vision: true }))).toEqual(['current_time', 'read_media', 'move', 'run_javascript', 'symbolic_math', 'read_attachment']);
+		expect(names(toolsFor(managed, settings, { ...context, off: ['mcp:s1', 'builtin:run_javascript'] }))).toEqual(['current_time', 'symbolic_math']);
 	});
 
 	it('does not let a custom tool replace a real one', () => {
@@ -173,7 +176,7 @@ describe('the tools a model gets', () => {
 });
 
 describe('one call of a tool', () => {
-	const kit: ToolKit = { entries: [entry('current_time')], definitions: [], files: [], math: true, vision: false, audio: false, maxText: 50 };
+	const kit: ToolKit = { entries: [entry('current_time')], definitions: [], revoked: new Set(), files: [], math: true, vision: false, audio: false, maxText: 50 };
 	const run = (item: ToolEntry | undefined, values: Record<string, unknown> | null = {}, signal = new AbortController().signal) => runCall(item, 'current_time', values, { conversation: 'c', approved: false, kit, signal });
 	const answer = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })));
 
