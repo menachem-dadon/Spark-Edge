@@ -390,6 +390,7 @@ test.describe('The focus of the message box (8.3.7)', () => {
 		await openChat(page);
 		await send(page, 'שאלה');
 		await expect(answers(page)).toContainText('שלום!');
+		await answerEnds(page);
 		await blur(page);
 		await answers(page).locator('p').first().click();
 		await expect(composer(page)).not.toBeFocused();

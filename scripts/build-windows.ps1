@@ -82,7 +82,9 @@ $cmakeArgs = @(
     '-DGGML_NATIVE=OFF',
     '-DLLAMA_BUILD_UI=OFF', '-DLLAMA_USE_PREBUILT_UI=OFF',
     '-DLLAMA_BUILD_SERVER=ON',
-    '-DLLAMA_BUILD_TESTS=ON'
+    '-DLLAMA_BUILD_TESTS=ON',
+    # CMake keeps this folder in its cache, so a build folder once pointed elsewhere would embed an old UI forever.
+    "-DSPARK_UI_DIST_DIR=$(($cmakeRepo -replace '\\', '/') + '/tools/spark-ui/dist')"
 )
 if ($EngineOnly) {
     $cmakeArgs += @('-DLLAMA_BUILD_EXAMPLES=OFF', '-DLLAMA_BUILD_APP=OFF', '-DSPARKMOE_WEBVIEW2=OFF')
@@ -130,7 +132,7 @@ if ($RunTests) {
     & python (Join-Path $PSScriptRoot 'test-sparkmoe-server.py') @smokeArgs
     if ($LASTEXITCODE) { throw "Server regression failed with exit code $LASTEXITCODE" }
     if (-not $EngineOnly) {
-        & python -m pytest (Join-Path $repo 'tools/sparkmoe/tests') -p no:cacheprovider -q --bin-dir $bin --log-dir (Join-Path $BuildRoot 'contract-tests')
+        & python -m pytest (Join-Path $repo 'tools/sparkmoe/tests') -p no:cacheprovider -q --bin-dir $bin --log-dir (Join-Path $BuildRoot 'contract-tests') --ui-dist (Join-Path $repo 'tools/spark-ui/dist')
         if ($LASTEXITCODE) { throw "API contract tests failed with exit code $LASTEXITCODE" }
         # Accessibility, keyboard and design checks of the new UI, in Microsoft Edge.
         Push-Location (Join-Path $repo 'tools/spark-ui')

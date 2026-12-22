@@ -22,6 +22,7 @@ def pytest_addoption(parser):
     parser.addoption("--bin-dir", default=os.environ.get("SPARK_EDGE_BIN_DIR"),
                      help="folder with SparkMoE, llama-server and test-moe-regression (or set SPARK_EDGE_BIN_DIR)")
     parser.addoption("--log-dir", default=None, help="keep the manager log here")
+    parser.addoption("--ui-dist", default=None, help="folder of the UI build that the manager must serve")
 
 
 @pytest.fixture(scope="session")

@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 
 def get(manager, path, headers=None):
     """Sends the path exactly as written. requests would remove "..", and would follow redirects."""
@@ -38,6 +40,17 @@ def test_index(manager):
     assert 'http-equiv="content-security-policy"' in response.text
     assert '"/_app/immutable/' in response.text
     assert "/next/" not in response.text
+
+
+def test_index_is_of_this_build(manager, request):
+    dist = request.config.getoption("--ui-dist")
+    if not dist:
+        pytest.skip("pass --ui-dist right after the UI and the manager were built")
+    built = (Path(dist) / "index.html").read_text("utf-8")
+    scripts = r'/_app/immutable/entry/[A-Za-z0-9._-]+\.js'
+    # The names hold a hash of the content, so an old UI has other names.
+    assert set(re.findall(scripts, get(manager, "/").text)) == set(re.findall(scripts, built)), \
+        "the manager holds another build of the UI"
 
 
 def test_bundle_is_cached_and_revalidates(manager):
