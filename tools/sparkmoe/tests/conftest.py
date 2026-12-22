@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from harness import Manager, generate_fixtures  # noqa: E402
+from harness import Manager, fixture_path, generate_fixtures  # noqa: E402
 
 AGENT_MODEL = "test-sharded"
 LOAD_MODEL = "test-dense-regression"
@@ -78,7 +78,7 @@ def isolated(bin_dir_option):
         for name in ("AppData/Roaming", "AppData/Local", "Programs", "bin", "bin-later"):
             (home / name).mkdir(parents=True)
         # "bin-later" comes after "bin", as a real install later in PATH does
-        path = os.pathsep.join([str(home / "bin"), str(home / "bin-later"), os.environ["PATH"]])
+        path = fixture_path(home / "bin", home / "bin-later")
         env = dict(USERPROFILE=str(home), APPDATA=str(home / "AppData" / "Roaming"), LOCALAPPDATA=str(home / "AppData" / "Local"),
                    ProgramFiles=str(home / "Programs"), SMARTI_DATA_DIR=str(home / "smarti"), OPENCLAW_CONFIG_PATH=str(home / "openclaw.json"),
                    # other computers cannot reach this address, but a second server can listen on it

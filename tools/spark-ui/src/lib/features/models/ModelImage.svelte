@@ -14,7 +14,7 @@
 	import { prepareModelImage } from './artwork';
 	import { makerImage, makerName, userImage, type Vendor } from './vendors';
 
-	let { model, vendor, loaded }: { model: LibraryModel; vendor: Vendor | undefined; loaded: boolean } = $props();
+	let { model, vendor }: { model: LibraryModel; vendor: Vendor | undefined } = $props();
 	const i18n = useI18n();
 	const live = useLive();
 	const toast = useToast();
@@ -77,7 +77,7 @@
 	}
 </script>
 
-<div class={['hex-tile', 'lg', 'artwork', loaded && 'live']} title={makerName(model, vendor)}>
+<div class="hex-tile lg artwork" title={makerName(model, vendor)}>
 	<input type="file" accept="image/png,image/jpeg,image/webp" hidden bind:this={picker} onchange={(event) => void pick(event)} />
 	<VendorMark {vendor} image={makerImage(model)} custom={userImage(model)}>
 		{#snippet fallbackAction()}

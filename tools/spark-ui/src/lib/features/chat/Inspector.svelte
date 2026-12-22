@@ -106,7 +106,6 @@
 	// The experts and the drive show only for a model made of experts (MoE) (8.3.14).
 	const moe = $derived(entry !== undefined && isMoe(entry));
 	const speed = $derived(speedOf(metrics));
-	const running = $derived(chat.current ? chat.running[chat.current.id] : undefined);
 	const last = $derived(chat.path.findLast((message) => message.role === 'assistant' && message.timings !== undefined)?.timings);
 	const used = $derived(last ? (last.prompt_n ?? 0) + (last.cache_n ?? 0) + (last.predicted_n ?? 0) : 0);
 
@@ -209,9 +208,7 @@
 				<summary class="insp-label flat">{i18n.t('chat.inspPerformance')}<Icon name="down" /></summary>
 				<div class="stack detail-body">
 					<div class="stat-grid">
-						{#if running?.phase !== 'writing'}
-							<div class="stat"><div class="k">{i18n.t('chat.statSpeed')}</div><div class="v">{speed ? formatNumber(i18n.locale, speed) : i18n.t('chat.statNone')} <small>{i18n.t('chat.statSpeedUnit')}</small></div></div>
-						{/if}
+						<div class="stat"><div class="k">{i18n.t('chat.statSpeed')}</div><div class="v">{speed ? formatNumber(i18n.locale, speed) : i18n.t('chat.statNone')} <small>{i18n.t('chat.statSpeedUnit')}</small></div></div>
 						{#if moe}
 							<div class="stat"><div class="k">{i18n.t('chat.statExperts')}</div><div class="v">{metrics?.paging ? Math.round(metrics.paging.cache_hit_rate * 100) : i18n.t('chat.statNone')}<small>%</small></div></div>
 							<div class="stat"><div class="k">{i18n.t('chat.statDrive')}</div><div class="v">{metrics?.drive_bytes_per_second !== undefined ? formatNumber(i18n.locale, metrics.drive_bytes_per_second / 1024 / 1024, 0) : i18n.t('chat.statNone')} <small>{'MB/s'}</small></div></div>

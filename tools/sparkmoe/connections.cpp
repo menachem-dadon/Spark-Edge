@@ -2,12 +2,14 @@
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
 #include "connections.h"
+#include "child-process.h"
 #include "model-library.h"
 
 #include <algorithm>
 #include <cwctype>
 #include <chrono>
 #include <cctype>
+#include <condition_variable>
 #include <cstdlib>
 #include <fstream>
 #include <map>
@@ -208,8 +210,54 @@ std::string program_version(const fs::path & executable) {
     return std::to_string(HIWORD(version.dwProductVersionMS)) + "." + std::to_string(LOWORD(version.dwProductVersionMS)) +
         "." + std::to_string(HIWORD(version.dwProductVersionLS)) + "." + std::to_string(LOWORD(version.dwProductVersionLS));
 }
+
+// The version number that a command line program prints for --version, such as 0.160.0 for "codex-cli 0.160.0".
+// The answer is kept until the file changes. Without ask, only a kept answer is given and nothing runs.
+std::string command_version(const fs::path & executable, bool ask) {
+    static std::mutex cache_mutex;
+    static std::map<fs::path, std::pair<fs::file_time_type, std::string>> cache;
+    std::lock_guard<std::mutex> lock(cache_mutex);
+    std::error_code error;
+    const auto modified = fs::last_write_time(executable, error);
+    if (error) { return {}; }
+    const auto cached = cache.find(executable);
+    if (cached != cache.end() && cached->second.first == modified) { return cached->second.second; }
+    if (!ask) { return {}; }
+    std::mutex output_mutex;
+    std::condition_variable ended;
+    std::string output, errors;
+    bool done = false;
+    try {
+        child_process::options options;
+        options.arguments = {path_text(executable), "--version"};
+        options.directory = executable.parent_path();
+        options.on_output = [&](std::string && line) {
+            std::lock_guard<std::mutex> guard(output_mutex);
+            if (output.empty()) { output = std::move(line); }
+        };
+        options.on_error = [&](std::string && line) {
+            std::lock_guard<std::mutex> guard(output_mutex);
+            if (errors.empty()) { errors = std::move(line); }
+        };
+        options.on_end = [&]() {
+            std::lock_guard<std::mutex> guard(output_mutex);
+            done = true;
+            ended.notify_all();
+        };
+        child_process program(std::move(options));
+        std::unique_lock<std::mutex> wait(output_mutex);
+        ended.wait_for(wait, std::chrono::seconds(2), [&]() { return done; });
+    } catch (const std::exception &) {}
+    static const std::regex number(R"(\d+(?:\.\d+)+(?:-[0-9A-Za-z.]+)?)");
+    std::smatch match;
+    std::string version;
+    if (std::regex_search(output, match, number) || std::regex_search(errors, match, number)) { version = match.str(); }
+    cache[executable] = {modified, version};
+    return version;
+}
 #else
 std::string program_version(const fs::path &) { return {}; }
+std::string command_version(const fs::path &, bool) { return {}; }
 #endif
 
 // An installed program, and how Spark Edge starts it.
@@ -265,6 +313,15 @@ program installed_program(const fs::path & path) {
         result.prefix = {path_text(file)};
     }
 #endif
+    return result;
+}
+
+// A program found in PATH. A native one says its own version: its file properties can lack it or add a fourth number.
+program path_program(const std::string & name, bool ask_version) {
+    auto result = installed_program(find_program(name));
+    if (result.path.extension() == ".exe") {
+        if (auto version = command_version(result.path, ask_version); !version.empty()) { result.version = std::move(version); }
+    }
     return result;
 }
 
@@ -479,7 +536,7 @@ const connector connectors[] = {
     {"goose", "Goose", "goose", "manual", "chat", false, "https://goose-docs.ai/docs/getting-started/installation/",
         "Select the custom OpenAI-compatible provider.", "https://goose-docs.ai/docs/getting-started/providers/"},
     {"hermes-agent", "Hermes Agent", "hermes", "manual", "chat", false, "https://hermesagent.com/",
-        "Use custom endpoint settings for the local model.", "https://hermes-agent.nousresearch.com/docs/user-guide/configuration"},
+        "Use custom endpoint settings for the local model.", "https://hermesagent.com/docs/integrations/providers"},
 
 };
 
@@ -499,7 +556,8 @@ struct connector_state {
     json info;
 };
 
-connector_state inspect_connector(const std::string & id) {
+// ask_version: native programs in PATH run --version. Only the list asks; the other steps use a kept answer.
+connector_state inspect_connector(const std::string & id, bool ask_version = false) {
     const auto & entry = find_connector(id);
     connector_state result;
     bool version_two = false;
@@ -532,12 +590,12 @@ connector_state inspect_connector(const std::string & id) {
             result.app.version = extension["version"].get<std::string>();
             host = extension["host"];
         } else {
-            result.app = installed_program(find_program(entry.binary));
+            result.app = path_program(entry.binary, ask_version);
         }
     } else if (*entry.binary) {
-        result.app = installed_program(find_program(entry.binary));
+        result.app = path_program(entry.binary, ask_version);
         if (id == "opencode" && result.app.path.empty()) {
-            result.app = installed_program(find_program("opencode2"));
+            result.app = path_program("opencode2", ask_version);
             version_two = !result.app.path.empty();
         }
         if (id == "opencode" && (result.app.version.rfind("2.", 0) == 0 || result.app.version.find(" 2.") != std::string::npos)) { version_two = true; }
@@ -1112,7 +1170,7 @@ json connections_dispatch(const std::string & action, const json & input, const 
     if (action == "list") {
         json infos = json::array(), saved = json::array(), warnings = json::array();
         for (const auto & entry : connectors) {
-            auto info = inspect_connector(entry.id).info;
+            auto info = inspect_connector(entry.id, true).info;
             const auto file = root / ".detection" / (std::string(entry.id) + ".json");
             std::error_code error;
             if (fs::is_regular_file(file, error)) {

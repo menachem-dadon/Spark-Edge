@@ -215,6 +215,7 @@ export const heTools = {
 
 	// The names of the tools of Spark Edge, before and while they run, and after they ended.
 	'tool.computer_status': 'בדיקה של מצב המחשב',
+	'tool.current_time': 'בדיקה של השעה והתאריך',
 	'tool.search_conversations': 'חיפוש בשיחות הקודמות',
 	'tool.run_javascript': 'הרצת קוד',
 	'tool.symbolic_math': 'חישוב מדויק',
@@ -228,6 +229,7 @@ export const heTools = {
 	'tool.exec_shell_command': 'הרצת פקודה',
 	'tool.background_task': 'בדיקה של פקודה ברקע',
 	'tool.did.computer_status': 'בדק את מצב המחשב',
+	'tool.did.current_time': 'בדק את השעה והתאריך',
 	'tool.did.search_conversations': 'חיפש בשיחות הקודמות',
 	'tool.did.run_javascript': 'הריץ קוד',
 	'tool.did.symbolic_math': 'חישב חישוב מדויק',
@@ -297,6 +299,7 @@ export const heTools = {
 	'chat.toolsUnknown': 'עוד לא ידוע אם המודל הזה יודע להפעיל כלים, ולכן הם כבויים.',
 	'chat.toolsFolder': 'קבצים בתיקיית העבודה',
 	'chat.toolsManage': 'ניהול הכלים',
+	'chat.toolsCost': 'כל כלי מוסיף טקסט שהמודל קורא בתחילת השיחה. פחות כלים = התחלה מהירה יותר.',
 	'chat.statusTools': 'מפעיל את הכלי {name}',
 	'chat.statusApproval': 'מחכה לאישור שלך להפעלת כלי',
 	'chat.statusLimit': 'מחכה להחלטה שלך אם להמשיך עם כלים',

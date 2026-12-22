@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
-// Standalone harness: the target test-sparkmoe-connections, or this file with tools/sparkmoe/model-library.cpp and vendor/ on the include path.
+// Standalone harness: the target test-sparkmoe-connections, or this file with tools/sparkmoe/model-library.cpp, tools/sparkmoe/child-process.cpp and vendor/ on the include path.
 #include "../tools/sparkmoe/connections.cpp"
 
 #include <iostream>
@@ -66,6 +66,10 @@ int main(int argc, char ** argv) {
         set_env("ProgramFiles", root / "home" / "programs");
         set_env("SMARTI_DATA_DIR", root / "home" / "smarti");
         set_env("OPENCLAW_CONFIG_PATH", root / "home" / "openclaw.json");
+        // An empty PATH: the agent list asks the programs it finds for their version, and the real agents of this computer
+        // must never start.
+        fs::create_directories(root / "path");
+        set_env("PATH", root / "path");
         sparkmoe::connection_context context;
         context.data_directory = root;
         const std::string key = "sk-spark-local-testkeyneverwritten";

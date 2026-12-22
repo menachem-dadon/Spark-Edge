@@ -76,7 +76,7 @@
 		<h3>{i18n.t('server.now')}</h3>
 		{#each loaded as model (model.id)}
 			<div class="mini-model">
-				<span class="hex-tile live" aria-hidden="true"><VendorMark vendor={model.vendor} image={model.image} custom={model.custom} /></span>
+				<span class="hex-tile" aria-hidden="true"><VendorMark vendor={model.vendor} image={model.image} custom={model.custom} /></span>
 				<div>
 					<div class="mname small"><bdi>{model.name}</bdi>{#if model.helper}<span class="pill pill-helper">{i18n.t('server.helperPill')}</span>{/if}</div>
 					{#if model.loading}

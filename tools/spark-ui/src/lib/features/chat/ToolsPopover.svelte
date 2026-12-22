@@ -93,6 +93,7 @@
 			</div>
 		{/each}
 	</div>
+	<p class="note cost">{i18n.t('chat.toolsCost')}</p>
 	{#snippet footer()}<LinkButton iconEnd="next" onclick={manage}>{i18n.t('chat.toolsManage')}</LinkButton>{/snippet}
 </Popover>
 
@@ -107,4 +108,5 @@
 	.detail { display: block; font-size: 12px; color: var(--text-2); white-space: normal; }
 	.name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.note { margin: 0; padding: 6px 10px; font-size: 12px; line-height: 1.55; color: var(--text-2); }
+	.cost { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px; }
 </style>

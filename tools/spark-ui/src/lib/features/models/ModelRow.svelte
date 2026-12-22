@@ -79,7 +79,7 @@
 <ContextMenu label={i18n.t('model.moreFor', { model: model.display_name })} focusable={false}>
 {#snippet target({ props })}
 <div {...props} class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id}>
-	<span class={['hex-tile', loaded && 'live']} title={makerName(model, vendor)} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} custom={userImage(model)} /></span>
+	<span class="hex-tile" title={makerName(model, vendor)} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} custom={userImage(model)} /></span>
 	<div class="who">
 		<div class="mname">
 			{#if model.missing}<bdi title={fileTitle}>{name}</bdi>{:else}<a class="row-link" {href} title={fileTitle}><bdi>{name}</bdi></a>{/if}

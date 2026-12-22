@@ -398,7 +398,7 @@
 							<MenuItem icon={choice === chosenReasoning ? 'check' : 'brain'} hint={reasoningHint(choice)} onSelect={() => void chat.setConversationSettings({ reasoning: choice })}>
 								{reasoningLabel(choice)}
 								{#if choice === 'off' && menuReasoning.forcedOff}
-									<span role="img" title={i18n.t('chat.reasonForcedOff')} aria-label={i18n.t('chat.reasonForcedOff')}>ⓘ</span>
+									<span role="img" title={i18n.t('chat.reasonForcedOff')} aria-label={i18n.t('chat.reasonForcedOff')}><Icon name="info" /></span>
 								{/if}
 							</MenuItem>
 						{/each}

@@ -376,6 +376,8 @@ test.describe('global tool settings', () => {
 		await chip.click();
 		const panel = page.getByRole('dialog', { name: 'הכלים שהמודל מקבל' });
 		await expect(panel).toContainText('השינויים כאן חלים על כל השיחות, כמו במסך הכלים.');
+		// What a tool costs, after the switches.
+		await expect(panel.locator('p').last()).toHaveText('כל כלי מוסיף טקסט שהמודל קורא בתחילת השיחה. פחות כלים = התחלה מהירה יותר.');
 		await expect(panel.getByRole('switch', { name: 'רק בשיחה הזו' })).toHaveCount(0);
 		expect(await axe(page)).toEqual([]);
 		// A built-in tool: the choice of every conversation, kept by the manager.

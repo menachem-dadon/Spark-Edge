@@ -294,6 +294,17 @@ describe('Markdown', () => {
 		expect(html).toContain('rel="noopener noreferrer"');
 	});
 
+	it('turns <br> into a new line, also in a table cell, and keeps other tags as text', async () => {
+		const html = await renderMarkdown('| a | b |\n| - | - |\n| one<br>two | x<BR/>y<br />z |\n\nline<br>next <u>u</u>', labels);
+		const content = new DOMParser().parseFromString(html, 'text/html');
+		const cells = [...content.querySelectorAll('td')];
+		expect(cells.map((cell) => cell.querySelectorAll('br').length)).toEqual([1, 2]);
+		expect(cells.map((cell) => cell.textContent)).toEqual(['onetwo', 'xyz']);
+		expect(content.querySelector('p')?.querySelectorAll('br')).toHaveLength(1);
+		expect(html).not.toContain('&lt;br');
+		expect(html).toContain('&lt;u&gt;u&lt;/u&gt;');
+	});
+
 	it('loads math only when the text has math', async () => {
 		expect(hasMath('costs $5 and $6')).toBe(false);
 		expect(hasMath('area $x^2$ here')).toBe(true);

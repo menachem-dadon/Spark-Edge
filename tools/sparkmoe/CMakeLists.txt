@@ -84,7 +84,7 @@ if (LLAMA_BUILD_TESTS)
     endif()
     add_test(NAME test-sparkmoe-access-keys COMMAND test-sparkmoe-access-keys)
     # The harness includes connections.cpp itself, to check its internal functions too.
-    add_executable(test-sparkmoe-connections ${CMAKE_SOURCE_DIR}/scripts/test-sparkmoe-connections.cpp model-library.cpp)
+    add_executable(test-sparkmoe-connections ${CMAKE_SOURCE_DIR}/scripts/test-sparkmoe-connections.cpp model-library.cpp child-process.cpp)
     target_compile_features(test-sparkmoe-connections PRIVATE cxx_std_17)
     target_include_directories(test-sparkmoe-connections PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common ${CMAKE_SOURCE_DIR}/vendor)
     target_link_libraries(test-sparkmoe-connections PRIVATE llama-common)

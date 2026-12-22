@@ -152,7 +152,7 @@
 		{@const fit = fitLabel(model)}
 		{@const tags = nameTags(model, nameOf(model))}
 		<button class="menu-item" aria-pressed={model.id === current} data-model={model.id} onclick={() => void choose(model)}>
-			<span class={['hex-tile', isLoaded(state) && 'live']} aria-hidden="true"><VendorMark vendor={vendorOf(model)} image={makerImage(model)} custom={userImage(model)} /></span>
+			<span class="hex-tile" aria-hidden="true"><VendorMark vendor={vendorOf(model)} image={makerImage(model)} custom={userImage(model)} /></span>
 			<span
 				><span class="nm"><bdi>{nameOf(model)}</bdi></span>{#if names.quant && tags.quant}<span class="tag-in">{tags.quant}</span>{/if}{#if names.org && tags.org}<span class="tag-in">{tags.org}</span>{/if}<br /><span class={['fit-label', fit.css]}>{fit.text}</span></span
 			>

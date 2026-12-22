@@ -216,6 +216,7 @@ export const enTools: { readonly [K in keyof typeof heTools]: Message } = {
 	'behavior.rowParamDesc': 'The closed row of a tool call shows the value of this parameter, for example the path of a file. For one tool you can set another parameter when you edit its server.',
 
 	'tool.computer_status': 'Check the computer state',
+	'tool.current_time': 'Check the time and date',
 	'tool.search_conversations': 'Search earlier chats',
 	'tool.run_javascript': 'Run code',
 	'tool.symbolic_math': 'Exact calculation',
@@ -229,6 +230,7 @@ export const enTools: { readonly [K in keyof typeof heTools]: Message } = {
 	'tool.exec_shell_command': 'Run a command',
 	'tool.background_task': 'Check a background command',
 	'tool.did.computer_status': 'Checked the computer state',
+	'tool.did.current_time': 'Checked the time and date',
 	'tool.did.search_conversations': 'Searched earlier chats',
 	'tool.did.run_javascript': 'Ran code',
 	'tool.did.symbolic_math': 'Made an exact calculation',
@@ -298,6 +300,7 @@ export const enTools: { readonly [K in keyof typeof heTools]: Message } = {
 	'chat.toolsUnknown': 'It is not known yet if this model can use tools, so they are off.',
 	'chat.toolsFolder': 'Files in the working folder',
 	'chat.toolsManage': 'Manage tools',
+	'chat.toolsCost': 'Each tool adds text that the model reads at the start of the chat. Fewer tools = a faster start.',
 	'chat.statusTools': 'Using the tool {name}',
 	'chat.statusApproval': 'Waiting for your approval to use a tool',
 	'chat.statusLimit': 'Waiting for your choice to go on with tools',

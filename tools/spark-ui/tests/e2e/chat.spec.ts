@@ -246,10 +246,27 @@ test.describe('writing and answers', () => {
 
 	test('the writing count includes the reasoning already streamed', async ({ page }) => {
 		await openChat(page);
-		await script(page, { reasoning: 'א'.repeat(40), reply: 'ב'.repeat(20), chunk: 2, delayMs: 150 });
+		// The answer waits after 20 pieces of thinking and 5 of the reply, until the count was read.
+		await script(page, { reasoning: 'א'.repeat(40), reply: 'ב'.repeat(20), chunk: 2, delayMs: 15, holdAt: 25 });
 		await send(page, 'תחשוב ותענה');
 		await expect(page.locator('.gen-status')).toContainText(/כותב.*(?:2[1-9]|30) טוקנים/);
+		await script(page, { holdAt: null });
 		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+	});
+
+	test('a model that cannot turn thinking off marks "Off" with the info icon of the design system', async ({ page }) => {
+		await page.route('**/props?*', async (route) => {
+			const response = await route.fetch();
+			const body = (await response.json()) as Record<string, unknown>;
+			await route.fulfill({ response, json: { ...body, chat_template_caps: { supports_thinking: true, supports_thinking_toggle: false } } });
+		});
+		await openChat(page);
+		await page.getByRole('button', { name: /^חשיבה:/ }).click();
+		const off = page.getByRole('menuitem').filter({ hasText: 'כבוי' });
+		const sign = off.getByRole('img', { name: 'כיבוי בכפייה. המודל לא אומן על מצב זה.' });
+		await expect(sign).toBeVisible();
+		await expect(sign.locator('svg.i')).toHaveCount(1);
+		await expect(off).not.toContainText('\u24d8');
 	});
 
 	test('a time budget waits for the first thinking token and sends one control request', async ({ page }) => {
@@ -299,6 +316,8 @@ test.describe('writing and answers', () => {
 		await openChat(page);
 		await page.locator('.chat-head .model-chip').click();
 		const menu = page.getByRole('dialog', { name: 'בחירת מודל לשיחה' });
+		await expect(menu.locator('.pill-live')).toHaveText(['טעון']);
+		await expect(menu.locator('.hex-tile.live')).toHaveCount(0);
 		await menu.locator('[data-model="gemma-3-12b"]').click();
 		await expect(toast(page)).toContainText('Gemma 3 12B נטען');
 		await expect(page.locator('.chat-head .model-chip')).toContainText('Gemma 3 12B');
@@ -381,9 +400,7 @@ test.describe('files and code', () => {
 		await block.getByRole('button', { name: 'העתקה' }).click();
 		await expect(toast(page)).toContainText('הקוד הועתק.');
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('<b>שלום</b>');
-		// The preview opens inside the message on demand.
-		await expect(block.locator('iframe')).toHaveCount(0);
-		await block.locator('[data-view][value="preview"]').click();
+		// The page shows inside the message in place of its code.
 		await expect(block.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
 		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('b')).toHaveText('שלום');
 		await block.getByRole('button', { name: 'פתיחה בגדול' }).click();
@@ -575,6 +592,20 @@ test.describe('the list of conversations', () => {
 });
 
 test.describe('settings of the conversation and of the chat', () => {
+	test('the speed shows in the performance group also while the answer is written', async ({ page }) => {
+		await openChat(page, { level: 'advanced' });
+		await script(page, { reply: 'ב'.repeat(20), chunk: 2, delayMs: 15, holdAt: 5 });
+		await send(page, 'תענה');
+		await expect(page.locator('.gen-status')).toContainText('כותב');
+		const inspector = page.getByRole('complementary', { name: 'הגדרות השיחה' });
+		await inspector.locator('summary').filter({ hasText: 'ביצועים' }).click();
+		await expect(inspector.getByText('מהירות כתיבה', { exact: true })).toBeVisible();
+		await expect(sendButton(page)).toHaveAccessibleName('עצירה');
+		await script(page, { holdAt: null });
+		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(inspector.getByText('מהירות כתיבה', { exact: true })).toBeVisible();
+	});
+
 	test('the inspector changes this conversation only', async ({ page }) => {
 		await openChat(page, { level: 'advanced' });
 		await send(page, 'שאלה');
@@ -683,6 +714,17 @@ test.describe('settings of the conversation and of the chat', () => {
 		expect(body?.seed).toBe(42);
 		expect(body?.messages[0]).toEqual({ role: 'system', content: expect.stringMatching(/^תמיד בעברית\.\n\nYou are /) });
 	});
+
+	for (const [level, shown] of [['basic', 0], ['advanced', 1]] as const) {
+		test(`Settings > Chat at the ${level} level: the name and the region always, the reasoning budgets from the advanced level`, async ({ page }) => {
+			await openApp(page, 'settings/chat', { level, live: loaded() });
+			const row = (text: string) => page.locator('.srow').filter({ hasText: text });
+			await expect(row('שם שיוצג למודל המקומי')).toBeVisible();
+			await expect(row('הגדרות אזור למודל המקומי')).toBeVisible();
+			await expect(row('יחידת תקציב חשיבה')).toHaveCount(shown);
+			await expect(row('מסמן תקציב ללא הגבלה')).toHaveCount(4 * shown);
+		});
+	}
 
 	test('with formatting while writing, every line but the current one shows as it will look', async ({ page }) => {
 		await openChat(page, { level: 'advanced' });

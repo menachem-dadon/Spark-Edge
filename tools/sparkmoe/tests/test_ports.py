@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from harness import Manager, free_port, generate_fixtures
+from harness import Manager, fixture_path, free_port, generate_fixtures
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="the connectors and the ports are checked on Windows")
 
@@ -38,7 +38,7 @@ def place(bin_dir_option):
             (home / name).mkdir(parents=True)
         env = dict(USERPROFILE=str(home), APPDATA=str(home / "AppData" / "Roaming"), LOCALAPPDATA=str(home / "AppData" / "Local"),
                    ProgramFiles=str(home / "Programs"), SMARTI_DATA_DIR=str(home / "smarti"), OPENCLAW_CONFIG_PATH=str(home / "openclaw.json"),
-                   PATH=str(home / "bin") + os.pathsep + os.environ["PATH"])
+                   PATH=fixture_path(home / "bin"))
         # OpenClaw as an npm program that does nothing
         package = home / "bin" / "node_modules" / "openclaw"
         package.mkdir(parents=True)

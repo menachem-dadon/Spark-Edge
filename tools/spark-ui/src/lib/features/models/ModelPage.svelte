@@ -177,7 +177,7 @@
 			<div class="mhead">
 				<BackLink href="#/models" label={i18n.t('page.back')} />
 				{#if model}
-					{#key model.id}<ModelImage {model} {vendor} {loaded} />{/key}
+					{#key model.id}<ModelImage {model} {vendor} />{/key}
 					<div class="grow">
 						<h1 class="page-title title-row">
 							<bdi>{model.display_name}</bdi>

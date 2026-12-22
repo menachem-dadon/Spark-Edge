@@ -123,6 +123,9 @@ test.describe('library', () => {
 		await expect(page.locator('#models-panel h3.family')).toHaveCount(0);
 		await row(page, 'Qwen3 8B').getByRole('button', { name: 'טעינה', exact: true }).click();
 		await expect(toast(page)).toContainText('Qwen3 8B נטען');
+		// "Loaded" is the label beside the name; the maker tile looks the same in every row.
+		await expect(row(page, 'Qwen3 8B').locator('.pill-live')).toBeVisible();
+		await expect(page.locator('.hex-tile.live')).toHaveCount(0);
 		// Only the loaded model moved; the other Qwen model stays in its place.
 		await expect(page.locator('#models-panel h3.family')).toHaveText([/טעון עכשיו\s*1/, /כל המודלים\s*2/]);
 		await expect.poll(order).toEqual(['qwen3-8b', 'qwen3-4b', 'gemma-3-4b']);
@@ -609,6 +612,7 @@ test.describe('model page', () => {
 		await expect(page.getByRole('button', { name: 'טעינה מחדש' })).toHaveCount(0);
 		await page.locator('.head-actions').getByRole('button', { name: 'טעינה', exact: true }).click();
 		await expect(page.locator('.side .live-dot, .side .pill-live').first()).toBeVisible();
+		await expect(page.locator('.hex-tile.live')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'טעינה מחדש' })).toBeVisible();
 		await page.getByRole('combobox', { name: 'עומק חשיבה כברירת מחדל' }).selectOption('high');
 		await expect(page.locator('.banner')).toContainText('הם ייכנסו לתוקף בטעינה הבאה');

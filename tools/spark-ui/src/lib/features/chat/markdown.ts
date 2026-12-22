@@ -153,6 +153,8 @@ function processor(labels: MarkdownLabels, extra: MathPlugins | null, breaks: bo
 	return unified()
 		.use(breaks ? [remarkBreaks] : [])
 		.use(remarkRehype, { handlers: { html(_state, node, parent) {
+			// Models write <br> for a new line in a table cell. Other HTML stays text.
+			if (/^<br\s*\/?>$/i.test(node.value.trim())) return { type: 'element', tagName: 'br', properties: {}, children: [] };
 			const literal: Text = { type: 'text', value: node.value };
 			if (parent && ['root', 'blockquote', 'listItem'].includes(parent.type)) {
 				return { type: 'element', tagName: 'p', properties: { className: ['literal-html'] }, children: [literal] };

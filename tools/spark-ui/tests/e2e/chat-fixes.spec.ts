@@ -107,15 +107,12 @@ test.describe('Mermaid diagrams (8.3.2)', () => {
 test.describe('HTML preview in the chat (8.3.3)', () => {
 	const PAGE = '```html\n<div id="out">...</div>\n<script>document.getElementById("out").textContent = "הקוד רץ " + (2 + 3);</script>\n```';
 
-	test('a closed HTML block previews on request, with Code / Preview and Open large', async ({ page }) => {
+	test('a closed HTML block shows its page in place of the code, with Code / Preview and Open large', async ({ page }) => {
 		await openChat(page);
 		const id = await seed(page, 'דף', `הנה דף:\n\n${PAGE}\n\nזהו.`);
 		await page.goto(`/#/chat/${id}`);
 		const block = page.locator('.msg-ai .codeblock[data-page]');
 		const frame = block.locator('iframe');
-		await expect(block.locator('pre')).toBeVisible();
-		await expect(frame).toHaveCount(0);
-		await block.getByRole('button', { name: 'תצוגה מקדימה' }).click();
 		await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
 		await expect(frame).toHaveAttribute('csp', /connect-src 'none'/);
 		await expect(frame).toHaveAttribute('src', '/preview.html');
@@ -174,7 +171,7 @@ test.describe('HTML preview in the chat (8.3.3)', () => {
 		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('#parent')).toHaveText('blocked');
 	});
 
-	test('while the answer writes the block, it shows code; closing the block enables preview', async ({ page }) => {
+	test('while the answer writes the block, it shows code; closing the block shows the page', async ({ page }) => {
 		await openChat(page);
 		const body = Array.from({ length: 40 }, (_, index) => `<p>שורה ${index}</p>`).join('\n');
 		const tail = Array.from({ length: 50 }, (_, index) => `המשך ${index}.`).join(' ');
@@ -184,12 +181,9 @@ test.describe('HTML preview in the chat (8.3.3)', () => {
 		await expect(block.locator('pre')).toContainText('שורה 3');
 		await expect(block.locator('iframe')).toHaveCount(0);
 		await expect(block.getByRole('button', { name: 'קוד' })).toBeHidden();
-		const preview = block.getByRole('button', { name: 'תצוגה מקדימה' });
-		await expect(preview).toBeVisible();
-		await expect(block.locator('iframe')).toHaveCount(0);
-		await preview.click();
 		await expect(block.locator('iframe')).toHaveCount(1);
 		await expect(sendButton(page)).toHaveAttribute('aria-label', 'עצירה');
+		await expect(block.getByRole('button', { name: 'תצוגה מקדימה' })).toHaveAttribute('aria-pressed', 'true');
 		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('p').last()).toHaveText('שורה 39');
 		await expect(answers(page)).toContainText('המשך 49.', { timeout: 20_000 });
 		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('p').first()).toHaveText('שורה 0');

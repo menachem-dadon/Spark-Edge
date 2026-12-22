@@ -5,6 +5,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import time
@@ -32,6 +33,16 @@ def free_port(exclude=()):
 def generate_fixtures(bin_dir, folder):
     subprocess.run([str(Path(bin_dir) / ("test-moe-regression" + EXE)), "--fixtures-only"], cwd=folder,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def fixture_path(*folders):
+    """PATH for a manager with a user folder of its own: the given folders, Node.js and Windows. The other programs of this
+    computer, such as the agents of the user, stay out of it, so the manager never finds or runs them."""
+    system = os.environ.get("SystemRoot", r"C:\Windows")
+    node = shutil.which("node")
+    windows = [os.path.join(system, "System32"), system, os.path.join(system, "System32", "Wbem"),
+               os.path.join(system, "System32", "WindowsPowerShell", "v1.0")]
+    return os.pathsep.join([*map(str, folders), *([os.path.dirname(node)] if node else []), *windows])
 
 
 def wait_until(condition, seconds, what):

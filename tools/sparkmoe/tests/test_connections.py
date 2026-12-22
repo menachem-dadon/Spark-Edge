@@ -7,7 +7,9 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import time
+from urllib.parse import urlsplit
 
 import pytest
 import requests
@@ -63,8 +65,24 @@ def test_list(isolated, programs):
     assert by_id["openclaw"]["installed"] and not by_id["openclaw"]["project"]
     assert not by_id["smartiai"]["installed"] and by_id["smartiai"]["support"] == "supported"
     assert by_id["codex-desktop"]["support"] == "manual" and not by_id["codex-desktop"]["launch_supported"]
+    # the official site of Hermes Agent, also for its settings guide
+    assert {urlsplit(by_id["hermes-agent"][key]).hostname for key in ("install_url", "setup_url")} == {"hermesagent.com"}
     assert all(item["install_url"].startswith("https://") for item in by_id.values())
     assert listed["api_base_url"] == isolated.base + "/v1"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_native_program_says_its_version(isolated, programs):
+    """A native program in PATH answers --version, and the list keeps only the number. Node.js plays Codex CLI here: its
+    file properties have a fourth number (22.12.0.0) that the version it prints does not have."""
+    node = shutil.which("node")
+    printed = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=30, check=True).stdout.strip()
+    program = programs / "codex.exe"
+    shutil.copyfile(node, program)
+    try:
+        assert fixture_connector(isolated, programs, "codex")["version"] == printed.removeprefix("v")
+    finally:
+        program.unlink()
 
 
 def test_manual_detection_rechecks_a_missing_path(isolated, tmp_path):

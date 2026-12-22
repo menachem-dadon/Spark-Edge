@@ -148,7 +148,9 @@ const icons: Record<string, IconName> = {
 	write_file: 'edit',
 	edit_file: 'edit',
 	exec_shell_command: 'code',
-	background_task: 'clock'
+	background_task: 'clock',
+	// No longer offered; older chats still show their calls by name.
+	current_time: 'clock'
 };
 
 // The names of the tools of Spark Edge have a text of their own in the interface (tool.* in the messages).

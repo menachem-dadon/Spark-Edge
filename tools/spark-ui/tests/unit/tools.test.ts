@@ -11,11 +11,13 @@ import { argumentsOf, cutResult, filesOf as attachmentsOf, infoOf, longestResult
 import { finishOf, roundsOf, textOf, timingsOf, turnsOf, type Answer } from '$lib/features/chat/turns';
 import type { Attachment, ChatMessage } from '$lib/features/chat/types';
 import { allTools, canAlwaysAllow, globalSources, iconOf, rowValue, sourceOf, toolsFor } from '$lib/features/tools/catalog';
+import { callLabel } from '$lib/features/tools/messages';
 import { expandTemplate, filesOf, nameOfUri, promptContent, variablesOf } from '$lib/features/tools/resources';
 import { joinCommand, readServers } from '$lib/features/tools/servers-file';
 import { conversationOff, ownTools, parseCustomTools, patchToolSettings, readToolSettings, sourcesOff, toolDefaults, toolLimits } from '$lib/features/tools/settings';
 import type { McpServer, ToolDefinition, ToolEntry } from '$lib/features/tools/types';
 import { partsAround, readAttachment } from '$lib/features/tools/window-tools';
+import { translate } from '$lib/i18n';
 
 const define = (name: string): ToolDefinition => ({ type: 'function', function: { name, description: '', parameters: { type: 'object', properties: {} } } });
 
@@ -171,6 +173,15 @@ describe('the tools a model gets', () => {
 	it('keeps its own icons away from a server that uses the same name', () => {
 		expect(iconOf('computer_status', 'builtin')).toBe('gauge');
 		expect(iconOf('computer_status', 'mcp')).toBe('tool');
+	});
+
+	it('still names a call of the time tool in an older chat, without offering the tool', () => {
+		const t = (key: Parameters<typeof translate>[1]) => translate('en', key);
+		expect(callLabel({ name: 'current_time', source: 'builtin' }, true, t)).toBe('Checked the time and date');
+		expect(callLabel({ name: 'current_time', source: 'builtin' }, false, t)).toBe('Check the time and date');
+		expect(iconOf('current_time', 'builtin')).toBe('clock');
+		expect(callLabel({ name: 'current_time', source: 'mcp' }, true, t)).toBe('Use a tool');
+		expect(globalSources(toolDefaults, []).map((item) => item.name)).not.toContain('current_time');
 	});
 });
 

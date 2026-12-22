@@ -121,14 +121,14 @@
 				<Select id={ids.controlId} aria-label={i18n.t('cs.reasoningLabel')} aria-describedby={ids.descId} options={reasoningOptions} value={s.reasoning} onchange={(value) => void save({ reasoning: value })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="brain" title={i18n.t('cs.reasonUnit')}>
+		<SettingRow icon="brain" min="advanced" title={i18n.t('cs.reasonUnit')}>
 			{#snippet control({ titleId })}
 				<Select options={budgetUnits} value={s.reasoningUnit} aria-labelledby={titleId} onchange={(value) => void save({ reasoningUnit: value })} />
 			{/snippet}
 		</SettingRow>
 		{#each budgetLevels as level (level)}
 			{@const key = budgetFields[level]}
-			<SettingRow icon="brain" title={i18n.t(reasoningText[level] ?? 'cs.reasoning')} description={i18n.t('cs.reasonLimitDesc')}>
+			<SettingRow icon="brain" min="advanced" title={i18n.t(reasoningText[level] ?? 'cs.reasoning')} description={i18n.t('cs.reasonLimitDesc')}>
 				{#snippet control()}
 					<OptionalNumber value={s[key]} placeholder={String(chatDefaults[key])} min={-1} max={2147483} label={i18n.t(reasoningText[level] ?? 'cs.reasoning')} onCommit={(value) => void save({ [key]: value ?? chatDefaults[key] })} />
 				{/snippet}

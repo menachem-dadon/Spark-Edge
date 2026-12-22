@@ -1,6 +1,7 @@
 // Test stand-in for the conversation routes of the manager (/api/conversations, /api/attachments) and the chat
 // routes of the engine (/v1/chat/completions with streaming, resume through /v1/stream and /v1/streams/lookup,
-// stop with DELETE /v1/stream, and /props). POST /api/test/chat sets how the next answers behave.
+// stop with DELETE /v1/stream, and /props). POST /api/test/chat sets how the next answers behave. With holdAt, an answer
+// waits before that piece until a test sets holdAt to null, so a test can read the screen at a known point.
 import { randomBytes } from 'node:crypto';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -31,7 +32,7 @@ export function createChat({ publish }) {
 		revision = 1;
 		sessions = new Map();
 		requests = [];
-		script = { reply: 'שלום! זו תשובה לדוגמה.', reasoning: '', delayMs: 15, chunk: 4, error: null, status: 200, firstDelayMs: 0, nCtx: 32768, turns: [], title: '' };
+		script = { reply: 'שלום! זו תשובה לדוגמה.', reasoning: '', delayMs: 15, chunk: 4, error: null, status: 200, firstDelayMs: 0, nCtx: 32768, turns: [], title: '', holdAt: null };
 	}
 
 	function changed() {
@@ -166,6 +167,7 @@ export function createChat({ publish }) {
 				write(`event: error\ndata: ${JSON.stringify({ error: { message: script.error, spark_edge_code: 'SE-ENGINE-ERROR' } })}\n\n`);
 				return finish();
 			}
+			if (index === script.holdAt) return setTimeout(step, 20);
 			if (index < pieces.length) {
 				write(sse({ id: completion, model, object: 'chat.completion.chunk', choices: [{ index: 0, delta: pieces[index] }] }));
 				index += 1;

@@ -207,6 +207,16 @@ def run_manager(binary_dir, root, log_dir):
     env["SPARKMOE_DATA_DIR"] = str(root / "manager-state")
     env["SPARKMOE_MANAGER_PORT"] = str(manager_port)
     env["SPARKMOE_SERVER_PORT"] = str(port)
+    # The agent list asks the programs it finds for their version. Empty user folders and a PATH of Windows only keep the
+    # real agents of this computer out of it, so they are never started.
+    home = root / "home"
+    for name in ("AppData/Roaming", "AppData/Local"):
+        (home / name).mkdir(parents=True, exist_ok=True)
+    env.update(USERPROFILE=str(home), APPDATA=str(home / "AppData" / "Roaming"), LOCALAPPDATA=str(home / "AppData" / "Local"))
+    if os.name == "nt":
+        system = os.environ.get("SystemRoot", r"C:\Windows")
+        system32 = os.path.join(system, "System32")
+        env["PATH"] = os.pathsep.join([system32, system, os.path.join(system32, "Wbem"), os.path.join(system32, "WindowsPowerShell", "v1.0")])
     with (log_dir / "manager.log").open("wb") as log:
         proc = subprocess.Popen([str(binary_dir / ("SparkMoE" + suffix))], cwd=binary_dir, env=env,
                                 stdout=log, stderr=log,

@@ -412,7 +412,8 @@
 
 	function setUpPage(block: HTMLElement) {
 		block.dataset.ready = '';
-		show(block, block.dataset.view === 'page' ? 'page' : 'code');
+		// A closed HTML or SVG block shows its page in place of the code, until the reader chooses the code (8.3.3).
+		show(block, block.dataset.chosen === 'code' ? 'code' : 'page');
 	}
 
 	// Shows the page or its code. The page is a closed frame (preview.ts); the code stays in its <pre> for copy.
@@ -500,6 +501,7 @@
 			}
 			if ('view' in button.dataset) {
 				const view = (button as HTMLButtonElement).value === 'preview' ? 'page' : 'code';
+				block.dataset.chosen = view;
 				show(block, view);
 				if (view === 'code') place(block);
 				return;
