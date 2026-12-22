@@ -634,6 +634,14 @@ def test_background_request_goes_to_background_model(helper_manager, models):
     assert helper_manager.model_status(models.load) == "loaded"
 
 
+def test_background_model_loads_for_a_request_of_the_chat(helper_manager, models):
+    """The chat never loads a model with a request, but the background model is chosen in the settings for exactly this work."""
+    helper_manager.api("POST", "/models/unload", {"model": models.load})
+    assert background_chat(helper_manager, models.agent, headers={"X-Spark-Priority": "background", "X-Spark-Autoload": "never"}) == models.load
+    assert helper_manager.model_status(models.load) == "loaded"
+    assert helper_manager.model_status(models.agent) == "loaded"
+
+
 def test_large_background_request_stays_on_main_model(helper_manager, models):
     # more than 128 bytes, and less than the 256 tokens of the main model
     content = "ABC " * 20

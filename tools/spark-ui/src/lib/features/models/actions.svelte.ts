@@ -7,12 +7,15 @@ import { useToast } from '$lib/design-system/toast.svelte';
 import { useChat } from '$lib/features/chat/chat.svelte';
 import { useLive } from '$lib/state/live.svelte';
 import { useI18n } from '$lib/state/ui-scope';
+import { isLoaded, runtimeStatus } from './model-info';
 import { swapQuestion, useSwapAsk } from './swap.svelte';
 
 export interface ModelActions {
 	error(error: unknown): void;
 	load(model: LibraryModel): Promise<boolean>;
 	unload(model: Pick<LibraryModel, 'id'>): Promise<boolean>;
+	// Ends what this window asked of the model, and unloads it.
+	stopAndUnload(id: string): Promise<boolean>;
 	reload(model: LibraryModel): Promise<boolean>;
 	favorite(model: LibraryModel, value: boolean): Promise<void>;
 	rename(model: LibraryModel, name: string): Promise<boolean>;
@@ -48,36 +51,69 @@ export function useModelActions(): ModelActions {
 	// An explicit choice always swaps: when the other model answers now, the user is asked first. False when the user said no.
 	async function loadChosen(model: LibraryModel): Promise<boolean> {
 		try {
-			await api.loadModel(model.id);
+			await chats.load(model.id);
 			return true;
 		} catch (reason) {
 			const question = swapQuestion(reason, model.id);
 			if (!question || !swap) throw reason;
 			if (!(await swap.ask(question))) return false;
 			// the answers of this window on that model stop first, so they keep the text written so far
-			for (const [id, running] of Object.entries(chats.running)) if (running.model === question.busyModel) chats.stop(id);
-			await api.loadModel(model.id, true);
+			chats.stopModel(question.busyModel);
+			await chats.load(model.id, true);
 			return true;
+		}
+	}
+
+	// The answers of this window end at once. An agent, a program or another window that uses the model too is stopped only
+	// after a question. False when the user said no.
+	async function unloadChosen(id: string): Promise<boolean> {
+		chats.unloading = id;
+		chats.stopModel(id);
+		try {
+			try {
+				await api.unloadModel(id, { wait: true });
+			} catch (reason) {
+				const question = swapQuestion(reason);
+				if (!question || !swap) throw reason;
+				if (!(await swap.ask(question))) return false;
+				await api.unloadModel(id, { stop: true });
+			}
+			live.markModel(id, 'unloaded');
+			return true;
+		} finally {
+			chats.unloading = '';
+		}
+	}
+
+	async function load(model: LibraryModel): Promise<boolean> {
+		try {
+			if (!(await loadChosen(model))) return false;
+			toast.show(i18n.t('model.loadStarted', { model: model.display_name }));
+			return true;
+		} catch (reason) {
+			error(reason);
+			return false;
 		}
 	}
 
 	return {
 		error,
-		load: async (model) => {
+		load,
+		unload: (model) =>
+			attempt(async () => {
+				await api.unloadModel(model.id);
+				toast.show(i18n.t('page.unloaded'));
+			}),
+		stopAndUnload: async (id) => {
 			try {
-				if (!(await loadChosen(model))) return false;
-				toast.show(i18n.t('model.loadStarted', { model: model.display_name }));
+				if (!(await unloadChosen(id))) return false;
+				toast.show(i18n.t('page.unloaded'));
 				return true;
 			} catch (reason) {
 				error(reason);
 				return false;
 			}
 		},
-		unload: (model) =>
-			attempt(async () => {
-				await api.unloadModel(model.id);
-				toast.show(i18n.t('page.unloaded'));
-			}),
 		// Loading again with the saved settings: unload, then load.
 		reload: (model) =>
 			attempt(async () => {
@@ -131,10 +167,13 @@ export function useModelActions(): ModelActions {
 				toast.show(i18n.t('model.located', { model: model.display_name }));
 			});
 		},
-		// A new conversation with this model. Sending the first message loads it when it is off.
+		// A new conversation with this model, which starts to load now when it is off.
 		chat: (model) => {
-			chats.startNew(model.id);
+			chats.startNew();
 			void goto('#/chat');
+			const status = runtimeStatus(live.models, model.id);
+			if (isLoaded(status) || status === 'loading') chats.chosen = model.id;
+			else void load(model);
 		}
 	};
 }

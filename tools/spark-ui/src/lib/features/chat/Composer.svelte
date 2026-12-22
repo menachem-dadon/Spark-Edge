@@ -46,9 +46,8 @@
 	const toast = useToast();
 	const uid = $props.id();
 	const MENU_ITEMS = 5;
-	let text = $state('');
-	let files = $state<Attachment[]>([]);
-	$effect(() => onFilesChanged?.(files));
+	// The text and the files are in the store, so they are still here after a visit to another screen.
+	$effect(() => onFilesChanged?.(chat.draftFiles));
 	let preparing = $state(0);
 	let field = $state<HTMLTextAreaElement | null>(null);
 	let picker = $state<HTMLInputElement | null>(null);
@@ -96,13 +95,18 @@
 		}
 		return null;
 	});
-	const canSend = $derived((text.trim().length > 0 || files.length > 0) && preparing === 0);
+	const canSend = $derived((chat.draftText.trim().length > 0 || chat.draftFiles.length > 0) && preparing === 0);
 
 	function grow() {
 		if (!field) return;
 		field.style.height = 'auto';
 		field.style.height = `${Math.min(200, field.scrollHeight)}px`;
 	}
+
+	// A text that waited here from before gets its full height again.
+	$effect(() => {
+		if (field) untrack(grow);
+	});
 
 	// The box takes the focus back at the end of an answer and after a stop (8.3.7).
 	let wasRunning = false;
@@ -145,7 +149,7 @@
 
 	// Opens the menu while the words after "/" or "@" are typed, and closes it after them.
 	function suggest() {
-		const next = triggerAt(text, field?.selectionStart ?? text.length);
+		const next = triggerAt(chat.draftText, field?.selectionStart ?? chat.draftText.length);
 		if (!next) {
 			closeMenu();
 			return;
@@ -173,8 +177,8 @@
 
 	function put(value: string) {
 		if (!trigger) return;
-		const next = replaceTrigger(text, trigger, value);
-		text = next.text;
+		const next = replaceTrigger(chat.draftText, trigger, value);
+		chat.draftText = next.text;
 		queueMicrotask(() => {
 			grow();
 			field?.focus();
@@ -195,7 +199,7 @@
 		} else if (opened) {
 			const item = prompts[index];
 			if (!item) {
-				text = '';
+				chat.draftText = '';
 				soon('chat.prompts', 'UI-11');
 			} else if (item.prompt.arguments?.length) {
 				filling = item;
@@ -238,10 +242,10 @@
 
 	// "@" from the attach menu, as if it was typed.
 	function mention() {
-		const at = field?.selectionStart ?? text.length;
-		const before = text.slice(0, at);
+		const at = field?.selectionStart ?? chat.draftText.length;
+		const before = chat.draftText.slice(0, at);
 		const sign = !before || /\s$/.test(before) ? '@' : ' @';
-		text = before + sign + text.slice(at);
+		chat.draftText = before + sign + chat.draftText.slice(at);
 		setTimeout(() => {
 			field?.focus();
 			field?.setSelectionRange(at + sign.length, at + sign.length);
@@ -270,7 +274,7 @@
 			preparing += 1;
 			try {
 				const result = await prepareFile(file, settings, can, (blob, name) => api.uploadAttachment(blob, name));
-				if ('attachment' in result) files = [...files, result.attachment];
+				if ('attachment' in result) chat.draftFiles = [...chat.draftFiles, result.attachment];
 				else toast.show(i18n.t(problemText[result.problem], { name: result.name }), { tone: 'error' });
 			} catch (reason) {
 				toast.show(i18n.t('chat.fileFailed', { name: file.name, error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
@@ -293,17 +297,17 @@
 			return;
 		}
 		const wasNew = !chat.current;
-		const message = text;
-		const extra = files;
-		text = '';
-		files = [];
+		const message = chat.draftText;
+		const extra = chat.draftFiles;
+		chat.draftText = '';
+		chat.draftFiles = [];
 		closeMenu();
 		queueMicrotask(grow);
 		const id = await chat.send(message, extra);
 		if (!id) {
-			// Nothing was sent (no model, or the model is missing): the text comes back to the box.
-			text = message;
-			files = extra;
+			// Nothing was sent (no model is loaded, or the model is missing): the text comes back to the box.
+			chat.draftText = message;
+			chat.draftFiles = extra;
 			queueMicrotask(grow);
 			return;
 		}
@@ -353,7 +357,7 @@
 
 	// Ctrl+L and the suggestions of a new chat put text here.
 	export function fill(value: string) {
-		text = value;
+		chat.draftText = value;
 		queueMicrotask(() => {
 			grow();
 			field?.focus();
@@ -369,17 +373,17 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="composer" onmousedown={boxPress}>
 			{#if menu}<SuggestMenu id="{uid}-menu" title={menu.title} items={menu.items} footer={menu.footer} empty={menu.empty} {selected} onChoose={choose} />{/if}
-			{#if files.length || preparing}
+			{#if chat.draftFiles.length || preparing}
 				<div class="files" role="list" aria-label={i18n.t('chat.attachments')}>
-					{#each files as file, index (index)}
-						<span role="listitem"><AttachmentChip {file} onOpen={() => (chat.viewer = { kind: 'file', attachment: file })} onRemove={() => (files = files.filter((_, at) => at !== index))} /></span>
+					{#each chat.draftFiles as file, index (index)}
+						<span role="listitem"><AttachmentChip {file} onOpen={() => (chat.viewer = { kind: 'file', attachment: file })} onRemove={() => (chat.draftFiles = chat.draftFiles.filter((_, at) => at !== index))} /></span>
 					{/each}
 					{#if preparing}<span class="preparing" role="listitem"><span class="gen-dot" aria-hidden="true"></span>{i18n.t('chat.preparing')}</span>{/if}
 				</div>
 			{/if}
 			<div class="box">
-				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={text} rows="1" placeholder={i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
-				{#if settings.liveMarkdown}<LiveMarkdown {field} {text} />{/if}
+				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
+				{#if settings.liveMarkdown}<LiveMarkdown {field} text={chat.draftText} />{/if}
 			</div>
 			<div class="composer-row">
 				<Menu label={i18n.t('chat.attach')} onCloseFocus={menuClosed}>

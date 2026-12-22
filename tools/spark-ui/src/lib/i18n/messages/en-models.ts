@@ -111,6 +111,13 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'swap.api': 'The program {name} is in the middle of a request to {busy}. Switching stops the request, and {model} loads instead.',
 	'swap.apiAny': 'Another program is in the middle of a request to {busy}. Switching stops the request, and {model} loads instead.',
 	'swap.confirm': 'Stop and switch',
+	'unload.title': 'The model is in use now. Stop and unload it?',
+	'unload.chat': '{busy} is writing an answer in another window. Unloading stops it.',
+	'unload.agent': 'The agent {name} is in the middle of a request to {busy}. Unloading stops the request.',
+	'unload.agentAny': 'An agent is in the middle of a request to {busy}. Unloading stops the request.',
+	'unload.api': 'The program {name} is in the middle of a request to {busy}. Unloading stops the request.',
+	'unload.apiAny': 'Another program is in the middle of a request to {busy}. Unloading stops the request.',
+	'unload.confirm': 'Stop and unload',
 
 	'add.title': 'Add a model from this computer',
 	'add.info': 'The file is not copied. Spark Edge reads it where it is, so it takes no more space on the drive.',

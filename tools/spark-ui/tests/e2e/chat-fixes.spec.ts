@@ -1,6 +1,6 @@
 // Wave UI-8.3: fixes in the chat from the second round of checks (docs/UI_WAVE8_FIXES_PLAN_HE.md, section 5).
 import { expect, test, type Page } from '@playwright/test';
-import { axe, openApp, type OpenOptions } from './helpers';
+import { axe, openApp, pushLive, type OpenOptions } from './helpers';
 
 const GB = 1024 ** 3;
 
@@ -931,6 +931,7 @@ test.describe('The experts and the drive only for a model made of experts (8.3.1
 		await expect(page.locator('.inspector').getByText('מומחים בזיכרון', { exact: true })).toBeVisible();
 		await expect(page.locator('.inspector')).toContainText('קריאה מהכונן');
 
+		await pushLive(page, { models: { data: [{ id: 'gemma-3-12b', status: { value: 'loaded' } }], stale: false } });
 		await page.goto(`/#/chat/${dense}`);
 		await expect(page.locator('.chat-head .model-chip')).toContainText('Gemma 3 12B');
 		await expect(card).toContainText('10');
@@ -1036,7 +1037,7 @@ test.describe('the model picker with a long library (8.3.10)', () => {
 		await expect(page.locator('.chat-head .model-chip')).toContainText(name);
 	});
 
-	test('a short library has no search, and the focus starts on the model of the conversation', async ({ page }) => {
+	test('a short library has no search, and the focus starts on the loaded model', async ({ page }) => {
 		await openChat(page);
 		await page.locator('.chat-head .model-chip').click();
 		await expect(picker(page).getByRole('searchbox')).toHaveCount(0);

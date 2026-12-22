@@ -45,7 +45,7 @@ function slug(name) {
 	return name.toLowerCase().replace(/_/g, '-').replace(/[^a-z0-9.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'model';
 }
 
-export function createModels({ live, publish }) {
+export function createModels({ live, publish, chat }) {
 	let profiles = new Map();
 	let downloadSettings;
 	let folders;
@@ -106,8 +106,9 @@ export function createModels({ live, publish }) {
 		publish('models');
 	}
 
-	// Loading walks through the engine stages, as the router reports them.
+	// Loading walks through the engine stages, as the router reports them. The only slot is given up by the model that held it.
 	function load(id) {
+		for (const item of config.models_max === 1 ? live().models.data : []) if (item.id !== id && item.id !== config.background_model && item.status.value !== 'unloaded') setRuntime(item.id, { value: 'unloaded' });
 		const entry = profiles.get(id) ?? profiles.set(id, { profile: defaultProfile(), revision: 1, applied: null, override: false }).get(id);
 		entry.applied = structuredClone(entry.profile);
 		setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0 } });
@@ -251,9 +252,18 @@ export function createModels({ live, publish }) {
 				if (!libraryModel(body?.model)) return [400, { error: { message: 'Unknown model.', type: 'invalid_request_error' } }];
 				load(body.model);
 				return [200, { success: true }];
-			case 'POST /models/unload':
-				setRuntime(body?.model, { value: 'unloaded' });
+			case 'POST /models/unload': {
+				// Requests that end now do not refuse the unload when the UI waits for them, and "stop" ends the others.
+				const id = body?.model;
+				for (let at = 0; at < 20 && body?.wait && chat().busy(id); at += 1) await new Promise((done) => setTimeout(done, 50));
+				if (body?.stop) chat().stop(id);
+				else if (chat().busy(id)) {
+					const params = body?.wait ? { busy_model: id, kind: 'chat', name: '', requests: 1 } : {};
+					return [409, { error: { message: 'The model is in use.', type: 'invalid_request_error', code: 'model_busy', spark_edge_code: body?.wait ? 'SE-BUSY-UNLOAD' : 'SE-BUSY-ACTIVE-REQUESTS', ...params } }];
+				}
+				setRuntime(id, { value: 'unloaded' });
 				return [200, { success: true }];
+			}
 			case 'POST /sparkmoe/v1/paging/cache':
 				return [200, { ok: true, cache_mib: body?.cache_mib }];
 			case 'GET /api/model-template':
@@ -341,5 +351,15 @@ export function createModels({ live, publish }) {
 		return undefined;
 	}
 
-	return { reset, handle, config: () => config };
+	return {
+		reset,
+		handle,
+		config: () => config,
+		status: (id) => live().models.data.find((item) => item.id === id)?.status.value,
+		load: (id) => {
+			if (!libraryModel(id)) return false;
+			load(id);
+			return true;
+		}
+	};
 }

@@ -71,6 +71,23 @@ int main() {
         const auto all = store.list()["conversations"];
         CHECK(all.size() == 2 && all[0]["id"] == id && all[1]["id"] == "old-uuid-1");
 
+        // Showing another version of an answer, or a changed setting, is saved but is not activity: the date and the place in the list stay.
+        auto versions = chat("Python", "Which list is faster?");
+        versions["messages"].push_back({{"id", "m3"}, {"role", "assistant"}, {"content", "Another answer"}, {"parent", "m1"}, {"children", json::array()}});
+        versions["messages"][0]["children"].push_back("m3");
+        const auto old = store.create([&] { auto value = versions; value["id"] = "old-uuid-2"; value["updated_at"] = 2000; return value; }());
+        CHECK(old["updated_at"] == 2000);
+        versions["current"] = "m3";
+        const auto browsed = store.save("old-uuid-2", versions, 1);
+        CHECK(browsed["updated_at"] == 2000 && browsed["revision"] == 2 && store.get("old-uuid-2")["current"] == "m3");
+        versions["settings"] = {{"reasoning", "high"}};
+        CHECK(store.save("old-uuid-2", versions, 2)["updated_at"] == 2000);
+        CHECK(store.list()["conversations"][0]["id"] == id);
+        versions["messages"].push_back({{"id", "m4"}, {"role", "user"}, {"content", "And now?"}, {"parent", "m3"}, {"children", json::array()}});
+        CHECK(store.save("old-uuid-2", versions, 3)["updated_at"] > 2000);
+        CHECK(store.list()["conversations"][0]["id"] == "old-uuid-2");
+        store.remove("old-uuid-2", true);
+
         // Bad input is refused before anything is written.
         CHECK(status_of([&] { store.create({{"messages", json::array({{{"id", "../x"}, {"role", "user"}, {"content", ""}}})}}); }) == 400);
         CHECK(status_of([&] { store.create({{"messages", json::array({{{"id", "a"}, {"role", "robot"}, {"content", ""}}})}}); }) == 400);

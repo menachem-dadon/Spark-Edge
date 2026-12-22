@@ -264,7 +264,15 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .chat-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .model-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding-inline: 10px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--layer); font-size: 13px; transition: background var(--m-fast); }
 .model-chip:hover { background: var(--surface-2); }
-.model-actions { display: flex; align-items: center; min-width: 0; gap: 3px; }
+.model-actions { display: flex; align-items: stretch; min-width: 0; height: 32px; border: 1px solid var(--border); border-radius: 999px; background: var(--layer); }
+.model-actions .model-chip { min-width: 0; height: 100%; border: 0; background: none; }
+.model-actions .model-chip:hover, .eject:hover { background: var(--surface-2); }
+.model-actions:has(.eject:not([hidden])) .model-chip { border-start-end-radius: 0; border-end-end-radius: 0; }
+.model-actions :focus-visible { outline-offset: -2px; }
+.eject { flex: none; width: 34px; display: grid; place-items: center; border-inline-start: 1px solid var(--border); border-start-end-radius: 999px; border-end-end-radius: 999px; color: var(--text-2); transition: background var(--m-fast), color var(--m-fast); }
+.eject[hidden] { display: none; }
+.eject:hover { color: var(--text); }
+.eject svg.i { width: 16px; height: 16px; }
 .model-chip svg.i { width: 14px; height: 14px; color: var(--text-2); }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); flex: none; }
 
@@ -1051,6 +1059,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
   <symbol id="i-hex" viewBox="0 0 24 24"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
   <symbol id="i-battery" viewBox="0 0 24 24"><path d="M6 7h11a2 2 0 0 1 2 2v.5a.5.5 0 0 0 .5.5.5.5 0 0 1 .5.5v3a.5.5 0 0 1-.5.5.5.5 0 0 0-.5.5v.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2"/></symbol>
+  <symbol id="i-eject" viewBox="0 0 24 24"><path d="M12 5l7 8H5z"/><path d="M5 18h14"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M7 6a7.75 7.75 0 1 0 10 0M12 4v8"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4L4 8l8 4 8-4-8-4"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></symbol>
   <symbol id="i-gauge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M13.41 10.59L16 8M7 12a5 5 0 0 1 5-5"/><circle cx="12" cy="12" r="1"/></symbol>
@@ -1157,7 +1166,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           <div class="chat-head">
             <h1 class="chat-title">תכנון זיכרון ל-Qwen4</h1>
             <div class="model-actions"><div class="menu-anchor">
-              <button class="model-chip" id="modelChip" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelMenu" title="המודל של השיחה"><span class="live-dot" id="chipDot"></span><bdi id="chipName">Qwen4-35B-A3B</bdi><svg class="i"><use href="#i-down"/></svg></button>
+              <button class="model-chip" id="modelChip" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelMenu" title="המודל שעונה עכשיו"><span class="live-dot" id="chipDot"></span><bdi id="chipName">Qwen4-35B-A3B</bdi><svg class="i"><use href="#i-down"/></svg></button>
               <div class="menu" id="modelMenu" role="dialog" aria-label="בחירת מודל לשיחה" hidden>
                 <button class="menu-item" aria-pressed="true" data-model="Qwen4-35B-A3B" data-loaded="1"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="nm"><bdi>Qwen4-35B-A3B</bdi></span><br><span class="fit-label fit-ssd">דרך SSD · כ-3 טוקנים/שנ׳</span></span><span class="pill pill-live">טעון</span></button>
                 <button class="menu-item" aria-pressed="false" data-model="Qwen3.6-35B-A3B"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="nm"><bdi>Qwen3.6-35B-A3B</bdi></span><br><span class="fit-label fit-ssd">דרך SSD · כ-2.5 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
@@ -1168,7 +1177,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
                 <div class="menu-foot"><button class="link-btn" data-go="models">ניהול מודלים<svg class="i flip-rtl"><use href="#i-next"/></svg></button><button class="link-btn" data-go="model">הגדרות המודל הזה</button></div>
               </div>
             </div>
-            <button class="icon-btn sm" id="chatUnload" aria-label="פריקה"><svg class="i"><use href="#i-power"/></svg></button></div>
+            <button class="eject" id="chatUnload" aria-label="פריקת Qwen4-35B-A3B" title="פריקת Qwen4-35B-A3B"><svg class="i"><use href="#i-eject"/></svg></button></div>
             <button class="icon-btn" id="cmpBtn" aria-label="השוואת מודלים" title="השוואת מודלים"><svg class="i"><use href="#i-columns"/></svg></button>
             <button class="icon-btn" id="inspToggle" aria-label="הגדרות השיחה" aria-pressed="true"><svg class="i flip-rtl"><use href="#i-sidebar"/></svg></button>
             <button class="icon-btn" id="convMore" aria-label="פעולות על השיחה" aria-haspopup="menu" aria-expanded="false" aria-controls="ctxMenu"><svg class="i"><use href="#i-dots"/></svg></button>
@@ -1677,7 +1686,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="sgroup">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-power"/></svg></span><div><div class="srow-title">להפעיל עם Windows</div><div class="srow-desc">Spark Edge יעלה ברקע כשנכנסים למחשב, כדי שסוכנים יוכלו להתחבר מיד.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="להפעיל עם Windows"><span class="track"><span class="thumb"></span></span></label></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-server"/></svg></span><div><div class="srow-title">להמשיך לפעול כשהחלון נסגר</div><div class="srow-desc">סגירת החלון משאירה את Spark Edge במגש, ליד השעון.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="להמשיך לפעול כשהחלון נסגר"><span class="track"><span class="thumb"></span></span></label></div></div>
-              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-models"/></svg></span><div><div class="srow-title">מודל ברירת מחדל</div><div class="srow-desc">המודל שנבחר לשיחה חדשה.</div></div><div class="srow-ctrl"><select class="field" aria-label="מודל ברירת מחדל"><option>Qwen4-35B-A3B</option><option>Gemma 4 12B</option><option>Phi-5-mini</option></select></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-models"/></svg></span><div><div class="srow-title">מודל ברירת מחדל</div><div class="srow-desc">נטען לבד כששולחים הודעה ואין מודל טעון. בלי ברירת מחדל, שום מודל לא נטען לבד.</div></div><div class="srow-ctrl"><select class="field" aria-label="מודל ברירת מחדל"><option>Qwen4-35B-A3B</option><option>Gemma 4 12B</option><option>Phi-5-mini</option></select></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-battery"/></svg></span><div><div class="srow-title">חיסכון בסוללה</div><div class="srow-desc">כשהמחשב על סוללה, פחות מעבדים ופחות אנימציות.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="חיסכון בסוללה"><span class="track"><span class="thumb"></span></span></label></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-hex"/></svg></span><div><div class="srow-title">אשף ההתחלה</div><div class="srow-desc">סריקת המחשב והמלצה על מודל, כמו בהפעלה הראשונה.</div></div><div class="srow-ctrl"><button class="btn btn-sm" data-onboard>הצגה שוב</button></div></div>
             </div>
@@ -3143,21 +3152,25 @@ api-server/   local API experiments</pre>
   document.addEventListener('click', (e) => { if (!e.target.closest('.menu-anchor')) closeMenus(); });
   $$('.menu-item', menu).forEach((b) => b.addEventListener('click', () => {
     $$('.menu-item', menu).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    const m = b.dataset.model, loaded = b.dataset.loaded === '1';
+    // The picker names only a model that is loaded, so a choice loads the model and the one before it leaves.
+    const m = b.dataset.model;
+    $$('.menu-item', menu).forEach((x) => { x.dataset.loaded = x === b ? '1' : '0'; });
     $('#chipName').textContent = m; $('#ncModel').textContent = m;
-    $('#chipDot').style.background = loaded ? '' : 'var(--control-border)';
-    $('#chipDot').style.boxShadow = loaded ? '' : 'none';
-    $('#chatUnload').hidden = !loaded;
+    $('#chipDot').style.background = ''; $('#chipDot').style.boxShadow = '';
+    $('#chatUnload').hidden = false;
+    $('#chatUnload').title = 'פריקת ' + m; $('#chatUnload').setAttribute('aria-label', 'פריקת ' + m);
     closeMenus(); chip.focus();
-    toast(loaded ? 'השיחה משתמשת עכשיו ב-' + m + '.' : 'השיחה עברה ל-' + m + '. המודל ייטען כשתשלחו הודעה.');
+    toast(m + ' נטען.');
   }));
+  // One press ends the answer that is written and takes the model out of memory.
   $('#chatUnload').addEventListener('click', () => {
-    const selected = $('#modelMenu [aria-pressed="true"]');
-    if (selected) selected.dataset.loaded = '0';
+    if (streaming) finish(document.querySelector('.msg-ai.streaming') || $('#streamMsg'), true);
+    $$('.menu-item', menu).forEach((x) => { x.dataset.loaded = '0'; x.setAttribute('aria-pressed', 'false'); });
+    $('#chipName').textContent = 'אין מודל טעון';
     $('#chipDot').style.background = 'var(--control-border)';
     $('#chipDot').style.boxShadow = 'none';
     $('#chatUnload').hidden = true;
-    chip.focus();
+    $('#composerInput').focus();
   });
 
   /* ---------- new chat ---------- */

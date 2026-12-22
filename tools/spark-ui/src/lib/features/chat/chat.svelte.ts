@@ -2,6 +2,8 @@
 // Conversations live on the manager; this store keeps the open ones, saves every change with its revision,
 // and comes back to an answer that was still being written when the window reloaded. An answer can use tools: the model asks
 // for them, the results go back to it, and it goes on writing (tool-run.ts runs one call).
+import { isLoaded, runtimeStatus } from '$lib/features/models/model-info';
+import { activeModel, type ActiveModel } from './active-model';
 import { StarterDeck } from './starters';
 import { getContext, setContext } from 'svelte';
 import { api, ApiError, attachmentUrl } from '$lib/api/client';
@@ -86,8 +88,13 @@ const BACKUP_PART_BYTES = 48 * 1024 * 1024;
 export type Viewer = { kind: 'html'; code: string; online?: boolean } | { kind: 'diagram'; svg: string } | { kind: 'file'; attachment: Attachment };
 
 export interface Draft {
-	model: string;
 	settings: Record<string, unknown>;
+}
+
+// The model of the next answer. load: it is the default model of the settings, which loads now because nothing else is loaded.
+interface Target {
+	model: string;
+	load: boolean;
 }
 
 // Tools that waited longer than this when the window closed are not started by themselves in the next one.
@@ -113,13 +120,23 @@ export class ChatStore {
 	list = $state<ConversationSummary[]>([]);
 	listLoaded = $state(false);
 	current = $state<Conversation | null>(null);
-	draft = $state<Draft>({ model: '', settings: {} });
+	draft = $state<Draft>({ settings: {} });
+	// The text and the files in the message box. They wait here while another screen is open.
+	draftText = $state('');
+	draftFiles = $state<Attachment[]>([]);
+	// The last model that the user chose, or wrote to, in this window, and one whose load was asked a moment ago.
+	chosen = $state('');
+	asked = $state('');
+	// The model that this window unloads now: nothing new goes to it.
+	unloading = $state('');
 	running = $state<Record<string, Running>>({});
 	error = $state<ChatError | null>(null);
 	importing = $state(false);
 	imported = $state<ImportResult | null>(null);
 	// The model picker at the top of the chat is open (a dialog can open it to choose another model).
 	pickerOpen = $state(false);
+	// A message waits for a model, so the picker says what to do when it opens.
+	needsModel = $state(false);
 	// Conversations open as tabs above the chat (2.5), newest last.
 	tabs = $state<string[]>([]);
 	// Conversations in the recycle bin, for the count at the foot of the list.
@@ -141,6 +158,9 @@ export class ChatStore {
 	readonly #limits = new Map<string, (decision: 'more' | 'answer') => void>();
 	readonly #removed = new Set<string>();
 	#preEncode: AbortController | null = null;
+	#asking: Promise<unknown> | null = null;
+	// The titles and the reading ahead that this window asked for, with the model that does them.
+	readonly #background = new Map<AbortController, string>();
 	#listRevision = -1;
 	#started = false;
 	#leaving = false;
@@ -173,15 +193,73 @@ export class ChatStore {
 		this.live.apply('ui', await api.setUiPreferences({ chat: next }));
 	}
 
-	// The model of the open conversation, or the one a new chat would use.
+	// The model that answers in this window, by what the engine reports.
+	get active(): ActiveModel {
+		return activeModel({
+			known: this.live.modelsKnown,
+			models: this.live.models,
+			asked: this.asked,
+			chosen: this.chosen,
+			conversation: this.current?.model ?? '',
+			helper: this.live.status?.config?.background_model ?? '',
+			reloading: this.live.status?.reloading ?? ''
+		});
+	}
+
+	// Empty when no model is loaded.
 	get model(): string {
-		const chosen = this.current?.model || this.draft.model;
-		if (chosen) return chosen;
-		const fallback = this.live.application?.default_model;
-		if (fallback) return fallback;
-		const loaded = this.live.models.find((model) => model.status?.value === 'loaded');
-		if (loaded) return loaded.id;
-		return this.live.library?.models.find((model) => model.available && !model.draft_only)?.id ?? '';
+		return this.active.id;
+	}
+
+	// The default model of the settings, while nothing is loaded: the only model that a message loads by itself.
+	get standby(): string {
+		const id = this.live.application?.default_model ?? '';
+		return id && this.active.state === 'none' && this.#available(id) ? id : '';
+	}
+
+	// Loads a model that the user chose. The picker shows it from the press on; a load that is refused shows again what is loaded.
+	async load(model: string, replace = false): Promise<void> {
+		const asking = api.loadModel(model, replace);
+		this.#asking = asking;
+		this.asked = model;
+		try {
+			await asking;
+			this.live.markModel(model, 'loading');
+			if (model !== this.live.status?.config?.background_model) this.chosen = model;
+		} finally {
+			if (this.#asking === asking) {
+				this.#asking = null;
+				this.asked = '';
+			}
+		}
+	}
+
+	// Ends everything that this window asks of a model. The answers keep the text written so far.
+	stopModel(model: string): void {
+		for (const [id, running] of Object.entries(this.running)) if (running.model === model && !running.watching) this.stop(id);
+		for (const [controller, used] of this.#background) if (used === model) controller.abort();
+	}
+
+	// Opens the picker for a message that has no model to go to.
+	askForModel(): void {
+		this.needsModel = true;
+		this.pickerOpen = true;
+	}
+
+	// Where the next answer goes. Nothing loads behind the back of the user: without a loaded model, only the default model of
+	// the settings loads, and without one the picker opens. null: nothing is sent.
+	#target(): Target | null {
+		const { id, state } = this.active;
+		if (state === 'unknown' || (id && id === this.unloading)) return null;
+		if (id) return { model: id, load: false };
+		if (this.standby) return { model: this.standby, load: true };
+		this.askForModel();
+		return null;
+	}
+
+	#runs(model: string): boolean {
+		const status = runtimeStatus(this.live.models, model);
+		return isLoaded(status) || status === 'loading' || (model !== '' && model === this.live.status?.reloading);
 	}
 
 	isRunning(id: string | undefined): boolean {
@@ -272,11 +350,11 @@ export class ChatStore {
 		return this.tabs[Math.max(0, index - 1)] ?? null;
 	}
 
-	startNew(model = ''): void {
+	startNew(): void {
 		this.starters.reset();
 		this.starterRevision++;
 		this.current = null;
-		this.draft = { model, settings: {} };
+		this.draft = { settings: {} };
 	}
 
 	// The current conversation stays in memory when the screen shows the new chat, so its answer keeps writing.
@@ -290,11 +368,9 @@ export class ChatStore {
 		if (!content && extra.length === 0) return null;
 		let conversation = this.current;
 		if (conversation && this.#busy(conversation.id)) return null;
-		const model = this.model;
-		if (!model) {
-			this.error = { kind: 'unavailable', message: '' };
-			return null;
-		}
+		const target = this.#target();
+		if (!target) return null;
+		const { model } = target;
 		if (!this.#available(model)) {
 			this.error = { kind: 'unavailable', message: '', model };
 			return null;
@@ -308,7 +384,7 @@ export class ChatStore {
 				this.tabs = [...this.tabs, created.id].slice(-6);
 				this.starters.reset();
 				this.starterRevision++;
-				this.draft = { model: '', settings: {} };
+				this.draft = { settings: {} };
 			} catch (reason) {
 				this.#saveError(reason);
 				return null;
@@ -322,9 +398,8 @@ export class ChatStore {
 		conversation.messages = appendMessage(appendMessage(conversation.messages, user), answer);
 		conversation.current = answer.id;
 		if (!conversation.name) conversation.name = titleFrom(content || extra[0]?.name || '');
-		conversation.model = model;
 		void this.save(conversation);
-		void this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release);
+		void this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release, target);
 		void this.refresh().catch(() => undefined);
 		return conversation.id;
 	}
@@ -334,14 +409,15 @@ export class ChatStore {
 		const conversation = this.current;
 		const old = conversation?.messages.find((item) => item.id === messageId);
 		if (!conversation || !old || old.role !== 'assistant' || this.#busy(conversation.id)) return;
+		const target = this.#target();
+		if (!target) return;
 		const release = await this.#claim(conversation.id);
 		if (!release) return;
-		const model = this.model;
-		const answer: ChatMessage = { id: newId(), parent: old.parent, children: [], role: 'assistant', content: '', model, created_at: Date.now() };
+		const answer: ChatMessage = { id: newId(), parent: old.parent, children: [], role: 'assistant', content: '', model: target.model, created_at: Date.now() };
 		conversation.messages = appendMessage(conversation.messages, answer);
 		conversation.current = answer.id;
 		void this.save(conversation);
-		await this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release);
+		await this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release, target);
 	}
 
 	// Asks again after an error. The part of an answer that came after tools is written again in its place, so the tools do not
@@ -351,8 +427,10 @@ export class ChatStore {
 		const failed = conversation?.messages.find((item) => item.id === messageId);
 		if (!conversation || !failed || this.#busy(conversation.id)) return;
 		if (conversation.messages.find((item) => item.id === failed.parent)?.role !== 'tool') return this.regenerate(messageId);
+		const target = this.#target();
+		if (!target) return;
 		const release = await this.#claim(conversation.id);
-		if (release) await this.#answer(conversation, { kind: 'write', message: messageId, continueLast: false }, release);
+		if (release) await this.#answer(conversation, { kind: 'write', message: messageId, continueLast: false }, release, target);
 	}
 
 	// Edits a message. send: a new version of the message is sent and answered (a branch); otherwise the
@@ -366,16 +444,18 @@ export class ChatStore {
 			void this.save(conversation);
 			return;
 		}
+		const target = this.#target();
+		if (!target) return;
 		const release = await this.#claim(conversation.id);
 		if (!release) return;
-		const model = this.model;
+		const { model } = target;
 		const user: ChatMessage = { id: newId(), parent: old.parent, children: [], role: 'user', content: text.trim(), created_at: Date.now(), spark_meta: messageMeta(new Date(), globalThis.navigator?.onLine) };
 		if (old.extra?.length) user.extra = $state.snapshot(old.extra);
 		const answer: ChatMessage = { id: newId(), parent: user.id, children: [], role: 'assistant', content: '', model, created_at: Date.now() };
 		conversation.messages = appendMessage(appendMessage(conversation.messages, user), answer);
 		conversation.current = answer.id;
 		void this.save(conversation);
-		await this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release);
+		await this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release, target);
 	}
 
 	// Asks the model to go on with an answer that stopped in the middle (3.10): in its text, or at its tools.
@@ -387,17 +467,19 @@ export class ChatStore {
 		if (!conversation || !message || message.role === 'user' || this.#busy(conversation.id)) return;
 		const asked = path.slice(0, at + 1).findLast((item) => item.role === 'assistant');
 		if (!asked) return;
+		const target = this.#target();
+		if (!target) return;
 		const release = await this.#claim(conversation.id);
 		if (!release) return;
 		const atTools = message.role === 'tool' || (message.finish === 'tool_calls' && Boolean(message.tool_calls?.length));
 		if (atTools) {
 			this.#afterClosing(conversation, asked.id);
-			await this.#answer(conversation, { kind: 'tools', message: asked.id }, release);
+			await this.#answer(conversation, { kind: 'tools', message: asked.id }, release, target);
 			return;
 		}
 		// Nothing was written yet, so there is nothing to go on from.
 		const empty = !asked.content && !asked.reasoning;
-		await this.#answer(conversation, { kind: 'write', message: asked.id, continueLast: !empty }, release);
+		await this.#answer(conversation, { kind: 'write', message: asked.id, continueLast: !empty }, release, target);
 	}
 
 	// The answer of the user about one tool that waits for an approval.
@@ -464,15 +546,6 @@ export class ChatStore {
 		const message = conversation?.messages.find((item) => item.id === running?.message);
 		if (running?.phase !== 'thinking' || !message?.completion_id) return false;
 		return this.#reasoningTimers.get(conversation!.id)?.stop() ?? engine.endThinking(message.completion_id, running.model);
-	}
-
-	async setModel(model: string): Promise<void> {
-		if (!this.current) {
-			this.draft.model = model;
-			return;
-		}
-		this.current.model = model;
-		await this.save(this.current);
 	}
 
 	async setConversationSettings(patch: Record<string, unknown>): Promise<void> {
@@ -769,7 +842,7 @@ export class ChatStore {
 	}
 
 	// One answer from its first request to its end: while the model asks for tools, they run and it goes on.
-	async #answer(conversation: Conversation, first: Step, release: () => void): Promise<void> {
+	async #answer(conversation: Conversation, first: Step, release: () => void, target: Target): Promise<void> {
 		const find = (id: string) => conversation.messages.find((item) => item.id === id);
 		const start = find(first.message);
 		if (!start) {
@@ -777,7 +850,10 @@ export class ChatStore {
 			return;
 		}
 		this.#preEncode?.abort();
-		const model = start.model || this.model;
+		const { model } = target;
+		let { load } = target;
+		conversation.model = model;
+		this.chosen = model;
 		const running = this.#begin(conversation.id, { message: first.message, model, ...(first.kind === 'replay' ? { resumed: true, started: first.started } : {}) });
 		const { signal } = running.controller;
 		const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
@@ -793,7 +869,8 @@ export class ChatStore {
 				if (step.kind === 'write') {
 					kit ??= await this.#kit(conversation, model, signal);
 					this.#activeKits.set(conversation.id, kit);
-					await this.#request(conversation, running, step, settings, kit, answerNow);
+					await this.#request(conversation, running, step, settings, kit, answerNow, load);
+					load = false;
 				}
 				const message = find(step.message);
 				if (!message || (step.kind !== 'tools' && (message.finish !== 'tool_calls' || !message.tool_calls?.length))) break;
@@ -838,28 +915,34 @@ export class ChatStore {
 		const first = asked[0];
 		const answer = path.findLast((message) => message.role === 'assistant');
 		const before = conversation.name;
+		const helper = this.live.status?.config?.background_model;
+		if (this.unloading === model) return;
 		if (titleMode !== 'helper' || asked.length !== 1 || !first || !answer?.content || answer.finish === 'error') return;
 		// A name that the user wrote stays.
 		if (before !== titleFrom(first.content || first.extra?.[0]?.name || '')) return;
+		const controller = new AbortController();
+		this.#background.set(controller, helper || model);
 		try {
 			let body = helperTitleBody(titlePrompt(titleTemplate, first.content, answer.content));
-			if (!this.live.status?.config?.background_model) {
-				const tools = kit ?? (await this.#kit(conversation, model, new AbortController().signal));
+			if (!helper) {
+				const tools = kit ?? (await this.#kit(conversation, model, controller.signal));
 				const settings = effectiveSettings(this.defaults, conversation.settings);
 				const sparkContext = this.#sparkContext(conversation, path, model, tools, settings);
 				const reasoning = { template: this.#lastTemplateReasoning(conversation, model) ?? {}, budget: 0, seconds: undefined, message: undefined };
 				const next = await buildRequest(path, settings, { model, vision: tools.vision, tools: tools.definitions, sparkContext, reasoning }, this.readFile);
 				body = ownTitleBody(next, titleTemplate, first.content, answer.content);
 			}
-			const title = await writeTitle(body, conversation.id);
+			const title = await writeTitle(body, conversation.id, controller.signal);
 			if (title && conversation.name === before && !this.#removed.has(conversation.id)) await this.rename(conversation.id, title);
 		} catch {
 			// The first line stays.
+		} finally {
+			this.#background.delete(controller);
 		}
 	}
 
-	// One question to the model: sends the request and applies the stream to the message as it arrives.
-	async #request(conversation: Conversation, running: Running, step: Extract<Step, { kind: 'write' }>, settings: ChatSettings, kit: ToolKit, answerNow: boolean): Promise<void> {
+	// One question to the model: sends the request and applies the stream to the message as it arrives. load: the model loads first.
+	async #request(conversation: Conversation, running: Running, step: Extract<Step, { kind: 'write' }>, settings: ChatSettings, kit: ToolKit, answerNow: boolean, load: boolean): Promise<void> {
 		const message = conversation.messages.find((item) => item.id === step.message);
 		if (!message) return;
 		const { model } = running;
@@ -877,6 +960,10 @@ export class ChatStore {
 		const base = message.content;
 		engine.rememberAnswer({ conversation: conversation.id, message: message.id, model, started: running.started, kept: base.length }, this.storage);
 		try {
+			signal.throwIfAborted();
+			// A load that was asked a moment ago reaches the manager before the message, which is refused when the model does not run.
+			if (load) await this.load(model);
+			else await this.#asking?.catch(() => undefined);
 			signal.throwIfAborted();
 			const path = pathTo(conversation.messages, step.continueLast ? message.id : message.parent);
 			const props = await engine.modelProps(model);
@@ -1151,7 +1238,7 @@ export class ChatStore {
 			case 'error':
 				message.finish = 'error';
 				message.error = event.message;
-				this.error = { kind: 'engine', message: event.message, code: event.code, model: running?.model };
+				this.error = this.#problem(event.message, event.code, running?.model);
 				break;
 		}
 	}
@@ -1165,7 +1252,12 @@ export class ChatStore {
 		message.error = reason instanceof Error ? reason.message : String(reason);
 		const code = reason instanceof ApiError ? reason.code : undefined;
 		const unavailable = reason instanceof ApiError && (reason.status === 404 || code === 'SE-MODEL-UNAVAILABLE' || code === 'SE-MODEL-NOT-FOUND');
-		this.error = { kind: unavailable ? 'unavailable' : 'engine', message: message.error, code, model: message.model };
+		this.error = unavailable ? { kind: 'unavailable', message: message.error, code, model: message.model } : this.#problem(message.error, code, message.model);
+	}
+
+	// The model left memory while the message was on its way: the dialog offers to choose one, as when none is loaded.
+	#problem(message: string, code: string | undefined, model: string | undefined): ChatError {
+		return code === 'SE-REQ-MODEL-NOT-LOADED' ? { kind: 'unavailable', message: '', code } : { kind: 'engine', message, code, model };
 	}
 
 	// How much of the model the answer read from the drive, in the numbers of the message.
@@ -1208,16 +1300,22 @@ export class ChatStore {
 	}
 
 	async #readAhead(conversation: Conversation, model: string, kit: ToolKit): Promise<void> {
+		if (this.unloading === model) return;
 		const controller = new AbortController();
 		this.#preEncode = controller;
-		const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
-		const path = pathTo(conversation.messages, conversation.current);
-		const props = await engine.modelProps(model);
-		const previous = this.#lastTemplateReasoning(conversation, model);
-		const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous);
-		const sparkContext = this.#sparkContext(conversation, path, model, kit, settings);
-		const body = await buildPreEncode(path, settings, { model, vision: kit.vision, tools: kit.definitions, sparkContext, reasoning }, this.readFile);
-		await engine.preEncode(body, controller.signal);
+		this.#background.set(controller, model);
+		try {
+			const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
+			const path = pathTo(conversation.messages, conversation.current);
+			const props = await engine.modelProps(model);
+			const previous = this.#lastTemplateReasoning(conversation, model);
+			const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous);
+			const sparkContext = this.#sparkContext(conversation, path, model, kit, settings);
+			const body = await buildPreEncode(path, settings, { model, vision: kit.vision, tools: kit.definitions, sparkContext, reasoning }, this.readFile);
+			await engine.preEncode(body, controller.signal);
+		} finally {
+			this.#background.delete(controller);
+		}
 	}
 
 	// After a reload: answers that were not finished are read again from the engine, or go on with their tools (3.4).
@@ -1250,9 +1348,11 @@ export class ChatStore {
 			return;
 		}
 		const message = conversation.messages.find((item) => item.id === answer.message);
-		if (message && stream) return this.#answer(conversation, { kind: 'replay', message: message.id, stream, kept: answer.kept ?? 0, started: answer.started }, release);
+		if (message && stream) return this.#answer(conversation, { kind: 'replay', message: message.id, stream, kept: answer.kept ?? 0, started: answer.started }, release, { model: message.model || answer.model, load: false });
 		const fresh = Date.now() - answer.started < RESUME_TOOLS_MS;
-		if (message && answer.tools && this.#afterClosing(conversation, message.id) && fresh) return this.#answer(conversation, { kind: 'tools', message: message.id }, release);
+		const model = message?.model || answer.model;
+		// Without its model the answer waits for the "continue" button.
+		if (message && answer.tools && this.#afterClosing(conversation, message.id) && fresh && this.#runs(model)) return this.#answer(conversation, { kind: 'tools', message: message.id }, release, { model, load: false });
 		// The engine no longer has the answer (it restarted, or too much time passed). What was saved stays, marked as stopped.
 		engine.forgetAnswer(answer.conversation, this.storage);
 		if (message) {

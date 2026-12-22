@@ -44,7 +44,7 @@
 	async function choose() {
 		close();
 		await tick();
-		chat.pickerOpen = true;
+		chat.askForModel();
 	}
 
 	function toModels() {

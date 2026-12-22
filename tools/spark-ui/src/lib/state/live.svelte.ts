@@ -39,6 +39,8 @@ export class LiveState {
 	connection = $state<Connection>('connecting');
 	status = $state<ManagerStatus | null>(null);
 	models = $state<RuntimeModel[]>([]);
+	// False until the engine told once which models run, so "no model is loaded" is never a guess.
+	modelsKnown = $state(false);
 	library = $state<LibraryState | null>(null);
 	downloads = $state<DownloadsState | null>(null);
 	metrics = $state<LiveMetrics | null>(null);
@@ -111,6 +113,7 @@ export class LiveState {
 				break;
 			case 'models':
 				this.models = ((value as { data?: RuntimeModel[] }).data ?? []).filter((model) => typeof model?.id === 'string');
+				this.modelsKnown = true;
 				break;
 			case 'library':
 				this.library = value as LibraryState;
@@ -156,6 +159,11 @@ export class LiveState {
 				this.access = value as AccessState;
 				break;
 		}
+	}
+
+	// What the manager just answered about a model, a moment before the event that says the same.
+	markModel(id: string, value: 'loading' | 'unloaded'): void {
+		this.models = this.models.map((model) => (model.id !== id || (value === 'loading' && ['loaded', 'sleeping'].includes(model.status.value)) ? model : { ...model, status: { value } }));
 	}
 
 	#open(): void {

@@ -43,6 +43,14 @@
     "en": "Automatic model loading is disabled. Load the model in Spark Edge first.",
     "he": "טעינה אוטומטית של מודלים כבויה. יש לטעון את המודל ב-Spark Edge קודם."
   },
+  "SE-REQ-MODEL-NOT-LOADED": {
+    "http": 409,
+    "openai_type": "invalid_request_error",
+    "openai_code": "model_not_loaded",
+    "anthropic_type": "invalid_request_error",
+    "en": "The model '{model}' is not loaded. Load a model and send again.",
+    "he": "המודל '{model}' לא טעון. טענו מודל ושלחו שוב."
+  },
   "SE-CTX-EXCEEDED": {
     "http": 400,
     "openai_type": "invalid_request_error",
@@ -108,6 +116,14 @@
     "anthropic_type": "invalid_request_error",
     "en": "The model '{busy_model}' is answering now. Stop it to load '{model}' instead.",
     "he": "המודל '{busy_model}' עונה עכשיו. צריך לעצור אותו כדי לטעון את '{model}' במקומו."
+  },
+  "SE-BUSY-UNLOAD": {
+    "http": 409,
+    "openai_type": "invalid_request_error",
+    "openai_code": "model_busy",
+    "anthropic_type": "invalid_request_error",
+    "en": "The model '{busy_model}' is answering now. Stop it to unload it.",
+    "he": "המודל '{busy_model}' עונה עכשיו. צריך לעצור אותו כדי לפרוק אותו."
   },
   "SE-BUSY-UNLOADING": {
     "http": 503,

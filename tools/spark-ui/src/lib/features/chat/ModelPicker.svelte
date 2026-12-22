@@ -17,9 +17,10 @@
 	import { useChat } from './chat.svelte';
 	import { menuClosed } from './focus';
 
-	// The model of the conversation (3.34, 15.1): loaded models first, then favorites, then the rest of the library.
-	// Choosing a model that is off starts loading it; a missing model says so (3.35). A long list scrolls, the arrows
-	// move between the models, and more than SEARCH_FROM models get a search field (8.3.10).
+	// The model that answers now (3.34, 15.1): the button shows only a model that is loaded or loads, never a plan. In the
+	// list the loaded models come first, then favorites, then the rest of the library. Choosing a model that is off starts
+	// loading it; a missing model says so (3.35). A long list scrolls, the arrows move between the models, and more than
+	// SEARCH_FROM models get a search field (8.3.10).
 	const SEARCH_FROM = 10;
 
 	interface Props {
@@ -34,9 +35,9 @@
 	const actions = useModelActions();
 
 	const memory = $derived(live.metrics?.memory?.total_bytes ?? 0);
-	const current = $derived(chat.model);
+	const active = $derived(chat.active);
+	const current = $derived(active.id);
 	const entry = $derived(live.library?.models.find((model) => model.id === current));
-	const status = $derived(current ? runtimeStatus(live.models, current) : 'unloaded');
 	const choices = $derived.by(() => {
 		const models = (live.library?.models ?? []).filter((model) => !model.draft_only && (model.available || model.id === current));
 		const rank = (model: LibraryModel) => (isLoaded(runtimeStatus(live.models, model.id)) ? 0 : runtimeStatus(live.models, model.id) === 'loading' ? 1 : model.favorite ? 2 : 3);
@@ -79,9 +80,12 @@
 			chat.error = { kind: 'unavailable', message: model.error ?? '', model: model.id };
 			return;
 		}
-		await chat.setModel(model.id);
 		const state = runtimeStatus(live.models, model.id);
-		if (!isLoaded(state) && state !== 'loading' && (await actions.load(model))) toast.show(i18n.t('chat.modelLoadingFor', { model: model.display_name }));
+		if (!isLoaded(state) && state !== 'loading') {
+			if (!(await actions.load(model))) return;
+			toast.show(i18n.t('chat.modelLoadingFor', { model: model.display_name }));
+		}
+		chat.chosen = model.id;
 	}
 
 	function go(href: string) {
@@ -89,9 +93,11 @@
 		void goto(href);
 	}
 
-	// A new opening starts with an empty search.
+	// A new opening starts with an empty search, and without the line about a message that waits.
 	$effect(() => {
-		if (!chat.pickerOpen) query = '';
+		if (chat.pickerOpen) return;
+		query = '';
+		chat.needsModel = false;
 	});
 
 	const items = () => [...(list?.querySelectorAll<HTMLElement>('[data-model]') ?? [])];
@@ -128,10 +134,14 @@
 <Popover label={i18n.t('chat.modelMenu')} bind:open={chat.pickerOpen} onCloseFocus={menuClosed} onOpenFocus={openFocus}>
 	{#snippet trigger({ props })}
 		<button {...props} class={['model-chip', large && 'lg']} title={i18n.t('chat.modelChip')}>
-			{#if current}<span class={['live-dot', isLoaded(status) ? '' : status === 'loading' ? 'busy' : 'off']}></span>{/if}
-			<bdi>{entry ? nameOf(entry) : current || i18n.t('chat.noModel')}</bdi>{#each chipTags as tag (tag)}<span class="chip-tag">{tag}</span>{/each}<Icon name="down" />
+			<span class={['live-dot', active.state === 'loaded' ? '' : active.state === 'loading' ? 'busy' : 'off']}></span>
+			{#if active.state === 'loading'}<span class="chip-word">{i18n.t('chat.chipLoading')}</span>{/if}
+			<bdi>{current ? (entry ? nameOf(entry) : current) : i18n.t(active.state === 'none' ? 'chat.noModel' : 'chat.modelChecking')}</bdi>{#each chipTags as tag (tag)}<span class="chip-tag">{tag}</span>{/each}<Icon name="down" />
 		</button>
 	{/snippet}
+	{#if chat.needsModel && choices.length > 0}
+		<p class="ask" role="status"><Icon name="info" />{i18n.t('chat.needsModel')}</p>
+	{/if}
 	{#if choices.length === 0}
 		<p class="none">{i18n.t('chat.noModels')}</p>
 	{/if}
@@ -195,6 +205,9 @@
 	.menu-act:hover, .menu-act:focus-visible { background: var(--fill-hover); }
 	.menu-act :global(svg.i) { width: 16px; height: 16px; color: var(--accent); }
 	.soon { margin-inline-start: auto; font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border-radius: 999px; padding: 1px 8px; }
+	.chip-word { flex: none; color: var(--text-2); }
+	.ask { display: flex; align-items: flex-start; gap: 8px; margin: 2px 2px 6px; padding: 8px 10px; border-radius: 9px; background: var(--accent-soft); font-size: 13px; line-height: 1.55; max-width: 340px; }
+	.ask :global(svg.i) { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--accent); }
 	.none { margin: 8px 10px; font-size: 13px; color: var(--text-2); line-height: 1.6; }
 	/* A long library scrolls inside the panel; the search, the compare row and the links stay in place. */
 	.list { max-height: min(420px, max(120px, calc(var(--bits-floating-available-height, 100dvh) - 180px))); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 4px; }

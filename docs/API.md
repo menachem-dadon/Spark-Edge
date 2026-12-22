@@ -75,6 +75,7 @@ The answer also has `memory_reserve_auto_mib` (the automatic value for this comp
 - `POST /api/hardware/measure` reads the drive of the models folder for two seconds, past the file cache of Windows, and returns the same object as `GET /api/hardware`. It reads a model file of that drive, or writes a test file of 256 MiB and deletes it after (`source` is `model` or `test-file`). A second request while one runs gets 409. A drive with less than 4 GiB free after the test file gets 400.
 - `POST /api/updates/check` asks GitHub for the releases of Spark Edge and returns `update_status`. It sends nothing about the computer or the user. When GitHub does not answer, the answer is 502 with `error`.
 - `GET /api/about`: `version`, `engine_commit` (the llama.cpp commit of the built-in engine), `variant` and the folder of the licenses.
+- `PUT /api/conversations/<id>` moves `updated_at` only when `messages` changed. Another shown version (`current`), or the settings of the conversation, are saved without moving it up the list.
 - `POST /api/conversations/delete-all` with `{"confirm":"delete-all"}` deletes all conversations, the bin and their files.
 - `POST /api/settings/export` with `{include_secrets}` writes `spark-edge-settings-<date>.json` to the Downloads folder and returns `{path, name, folder}`. The file has the settings that move to another computer: application, model server, the default and per-model profiles, UI preferences, downloads and MCP servers. Folders, ports, engines and other facts of this computer are not in it. Keys and passwords (the Hugging Face token, access keys, MCP secrets) are in it only with `include_secrets`; the manager writes the file itself, so they never pass through the window.
 - `POST /api/settings/import` with `{path}`, or `{}` to open the Windows file picker, reads a settings file and changes nothing. It returns `changes` (`group`, `key`, `from`, `to`; values of keys and passwords are never returned), `skipped` (with the reason), `secrets`, `restart`, the file `name`, `created` and a `token`. A cancelled picker returns `{"cancelled":true}`.
@@ -115,6 +116,16 @@ A generation request (`/v1/chat/completions`, `/v1/completions`, `/v1/responses`
 - With `spark-edge-background` and no background model, or a request too large for it, the request goes to the model that answered last and is still loaded, then to the default model.
 - The background model does not count in `models-max`. Before another model loads, the manager unloads the idle model used least recently. A model with an active request is never unloaded; while all of them are busy a generation request waits, and a manual load or an agent launch returns `SE-BUSY-LIMIT`.
 - `spark-edge-background` is not listed in `/v1/models`, and only generation requests are routed by it.
+
+## Loading and unloading models
+
+A generation request loads the model that it names when the model does not run, unless `models_autoload` is off.
+
+- With the header `X-Spark-Autoload: never`, a request goes only to a model that runs or loads now. Otherwise the answer is 409 `SE-REQ-MODEL-NOT-LOADED` (`model`), and nothing loads. The built-in chat sends it with every answer, title and reading ahead, so a model loads there only when the user chose it, or as the default model of the settings. A background request that goes to the background model still loads it.
+- `POST /models/load` with `{"model"}` loads a model. When the only slot belongs to a model that answers, the error is `SE-BUSY-SWAP` (`busy_model`, `kind`, `name`, `requests`), and `"replace": true` stops those answers and loads.
+- `POST /models/unload` with `{"model"}` answers when the model is out of memory. While a request uses the model the error is `SE-BUSY-ACTIVE-REQUESTS`.
+  - `"wait": true` gives requests that end now, such as an answer that its window just stopped, up to 5 seconds. When something else still uses the model the error is `SE-BUSY-UNLOAD` with `busy_model`, `kind` (`chat`, `agent` or `api`), `name` and `requests`: at once for an agent or a program, after the 5 seconds for another window. Background work does not hold the unload longer than that.
+  - `"stop": true` ends every request of the model and unloads it.
 
 ## Prompt disk cache
 

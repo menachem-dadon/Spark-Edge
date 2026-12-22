@@ -48,7 +48,7 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'chat.notFound': 'This conversation was not found. It may have been deleted in another window.',
 	'chat.actionFailed': 'The action did not work: {error}',
 
-	'chat.modelChip': 'Model of this conversation',
+	'chat.modelChip': 'The model that answers now',
 	'chat.modelMenu': 'Choose a model for the conversation',
 	'chat.modelSearch': 'Find a model',
 	'chat.modelsFound': { one: 'One model found', other: '{count} models found' },
@@ -59,7 +59,14 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'chat.modelSettings': 'Settings of this model',
 	'chat.inspector': 'Conversation settings',
 	'chat.inspectorClose': 'Close the panel',
-	'chat.noModel': 'Choose a model',
+	'chat.noModel': 'No model loaded',
+	'chat.modelChecking': 'Checking what is loaded...',
+	'chat.chipLoading': 'Loading:',
+	'chat.needsModel': 'A message needs a loaded model. Choose one from the list and it loads. Your message waits in the box.',
+	'chat.unload': 'Unload {model}',
+	'chat.stopUnload': 'Stop and unload {model}',
+	'chat.unloading': 'Unloading {model}',
+	'chat.standby': 'Sending loads the default model: {model}',
 	'chat.noModels': 'No models in the library yet. Add or download a model on the Models screen.',
 	'chat.modelLoadingFor': '{model} is loading. You can already write; the answer starts when it is ready.',
 
@@ -256,6 +263,8 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 
 	'chat.ncTitle': 'What shall we work on today?',
 	'chat.ncText': 'The conversation runs on your computer, with {model}. You can change the model above.',
+	'chat.ncStandby': 'No model is loaded. Sending loads the default model, {model}.',
+	'chat.ncChoose': 'No model is loaded. Choose one and it loads.',
 	'chat.ncNoModel': 'A model is needed to start. Add or download one on the Models screen.',
 	'chat.ncToModels': 'To the Models screen',
 	'chat.suggestions': 'Suggestions to start with',
@@ -279,7 +288,7 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'chat.unavailableTitle': 'The model is not available',
 	'chat.unavailableText': 'Cannot send to {model}: its file is missing or damaged. Choose another model for the conversation, or fix the model on the Models screen.',
 	'chat.noModelTitle': 'Choose a model',
-	'chat.noModelText': 'The conversation has no model yet. Choose one in the picker at the top of the conversation, or add a model on the Models screen.',
+	'chat.noModelText': 'No model is loaded, so nothing can answer. Choose a model in the picker at the top of the conversation and it loads.',
 	'chat.chooseModel': 'Choose a model',
 	'chat.saveFailed': 'The conversation was not saved: {error}. The changes stay in this window and are saved the next time something changes.',
 

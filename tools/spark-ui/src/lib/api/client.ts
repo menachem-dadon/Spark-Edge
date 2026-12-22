@@ -167,7 +167,8 @@ export const api = {
 	applyModel: (model: string) => post<ModelProfileState>('/api/model-apply', { model }),
 	// replace: the user agreed to stop the answers of the model that holds the slot.
 	loadModel: (model: string, replace = false) => post<{ success: boolean }>('/models/load', replace ? { model, replace } : { model }),
-	unloadModel: (model: string) => post<{ success: boolean }>('/models/unload', { model }),
+	// wait: requests that end now do not refuse the unload, and the error names who still uses the model. stop: the user agreed to end them.
+	unloadModel: (model: string, how: { wait?: true; stop?: true } = {}) => post<{ success: boolean }>('/models/unload', { model, ...how }),
 	// Changes the expert cache of a loaded model before its next token, without loading it again.
 	resizeExpertCache: (model: string, cacheMib: number) => post<{ ok?: boolean }>('/sparkmoe/v1/paging/cache', { model, cache_mib: cacheMib }),
 	getModelTemplate: (model: string) => request<ModelTemplate>('/api/model-template?' + query({ model })),

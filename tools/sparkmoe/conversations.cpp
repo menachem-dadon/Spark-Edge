@@ -325,7 +325,9 @@ json conversation_store::save(const std::string & id, const json & input, int64_
     json stored = {{"id", id}};
     stored.update(conversation);
     stored["created_at"] = current.value("created_at", now_ms());
-    stored["updated_at"] = now_ms();
+    // The date of the last activity, which orders the list. Showing another version of an answer or changing a setting keeps it.
+    const bool same = stored.value("messages", json::array()) == current.value("messages", json::array());
+    stored["updated_at"] = same ? current.value("updated_at", now_ms()) : now_ms();
     stored["revision"] = revision + 1;
     state->write(id, stored, false);
     return stored;

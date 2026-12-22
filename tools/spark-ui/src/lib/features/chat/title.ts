@@ -1,6 +1,8 @@
 // A short title for a new conversation, written by the helper model (4.14), or without one by the model of the conversation
 // (8.3.12). It runs as a background request, so it waits for the answers the user is waiting for.
 
+import { runningOnly } from './engine';
+
 export const TITLE_TEMPLATE =
 	'Write a short title, at most 6 words, for the conversation below, in the language of the user. Answer with the title only, without quotes.\n\nUser: {{USER}}\n\nAssistant: {{ASSISTANT}}\n\nTitle:';
 
@@ -52,7 +54,7 @@ export function ownTitleBody(conversation: Record<string, unknown>, template: st
 export async function writeTitle(body: Record<string, unknown>, conversation: string, signal?: AbortSignal): Promise<string> {
 	const response = await fetch('/v1/chat/completions', {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/json', 'X-Spark-Priority': 'background', 'X-Spark-Conversation': conversation },
+		headers: { 'Content-Type': 'application/json', 'X-Spark-Priority': 'background', 'X-Spark-Conversation': conversation, ...runningOnly },
 		body: JSON.stringify(body),
 		signal
 	});

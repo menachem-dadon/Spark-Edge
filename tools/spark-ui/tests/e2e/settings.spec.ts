@@ -24,7 +24,7 @@ test.describe('general', () => {
 		await page.getByRole('combobox', { name: 'מודל ברירת מחדל' }).selectOption('gemma-3-12b');
 		await expect.poll(async () => (await application(page)).default_model).toBe('gemma-3-12b');
 		// The draft model of the library is not offered.
-		await expect(page.getByRole('combobox', { name: 'מודל ברירת מחדל' }).locator('option')).toHaveText(['המודל שטעון עכשיו', 'Qwen3 30B A3B', 'Gemma 3 12B']);
+		await expect(page.getByRole('combobox', { name: 'מודל ברירת מחדל' }).locator('option')).toHaveText(['בלי ברירת מחדל', 'Qwen3 30B A3B', 'Gemma 3 12B']);
 		await page.getByRole('button', { name: 'מתקדם' }).click();
 		await expect(page.getByRole('button', { name: 'מתקדם' })).toHaveAttribute('aria-pressed', 'true');
 		await expect.poll(async () => (await uiValues(page)).level).toBe('advanced');

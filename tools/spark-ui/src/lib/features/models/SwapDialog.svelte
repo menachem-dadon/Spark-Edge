@@ -4,7 +4,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { SwapAsk } from './swap.svelte';
 
-	// Asks before a chosen model stops the answers of the model that holds the slot. Esc and "cancel" answer no.
+	// Asks before a chosen model, or unloading, stops the answers of a model that others use. Esc and "cancel" answer no.
 	let { ask }: { ask: SwapAsk } = $props();
 	const i18n = useI18n();
 	const live = useLive();
@@ -24,7 +24,12 @@
 	const nameOf = (id: string) => live.library?.models.find((model) => model.id === id)?.display_name ?? id;
 	const body = $derived.by(() => {
 		if (!question) return '';
-		const params = { busy: nameOf(question.busyModel), model: nameOf(question.model), name: question.name };
+		const params = { busy: nameOf(question.busyModel), model: nameOf(question.model ?? ''), name: question.name };
+		if (!question.model) {
+			if (question.kind === 'agent') return i18n.t(question.name ? 'unload.agent' : 'unload.agentAny', params);
+			if (question.kind === 'api') return i18n.t(question.name ? 'unload.api' : 'unload.apiAny', params);
+			return i18n.t('unload.chat', params);
+		}
 		if (question.kind === 'agent') return i18n.t(question.name ? 'swap.agent' : 'swap.agentAny', params);
 		if (question.kind === 'api') return i18n.t(question.name ? 'swap.api' : 'swap.apiAny', params);
 		if (question.kind === 'helper') return i18n.t('swap.helper', params);
@@ -35,8 +40,8 @@
 {#if question}
 	<ConfirmDialog
 		bind:open
-		title={i18n.t('swap.title')}
-		confirm={i18n.t('swap.confirm')}
+		title={i18n.t(question.model ? 'swap.title' : 'unload.title')}
+		confirm={i18n.t(question.model ? 'swap.confirm' : 'unload.confirm')}
 		onConfirm={() => {
 			confirmed = true;
 			ask.answer(true);

@@ -49,7 +49,8 @@
 	const model = $derived(chat.model);
 	const status = $derived(model ? runtimeStatus(live.models, model) : 'unloaded');
 	const entry = $derived(live.library?.models.find((item) => item.id === model));
-	const can = $derived({ vision: info?.vision ?? Boolean(entry?.mmproj), audio: info?.audio ?? false, video: info?.vision ?? false });
+	// Without a model the picture waits in the message box, and the model that is chosen next says what it can take.
+	const can = $derived({ vision: info?.vision ?? (!model || Boolean(entry?.mmproj)), audio: info?.audio ?? false, video: info?.vision ?? false });
 
 	// "Always open" opens the list again each time the chat screen opens. Otherwise it waits for its button.
 	// In a narrow window (200% zoom) the list and the settings cover the conversation, so they start closed.

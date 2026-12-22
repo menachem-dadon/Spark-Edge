@@ -135,23 +135,6 @@ test.describe('writing and answers', () => {
 		expect(requests.at(-1)?.body.continue_final_message).toBe(true);
 	});
 
-	test('the header unloads the selected model after generation ends', async ({ page }) => {
-		await openChat(page);
-		const head = page.locator('.chat-head');
-		const unload = head.getByRole('button', { name: 'פריקה', exact: true });
-		await expect(unload).toBeEnabled();
-		await script(page, { delayMs: 120, reply: 'תשובה שנכתבת לאט '.repeat(12) });
-		await send(page, 'כתוב לאט');
-		await expect(unload).toBeDisabled();
-		await sendButton(page).click();
-		await expect(unload).toBeEnabled();
-		const unloaded = page.waitForRequest('**/models/unload');
-		await unload.click();
-		expect((await unloaded).postDataJSON()).toEqual({ model: 'qwen3-30b-a3b' });
-		await expect(unload).toHaveCount(0);
-		await expect(head.locator('.model-chip')).toContainText('Qwen3 30B A3B');
-	});
-
 	test('Esc in the message box stops the answer', async ({ page }) => {
 		await openChat(page);
 		await script(page, { delayMs: 150 });

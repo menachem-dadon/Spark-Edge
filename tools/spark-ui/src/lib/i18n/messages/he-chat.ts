@@ -45,7 +45,7 @@ export const heChat = {
 	'chat.openFailed': 'לא הצלחנו לפתוח את השיחה: {error}',
 	'chat.actionFailed': 'הפעולה לא הצליחה: {error}',
 
-	'chat.modelChip': 'המודל של השיחה',
+	'chat.modelChip': 'המודל שעונה עכשיו',
 	'chat.modelMenu': 'בחירת מודל לשיחה',
 	'chat.modelSearch': 'חיפוש מודל',
 	'chat.modelsFound': { one: 'נמצא מודל אחד', two: 'נמצאו שני מודלים', other: 'נמצאו {count} מודלים' },
@@ -56,7 +56,14 @@ export const heChat = {
 	'chat.modelSettings': 'הגדרות המודל הזה',
 	'chat.inspector': 'הגדרות השיחה',
 	'chat.inspectorClose': 'סגירת הלוח',
-	'chat.noModel': 'בחירת מודל',
+	'chat.noModel': 'אין מודל טעון',
+	'chat.modelChecking': 'בודק מה טעון...',
+	'chat.chipLoading': 'טוען:',
+	'chat.needsModel': 'כדי לשלוח צריך מודל טעון. בוחרים מודל מהרשימה, והוא נטען. ההודעה מחכה בתיבה.',
+	'chat.unload': 'פריקת {model}',
+	'chat.stopUnload': 'עצירה ופריקה של {model}',
+	'chat.unloading': 'פורק את {model}',
+	'chat.standby': 'בשליחה ייטען מודל ברירת המחדל: {model}',
 	'chat.noModels': 'עוד אין מודלים בספרייה. אפשר להוסיף או להוריד מודל במסך המודלים.',
 	'chat.modelLoadingFor': '{model} נטען. אפשר כבר לכתוב, והתשובה תתחיל כשהוא מוכן.',
 
@@ -253,6 +260,8 @@ export const heChat = {
 
 	'chat.ncTitle': 'במה נעבוד היום?',
 	'chat.ncText': 'השיחה רצה במחשב שלך, עם {model}. אפשר להחליף מודל למעלה.',
+	'chat.ncStandby': 'אין מודל טעון. בשליחה ייטען מודל ברירת המחדל, {model}.',
+	'chat.ncChoose': 'אין מודל טעון. בוחרים מודל, והוא נטען.',
 	'chat.ncNoModel': 'כדי להתחיל צריך מודל. אפשר להוסיף או להוריד אחד במסך המודלים.',
 	'chat.ncToModels': 'למסך המודלים',
 	'chat.suggestions': 'הצעות לפתיחה',
@@ -276,7 +285,7 @@ export const heChat = {
 	'chat.unavailableTitle': 'המודל לא זמין',
 	'chat.unavailableText': 'אי אפשר לשלוח ל-{model}: הקובץ שלו חסר או פגום. אפשר לבחור מודל אחר לשיחה, או לתקן את המודל במסך המודלים.',
 	'chat.noModelTitle': 'צריך לבחור מודל',
-	'chat.noModelText': 'עוד אין מודל לשיחה. בוחרים מודל בבורר שבראש השיחה, או מוסיפים מודל במסך המודלים.',
+	'chat.noModelText': 'אין מודל טעון, ולכן אין מי שיענה. בוחרים מודל בבורר שבראש השיחה, והוא נטען.',
 	'chat.chooseModel': 'בחירת מודל',
 	'chat.saveFailed': 'השיחה לא נשמרה: {error}. השינויים נשארים בחלון הזה, ונשמרים בפעם הבאה שמשהו משתנה.',
 

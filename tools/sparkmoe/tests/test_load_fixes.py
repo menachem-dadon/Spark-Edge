@@ -237,3 +237,82 @@ def test_a_closed_answer_leaves_no_registered_request(own):
     wait_until(lambda: active_requests(own) == 0, 20, "the closed answer ends")
     own.load(SHARDED)
     assert own.model_status(DENSE) != "loaded"
+
+
+def test_a_chat_request_never_loads_a_model(own):
+    """The chat of the app marks its requests, so an answer, a title or reading ahead goes only to a model that already runs."""
+    unload_all(own)
+    body = {"model": DENSE, "messages": [{"role": "user", "content": "ABC"}], "max_tokens": 2}
+    chat = {"User-Agent": BROWSER, "X-Spark-Autoload": "never"}
+    for headers in (chat, {**chat, "X-Spark-Priority": "background"}):
+        refused = own.call("POST", "/v1/chat/completions", body, headers=headers, timeout=60)
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["error"]["spark_edge_code"] == "SE-REQ-MODEL-NOT-LOADED", refused.text
+    # a request with no model at all does not fall back to the default model or to the first one
+    assert own.call("POST", "/v1/chat/completions", {**body, "model": "spark-edge-background"}, headers=chat, timeout=60).status_code >= 400
+    time.sleep(1)
+    assert [row["id"] for row in runtime_rows(own) if row["status"]["value"] != "unloaded"] == []
+
+    # a load that the user started counts: the request waits for it
+    assert own.call("POST", "/models/load", {"model": DENSE}, timeout=60).status_code == 200
+    answered = own.call("POST", "/v1/chat/completions", body, headers=chat, timeout=120)
+    assert answered.status_code == 200, answered.text
+    # and another model does not take its place because an old conversation names it
+    refused = own.call("POST", "/v1/chat/completions", {**body, "model": SHARDED}, headers=chat, timeout=60)
+    assert refused.status_code == 409, refused.text
+    assert own.model_status(DENSE) == "loaded"
+
+    # programs that use the API still load a model with their request
+    unload_all(own)
+    assert own.call("POST", "/v1/chat/completions", body, timeout=120).status_code == 200
+
+
+def test_unload_waits_for_an_answer_that_its_window_stopped(own):
+    """Stop and unload in one press: the answer that just stopped does not refuse the unload."""
+    unload_all(own)
+    own.load(DENSE)
+    answer, _ = endless_answer(own, DENSE, {"User-Agent": BROWSER})
+    answer.close()
+    unloaded = own.call("POST", "/models/unload", {"model": DENSE, "wait": True}, timeout=60)
+    assert unloaded.status_code == 200, unloaded.text
+    assert own.model_status(DENSE) == "unloaded"
+
+
+@pytest.mark.parametrize("headers, kind, quick", [({"User-Agent": "claude-cli/2.0"}, "agent", True), ({"User-Agent": BROWSER}, "chat", False)])
+def test_unload_asks_before_it_stops_the_answer_of_another(own, headers, kind, quick):
+    """An agent, a program or another window keeps its answer until the user agrees to stop it."""
+    unload_all(own)
+    own.load(DENSE)
+    answer, chunks = endless_answer(own, DENSE, headers)
+    try:
+        started = time.monotonic()
+        refused = own.call("POST", "/models/unload", {"model": DENSE, "wait": True}, timeout=60)
+        assert refused.status_code == 409, refused.text
+        error = refused.json()["error"]
+        assert error["spark_edge_code"] == "SE-BUSY-UNLOAD" and error["busy_model"] == DENSE and error["kind"] == kind, error
+        assert not quick or time.monotonic() - started < 3
+        next(chunks)
+        assert own.model_status(DENSE) == "loaded"
+        # without the new fields the refusal stays as it was
+        assert own.call("POST", "/models/unload", {"model": DENSE}, timeout=60).json()["error"]["spark_edge_code"] == "SE-BUSY-ACTIVE-REQUESTS"
+
+        stopped = own.call("POST", "/models/unload", {"model": DENSE, "stop": True}, timeout=120)
+        assert stopped.status_code == 200, stopped.text
+        assert own.model_status(DENSE) == "unloaded"
+    finally:
+        answer.close()
+    wait_until(lambda: active_requests(own) == 0, 20, "no request stays registered after the unload")
+
+
+def test_background_work_does_not_hold_an_unload(own):
+    """A title or reading ahead gets a few seconds and then ends, without a question."""
+    unload_all(own)
+    own.load(DENSE)
+    answer, _ = endless_answer(own, DENSE, {"User-Agent": BROWSER, "X-Spark-Priority": "background"})
+    try:
+        unloaded = own.call("POST", "/models/unload", {"model": DENSE, "wait": True}, timeout=60)
+        assert unloaded.status_code == 200, unloaded.text
+        assert own.model_status(DENSE) == "unloaded"
+    finally:
+        answer.close()
+    wait_until(lambda: active_requests(own) == 0, 20, "no request stays registered")

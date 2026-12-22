@@ -40,7 +40,8 @@
 	});
 
 	const runtime = $derived(live.models.find((entry) => entry.id === (running?.model ?? model)));
-	const loading = $derived(runtimeStatus(live.models, running?.model ?? model) === 'loading');
+	const loading = $derived(runtimeStatus(live.models, running?.model ?? model) === 'loading' || (running !== undefined && chat.asked === running.model));
+	const standby = $derived(live.library?.models.find((entry) => entry.id === chat.standby)?.display_name ?? chat.standby);
 	const name = $derived(live.library?.models.find((entry) => entry.id === (running?.model ?? model))?.display_name ?? model);
 	const speed = $derived(speedOf(live.metrics?.models[running?.model ?? model]));
 	const used = $derived.by(() => {
@@ -76,6 +77,8 @@
 			}
 			return { icon: 'dot', key: running.resumed ? 'chat.statusResumed' : 'chat.statusWaiting', params: {}, phase: running.resumed ? 'chat.statusResumed' : 'chat.statusWaiting' };
 		}
+		// The one model that a message loads by itself is named before the message is sent.
+		if (standby) return { icon: 'models', key: 'chat.standby', params: { model: standby }, phase: 'chat.standby' };
 		if (used > 0 && contextSize > 0) {
 			const full = used / contextSize > 0.85;
 			const format = (value: number) => (value >= 1000 ? `${formatNumber(i18n.locale, value / 1000)}K` : String(value));

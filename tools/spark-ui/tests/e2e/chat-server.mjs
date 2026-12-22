@@ -2,6 +2,7 @@
 // routes of the engine (/v1/chat/completions with streaming, resume through /v1/stream and /v1/streams/lookup,
 // stop with DELETE /v1/stream, and /props). POST /api/test/chat sets how the next answers behave. With holdAt, an answer
 // waits before that piece until a test sets holdAt to null, so a test can read the screen at a known point.
+// A request to a model that is off loads it first, as the manager does for programs, unless X-Spark-Autoload: never refuses that.
 import { randomBytes } from 'node:crypto';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -12,7 +13,7 @@ function id() {
 
 const roles = new Set(['system', 'user', 'assistant', 'tool']);
 
-export function createChat({ publish }) {
+export function createChat({ publish, status, load, helper }) {
 	let conversations;
 	let trash;
 	// The copies of the old UI database that the import sent before it started (wave UI-9).
@@ -115,7 +116,7 @@ export function createChat({ publish }) {
 	// Writes one answer as the engine streams it: the thinking, then the text in small pieces, then the timings.
 	function stream(res, body, conversationId) {
 		requests.push({ body, conversation: conversationId });
-		const session = conversationId ? { bytes: '', done: false, readers: new Set(), started_at: Date.now(), cancelled: false } : null;
+		const session = conversationId ? { bytes: '', done: false, readers: new Set(), started_at: Date.now(), cancelled: false, model: body.model } : null;
 		if (session) sessions.set(conversationId, session);
 		const write = (text) => {
 			if (session) {
@@ -180,6 +181,8 @@ export function createChat({ publish }) {
 		};
 		setTimeout(step, script.firstDelayMs);
 	}
+
+	const writing = (model) => [...sessions.values()].filter((session) => session.model === model && !session.done);
 
 	async function handle(method, url, body, req, res) {
 		const parts = url.pathname.split('/').filter(Boolean);
@@ -254,7 +257,9 @@ export function createChat({ publish }) {
 				if (body?.revision !== stored.revision) return [409, { error: 'The conversation changed in another window. Reload it before saving.' }];
 				const [status, conversation] = clean(body);
 				if (status !== 200) return [status, { error: conversation }];
-				const next = { ...stored, ...conversation, id: key, updated_at: Date.now(), revision: stored.revision + 1 };
+				// The time moves only with the messages, as in the manager: showing another version of an answer is not activity.
+				const same = JSON.stringify(stored.messages) === JSON.stringify(conversation.messages);
+				const next = { ...stored, ...conversation, id: key, updated_at: same ? stored.updated_at : Date.now(), revision: stored.revision + 1 };
 				conversations.set(key, next);
 				changed();
 				return [200, next];
@@ -287,6 +292,14 @@ export function createChat({ publish }) {
 		if (route === 'POST /v1/chat/completions') {
 			if (script.status !== 200) return [script.status, { error: { message: script.error ?? 'The model is not available.', spark_edge_code: 'SE-MODEL-UNAVAILABLE' } }];
 			const conversation = (req.headers['x-conversation-id'] ?? '').toString();
+			const model = body.model;
+			// A title goes to the helper model when there is one, and that model may load for it.
+			const toHelper = req.headers['x-spark-priority'] === 'background' && helper() !== '';
+			if (!toHelper && !['loaded', 'sleeping', 'loading'].includes(status(model))) {
+				if (req.headers['x-spark-autoload'] === 'never') return [409, { error: { message: `The model ${model} is not loaded.`, type: 'invalid_request_error', code: 'model_not_loaded', spark_edge_code: 'SE-REQ-MODEL-NOT-LOADED', model } }];
+				if (!load(model)) return [400, { error: { message: 'Unknown model.', type: 'invalid_request_error' } }];
+			}
+			while (status(model) === 'loading' && !res.destroyed) await new Promise((done) => setTimeout(done, 20));
 			// Reading ahead, and the title from the helper model.
 			if (body.stream === false) {
 				requests.push({ body, conversation, background: req.headers['x-spark-priority'] === 'background' });
@@ -331,5 +344,11 @@ export function createChat({ publish }) {
 	}
 
 	reset();
-	return { reset, handle, revision: () => revision, expire: () => trash.forEach((item, key) => item.deleted_at < Date.now() - 30 * DAY && trash.delete(key)) };
+	return {
+		reset,
+		handle,
+		busy: (model) => writing(model).length > 0,
+		stop: (model) => writing(model).forEach((session) => (session.cancelled = true)),
+		revision: () => revision, expire: () => trash.forEach((item, key) => item.deleted_at < Date.now() - 30 * DAY && trash.delete(key))
+	};
 }

@@ -123,6 +123,31 @@ def test_imported_conversations_keep_their_ids_and_times(manager):
     assert status(manager, "POST", "/api/conversations", {"id": old_id}) == 409
 
 
+def test_showing_another_version_is_not_activity(manager):
+    """The version of an answer that is shown is saved, but only a change of the messages moves the conversation in the list."""
+    old_id = str(uuid.uuid4())
+    body = chat("Python", "Which list is faster?")
+    body["messages"][0]["children"].append("m3")
+    body["messages"].append({"id": "m3", "role": "assistant", "content": "Another answer", "parent": "m1", "children": []})
+    manager.api("POST", "/api/conversations", {**body, "id": old_id, "created_at": 1000, "updated_at": 2000})
+    newer = manager.api("POST", "/api/conversations", chat("newer", "Hello"))["id"]
+
+    def order():
+        ids = [item["id"] for item in manager.api("GET", "/api/conversations")["conversations"]]
+        return ids.index(newer) < ids.index(old_id)
+
+    body["current"] = "m3"
+    shown = manager.api("PUT", f"/api/conversations/{old_id}", {**body, "revision": 1})
+    assert shown["updated_at"] == 2000 and shown["revision"] == 2
+    assert manager.api("GET", f"/api/conversations/{old_id}")["current"] == "m3"
+    assert order()
+    body["messages"].append({"id": "m4", "role": "user", "content": "And now?", "parent": "m3", "children": []})
+    asked = manager.api("PUT", f"/api/conversations/{old_id}", {**body, "revision": 2})
+    assert asked["updated_at"] > 2000 and not order()
+    for item in (old_id, newer):
+        manager.call("DELETE", f"/api/conversations/{item}?permanent=1")
+
+
 def test_recycle_bin_and_attached_files(manager):
     name = "צילום מסך.png"
     upload = manager.call("POST", "/api/attachments", data=b"\x89PNG\r\n\x1a\n\x00\x01",

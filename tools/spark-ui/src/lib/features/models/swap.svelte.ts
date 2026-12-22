@@ -1,10 +1,10 @@
-// The question before an explicit choice of a model stops the answers of the model that holds the only free slot.
+// The question before the user stops the answers of others: to load a model in the only free slot, or to unload a model.
 import { getContext, setContext } from 'svelte';
 import { ApiError } from '$lib/api/client';
 
 export interface SwapQuestion {
-	// The model that the user chose, and the one that answers now.
-	model: string;
+	// The model that the user chose, and the one that answers now. No chosen model: the question is about unloading.
+	model?: string;
 	busyModel: string;
 	// What keeps it: chat (an answer in a window), helper (a title or a summary), agent, api.
 	kind: string;
@@ -12,11 +12,11 @@ export interface SwapQuestion {
 	name: string;
 }
 
-// The question that a refused load asks, or undefined when the refusal is about something else.
-export function swapQuestion(reason: unknown, model: string): SwapQuestion | undefined {
-	if (!(reason instanceof ApiError) || reason.code !== 'SE-BUSY-SWAP') return undefined;
+// The question that a refused load, or without a chosen model a refused unload, asks, or undefined when the refusal is about something else.
+export function swapQuestion(reason: unknown, model?: string): SwapQuestion | undefined {
+	if (!(reason instanceof ApiError) || reason.code !== (model ? 'SE-BUSY-SWAP' : 'SE-BUSY-UNLOAD')) return undefined;
 	const text = (key: string) => (typeof reason.details[key] === 'string' ? (reason.details[key] as string) : '');
-	return { model, busyModel: text('busy_model'), kind: text('kind') || 'chat', name: text('name') };
+	return { ...(model ? { model } : {}), busyModel: text('busy_model'), kind: text('kind') || 'chat', name: text('name') };
 }
 
 export class SwapAsk {

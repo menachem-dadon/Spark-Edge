@@ -38,12 +38,16 @@ async function failure(response: Response): Promise<ApiError> {
 	return errorFromBody(response.status, body, response.statusText);
 }
 
+// The manager refuses a request with this header when its model does not run, instead of loading it. A model loads only when the
+// user chose it, or as the default model of the settings, and both ask for the load themselves.
+export const runningOnly = { 'X-Spark-Autoload': 'never' } as const;
+
 // Starts an answer. The conversation id is the opt-in for the engine's replay buffer, so a reload can come back.
 export async function startAnswer(body: Record<string, unknown>, conversation: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
 	const response = await fetch('/v1/chat/completions', {
 		method: 'POST',
 		body: JSON.stringify(body),
-		headers: { 'Content-Type': 'application/json', 'X-Conversation-Id': conversation },
+		headers: { 'Content-Type': 'application/json', 'X-Conversation-Id': conversation, ...runningOnly },
 		signal
 	});
 	if (!response.ok || !response.body) throw await failure(response);
@@ -90,7 +94,7 @@ export async function endThinking(completionId: string, model: string): Promise<
 // After an answer, the engine reads the conversation ahead, so the next message starts faster. Errors are quiet.
 export async function preEncode(body: Record<string, unknown>, signal: AbortSignal): Promise<void> {
 	try {
-		await fetch('/v1/chat/completions', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-Spark-Priority': 'background' }, signal });
+		await fetch('/v1/chat/completions', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-Spark-Priority': 'background', ...runningOnly }, signal });
 	} catch {
 		// Only a speed-up.
 	}

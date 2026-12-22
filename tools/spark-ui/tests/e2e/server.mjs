@@ -55,10 +55,13 @@ let refuseEvents = false;
 let busy = false;
 let nextEventId = 1;
 const streams = new Set();
-const models = createModels({ live: () => live, publish: (topic) => publish(topic) });
+const models = createModels({ live: () => live, publish: (topic) => publish(topic), chat: () => chat });
 // The conversations of the manager and the chat routes of the engine. The live topic carries their revision.
 let conversations = { revision: 1 };
 const chat = createChat({
+	status: (id) => models.status(id),
+	load: (id) => models.load(id),
+	helper: () => live.status.config?.background_model ?? '',
 	publish: (topic, value) => {
 		conversations = value;
 		publish(topic);

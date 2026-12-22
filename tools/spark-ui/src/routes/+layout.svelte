@@ -82,6 +82,7 @@
 		const base = page.route.id === '/gallery' ? t('screen.gallery') : current ? t(area(current).title) : undefined;
 		return base && shell.detail ? `${base} · ${shell.detail}` : base;
 	});
+	const chatHref = $derived(chat.current ? `#/chat/${chat.current.id}` : area('chat').href);
 	// The page title names the screen: the screen reader says it after each move (SvelteKit reads the title out).
 	const title = $derived(crumb ? `${crumb} - Spark Edge` : 'Spark Edge');
 	const managerPort = $derived(live.status?.manager_port ?? ((typeof location !== 'undefined' && Number(location.port)) || 7272));
@@ -109,7 +110,7 @@
 		const name = live.library?.models.find((model) => model.id === id)?.display_name ?? id;
 		try {
 			await api.unloadModel(id);
-			await api.loadModel(id);
+			await chat.load(id);
 			toaster.show(t('model.loadStarted', { model: name }));
 		} catch (error) {
 			toaster.show(errorText(describeError(error, prefs.locale)), { tone: 'error' });
@@ -194,7 +195,7 @@
 			if (!target) return;
 			event.preventDefault();
 			// The chat gives the focus to its message box (8.3.7); the other screens keep it on the rail.
-			void goto(target.href).then(() => {
+			void goto(target.id === 'chat' ? chatHref : target.href).then(() => {
 				if (target.id !== 'chat') document.querySelector<HTMLElement>(`.rail [data-area="${target.id}"]`)?.focus();
 			});
 		}
@@ -308,7 +309,7 @@
 	<Titlebar {crumb}>
 		{#snippet center()}<CommandTrigger expanded={shell.paletteOpen} onclick={() => shell.togglePalette()} />{/snippet}
 	</Titlebar>
-	<NavRail {current} level={prefs.level} />
+	<NavRail {current} level={prefs.level} {chatHref} />
 	<main class="content">
 		{@render children()}
 		<ConnectionNotice />

@@ -7,9 +7,11 @@
 	interface Props {
 		current: AreaId | null;
 		level: Level;
+		// The conversation that was open in this window, so the rail goes back to it. Without one, a new conversation.
+		chatHref: string;
 	}
 
-	let { current, level }: Props = $props();
+	let { current, level, chatHref }: Props = $props();
 	const i18n = useI18n();
 	const shown = $derived(visibleAreas(level));
 	const main = $derived(shown.filter((item) => item.id !== 'settings'));
@@ -18,7 +20,7 @@
 
 <nav class="rail" aria-label={i18n.t('nav.main')}>
 	{#each main as item (item.id)}
-		<a class="nav-item" href={item.href} data-area={item.id} aria-current={current === item.id ? 'page' : undefined}><Icon name={item.icon} /><span>{i18n.t(item.label)}</span></a>
+		<a class="nav-item" href={item.id === 'chat' ? chatHref : item.href} data-area={item.id} aria-current={current === item.id ? 'page' : undefined}><Icon name={item.icon} /><span>{i18n.t(item.label)}</span></a>
 	{/each}
 	<div class="rail-spacer"></div>
 	{#if settings}
