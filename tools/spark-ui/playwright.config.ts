@@ -18,7 +18,8 @@ export default defineConfig({
 		contextOptions: { reducedMotion: 'reduce' }
 	},
 	webServer: {
-		command: 'npm run build && node tests/e2e/server.mjs',
+		// The group runner and the build script use the UI that is already built.
+		command: `${process.env.SPARK_UI_TEST_PREBUILT ? '' : 'npm run build && '}node tests/e2e/server.mjs`,
 		url: `http://127.0.0.1:${port}/`,
 		reuseExistingServer: false,
 		timeout: 180_000,

@@ -9,6 +9,8 @@ param(
     [switch]$RunTests,
     [switch]$BrowserOnly,
     [switch]$EngineOnly,
+    # Install the npm packages and build the old UI again, also when nothing in them changed.
+    [switch]$Fresh,
     [ValidateRange(1, 64)][int]$Jobs = 2
 )
 
@@ -49,22 +51,53 @@ if (-not $EngineOnly) {
     $npmPath = $npm.Source
     if ($env:NODE_TLS_REJECT_UNAUTHORIZED -eq '0') { Remove-Item Env:NODE_TLS_REJECT_UNAUTHORIZED }
     $env:NODE_USE_SYSTEM_CA = '1'
+    $nodeVersion = (& node --version)
+
+    # One hash of files: a step is skipped when the same files already went through it.
+    function Get-FilesHash([string[]]$Paths) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        # .NET does not follow Push-Location, so it gets full paths.
+        $lines = foreach ($path in $Paths) { "$path " + [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes((Join-Path $PWD.ProviderPath $path)))) }
+        [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($lines -join "`n"))).Replace('-', '')
+    }
+    # Runs in the folder of a UI. "npm ci" deletes node_modules, and the stamp in it, so a stopped install runs again.
+    function Install-Packages([string]$Name) {
+        $stamp = 'node_modules/.spark-edge-packages'
+        $wanted = "$nodeVersion " + (Get-FilesHash 'package.json', 'package-lock.json')
+        if (-not $Fresh -and (Test-Path $stamp) -and (Get-Content -LiteralPath $stamp -Raw).Trim() -eq $wanted) {
+            Write-Host "$Name packages did not change, npm ci skipped"
+            return
+        }
+        & $npmPath ci
+        if ($LASTEXITCODE) { throw "npm ci for $Name failed with exit code $LASTEXITCODE" }
+        Set-Content -LiteralPath $stamp -Value $wanted -Encoding ascii
+    }
+
+    # The old UI, served under /legacy/. It changes only with an upstream update.
     Push-Location (Join-Path $repo 'tools/ui')
     try {
-        & $npmPath ci
-        if ($LASTEXITCODE) { throw "npm ci failed with exit code $LASTEXITCODE" }
-        & $npmPath run check
-        if ($LASTEXITCODE) { throw "Chat UI check failed with exit code $LASTEXITCODE" }
-        & $npmPath run build
-        if ($LASTEXITCODE) { throw "Chat UI build failed with exit code $LASTEXITCODE" }
+        $sources = @(& git -c core.quotePath=false ls-files --cached --others --exclude-standard -- . | Where-Object { Test-Path -LiteralPath $_ } | Sort-Object -Unique)
+        if ($LASTEXITCODE -or -not $sources) { throw 'The files of the old UI could not be listed' }
+        $stamp = 'node_modules/.spark-edge-build'
+        $source = "$nodeVersion " + (Get-FilesHash $sources)
+        $built = { if (Test-Path 'dist/index.html') { "$source " + (Get-FilesHash @(Get-ChildItem 'dist' -Recurse -File | Resolve-Path -Relative | Sort-Object)) } }
+        if (-not $Fresh -and (Test-Path $stamp) -and (Get-Content -LiteralPath $stamp -Raw).Trim() -eq (& $built)) {
+            Write-Host 'The old UI did not change, its check and build are skipped'
+        } else {
+            Install-Packages 'the old UI'
+            & $npmPath run check
+            if ($LASTEXITCODE) { throw "Chat UI check failed with exit code $LASTEXITCODE" }
+            & $npmPath run build
+            if ($LASTEXITCODE) { throw "Chat UI build failed with exit code $LASTEXITCODE" }
+            Set-Content -LiteralPath $stamp -Value (& $built) -Encoding ascii
+        }
     } finally {
         Pop-Location
     }
     # The UI, served under / (tools/spark-ui).
     Push-Location (Join-Path $repo 'tools/spark-ui')
     try {
-        & $npmPath ci
-        if ($LASTEXITCODE) { throw "npm ci for the new UI failed with exit code $LASTEXITCODE" }
+        Install-Packages 'the new UI'
         & $npmPath run check
         if ($LASTEXITCODE) { throw "New UI check failed with exit code $LASTEXITCODE" }
         & $npmPath run test:unit
@@ -113,6 +146,9 @@ if (Get-Command ninja -ErrorAction SilentlyContinue) { $cmakeArgs += @('-G', 'Ni
 if ($Backend -eq 'vulkan' -and -not $env:GGML_VULKAN_SHADER_JOBS) {
     $env:GGML_VULKAN_SHADER_JOBS = [math]::Min($Jobs, 16).ToString()
 }
+# The compiler prints the headers of each file in the code page of the console, and Ninja reads them as UTF-8. With another
+# code page a folder name outside ASCII is lost, and Ninja builds every file again each time.
+try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { Write-Host 'The console has no code page, so the next build can start from zero' }
 & cmake @cmakeArgs
 if ($LASTEXITCODE) { throw "CMake configure failed with exit code $LASTEXITCODE" }
 $buildArgs = @('--build', $cmakeBuildRoot, '--config', 'Release', '--parallel', $Jobs)
@@ -134,10 +170,10 @@ if ($RunTests) {
     if (-not $EngineOnly) {
         & python -m pytest (Join-Path $repo 'tools/sparkmoe/tests') -p no:cacheprovider -q --bin-dir $bin --log-dir (Join-Path $BuildRoot 'contract-tests') --ui-dist (Join-Path $repo 'tools/spark-ui/dist')
         if ($LASTEXITCODE) { throw "API contract tests failed with exit code $LASTEXITCODE" }
-        # Accessibility, keyboard and design checks of the new UI, in Microsoft Edge.
+        # Accessibility, keyboard and design checks of the new UI, in Microsoft Edge: the build above, in groups at the same time.
         Push-Location (Join-Path $repo 'tools/spark-ui')
         try {
-            & $npmPath run test:e2e
+            & $npmPath run test:e2e:groups
             if ($LASTEXITCODE) { throw "New UI browser tests failed with exit code $LASTEXITCODE" }
         } finally {
             Pop-Location

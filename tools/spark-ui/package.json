@@ -14,7 +14,8 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
 		"test": "npm run test:unit && npm run test:e2e",
 		"test:unit": "vitest --run",
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"test:e2e:groups": "node tests/e2e/run-groups.mjs"
 	},
 	"devDependencies": {
 		"@fontsource-variable/heebo": "5.3.1",
