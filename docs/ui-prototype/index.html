@@ -35,7 +35,7 @@
   --accent: #0369A1; --accent-hover: #075985; --accent-pressed: #0C4A6E; --on-accent: #FFFFFF; --accent-soft: #E3F1F9;
   --action: #0284C7; --action-hover: #0369A1; --on-action: #FFFFFF;
   --brand: #7C3AED; --brand-soft: #F2ECFE;
-  --success: #1F7A4D; --success-soft: #E5F4EB; --warning: #8A5A12; --warning-soft: #FCF2E1;
+  --success: #1F7A4D; --success-soft: #E5F4EB; --warning: #8A5A12; --warning-soft: #FCF2E1; --rose: #9D2463; --rose-soft: #FBE9F2;
   --danger: #B53645; --danger-soft: #FFF0F1; --star: #D99A06;
   --focus: #0369A1; --overlay: rgba(15, 23, 42, .32); --code-bg: #FAFBFC;
   --shadow: 0 16px 48px rgba(32, 41, 67, .16); --shadow-sm: 0 1px 3px rgba(32, 41, 67, .08);
@@ -52,7 +52,7 @@
   --accent: #67E8F9; --accent-hover: #A5F3FC; --accent-pressed: #22D3EE; --on-accent: #0B1220; --accent-soft: #13303A;
   --action: #38BDF8; --action-hover: #7DD3FC; --on-action: #0B1220;
   --brand: #A78BFA; --brand-soft: #251F3D;
-  --success: #86D6A8; --success-soft: #17302A; --warning: #E5BD79; --warning-soft: #352C1A;
+  --success: #86D6A8; --success-soft: #17302A; --warning: #E5BD79; --warning-soft: #352C1A; --rose: #F2A7CB; --rose-soft: #381F2E;
   --danger: #FFB0B8; --danger-soft: #3A2329; --star: #F5C542;
   --focus: #67E8F9; --overlay: rgba(0, 0, 0, .55); --code-bg: #141821;
   --shadow: 0 16px 48px rgba(0, 0, 0, .5); --shadow-sm: 0 1px 3px rgba(0, 0, 0, .4);
@@ -135,6 +135,7 @@ kbd { font: 11px/1.4 var(--font); padding: 1px 6px; border-radius: 5px; border: 
 .es-link { display: flex; align-items: center; gap: 4px; height: 24px; padding-inline: 8px; border-radius: 6px; color: var(--text-2); font-size: 12.5px; }
 .es-link:hover { background: var(--fill); color: var(--text); }
 .es-link svg.i { width: 14px; height: 14px; }
+.engine-strip .version { margin-inline-start: auto; flex: none; padding-inline: 8px 4px; font-size: 11.5px; color: var(--text-2); }
 /* ---------- signature: working dot, hive, tiers ---------- */
 /* No spark line runs across the screen (wave UI-8.2, note 20). A load shows a thin bar of one color, with its percent. */
 .engine-strip .strip-progress { position: absolute; inset-inline: 0; top: 0; height: 2px; background: var(--fill); }
@@ -226,23 +227,24 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 18px; }
 .card h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 
-.toast { position: fixed; bottom: calc(var(--strip-h) + 18px); left: 50%; translate: -50% 0; z-index: 60; display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); font-size: 13.5px; animation: rise var(--m-dialog) var(--ease); }
+.toast { position: fixed; top: calc(var(--title-h) + 62px); left: 50%; translate: -50% 0; z-index: 60; display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); font-size: 13.5px; animation: rise var(--m-dialog) var(--ease); }
 .toast svg.i { color: var(--success); }
-@keyframes rise { from { opacity: 0; translate: -50% 8px; } to { opacity: 1; translate: -50% 0; } }
+@keyframes rise { from { opacity: 0; translate: -50% -8px; } to { opacity: 1; translate: -50% 0; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- chat ---------- */
-.chat { display: grid; grid-template-columns: var(--list-w) minmax(0, 1fr) var(--insp-w) 0px; height: 100%; transition: grid-template-columns var(--m-panel) var(--ease); }
+.chat { display: grid; grid-template-columns: var(--list-w) minmax(0, 1fr) var(--insp-w) 0px; grid-template-rows: auto minmax(0, 1fr); height: 100%; transition: grid-template-columns var(--m-panel) var(--ease); }
 .chat.insp-closed { grid-template-columns: var(--list-w) minmax(0, 1fr) 0px 0px; }
+/* One head over the list, the conversation and its settings, so its buttons keep their place when a side opens or closes. */
+.chat > .chat-head { grid-column: 1 / -1; }
+.chat.list-closed { grid-template-columns: 0px minmax(0, 1fr) var(--insp-w) 0px; }
+.chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr) 0px 0px; }
+.chat.list-closed .conv-list { visibility: hidden; overflow: hidden; border: 0; }
 .conv-list { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--border); }
 .conv-top { padding: 14px 12px 6px; display: grid; gap: 8px; }
 .conv-top .btn-primary { justify-content: flex-start; }
 .conv-new { display: flex; align-items: center; gap: 6px; }
 .conv-new .btn-primary { flex: 1; min-width: 0; }
-.conv-search { position: relative; }
-.conv-search input { padding-inline-end: 36px; }
-.conv-search input::-webkit-search-cancel-button { display: none; }
-.conv-search button { position: absolute; inset-inline-end: 4px; inset-block-start: 50%; translate: 0 -50%; }
 ::selection { background-color: var(--selection); color: var(--on-selection); }
 @media (forced-colors: active) { ::selection { background-color: Highlight; color: HighlightText; } }
 .conv-top .btn-primary kbd { margin-inline-start: auto; background: transparent; color: inherit; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); }
@@ -260,18 +262,22 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .conv .run { width: 7px; height: 7px; }
 
 .chat-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
-.chat-head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding-inline: 20px 10px; border-bottom: 1px solid var(--border); }
-.chat-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-head { height: 52px; flex: none; display: flex; align-items: center; gap: 6px; padding-inline: 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.chat-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; padding-inline-start: 6px; }
 .model-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding-inline: 10px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--layer); font-size: 13px; transition: background var(--m-fast); }
 .model-chip:hover { background: var(--surface-2); }
-.model-actions { display: flex; align-items: stretch; min-width: 0; height: 32px; border: 1px solid var(--border); border-radius: 999px; background: var(--layer); }
-.model-actions .model-chip { min-width: 0; height: 100%; border: 0; background: none; }
-.model-actions .model-chip:hover, .eject:hover { background: var(--surface-2); }
-.model-actions:has(.eject:not([hidden])) .model-chip { border-start-end-radius: 0; border-end-end-radius: 0; }
+/* The width does not follow the name, so the arrow and the unload button keep their place when a model loads or leaves. */
+.model-actions { flex: 0 1 400px; display: flex; align-items: stretch; min-width: 0; height: 32px; margin-inline-end: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--layer); }
+.model-actions .menu-anchor { flex: 1; min-width: 0; }
+.model-actions .model-chip { width: 100%; min-width: 0; height: 100%; border: 0; background: none; }
+.model-actions .model-chip > svg:last-child { margin-inline-start: auto; }
+.model-actions .model-chip:hover, .eject:hover:enabled { background: var(--surface-2); }
+.model-actions .model-chip { border-start-end-radius: 0; border-end-end-radius: 0; }
 .model-actions :focus-visible { outline-offset: -2px; }
 .eject { flex: none; width: 34px; display: grid; place-items: center; border-inline-start: 1px solid var(--border); border-start-end-radius: 999px; border-end-end-radius: 999px; color: var(--text-2); transition: background var(--m-fast), color var(--m-fast); }
-.eject[hidden] { display: none; }
-.eject:hover { color: var(--text); }
+.eject:hover:enabled { color: var(--text); }
+.eject:disabled { cursor: default; }
+.eject:disabled svg.i { opacity: .4; }
 .eject svg.i { width: 16px; height: 16px; }
 .model-chip svg.i { width: 14px; height: 14px; color: var(--text-2); }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); flex: none; }
@@ -331,7 +337,12 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding-inline: 10px; border-radius: 999px; font-size: 12.5px; color: var(--text-2); border: 1px solid var(--border); transition: background var(--m-fast), color var(--m-fast); }
 .chip:hover { background: var(--fill); color: var(--text); }
 .chip svg.i { width: 15px; height: 15px; }
-.send-btn { margin-inline-start: auto; width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
+/* How much of the context the conversation takes: always in the same place, with the numbers in its hint. */
+.context-ring { width: 34px; height: 34px; display: grid; place-items: center; flex: none; border-radius: 9px; margin-inline-start: auto; }
+.context-ring svg { width: 22px; height: 22px; fill: none; stroke: var(--surface-3); stroke-width: 3; rotate: -90deg; }
+.context-ring .part { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .3s linear; }
+.context-ring.full .part { stroke: var(--warning); }
+.send-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
 .send-btn:hover { background: var(--action-hover); }
 .send-btn:active { transform: scale(.94); }
 .send-btn svg.i { width: 22px; height: 22px; stroke-width: 2; }
@@ -429,12 +440,13 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .page-split { flex: 1; min-height: 0; }
 .page-split > .page-inner { height: 100%; padding-block: 0; }
 .mcol, .side-col { min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 4px 4px 56px; margin-inline: -4px; }
+.side-col { padding-bottom: 12px; }
 .path-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding: 3px 4px 3px 8px; border-radius: 7px; direction: ltr; margin-top: 8px; }
 .path-chip .icon-btn { width: 22px; height: 22px; } .path-chip .icon-btn svg.i { width: 13px; height: 13px; }
 .mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
 /* On the model page the two columns fill the height, and each one scrolls by itself (wave UI-8.2). */
 .page-split > .mgrid { align-items: normal; }
-.side { position: sticky; top: 0; display: grid; gap: 16px; }
+.side { display: grid; gap: 16px; }
 .legend { display: grid; gap: 8px; margin-top: 14px; font-size: 13px; }
 .legend > div { display: flex; align-items: center; gap: 8px; }
 .legend .v { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--text-2); }
@@ -591,8 +603,6 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .check-sub { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--text-2); margin-top: 2px; }
 .check-sub ~ .check-sub { margin-top: 8px; }
 .srow-desc .link-btn { font-size: 12.5px; margin-top: 4px; }
-#micBtn { margin-inline-start: auto; }
-#micBtn + .send-btn { margin-inline-start: 0; }
 #micBtn[aria-pressed="true"] { color: var(--danger); background: var(--danger-soft); }
 .compact-note { display: flex; gap: 10px; margin: 20px 0; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; font-size: 13px; line-height: 1.65; color: var(--text-2); }
 .compact-note > svg.i { flex: none; margin-top: 3px; color: var(--accent); }
@@ -660,6 +670,22 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .menu-item .hex-tile { width: 28px; height: 31px; font-size: 12px; }
 .menu-item .nm { font-weight: 600; font-size: 13.5px; }
 .menu-item .fit-label { font-weight: 500; }
+/* A model: the picture, the name and its tags run from left to right in every language. Each kind of tag has a soft color. */
+.menu-item .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.menu-item .nm { margin-inline-end: 4px; }
+.chip-tags { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.face { position: relative; display: grid; place-items: center; flex: none; min-width: 8px; }
+.face.known { width: 20px; height: 20px; }
+.face.known img { width: 100%; height: 100%; object-fit: contain; }
+.face.known .live-dot { position: absolute; inset-inline-end: -3px; bottom: -2px; box-shadow: 0 0 0 2px var(--layer); }
+.mtag { display: inline-flex; align-items: center; flex: none; height: 20px; padding-inline: 6px; border-radius: 6px; font: 600 11px/1 var(--font); white-space: nowrap; background: var(--surface-2); color: var(--text-2); }
+.mtag.pic { padding-inline: 4px; }
+.mtag.pic svg.i { width: 13px; height: 13px; color: inherit; }
+.mtag.quant { background: var(--accent-soft); color: var(--accent); }
+.mtag.reasoning { background: var(--brand-soft); color: var(--brand); }
+.mtag.vision { background: var(--success-soft); color: var(--success); }
+.mtag.tools { background: var(--warning-soft); color: var(--warning); }
+.mtag.mtp { background: var(--rose-soft); color: var(--rose); }
 .menu-sep { height: 1px; background: var(--border); margin: 6px 4px; }
 .menu-foot { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 2px; }
 
@@ -806,8 +832,12 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .conv-foot button:hover { background: var(--fill-hover); color: var(--text); }
 .conv-foot svg.i { width: 16px; height: 16px; }
 .conv-foot .n { margin-inline-start: auto; font-size: 11.5px; min-width: 20px; height: 20px; border-radius: 999px; display: inline-grid; place-items: center; background: var(--surface-2); color: var(--text-2); padding-inline: 6px; }
-.sresults { padding-bottom: 8px; }
-.sres-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-2); padding: 12px 10px 4px; }
+mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding-inline: 1px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+.pal-item bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pal-item .what { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.pal-item .when { margin-inline-start: auto; flex: none; font-size: 11.5px; color: var(--text-2); }
+.pal-item.found { height: auto; min-height: 38px; padding-block: 8px; align-items: flex-start; }
+.pal-item .snip { font-size: 12.5px; line-height: 1.55; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sres { display: grid; gap: 3px; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: start; }
 .sres:hover { background: var(--fill-hover); }
 .sres .t { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; min-width: 0; }
@@ -816,7 +846,6 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .sres .snip { font-size: 12.5px; color: var(--text-2); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sres .where { font-size: 11.5px; color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
 .sres .where svg.i { width: 12px; height: 12px; }
-mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding-inline: 1px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
 .sres-empty { padding: 28px 12px; text-align: center; color: var(--text-2); font-size: 13px; line-height: 1.6; }
 
 /* context menu */
@@ -992,7 +1021,6 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
   .page-split { overflow: auto; scrollbar-gutter: stable; }
   .page-split > .page-inner { height: auto; padding-bottom: 40px; }
   .mcol, .side-col { overflow: visible; scrollbar-gutter: auto; padding-bottom: 0; }
-  .side { position: static; }
   .charts, .experts { grid-template-columns: minmax(0, 1fr); }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1038,6 +1066,11 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
   <symbol id="i-photo" viewBox="0 0 24 24"><path d="M15 8h.01"/><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 16l5-5c.93-.9 2.07-.9 3 0l5 5"/><path d="M14 14l1-1c.93-.9 2.07-.9 3 0l3 3"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M15 4.5l-4 4L7 10l-1.5 1.5 7 7L14 17l1.5-4 4-4"/><path d="M9 15l-4.5 4.5M14.5 4L20 9.5"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></symbol>
+  <symbol id="i-compose" viewBox="0 0 24 24"><path d="M7 7H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-1"/><path d="M20.385 6.585a2.1 2.1 0 0 0-2.97-2.97L9 12v3h3zM16 5l3 3"/></symbol>
+  <symbol id="i-list-open" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></symbol>
+  <symbol id="i-list-closed" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M14 10l2 2-2 2"/></symbol>
+  <symbol id="i-panel-open" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M15 4v16M9 10l2 2-2 2"/></symbol>
+  <symbol id="i-panel-closed" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M15 4v16M10 10l-2 2 2 2"/></symbol>
   <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></symbol>
@@ -1120,15 +1153,33 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
     <!-- ================= CHAT ================= -->
     <section class="screen" id="screen-chat" data-title="שיחות">
       <div class="chat" id="chat">
+        <div class="chat-head">
+          <button class="icon-btn" id="listToggle" data-toggle-side="list" aria-label="רשימת השיחות" title="סגירת רשימת השיחות" aria-pressed="true"><svg class="i flip-rtl"><use href="#i-list-open"/></svg></button>
+          <button class="icon-btn" id="headNewChat" aria-label="שיחה חדשה" title="שיחה חדשה (Ctrl+N)" hidden><svg class="i"><use href="#i-compose"/></svg></button>
+          <h1 class="chat-title">תכנון זיכרון ל-Qwen4</h1>
+          <div class="model-actions" dir="ltr"><div class="menu-anchor">
+            <button class="model-chip" id="modelChip" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelMenu" title="המודל שעונה עכשיו"><span class="face known" id="chipFace"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""><span class="live-dot" id="chipDot"></span></span><bdi id="chipName">Qwen4-35B-A3B</bdi><span class="chip-tags" id="chipTags"><span class="mtag quant">UD-IQ4_NL</span><span class="mtag pic reasoning" role="img" aria-label="חשיבה" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="mtag mtp">MTP</span></span><svg class="i"><use href="#i-down"/></svg></button>
+            <div class="menu" id="modelMenu" role="dialog" aria-label="בחירת מודל לשיחה" hidden>
+              <button class="menu-item" dir="ltr" aria-pressed="true" data-model="Qwen4-35B-A3B" data-loaded="1"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="line"><span class="nm"><bdi>Qwen4-35B-A3B</bdi></span><span class="mtag quant">UD-IQ4_NL</span><span class="mtag pic reasoning" role="img" aria-label="חשיבה" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="mtag mtp">MTP</span></span><span class="fit-label fit-ssd">דרך SSD · כ-3 טוקנים/שנ׳</span></span><span class="pill pill-live">טעון</span></button>
+              <button class="menu-item" dir="ltr" aria-pressed="false" data-model="Qwen3.6-35B-A3B"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="line"><span class="nm"><bdi>Qwen3.6-35B-A3B</bdi></span><span class="mtag quant">Q4_K_M</span><span class="mtag pic reasoning" role="img" aria-label="חשיבה" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></span><span class="fit-label fit-ssd">דרך SSD · כ-2.5 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
+              <button class="menu-item" dir="ltr" aria-pressed="false" data-model="Gemma 4 12B"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span><span><span class="line"><span class="nm"><bdi>Gemma 4 12B</bdi></span><span class="mtag quant">Q4_K_M</span><span class="mtag pic vision" role="img" aria-label="ראייה" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></span><span class="fit-label fit-tight">צפוף · כ-6 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
+              <button class="menu-item" dir="ltr" aria-pressed="false" data-model="Phi-5-mini"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/microsoft-color.svg" alt=""></span><span><span class="line"><span class="nm"><bdi>Phi-5-mini</bdi></span><span class="mtag quant">Q8_0</span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></span><span class="fit-label fit-ok">נכנס בנוחות · כ-14 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
+              <button class="menu-act" id="cmpFromMenu"><svg class="i"><use href="#i-columns"/></svg>השוואה בין שני מודלים על אותה שאלה</button>
+              <div class="menu-sep"></div>
+              <div class="menu-foot"><button class="link-btn" data-go="models">ניהול מודלים<svg class="i flip-rtl"><use href="#i-next"/></svg></button><button class="link-btn" data-go="model">הגדרות המודל הזה</button></div>
+            </div>
+          </div>
+          <button class="eject" id="chatUnload" aria-label="פריקת Qwen4-35B-A3B" title="פריקת Qwen4-35B-A3B"><svg class="i"><use href="#i-eject"/></svg></button></div>
+          <button class="icon-btn" id="cmpBtn" aria-label="השוואת מודלים" title="השוואת מודלים"><svg class="i"><use href="#i-columns"/></svg></button>
+          <button class="icon-btn" id="convMore" aria-label="פעולות על השיחה" aria-haspopup="menu" aria-expanded="false" aria-controls="ctxMenu"><svg class="i"><use href="#i-dots"/></svg></button>
+          <button class="icon-btn" id="inspToggle" aria-label="הגדרות השיחה" title="סגירת הגדרות השיחה" aria-pressed="true"><svg class="i flip-rtl"><use href="#i-panel-open"/></svg></button>
+        </div>
+
         <aside class="conv-list" aria-label="שיחות">
           <div class="conv-top">
             <div class="conv-new">
-              <button class="btn btn-primary" id="newChat"><svg class="i"><use href="#i-plus"/></svg>שיחה חדשה<kbd>Ctrl N</kbd></button>
-              <button class="icon-btn" id="chatSearchToggle" aria-label="חיפוש בשיחות" aria-expanded="false" aria-controls="chatSearch"><svg class="i"><use href="#i-search"/></svg></button>
-            </div>
-            <div class="conv-search" id="chatSearch" role="search" hidden>
-              <label class="search"><svg class="i"><use href="#i-search"/></svg><input class="field" type="search" placeholder="חיפוש בשיחות" aria-label="חיפוש בשיחות"></label>
-              <button class="icon-btn sm" id="chatSearchClear" aria-label="ניקוי החיפוש" hidden><svg class="i"><use href="#i-x"/></svg></button>
+              <button class="btn btn-primary" id="newChat"><svg class="i"><use href="#i-compose"/></svg>שיחה חדשה<kbd>Ctrl N</kbd></button>
+              <button class="icon-btn" id="chatSearchToggle" aria-label="חיפוש בשיחות" title="חיפוש בשיחות" aria-haspopup="dialog"><svg class="i"><use href="#i-search"/></svg></button>
             </div>
           </div>
           <div class="conv-scroll" id="convScroll">
@@ -1154,7 +1205,6 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <button class="conv" data-conv="names"><span class="t">רעיונות לשם למוצר</span><span class="when">א׳</span></button>
             <button class="conv" data-conv="moe"><span class="t">הסבר על MoE בשפה פשוטה</span><span class="when">א׳</span></button>
             </div>
-            <div class="sresults" id="searchResults" role="region" aria-label="תוצאות החיפוש" hidden></div>
           </div>
           <div class="conv-foot">
             <button data-sheet="promptSheet"><svg class="i"><use href="#i-book"/></svg>ספריית הנחיות</button>
@@ -1164,26 +1214,6 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 
         <div class="chat-main">
           <nav class="conv-tabs" id="convTabs" aria-label="שיחות פתוחות" hidden></nav>
-          <div class="chat-head">
-            <h1 class="chat-title">תכנון זיכרון ל-Qwen4</h1>
-            <div class="model-actions"><div class="menu-anchor">
-              <button class="model-chip" id="modelChip" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelMenu" title="המודל שעונה עכשיו"><span class="live-dot" id="chipDot"></span><bdi id="chipName">Qwen4-35B-A3B</bdi><svg class="i"><use href="#i-down"/></svg></button>
-              <div class="menu" id="modelMenu" role="dialog" aria-label="בחירת מודל לשיחה" hidden>
-                <button class="menu-item" aria-pressed="true" data-model="Qwen4-35B-A3B" data-loaded="1"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="nm"><bdi>Qwen4-35B-A3B</bdi></span><br><span class="fit-label fit-ssd">דרך SSD · כ-3 טוקנים/שנ׳</span></span><span class="pill pill-live">טעון</span></button>
-                <button class="menu-item" aria-pressed="false" data-model="Qwen3.6-35B-A3B"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="nm"><bdi>Qwen3.6-35B-A3B</bdi></span><br><span class="fit-label fit-ssd">דרך SSD · כ-2.5 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
-                <button class="menu-item" aria-pressed="false" data-model="Gemma 4 12B"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span><span><span class="nm"><bdi>Gemma 4 12B</bdi></span><br><span class="fit-label fit-tight">צפוף · כ-6 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
-                <button class="menu-item" aria-pressed="false" data-model="Phi-5-mini"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/microsoft-color.svg" alt=""></span><span><span class="nm"><bdi>Phi-5-mini</bdi></span><br><span class="fit-label fit-ok">נכנס בנוחות · כ-14 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
-                <button class="menu-act" id="cmpFromMenu"><svg class="i"><use href="#i-columns"/></svg>השוואה בין שני מודלים על אותה שאלה</button>
-                <div class="menu-sep"></div>
-                <div class="menu-foot"><button class="link-btn" data-go="models">ניהול מודלים<svg class="i flip-rtl"><use href="#i-next"/></svg></button><button class="link-btn" data-go="model">הגדרות המודל הזה</button></div>
-              </div>
-            </div>
-            <button class="eject" id="chatUnload" aria-label="פריקת Qwen4-35B-A3B" title="פריקת Qwen4-35B-A3B"><svg class="i"><use href="#i-eject"/></svg></button></div>
-            <button class="icon-btn" id="cmpBtn" aria-label="השוואת מודלים" title="השוואת מודלים"><svg class="i"><use href="#i-columns"/></svg></button>
-            <button class="icon-btn" id="inspToggle" aria-label="הגדרות השיחה" aria-pressed="true"><svg class="i flip-rtl"><use href="#i-sidebar"/></svg></button>
-            <button class="icon-btn" id="convMore" aria-label="פעולות על השיחה" aria-haspopup="menu" aria-expanded="false" aria-controls="ctxMenu"><svg class="i"><use href="#i-dots"/></svg></button>
-          </div>
-
           <div class="msgs" id="msgs">
             <div class="msgs-inner" id="msgsInner">
               <div class="msg-user"><div class="bubble">איך אני מריץ את Qwen4 עם הקשר של 32K בלי שייגמר לי הזיכרון? יש לי מחשב עם 16GB.</div></div>
@@ -1236,7 +1266,6 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <span class="brand-mark ambient" style="width:132px;height:132px" aria-hidden="true"></span>
               <div class="nc-proj" id="ncProj" hidden><svg class="i"><use href="#i-folder"/></svg>בפרויקט <b id="ncProjName">Spark Edge</b>: ההוראות והקבצים כבר בפנים</div>
               <h2>במה נעבוד היום?</h2>
-              <p>השיחה רצה במחשב שלך, עם <bdi id="ncModel">Qwen4-35B-A3B</bdi>. אפשר להחליף מודל למעלה.</p>
               <div class="suggests">
                 <button class="suggest" data-suggest="הסבר לי בשפה פשוטה מה זה מודל MoE ולמה הוא מהיר"><svg class="i"><use href="#i-sparkle"/></svg>הסבר בשפה פשוטה מה זה MoE</button>
                 <button class="suggest" data-suggest="כתוב פונקציה ב-Python שממיינת קבצים בתיקייה לפי תאריך"><svg class="i"><use href="#i-code"/></svg>פונקציה ב-Python</button>
@@ -1289,6 +1318,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
                   <button class="icon-btn" id="promptBtn" data-sheet="promptSheet" aria-label="ספריית הנחיות" title="ספריית הנחיות. אפשר גם להקליד / בתיבת הכתיבה"><svg class="i"><use href="#i-book"/></svg></button>
                   <button class="chip" data-min="advanced"><svg class="i"><use href="#i-tool"/></svg>כלים: 2</button>
                   <button class="chip"><svg class="i"><use href="#i-brain"/></svg>חשיבה: בינונית</button>
+                  <button class="icon-btn" id="endThinking" aria-label="סיים חשיבה" title="סיום החשיבה ומעבר לתשובה" hidden><svg class="i flip-rtl"><use href="#i-play"/></svg></button>
+                  <span class="context-ring" id="ctxRing" role="img" aria-label="השיחה תופסת 26% מההקשר: 2.1K מתוך 8K טוקנים" title="השיחה תופסת 26% מההקשר: 2.1K מתוך 8K טוקנים"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle class="part" cx="12" cy="12" r="8.5" pathLength="100" stroke-dasharray="26 100"/></svg></span>
                   <button class="icon-btn" id="micBtn" aria-label="הקלטת קול" aria-pressed="false" title="הקלטת קול"><svg class="i"><use href="#i-mic"/></svg></button>
                   <button class="send-btn" id="sendBtn" aria-label="שליחה"><svg class="i"><use href="#i-up"/></svg></button>
                 </div>
@@ -1565,6 +1596,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="sgroup">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-brain"/></svg></span><div><div class="srow-title">עומק חשיבה כברירת מחדל</div><div class="srow-desc">כמה המודל חושב לפני שהוא עונה. אפשר לשנות בכל שיחה.</div></div><div class="srow-ctrl"><select class="field" aria-label="עומק חשיבה" data-dirty><option>כבוי</option><option>נמוך</option><option selected>בינוני</option><option>גבוה</option></select></div></div>
               <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-edit"/></svg></span><div><div class="srow-title">תאריך סף הידע</div></div><div class="srow-ctrl"><input class="field" aria-label="תאריך סף הידע"></div></div>
+              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-clock"/></svg></span><div><div class="srow-title">השעה והנחיות קצרות בשיחה</div><div class="srow-desc">לכל הודעה מצורפת השעה, ולשיחה כמה הנחיות קצרות, שהמודל רואה ואתם לא. "אוטומטי" לא מוסיף אותן למודלים זעירים (פחות מ-0.5B פרמטרים), כי הן מבלבלות אותם.</div></div><div class="srow-ctrl"><select class="field" aria-label="השעה והנחיות קצרות בשיחה"><option selected>אוטומטי</option><option>תמיד</option><option>אף פעם</option></select></div></div>
               <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-brain"/></svg></span><div><div class="srow-title">דרגות חשיבה מובנות</div><div class="srow-desc">ערכים מופרדים בפסיקים, מהנמוכה לגבוהה. שדה ריק מפעיל זיהוי אוטומטי.</div></div><div class="srow-ctrl"><input class="field" aria-label="דרגות חשיבה מובנות"></div></div>
               <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-brain"/></svg></span><div><div class="srow-title">ערך הכיבוי המובנה</div></div><div class="srow-ctrl"><input class="field" aria-label="ערך הכיבוי המובנה"></div></div>
               <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-edit"/></svg></span><div><div class="srow-title">הודעה כשהמנוע מסיים את החשיבה</div></div><div class="srow-ctrl"><input class="field" aria-label="הודעה כשהמנוע מסיים את החשיבה"></div></div>
@@ -2097,7 +2129,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 
         <div role="tabpanel" data-tabpanel="behavior" hidden>
           <div class="sgroup" style="margin-top:16px">
-            <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-plug"/></svg></span><div><div class="srow-title">שרתי MCP בשיחות</div><div class="srow-desc">כשכבוי, אף שרת MCP לא זמין בשיחות, גם אם הוא מופעל ברשימה. הכלים המובנים ממשיכים לעבוד.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="שרתי MCP בשיחות"><span class="track"><span class="thumb"></span></span></label></div></div>
+            <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-plug"/></svg></span><div><div class="srow-title">שרתי MCP בשיחות</div><div class="srow-desc">נדלק מעצמו כשמפעילים שרת. כיבוי שלו מכבה את כל השרתים. הכלים המובנים ממשיכים לעבוד.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="שרתי MCP בשיחות"><span class="track"><span class="thumb"></span></span></label></div></div>
             <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-shield"/></svg></span><div><div class="srow-title">אישור לפני כל פעולה שמשנה משהו</div><div class="srow-desc">כלי שכותב, מוחק או פועל בשמך יבקש אישור, גם אם סימנתם "תמיד".</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="אישור לפני כל פעולה שמשנה משהו"><span class="track"><span class="thumb"></span></span></label></div></div>
             <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-refresh"/></svg></span><div><div class="srow-title">מספר סבבי כלים בתשובה אחת</div><div class="srow-desc">כמה פעמים המודל יכול להפעיל כלים לפני שהוא חייב לענות (agentic turns).</div></div><div class="srow-ctrl"><input class="field num" value="10" aria-label="מספר סבבי כלים"></div></div>
             <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-clock"/></svg></span><div><div class="srow-title">זמן המתנה לשרת MCP</div><div class="srow-desc">אחרי כמה שניות לוותר על כלי שלא עונה.</div></div><div class="srow-ctrl"><input class="field num" value="30" aria-label="זמן המתנה לשרת MCP בשניות"><span class="muted">שניות</span></div></div>
@@ -2120,10 +2152,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           </div>
         </div>
       </div></div>
-      <div class="page-scroll"><div class="page-inner">
-
-        <div class="mgrid" style="margin-top:20px">
-          <div>
+      <div class="page-split"><div class="page-inner mgrid">
+          <div class="mcol">
             <div class="banner" data-dirty-banner hidden style="margin-bottom:12px"><svg class="i"><use href="#i-info"/></svg><span class="grow">ההגדרות נשמרו. הן ייכנסו לתוקף אחרי הפעלה מחדש של השרת.</span><button class="btn btn-sm btn-primary" data-action="srv-apply">החלה והפעלה מחדש</button></div>
 
             <div class="card">
@@ -2193,7 +2223,7 @@ reply = client.chat.completions.create(
             </div>
           </div>
 
-          <div class="side">
+          <div class="side-col"><div class="side">
             <div class="card">
               <h3>טעונים עכשיו</h3>
               <div class="mini-model"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><div><div class="mname" style="font-size:13.5px"><bdi>Qwen4-35B-A3B</bdi></div><div class="tier" style="margin-top:6px"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></div></div><button class="icon-btn sm" aria-label="פריקת Qwen4-35B-A3B"><svg class="i"><use href="#i-power"/></svg></button></div>
@@ -2211,8 +2241,7 @@ reply = client.chat.completions.create(
               <p class="muted" style="margin:0 0 12px;font-size:12.5px;line-height:1.6">עוצר את השרת וסוגר את Spark Edge לגמרי, גם מהמגש שליד השעון. סוכנים מחוברים יתנתקו.</p>
               <button class="btn btn-sm btn-danger"><svg class="i"><use href="#i-power"/></svg>יציאה מ-Spark Edge</button>
             </div>
-          </div>
-        </div>
+          </div></div>
       </div></div>
     </section>
 
@@ -2358,13 +2387,14 @@ reply = client.chat.completions.create(
     <span class="es-item"><svg class="i"><use href="#i-bolt"/></svg><span><b id="stripSpeed">3.1</b> טוקנים/שנ׳</span></span>
     <span class="es-item" data-min="advanced"><svg class="i"><use href="#i-drive"/></svg><span><b id="stripSsd">182MB/s</b> מהכונן</span></span>
     <span class="es-item" data-min="advanced"><svg class="i"><use href="#i-cpu"/></svg><span>זיכרון <b>11.2</b> מתוך 16GB</span></span>
+    <span class="version"><bdi>0.9.0</bdi></span>
   </footer>
 </div>
 
 <!-- command palette -->
 <div class="overlay" id="palette" hidden>
   <div class="palette" role="dialog" aria-modal="true" aria-label="חיפוש ופקודות">
-    <div class="pal-input"><svg class="i"><use href="#i-search"/></svg><input id="palInput" placeholder="מה לעשות? חיפוש שיחות, מודלים, הגדרות ופעולות" aria-label="חיפוש ופקודות"><kbd>Esc</kbd></div>
+    <div class="pal-input"><svg class="i"><use href="#i-search"/></svg><input id="palInput" placeholder="מה לעשות? חיפוש שיחות, מודלים, הגדרות ופעולות" aria-label="חיפוש ופקודות"><div class="seg sm" id="palWhere" role="group" aria-label="איפה לחפש"><button aria-pressed="true" data-where="all">הכול</button><button aria-pressed="false" data-where="conversations">שיחות</button></div><kbd>Esc</kbd></div>
     <div class="pal-list" id="palList" role="listbox" aria-label="תוצאות"></div>
     <div class="pal-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> מעבר</span><span><kbd>Enter</kbd> בחירה</span><span><kbd>Esc</kbd> סגירה</span></div>
   </div>
@@ -2788,9 +2818,21 @@ api-server/   local API experiments</pre>
   }));
 
   /* ---------- inspector ---------- */
+  // The buttons of the two sides keep their place: only the icon and the hint change.
+  function setSide(button, icon, open, name) {
+    button.setAttribute('aria-pressed', String(open));
+    button.title = (open ? 'סגירת ' : 'פתיחת ') + name;
+    $('use', button).setAttribute('href', '#i-' + icon + (open ? '-open' : '-closed'));
+  }
+  $('#listToggle').addEventListener('click', () => {
+    const open = $('#chat').classList.contains('list-closed');
+    $('#chat').classList.toggle('list-closed', !open);
+    setSide($('#listToggle'), 'list', open, 'רשימת השיחות');
+    $('#headNewChat').hidden = open;
+  });
   function setInspector(open) {
     $('#chat').classList.toggle('insp-closed', !open);
-    $('#inspToggle').setAttribute('aria-pressed', String(open));
+    setSide($('#inspToggle'), 'panel', open, 'הגדרות השיחה');
     if (!open && document.activeElement?.closest('#inspector, #inspToggle')) $('#composerInput').focus({ preventScroll: true });
   }
   $('#inspMaxTokens').addEventListener('input', (event) => {
@@ -2851,17 +2893,20 @@ api-server/   local API experiments</pre>
   }
   function think(msgEl, textEl, text) {
     announce('חושב');
-    status.innerHTML = '<span class="gen-dot" aria-hidden="true"></span><span aria-hidden="true">חושב · <b id="gsThink">0</b> שנ׳</span><button class="link-btn" id="endThinking">סיים חשיבה</button>';
-    let seconds = 0;
+    status.innerHTML = '<span class="gen-dot" aria-hidden="true"></span><span aria-hidden="true">חושב · <b>3.1</b> טוקנים לשנייה · <b id="gsThink">0</b> טוקנים</span>';
+    let thought = 0;
+    const button = $('#endThinking');
     const end = () => { clearInterval(timer); write(msgEl, textEl, text); };
-    $('#endThinking').addEventListener('click', end);
+    button.hidden = false;
+    button.onclick = () => { end(); $('#composerInput').focus({ preventScroll: true }); };
     timer = setInterval(() => {
-      $('#gsThink').textContent = ++seconds;
-      if (seconds === 3) end();
+      $('#gsThink').textContent = thought += 3;
+      if (thought === 9) end();
     }, 1000);
   }
   function write(msgEl, textEl, text) {
     announce('כותב תשובה');
+    $('#endThinking').hidden = true;
     const words = text.split(' ');
     let i = 0, tokens = 0;
     const caret = document.createElement('span');
@@ -2887,6 +2932,7 @@ api-server/   local API experiments</pre>
     setSendMode(false);
     $('#convSpark').hidden = true;
     status.textContent = '';
+    $('#endThinking').hidden = true;
     announce(stopped ? 'התשובה נעצרה' : 'התשובה הסתיימה');
     msgEl.querySelector('.caret')?.remove();
     msgEl.classList.remove('streaming');
@@ -2919,6 +2965,7 @@ api-server/   local API experiments</pre>
   $('#composerInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendBtn.click(); } });
   $('#demoStream').addEventListener('click', restartDemo);
   $('#newChat').addEventListener('click', () => showNewChat());
+  $('#headNewChat').addEventListener('click', () => showNewChat());
 
   /* ---------- loading demo ---------- */
   let loadTimer = null;
@@ -3014,10 +3061,34 @@ api-server/   local API experiments</pre>
     { g: 'מעבר אל', icon: 'activity', t: 'פעילות', k: 'Alt 6', run: () => go('activity') },
     { g: 'מעבר אל', icon: 'file', t: 'יומנים', run: () => { go('activity'); tab('logs'); } }
   ];
-  let palSel = 0, palItems = [];
+  let palSel = 0, palItems = [], palWhere = 'all';
+  function appendHit(el, text, q) {
+    const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+    if (i < 0) { el.textContent = text.slice(0, 110); return; }
+    const s = Math.max(0, i - 34);
+    const m = document.createElement('mark'); m.textContent = text.slice(i, i + q.length);
+    el.append((s ? '…' : '') + text.slice(s, i), m, text.slice(i + q.length, i + q.length + 70) + (i + q.length + 70 < text.length ? '…' : ''));
+  }
+  // Every conversation whose name or messages have the text.
+  function foundConvs(q) {
+    const ql = q.toLowerCase();
+    return Object.entries(CONVS).filter(([, c]) => !q || (c.t + ' ' + (c.text || c.q + ' ' + c.a)).toLowerCase().includes(ql)).map(([id, c]) => {
+      const body = c.text || c.q + ' ' + c.a;
+      return { g: 'שיחות', icon: 'chat', t: c.t, when: c.when, snip: q && body.toLowerCase().includes(ql) ? body : '', run: () => openConv(id, q) };
+    });
+  }
   function renderPalette(q) {
+    q = q.trim();
     const list = $('#palList'); list.textContent = '';
-    palItems = commands.filter((c) => !q || (c.t + ' ' + (c.hint || '') + ' ' + c.g).toLowerCase().includes(q.toLowerCase()));
+    $('#palInput').placeholder = palWhere === 'all' ? 'מה לעשות? חיפוש שיחות, מודלים, הגדרות ופעולות' : 'חיפוש בכל השיחות, בשמות ובתוכן';
+    $$('[data-where]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.where === palWhere)));
+    const matches = commands.filter((c) => !q || (c.t + ' ' + (c.hint || '') + ' ' + c.g).toLowerCase().includes(q.toLowerCase()));
+    if (palWhere === 'conversations') palItems = foundConvs(q);
+    else if (!q) palItems = matches;
+    else {
+      const order = ['פעולות', 'שיחות', 'פרויקטים', 'מודלים', 'הגדרות', 'מעבר אל'];
+      palItems = [...matches.filter((c) => c.g !== 'שיחות'), ...foundConvs(q).slice(0, 6)].sort((a, b) => order.indexOf(a.g) - order.indexOf(b.g));
+    }
     let last = '';
     palItems.forEach((c, i) => {
       if (c.g !== last) { const h = document.createElement('div'); h.className = 'pal-group'; h.textContent = c.g; list.appendChild(h); last = c.g; }
@@ -3026,17 +3097,24 @@ api-server/   local API experiments</pre>
       b.innerHTML = `<svg class="i"><use href="#i-${c.icon}"/></svg><bdi></bdi>${c.hint ? '<span class="hint"></span>' : ''}${c.k ? `<kbd>${c.k}</kbd>` : ''}`;
       b.querySelector('bdi').textContent = c.t;
       if (c.hint) b.querySelector('.hint').textContent = '· ' + c.hint;
+      if (c.g === 'שיחות' && q) {
+        const what = document.createElement('span'); what.className = 'what';
+        const name = b.querySelector('bdi'); name.replaceWith(what); name.textContent = ''; appendHit(name, c.t, q); what.append(name);
+        if (c.snip) { const snip = document.createElement('span'); snip.className = 'snip'; appendHit(snip, c.snip, q); what.append(snip); b.classList.add('found'); }
+      }
+      if (c.when) { const when = document.createElement('span'); when.className = 'when'; when.textContent = c.when; b.append(when); }
       b.addEventListener('click', () => { closePalette(); c.run(); });
       b.addEventListener('mousemove', () => { palSel = i; markSel(); });
       list.appendChild(b);
     });
-    if (!palItems.length) { const d = document.createElement('div'); d.className = 'pal-group'; d.textContent = 'לא נמצאו תוצאות'; list.appendChild(d); }
+    if (!palItems.length) { const d = document.createElement('div'); d.className = 'pal-group'; d.textContent = palWhere === 'all' ? 'לא נמצאו תוצאות' : 'לא נמצאו שיחות עם "' + q + '". החיפוש עובר על הכותרות ועל כל ההודעות.'; list.appendChild(d); }
     palSel = 0; markSel();
   }
   function markSel() { $$('.pal-item').forEach((b, i) => b.setAttribute('aria-selected', String(i === palSel))); }
-  function openPalette() { $('#palette').hidden = false; $('#palInput').value = ''; renderPalette(''); $('#palInput').focus(); }
+  function openPalette(where) { palWhere = where === 'conversations' ? where : 'all'; $('#palette').hidden = false; $('#palInput').value = ''; renderPalette(''); $('#palInput').focus(); }
   function closePalette() { $('#palette').hidden = true; }
-  $('#cmdOpen').addEventListener('click', openPalette);
+  $('#cmdOpen').addEventListener('click', () => openPalette());
+  $$('[data-where]').forEach((b) => b.addEventListener('click', () => { palWhere = b.dataset.where; renderPalette($('#palInput').value); $('#palInput').focus(); }));
   $('#palInput').addEventListener('input', (e) => renderPalette(e.target.value));
   $('#palette').addEventListener('click', (e) => { if (e.target.id === 'palette') closePalette(); });
   document.addEventListener('keydown', (e) => {
@@ -3157,21 +3235,32 @@ api-server/   local API experiments</pre>
     // The picker names only a model that is loaded, so a choice loads the model and the one before it leaves.
     const m = b.dataset.model;
     $$('.menu-item', menu).forEach((x) => { x.dataset.loaded = x === b ? '1' : '0'; });
-    $('#chipName').textContent = m; $('#ncModel').textContent = m;
+    setChip(m);
     $('#chipDot').style.background = ''; $('#chipDot').style.boxShadow = '';
-    $('#chatUnload').hidden = false;
+    $('#chatUnload').disabled = false;
     $('#chatUnload').title = 'פריקת ' + m; $('#chatUnload').setAttribute('aria-label', 'פריקת ' + m);
     closeMenus(); chip.focus();
     toast(m + ' נטען.');
   }));
+  // The chip shows the picture, the name and the tags of the row that was chosen.
+  function setChip(name) {
+    $('#chipName').textContent = name;
+    const row = $$('.menu-item', menu).find((item) => item.dataset.model === name);
+    if (!row) return;
+    $('#chipTags').replaceChildren(...$$('.mtag', row).map((tag) => tag.cloneNode(true)));
+    $('#chipFace img').src = $('.hex-tile img', row).src; $('#chipFace img').hidden = false; $('#chipFace').classList.add('known');
+  }
   // One press ends the answer that is written and takes the model out of memory.
   $('#chatUnload').addEventListener('click', () => {
     if (streaming) finish(document.querySelector('.msg-ai.streaming') || $('#streamMsg'), true);
     $$('.menu-item', menu).forEach((x) => { x.dataset.loaded = '0'; x.setAttribute('aria-pressed', 'false'); });
     $('#chipName').textContent = 'אין מודל טעון';
+    $('#chipTags').textContent = '';
+    $('#chipFace img').hidden = true; $('#chipFace').classList.remove('known');
     $('#chipDot').style.background = 'var(--control-border)';
     $('#chipDot').style.boxShadow = 'none';
-    $('#chatUnload').hidden = true;
+    $('#chatUnload').disabled = true;
+    $('#chatUnload').title = 'אין מודל טעון'; $('#chatUnload').setAttribute('aria-label', 'אין מודל טעון');
     $('#composerInput').focus();
   });
 
@@ -3807,70 +3896,8 @@ api-server/   local API experiments</pre>
   $('#binConfirmYes').addEventListener('click', () => { const n = BIN.length; BIN.length = 0; renderBin(); toast(n === 1 ? 'הסל רוקן. שיחה אחת נמחקה לצמיתות.' : 'הסל רוקן. ' + n + ' שיחות נמחקו לצמיתות.'); $('#binSheet [data-close]').focus(); });
   renderBin();
 
-  /* ---------- full search over all conversations ---------- */
-  const searchInput = $('.conv-top .search input');
-  const searchToggle = $('#chatSearchToggle'), searchBox = $('#chatSearch'), searchClear = $('#chatSearchClear');
-  let searchTimer, searchScroll = 0;
-  function appendHit(el, text, q) {
-    const i = text.toLowerCase().indexOf(q.toLowerCase());
-    if (i < 0) { el.textContent = text.slice(0, 110); return; }
-    const s = Math.max(0, i - 34);
-    const m = document.createElement('mark'); m.textContent = text.slice(i, i + q.length);
-    el.append((s ? '…' : '') + text.slice(s, i), m, text.slice(i + q.length, i + q.length + 70) + (i + q.length + 70 < text.length ? '…' : ''));
-  }
-  function runSearch() {
-    const q = searchInput.value.trim(), res = $('#searchResults');
-    if (q.length < 2) { res.hidden = true; $('#convLists').hidden = false; return; }
-    $('#convLists').hidden = true; res.hidden = false; res.textContent = '';
-    const ql = q.toLowerCase();
-    const hits = Object.entries(CONVS).filter(([, c]) => (c.t + ' ' + (c.text || c.q + ' ' + c.a)).toLowerCase().includes(ql));
-    const head = document.createElement('div'); head.className = 'sres-head';
-    head.innerHTML = '<span></span><span>בכותרות ובתוכן</span>';
-    head.firstChild.textContent = hits.length === 1 ? 'שיחה אחת' : hits.length + ' שיחות';
-    res.appendChild(head);
-    hits.forEach(([id, c]) => {
-      const b = document.createElement('button'); b.className = 'sres'; b.dataset.open = id;
-      b.innerHTML = '<span class="t"><bdi></bdi><span class="when"></span></span><span class="snip"></span>' + (c.proj ? '<span class="where"><svg class="i"><use href="#i-folder"/></svg><span></span></span>' : '');
-      appendHit($('bdi', b), c.t, q);
-      $('.when', b).textContent = c.when;
-      const body = c.text || c.q + ' ' + c.a;
-      appendHit($('.snip', b), body, q);
-      if (c.proj) $('.where span', b).textContent = PROJECTS[c.proj].name;
-      res.appendChild(b);
-    });
-    if (!hits.length) { const d = document.createElement('div'); d.className = 'sres-empty'; d.textContent = 'לא נמצאו שיחות עם "' + q + '". החיפוש עובר על הכותרות ועל כל ההודעות.'; res.appendChild(d); }
-  }
-  function clearSearch() {
-    clearTimeout(searchTimer);
-    searchInput.value = '';
-    searchClear.hidden = true;
-    runSearch();
-    $('#convScroll').scrollTop = searchScroll;
-  }
-  function toggleSearch() {
-    if (searchBox.hidden) {
-      searchScroll = $('#convScroll').scrollTop;
-      searchBox.hidden = false;
-      searchToggle.setAttribute('aria-expanded', 'true');
-      searchInput.focus({ preventScroll: true });
-    } else {
-      clearSearch();
-      searchBox.hidden = true;
-      searchToggle.setAttribute('aria-expanded', 'false');
-      searchToggle.focus({ preventScroll: true });
-    }
-  }
-  searchInput.addEventListener('input', () => {
-    clearTimeout(searchTimer);
-    searchClear.hidden = !searchInput.value;
-    searchTimer = setTimeout(runSearch, 180);
-  });
-  searchToggle.addEventListener('click', toggleSearch);
-  searchClear.addEventListener('click', () => { clearSearch(); searchInput.focus(); });
-  $('.conv-list').addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !searchBox.hidden) { e.preventDefault(); e.stopPropagation(); toggleSearch(); }
-  });
-  $('#searchResults').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) openConv(b.dataset.open, searchInput.value.trim()); });
+  /* ---------- full search over all conversations: the search window, on the conversations ---------- */
+  $('#chatSearchToggle').addEventListener('click', () => openPalette('conversations'));
 
   /* ---------- projects ---------- */
   function updateProjCounts() {
@@ -3929,7 +3956,7 @@ api-server/   local API experiments</pre>
     showNewChat();
     pendingProj = id;
     $('#ncProjName').textContent = PROJECTS[id].name; $('#ncProj').hidden = false;
-    $('#chipName').textContent = PROJECTS[id].model; $('#ncModel').textContent = PROJECTS[id].model;
+    setChip(PROJECTS[id].model);
   });
   $('#pjExport').addEventListener('click', (e) => openExport(null, e.currentTarget, 'project'));
   $('#projCreate').addEventListener('click', () => {
@@ -4036,7 +4063,7 @@ api-server/   local API experiments</pre>
       const p = document.createElement('p'); p.textContent = text;
       a.append(p, stats, engineCard(false)[1]);
       $('#msgsInner').append(u, a);
-      $('#chipName').textContent = name; $('#ncModel').textContent = name;
+      setChip(name);
       toast('השיחה ממשיכה עם התשובה של ' + name + '.');
     }, reduced() ? 0 : 450);
   });

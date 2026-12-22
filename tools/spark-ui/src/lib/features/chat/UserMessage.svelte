@@ -34,7 +34,7 @@
 		}
 		try {
 			await navigator.clipboard.writeText(text.trim());
-			toast.show(i18n.t('chat.copied'));
+			chat.markCopied(message.id);
 		} catch {
 			toast.show(i18n.t('chat.copyFailed'), { tone: 'error' });
 		}
@@ -73,7 +73,7 @@
 	{/if}
 	{#if !editing}
 		<div class={['msg-tools', versions.length > 1 && 'shown']}>
-			<IconButton size="sm" icon="copy" label={i18n.t('chat.copy')} onclick={() => void copy()} />
+			<IconButton size="sm" icon={chat.copied === message.id ? 'check' : 'copy'} class={chat.copied === message.id ? 'copied' : ''} label={i18n.t('chat.copy')} onclick={() => void copy()} />
 			<IconButton size="sm" icon="edit" label={i18n.t('chat.edit')} disabled={busy} onclick={() => (editing = true)} />
 			{#if versions.length > 1}<VersionNav index={versions.indexOf(message.id)} count={versions.length} disabled={busy} onStep={(step) => chat.showVersion(message.id, step)} />{/if}
 		</div>

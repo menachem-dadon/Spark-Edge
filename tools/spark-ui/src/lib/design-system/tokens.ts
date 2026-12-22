@@ -30,6 +30,8 @@ export const palettes = {
 		successSoft: '#E5F4EB',
 		warning: '#8A5A12',
 		warningSoft: '#FCF2E1',
+		rose: '#9D2463',
+		roseSoft: '#FBE9F2',
 		danger: '#B53645',
 		dangerSoft: '#FFF0F1',
 		star: '#D99A06',
@@ -75,6 +77,8 @@ export const palettes = {
 		successSoft: '#17302A',
 		warning: '#E5BD79',
 		warningSoft: '#352C1A',
+		rose: '#F2A7CB',
+		roseSoft: '#381F2E',
 		danger: '#FFB0B8',
 		dangerSoft: '#3A2329',
 		star: '#F5C542',
@@ -174,6 +178,7 @@ export const textPairs: ReadonlyArray<readonly [ColorRole, ColorRole]> = [
 	['success', 'successSoft'],
 	['warning', 'surface'],
 	['warning', 'warningSoft'],
+	['rose', 'roseSoft'],
 	['danger', 'surface'],
 	['danger', 'dangerSoft']
 ];

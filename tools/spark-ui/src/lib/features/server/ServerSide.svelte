@@ -35,7 +35,7 @@
 				const row = live.library?.models.find((item) => item.id === model.id);
 				const tier = tierOf(row, live.metrics?.models[model.id]);
 				const name = row?.display_name ?? model.name ?? model.id;
-				return { id: model.id, name, vendor: vendorOf({ display_name: name, path: row?.path ?? '', metadata: row?.metadata }), image: row ? makerImage(row) : undefined, custom: row ? userImage(row) : undefined, loading: model.status.value === 'loading', percent: Math.round(loadFraction(model.status.progress) * 100), ram: tier?.ramBytes ?? 0, drive: tier?.driveBytes ?? 0, helper: model.id === helper };
+				return { id: model.id, name, vendor: vendorOf({ display_name: name, path: row?.path ?? '', metadata: row?.metadata }), image: row ? makerImage(row) : undefined, custom: row ? userImage(row) : undefined, loading: model.status.value === 'loading', percent: Math.round(loadFraction(model.status) * 100), ram: tier?.ramBytes ?? 0, drive: tier?.driveBytes ?? 0, helper: model.id === helper };
 			})
 	);
 	const connected = $derived(clients(live.requests, i18n.t));
@@ -125,7 +125,7 @@
 </ConfirmDialog>
 
 <style>
-	.side { position: sticky; top: 0; display: grid; gap: 16px; }
+	.side { display: grid; gap: 16px; }
 	.mini-model { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; }
 	.mini-model + .mini-model { border-top: 1px solid var(--border); }
 	.mini-model .hex-tile { width: 28px; height: 31px; font-size: 12px; }
@@ -139,5 +139,4 @@
 	.client { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13px; }
 	.client .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 	.client .gen-dot { width: 7px; height: 7px; }
-	@media (max-width: 1180px) { .side { position: static; } }
 </style>

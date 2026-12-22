@@ -8,11 +8,9 @@ export interface ToolSettings {
 		conversations: boolean;
 		javascript: Permission;
 		math: boolean;
-		attachments: boolean;
 	};
 	folder: {
 		path: string;
-		enabled: boolean;
 		read: boolean;
 		write: boolean;
 		shell: boolean;
@@ -37,8 +35,8 @@ export interface ToolSettings {
 }
 
 export const toolDefaults: ToolSettings = {
-	builtin: { computer: false, conversations: false, javascript: 'block', math: false, attachments: false },
-	folder: { path: '', enabled: false, read: false, write: false, shell: false, depth: 4, full_path: false },
+	builtin: { computer: false, conversations: false, javascript: 'block', math: false },
+	folder: { path: '', read: false, write: false, shell: false, depth: 4, full_path: false },
 	behavior: { mcp: false, approve_changes: true, max_rounds: 0, timeout: 60, show_content: false, round_stats: false, row_param: 'path' },
 	custom: '',
 	custom_off: []
@@ -79,7 +77,8 @@ export function readToolSettings(stored: unknown): ToolSettings {
 	const result: Record<string, unknown> = { custom: typeof saved.custom === 'string' ? saved.custom : toolDefaults.custom, custom_off: names(saved.custom_off) };
 	for (const section of sections) {
 		const raw = record(saved[section]);
-		const values = section === 'folder' && raw.enabled === false ? { ...raw, ...record(raw.permissions) } : raw;
+		// "enabled" was a switch over the folder tools. A profile that has it off keeps all of them off.
+		const values = section === 'folder' && raw.enabled === false ? { ...raw, read: false, write: false, shell: false } : raw;
 		result[section] = Object.fromEntries(Object.entries(toolDefaults[section]).map(([key, fallback]) => [key, clean(key, values[key], fallback)]));
 	}
 	return result as unknown as ToolSettings;
@@ -94,12 +93,9 @@ export function patchToolSettings(stored: unknown, patch: ToolPatch): Record<str
 		const fallback = toolDefaults[section] as Record<string, unknown>;
 		result[section] = Object.fromEntries(Object.entries(fallback).map(([key, value]) => [key, clean(key, merged[key], value)]));
 	}
+	// The manager and older versions read this switch. It follows the three groups.
 	const folder = result.folder as Record<string, unknown>;
-	// Older versions read the effective permissions and ignore the saved choices while the folder is off.
-	if (!folder.enabled) {
-		folder.permissions = { read: folder.read, write: folder.write, shell: folder.shell };
-		folder.read = folder.write = folder.shell = false;
-	}
+	folder.enabled = folder.read || folder.write || folder.shell;
 	const custom = patch.custom ?? current.custom;
 	if (custom.trim()) result.custom = custom;
 	const off = names(patch.custom_off ?? current.custom_off);
@@ -127,7 +123,7 @@ export function parseCustomTools(text: string): ToolDefinition[] | null {
 	return result;
 }
 
-// The tools one conversation turned off for itself, as names of sources: "mcp:<server id>", "folder" or "builtin:<name>".
+// The tools one conversation turned off for itself, as names of sources: "mcp:<server id>", "folder" (all its groups) or "builtin:<name>".
 export const OFF_KEY = 'toolsOff';
 // The conversation has its own choice of tools ("only in this conversation"). Without it the conversation follows the
 // choice of the Tools screen, which the tools button of the chat changes too (8.3.8).

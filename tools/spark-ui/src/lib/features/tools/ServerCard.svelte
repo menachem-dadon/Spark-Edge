@@ -39,6 +39,8 @@
 	let logOpen = $state(false);
 	let now = $state(Date.now());
 
+	// The general MCP switch of the Behavior tab can keep a server off.
+	const on = $derived(server.enabled && tools.settings.behavior.mcp);
 	const list = $derived(server.tools ?? []);
 	const shown = $derived(all ? list : list.slice(0, SHOWN));
 	const hidden = $derived(list.length - SHOWN);
@@ -144,26 +146,26 @@
 			<div class="srv-sub"><span class="tag">{i18n.t(server.kind === 'http' ? 'tools.kindHttp' : 'tools.kindStdio')}</span><code title={address}>{address}</code></div>
 		</div>
 		<span role="status">
-			{#if !server.enabled}<span class="pill pill-off">{i18n.t('tools.off')}</span>
+			{#if !on}<span class="pill pill-off">{i18n.t('tools.off')}</span>
 			{:else if server.status === 'connected'}<span class="pill pill-live"><span class="d"></span>{i18n.t('tools.connected', { count: list.length })}</span>
 			{:else if server.status === 'error'}<span class="pill pill-miss"><Icon name="alert" />{i18n.t('tools.notAnswering')}</span>
 			{:else}<span class="pill pill-info"><span class="d"></span>{i18n.t('tools.connecting')}</span>{/if}
 		</span>
 		<div class="srv-ctrl">
-			<ToolSwitch checked={server.enabled} aria-label={i18n.t('tools.serverActive', { name: server.name })} onToggle={async (value) => {
+			<ToolSwitch checked={on} aria-label={i18n.t('tools.serverActive', { name: server.name })} onToggle={async (value) => {
 				try { await tools.setSource('mcp:' + server.id, value); } catch (reason) {
 					toast.show(i18n.t('tools.saveFailed', { error: problemText(reason, i18n.t) }), { tone: 'error' });
 					throw reason;
 				}
 			}} />
-			{#if server.enabled}
+			{#if on}
 				<IconButton size="sm" icon="down" class="srv-toggle" aria-expanded={open} aria-controls="{uid}-body" label={i18n.t(server.status === 'error' ? 'tools.showError' : 'tools.showTools', { name: server.name })} onclick={() => (choice = !open)} />
 			{:else}
 				{@render actions()}
 			{/if}
 		</div>
 	</div>
-	{#if server.enabled}
+	{#if on}
 		<div class="srv-body" id="{uid}-body" hidden={!open}>
 			{#if server.status === 'error'}
 				<div class="srv-err">

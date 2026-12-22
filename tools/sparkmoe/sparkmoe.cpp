@@ -16,6 +16,7 @@
 #include "engine-packages.h"
 #include "event-hub.h"
 #include "hardware.h"
+#include "load-progress.h"
 #include "memory-measure.h"
 #include "request-log.h"
 #include "ui.h"
@@ -183,6 +184,8 @@ struct model_profile {
     std::string reasoning = "default";
     json chat_reasoning = json::object();
     std::string knowledge_cutoff;
+    // Whether the chat adds the time and its short instructions: auto, on or off.
+    std::string chat_context = "auto";
     std::string speculative_types;
     bool mtp_enabled = false;
     std::string mtp_model;
@@ -236,6 +239,7 @@ struct app_state {
     std::string pending_import_token;
     int64_t pending_import_ms = 0;
     std::unique_ptr<sparkmoe::memory_measurements> measurements;
+    std::unique_ptr<sparkmoe::load_progress> load_times;
     std::unordered_set<std::string> loaded_models;
     // The memory in MiB that each running model holds. Its own plan counts it as free, because a reload gives it back.
     std::map<std::string, uint64_t> model_memory;
@@ -526,6 +530,7 @@ json profile_json(const model_profile & profile) {
         {"reasoning", profile.reasoning},
         {"chat_reasoning", profile.chat_reasoning},
         {"knowledge_cutoff", profile.knowledge_cutoff},
+        {"chat_context", profile.chat_context},
         {"speculative_types", profile.speculative_types},
         {"mtp_enabled", profile.mtp_enabled},
         {"mtp_model", profile.mtp_model},
@@ -576,6 +581,7 @@ model_profile profile_from_json(const json & input, const model_profile & base) 
     profile.reasoning = input.value("reasoning", profile.reasoning);
     profile.chat_reasoning = input.value("chat_reasoning", profile.chat_reasoning);
     profile.knowledge_cutoff = input.value("knowledge_cutoff", profile.knowledge_cutoff);
+    profile.chat_context = input.value("chat_context", profile.chat_context);
     if (profile.reasoning == "auto") profile.reasoning = "default";
     if (profile.reasoning == "on") profile.reasoning = "max";
     profile.speculative_types = input.value("speculative_types", profile.speculative_types);
@@ -794,6 +800,9 @@ void validate_profile(const model_profile & profile, bool validate_files = true)
     }
     if (!profile.chat_reasoning.is_object() || profile.knowledge_cutoff.size() > 128) {
         throw std::runtime_error("Invalid chat reasoning or knowledge cutoff.");
+    }
+    if (profile.chat_context != "auto" && profile.chat_context != "on" && profile.chat_context != "off") {
+        throw std::runtime_error("Invalid chat context choice.");
     }
     const auto & chat = profile.chat_reasoning;
     for (const auto & key : {"off", "message"}) {
@@ -3121,8 +3130,8 @@ bool model_failed(const json & models, const std::string & id) {
     return false;
 }
 
-// Load progress in percent over all load stages, or -1 when the router reports none.
-int load_percent(const json & progress) {
+// The part of the weights that is read over all load stages, or -1 when the router reports none.
+double weights_read(const json & progress) {
     if (!progress.is_object() || !progress.contains("value") || !progress["value"].is_number()) return -1;
     double value = std::clamp(progress["value"].get<double>(), 0.0, 1.0);
     const auto stages = progress.value("stages", json::array());
@@ -3130,7 +3139,21 @@ int load_percent(const json & progress) {
         const auto current = std::find(stages.begin(), stages.end(), progress.value("current", json()));
         if (current != stages.end()) value = (static_cast<double>(current - stages.begin()) + value) / static_cast<double>(stages.size());
     }
-    return static_cast<int>(value * 100.0);
+    return value;
+}
+
+// Follows the load of each model in the list of the router.
+void track_loads(app_state & state, const json & runtime) {
+    if (!runtime.is_array()) return;
+    for (const auto & row : runtime) {
+        const auto id = row.value("id", std::string());
+        const auto status = row.value("status", json::object());
+        const auto value = status.value("value", std::string());
+        if (id.empty()) continue;
+        if (value == "loading") state.load_times->loading(id, weights_read(status.value("progress", json())), now_ms());
+        else if (value == "loaded" || value == "sleeping") state.load_times->loaded(id, now_ms());
+        else state.load_times->ended(id);
+    }
 }
 
 // Counts one generation request from admission until its response is finished. Create it with operation_mutex held, so actions that check active requests see it.
@@ -3621,8 +3644,8 @@ std::string wait_status(app_state & state, const std::string & model, bool admit
         const auto status = row.value("status", json::object());
         const auto value = status.value("value", std::string("unloaded"));
         if (value == "loading") {
-            const int percent = load_percent(status.value("progress", json()));
-            return "spark-edge status=loading" + suffix + (percent >= 0 ? " progress=" + std::to_string(percent) : std::string());
+            const double part = state.load_times->loading(model, weights_read(status.value("progress", json())), now_ms());
+            return "spark-edge status=loading" + suffix + " progress=" + std::to_string(static_cast<int>(part * 100.0));
         }
         if (value == "loaded" || value == "sleeping") return "spark-edge status=queued" + suffix;
     }
@@ -3668,6 +3691,7 @@ json public_models(app_state & state, bool detailed) {
     } else {
         state.last_model_status = runtime.is_array() ? runtime : json::array();
         record_failures_locked(state, state.last_model_status);
+        track_loads(state, state.last_model_status);
     }
     const auto library = library_response_locked(state).at("models");
     std::unordered_set<std::string> loaded;
@@ -3699,6 +3723,10 @@ json public_models(app_state & state, bool detailed) {
         if (detailed) {
             for (const auto & current : runtime) if (current.value("id", "") == id) model = current;
             if (!model.contains("status")) model["status"] = {{"value", "unloaded"}};
+            // The whole load, for the load bar. The progress of the engine is only about the weights.
+            if (model["status"].value("value", "") == "loading") {
+                model["status"]["load"] = state.load_times->loading(id, weights_read(model["status"].value("progress", json())), now_ms());
+            }
             model["name"] = entry["display_name"];
             model["sparkmoe"] = {{"favorite", entry.value("favorite", false)}, {"is_default", state.application.value("default_model", "") == id}, {"last_loaded", state.application.value("last_loaded_model", "") == id}};
             const auto failure = state.model_failures.find(id);
@@ -3918,10 +3946,15 @@ json log_size_json(app_state & state) {
 }
 
 // Every topic of the live event stream, read once. Returns the live numbers of the engine.
-json publish_live_state(app_state & state, sparkmoe::event_hub & events, sparkmoe::downloads & downloads, std::map<std::string, engine_sample> & samples) {
+json publish_models(app_state & state, sparkmoe::event_hub & events) {
     events.publish("status", status_json(state));
-    const json models = public_models(state, true);
+    json models = public_models(state, true);
     events.publish("models", {{"data", models["data"]}, {"stale", models["status_stale"]}});
+    return models;
+}
+
+json publish_live_state(app_state & state, sparkmoe::event_hub & events, sparkmoe::downloads & downloads, std::map<std::string, engine_sample> & samples) {
+    const json models = publish_models(state, events);
     int port;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
@@ -4645,6 +4678,7 @@ int run_manager() {
     state.logs_directory = state.data_directory / "logs";
     std::filesystem::create_directories(state.logs_directory);
     state.measurements = std::make_unique<sparkmoe::memory_measurements>(state.data_directory / "memory-measurements.json");
+    state.load_times = std::make_unique<sparkmoe::load_progress>(state.data_directory / "load-times.json");
     state.requests = std::make_unique<sparkmoe::request_log>(state.data_directory / "requests.jsonl");
     state.access = std::make_unique<sparkmoe::access_keys>(state.data_directory / "access-keys.json");
     configure_initial_recommendation(state);
@@ -6822,16 +6856,29 @@ int run_manager() {
             lock.lock();
         }
     });
-    // Reads the live state once a second while a window listens on /api/events.
+    // Reads the live state once a second, and more often while a model loads, while a window listens on /api/events.
     std::thread event_publisher([&]() {
         std::map<std::string, engine_sample> samples;
         std::string last_error;
         int unwatched = 0;
+        int quick = 0;
         std::unique_lock<std::mutex> wait(publisher_mutex);
         while (true) {
-            publisher_wakeup.wait_for(wait, std::chrono::seconds(1), [&]() { return stop_publisher || publish_now; });
+            // A loading model is read more often, so its bar moves smoothly.
+            const auto pause = std::chrono::milliseconds(state.load_times->active() ? 250 : 1000);
+            publisher_wakeup.wait_for(wait, pause, [&]() { return stop_publisher || publish_now; });
             if (stop_publisher) break;
+            const bool asked = publish_now;
             publish_now = false;
+            // Between the full readings only the models are read. The speeds and the charts need steps of one second.
+            quick = !asked && state.load_times->active() ? (quick + 1) % 4 : 0;
+            if (quick != 0) {
+                if (events.subscribers() == 0) continue;
+                wait.unlock();
+                try { publish_models(state, events); } catch (const std::exception &) {}
+                wait.lock();
+                continue;
+            }
             if (events.subscribers() == 0) {
                 // Without a window the charts still get the numbers of running requests, at a slower pace.
                 if (state.active_requests == 0) { samples.clear(); continue; }

@@ -99,11 +99,12 @@ def test_built_in_tools(manager, tools, models):
 
 
 def test_new_profile_tools_are_off(manager):
-    assert manager.api("GET", "/api/tools") == {"tools": [], "folder": None}
+    listed = manager.api("GET", "/api/tools")
+    assert listed["tools"] == [] and listed["folder"]["default"] is True
     assert manager.api("GET", "/api/workspace/files?q=a")["files"] == []
     assert call(manager, "current_time", approved=True, status=404)["reason"] == "off"
     prefs = manager.api("GET", "/api/ui-preferences")["values"]["tools"]
-    assert prefs["builtin"] == {"computer": False, "conversations": False, "math": False, "javascript": "block", "attachments": False}
+    assert prefs["builtin"] == {"computer": False, "conversations": False, "math": False, "javascript": "block"}
     assert prefs["behavior"]["mcp"] is False
     command = quoted(sys.executable, HERE / "fake_mcp_server.py")
     server = manager.api("POST", "/api/mcp/servers", {"name": "Paused", "kind": "stdio", "command": command})
@@ -133,7 +134,7 @@ def test_old_profile_materializes_partial_tool_settings_once(bin_dir_option, tmp
             ui = instance.api("GET", "/api/ui-preferences")["values"]
             assert ui["theme"] == "dark"
             assert ui["tools"]["version"] == 1
-            assert ui["tools"]["builtin"] == {"javascript": "ask", "computer": True, "conversations": True, "math": True, "attachments": False}
+            assert ui["tools"]["builtin"] == {"javascript": "ask", "computer": True, "conversations": True, "math": True}
             assert ui["tools"]["folder"] == {"read": False, "write": True, "enabled": True}
             assert ui["tools"]["behavior"]["mcp"] is False
             assert json.loads(config.read_text(encoding="utf-8"))["ui"]["tools"] == ui["tools"]
@@ -183,12 +184,19 @@ def test_working_folder(manager, tools, tmp_path):
     assert (work / "new" / "a.txt").read_text(encoding="utf-8") == "one\n"
     assert call(manager, "write_file", {"path": "../b.txt", "content": "x"}, status=403, approved=True)["reason"] == "outside"
     assert call(manager, "exec_shell_command", {"description": "x", "command": "echo hi"}, status=409)["reason"] == "approval"
-    assert "עבודה" not in call(manager, "exec_shell_command", {"description": "x", "command": "dir /b"}, approved=True)["text"]
-    assert "main.py" in call(manager, "exec_shell_command", {"description": "x", "command": "dir /b src"}, approved=True)["text"]
+    assert "עבודה" not in call(manager, "exec_shell_command", {"description": "x", "command": "Get-ChildItem -Name"}, approved=True)["text"]
+    assert "main.py" in call(manager, "exec_shell_command", {"description": "x", "command": "Get-ChildItem src -Name"}, approved=True)["text"]
 
     # A background command belongs to its conversation.
-    started = call(manager, "exec_shell_command", {"description": "x", "command": "echo begin& ping -n 30 127.0.0.1 >nul", "background": True, "background_after_seconds": 1}, approved=True, conversation="one")
-    assert "begin" in started["text"], started
+    started = call(manager, "exec_shell_command", {"description": "x", "command": "echo ('be' + 'gin'); Start-Sleep 30", "background": True, "background_after_seconds": 1}, approved=True, conversation="one")
+    task = re.search(r"as task (\d+)", started["text"])
+    assert task, started
+
+    # PowerShell needs more than a second to start on a busy computer.
+    def wrote():
+        return "begin" in started["text"] or "begin" in call(manager, "background_task", {"action": "output", "task_id": int(task[1])}, conversation="one")["text"]
+
+    wait_until(wrote, 20, "the output of the background command")
     mine = call(manager, "background_task", {"action": "list"}, conversation="one")
     other = call(manager, "background_task", {"action": "list"}, conversation="two")
     assert mine["text"] != other["text"], (mine, other)

@@ -75,7 +75,7 @@
 	const ready = $derived(now === 'model' ? Boolean(chosen) && (!experimental || accepted) : now === 'folder' ? folder.trim() !== '' : !blocked);
 	const shownFile = $derived(preview?.files[file] ?? preview?.files[0]);
 	const loading = $derived(live.models.find((item) => item.id === model && item.status.value === 'loading'));
-	const testText = $derived(loading ? i18n.t('agent.testLoading', { percent: Math.round(loadFraction(loading.status.progress) * 100) }) : i18n.t('agent.testing'));
+	const testText = $derived(loading ? i18n.t('agent.testLoading', { percent: Math.round(loadFraction(loading.status) * 100) }) : i18n.t('agent.testing'));
 
 	// The sheet starts from the saved connection, or empty. Later changes of the live state do not touch what was chosen.
 	let was = false;

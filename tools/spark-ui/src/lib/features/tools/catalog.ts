@@ -1,5 +1,5 @@
 // The tools a conversation offers to the model: the ones the manager runs (built in, working folder, MCP servers), the ones
-// that run in this window (the closed code box and the attached files), and the custom ones that are only shown to the model.
+// that run in this window (the closed code box and the exact math), and the custom ones that are only shown to the model.
 // The texts here are for the model, so they are in English and short: the model reads them before the first answer.
 import type { IconName } from '$lib/design-system/icons';
 import { parseCustomTools, type ToolSettings } from './settings';
@@ -10,8 +10,6 @@ export interface ToolContext {
 	supported: boolean | null;
 	// The sources this conversation turned off (sourcesOff in settings.ts).
 	off: readonly string[];
-	// The conversation has attached files.
-	files: boolean;
 	vision: boolean;
 	audio: boolean;
 }
@@ -41,21 +39,24 @@ const mathTool = definition(
 	[]
 );
 
-const attachmentTool = definition(
-	'read_attachment',
-	'Read again a file that the user attached to this conversation: all of it, a part, or the parts around a text.',
-	{
-		name: { type: 'string', description: 'The file name' },
-		search: { type: 'string', description: 'Return only the parts around this text' },
-		offset: { type: 'integer', description: 'Start at this character' }
-	},
-	['name']
-);
+// The folder tools have three switches: read and search, write and edit, and run commands.
+export type FolderGroup = 'read' | 'write' | 'shell';
+export const folderGroups: readonly FolderGroup[] = ['read', 'write', 'shell'];
 
-export function sourceOf(entry: Pick<ToolEntry, 'source' | 'server' | 'name'>): string {
+export function folderGroup(entry: Pick<ToolEntry, 'name' | 'kind'>): FolderGroup {
+	if (entry.kind === 'act' || entry.name === 'background_task') return 'shell';
+	return entry.kind === 'files' ? 'write' : 'read';
+}
+
+export function sourceOf(entry: Pick<ToolEntry, 'source' | 'server' | 'name' | 'kind'>): string {
 	if (entry.source === 'mcp') return `mcp:${entry.server ?? ''}`;
-	if (entry.source === 'folder') return 'folder';
+	if (entry.source === 'folder') return `folder:${folderGroup(entry)}`;
 	return `builtin:${entry.name}`;
+}
+
+// Older conversations turned the whole folder off as one source.
+export function sourceOff(off: readonly string[], source: string): boolean {
+	return off.includes(source) || (source.startsWith('folder:') && off.includes('folder'));
 }
 
 // Every globally enabled tool, before filtering for the conversation and model.
@@ -63,15 +64,14 @@ export function allTools(managed: readonly ToolEntry[], settings: ToolSettings):
 	const own = (name: string, permission: ToolEntry['permission'], value: ToolDefinition): ToolEntry => ({ name, source: 'window', tool: name, kind: 'read', permission, definition: value });
 	const result: ToolEntry[] = [];
 	for (const entry of managed) {
-		if (entry.source === 'folder' && settings.folder.enabled) result.push(entry);
+		if (entry.source === 'folder' && settings.folder[folderGroup(entry)]) result.push(entry);
 		else if (entry.source === 'mcp' && settings.behavior.mcp) result.push(entry);
 		else if (entry.source === 'builtin' && settings.builtin[builtinFlags[entry.name as keyof typeof builtinFlags]]) result.push(entry);
 	}
-	const { javascript, math, attachments } = settings.builtin;
+	const { javascript, math } = settings.builtin;
 	if (javascript !== 'block') result.push(own('run_javascript', javascript, javascriptTool(math)));
 	if (math) result.push(own('symbolic_math', 'always', mathTool));
-	if (attachments) result.push(own('read_attachment', 'always', attachmentTool));
-	const taken = new Set<string>([...builtinOrder, ...result.map((entry) => entry.name)]);
+	const taken = new Set<string>([...reserved, ...result.map((entry) => entry.name)]);
 	for (const item of parseCustomTools(settings.custom) ?? []) {
 		const { name } = item.function;
 		if (taken.has(name) || settings.custom_off.includes(name)) continue;
@@ -81,27 +81,27 @@ export function allTools(managed: readonly ToolEntry[], settings: ToolSettings):
 	return result;
 }
 
-// One switch of the tools button of the chat when it changes the choice of every conversation (8.3.8): a source of tools
-// and whether it is on.
+// One switch of the tools button of the chat, the same as in the Tools screen (8.3.8): a source of tools and whether it is on.
 export interface ToolSource {
 	source: string;
-	kind: 'builtin' | 'folder' | 'mcp' | 'mcpGroup' | 'custom';
-	// The tool of a built-in or custom switch, or the name of an MCP server.
+	kind: 'builtin' | 'folder' | 'mcp' | 'custom';
+	// The tool of a built-in or custom switch, the group of a folder switch, or the name of an MCP server.
 	name: string;
 	on: boolean;
 }
 
 // The built-in tools with Boolean switches, in the same order as the settings page.
-export const builtinFlags = { computer_status: 'computer', search_conversations: 'conversations', symbolic_math: 'math', read_attachment: 'attachments' } as const;
-const builtinOrder = ['computer_status', 'run_javascript', 'search_conversations', 'symbolic_math', 'read_attachment'] as const;
+export const builtinFlags = { computer_status: 'computer', search_conversations: 'conversations', symbolic_math: 'math' } as const;
+const builtinOrder = ['computer_status', 'search_conversations', 'run_javascript', 'symbolic_math'] as const;
+// Names that a custom tool cannot take. Older chats have calls of read_attachment.
+const reserved = [...builtinOrder, 'read_attachment'] as const;
 
 // The settings catalog includes sources even when they are unavailable or switched off.
 export function globalSources(settings: ToolSettings, servers: readonly McpServer[]): ToolSource[] {
-	const result: ToolSource[] = builtinOrder.map((name) => ({ source: `builtin:${name}`, kind: 'builtin', name, on: name === 'run_javascript' ? settings.builtin.javascript !== 'block' : settings.builtin[builtinFlags[name]] }));
-	result.push({ source: 'folder', kind: 'folder', name: '', on: settings.folder.enabled });
-	result.push({ source: 'mcp', kind: 'mcpGroup', name: '', on: settings.behavior.mcp });
-	for (const server of servers) result.push({ source: `mcp:${server.id}`, kind: 'mcp', name: server.name, on: server.enabled });
-	const taken = new Set<string>([...builtinOrder, 'read_attachment']);
+	const result: ToolSource[] = folderGroups.map((name) => ({ source: `folder:${name}`, kind: 'folder', name, on: settings.folder[name] }));
+	for (const name of builtinOrder) result.push({ source: `builtin:${name}`, kind: 'builtin', name, on: name === 'run_javascript' ? settings.builtin.javascript !== 'block' : settings.builtin[builtinFlags[name]] });
+	for (const server of servers) result.push({ source: `mcp:${server.id}`, kind: 'mcp', name: server.name, on: settings.behavior.mcp && server.enabled });
+	const taken = new Set<string>(reserved);
 	for (const item of parseCustomTools(settings.custom) ?? []) {
 		const { name } = item.function;
 		if (taken.has(name)) continue;
@@ -114,8 +114,8 @@ export function globalSources(settings: ToolSettings, servers: readonly McpServe
 // Whether a request needs the manager's tool list. Window tools and custom definitions are local.
 export function needsManagedTools(settings: ToolSettings, servers: readonly McpServer[] | null): boolean {
 	const { computer, conversations } = settings.builtin;
-	const { enabled, read, write, shell } = settings.folder;
-	return computer || conversations || (enabled && (read || write || shell))
+	const { read, write, shell } = settings.folder;
+	return computer || conversations || read || write || shell
 		|| (settings.behavior.mcp && (servers === null || servers.some((server) => server.enabled)));
 }
 
@@ -123,8 +123,7 @@ export function needsManagedTools(settings: ToolSettings, servers: readonly McpS
 export function toolsFor(managed: readonly ToolEntry[], settings: ToolSettings, context: ToolContext): ToolEntry[] {
 	if (context.supported !== true) return [];
 	return allTools(managed, settings).filter((entry) => {
-		if (entry.permission === 'block' || context.off.includes(sourceOf(entry))) return false;
-		if (entry.name === 'read_attachment' && entry.source === 'window') return context.files;
+		if (entry.permission === 'block' || sourceOff(context.off, sourceOf(entry))) return false;
 		if (entry.name === 'read_media' && entry.source === 'folder') return context.vision || context.audio;
 		return true;
 	});

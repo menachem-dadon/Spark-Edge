@@ -62,6 +62,16 @@
 		return translateParts(i18n.locale, key, params);
 	}
 
+	// The version of the program, at the end of the strip.
+	let version = $state('');
+	$effect(() => {
+		if (version || live.connection !== 'open') return;
+		api.getAbout().then(
+			(about) => (version = about.version),
+			() => undefined
+		);
+	});
+
 	async function startServer() {
 		starting = true;
 		try {
@@ -117,6 +127,7 @@
 			<span>{#each parts('strip.memory', { used: formatGigabytes(i18n.locale, view.memoryUsedBytes ?? 0), total: formatGigabytes(i18n.locale, view.memoryTotalBytes) + 'GB' }) as part, i (i)}{#if part.param === 'used'}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
 		</span>
 	{/if}
+	{#if version}<a class="version" href="#/settings/about" title={i18n.t('strip.version', { version })} aria-label={i18n.t('strip.version', { version })} data-strip="version"><bdi>{version}</bdi></a>{/if}
 </footer>
 
 <style>
@@ -129,6 +140,8 @@
 	.reason { color: var(--text); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 	.es-link { display: flex; align-items: center; gap: 4px; height: 24px; padding-inline: 8px; border-radius: 6px; color: var(--text-2); font-size: 12.5px; text-decoration: none; }
 	.es-link:hover { background: var(--fill); color: var(--text); }
+	.version { margin-inline-start: auto; flex: none; padding-inline: 8px 4px; border-radius: 6px; font-size: 11.5px; color: var(--text-2); text-decoration: none; }
+	.version:hover { color: var(--text); }
 	.es-link:disabled { opacity: 0.6; cursor: default; }
 	.es-link :global(svg.i) { width: 14px; height: 14px; }
 	.strip-progress { position: absolute; inset-inline: 0; top: 0; height: 2px; background: var(--fill); }

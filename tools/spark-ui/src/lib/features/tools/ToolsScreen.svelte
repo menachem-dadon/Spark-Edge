@@ -115,7 +115,6 @@
 			<BehaviorPanel />
 		{:else}
 			<div class="callout info what"><Icon name="info" /><div><b>{i18n.t('tools.whatTitle')}</b>{' '}{i18n.t('tools.what')}</div></div>
-			{#if !tools.settings.behavior.mcp}<div class="callout note"><Icon name="alert" /><div>{i18n.t('tools.mcpOff')}</div></div>{/if}
 			{#if live.mcp === null && loadError}
 				<div class="callout err"><Icon name="alert" /><div>{i18n.t('tools.loadFailed', { error: loadError })}</div></div>
 			{:else if live.mcp === null}
@@ -137,7 +136,6 @@
 
 <style>
 	.what { margin: 16px 0 12px; }
-	.note { margin: 0 0 12px; }
 	.srv-list { display: grid; gap: 10px; }
 	.none { padding: 48px 24px; text-align: center; color: var(--text-2); }
 	.none h2 { font: 600 18px/1.3 var(--font-display); color: var(--text); margin: 0 0 6px; }

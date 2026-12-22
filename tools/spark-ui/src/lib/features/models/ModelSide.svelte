@@ -37,7 +37,7 @@
 	const loaded = $derived(isLoaded(status));
 	const moe = $derived(isMoe(model));
 	const progress = $derived(runtime?.status.progress);
-	const fraction = $derived(loadFraction(progress));
+	const fraction = $derived(loadFraction(runtime?.status));
 	const steps = $derived(loadSteps(progress, moe));
 	const stepText: Record<LoadStep, 'step.metadata' | 'step.allocate' | 'step.weights' | 'step.experts' | 'step.extras' | 'step.warmup'> = {
 		metadata: 'step.metadata',
@@ -153,7 +153,7 @@
 </div>
 
 <style>
-	.side { position: sticky; top: 0; display: grid; gap: 16px; }
+	.side { display: grid; gap: 16px; }
 	.loading :global(.hive) { display: block; margin: 2px auto 14px; }
 	.loading :global(.cancel) { margin-top: 14px; }
 	.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; font-size: 13px; }

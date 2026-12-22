@@ -66,7 +66,7 @@
 	async function copy() {
 		try {
 			await navigator.clipboard.writeText(textOf(answer));
-			toast.show(i18n.t('chat.copied'));
+			chat.markCopied(answer.id);
 		} catch {
 			toast.show(i18n.t('chat.copyFailed'), { tone: 'error' });
 		}
@@ -133,7 +133,7 @@
 	{/if}
 	{#if !writing && !editing}
 		<div class="msg-tools">
-			<IconButton size="sm" icon="copy" label={i18n.t('chat.copy')} onclick={() => void copy()} />
+			<IconButton size="sm" icon={chat.copied === answer.id ? 'check' : 'copy'} class={chat.copied === answer.id ? 'copied' : ''} label={i18n.t('chat.copy')} onclick={() => void copy()} />
 			<IconButton size="sm" icon="refresh" label={i18n.t('chat.regenerate')} disabled={busy} onclick={() => void chat.regenerate(answer.id)} />
 			<IconButton size="sm" icon="branch" label={i18n.t('chat.fork')} title={i18n.t('chat.fork')} onclick={() => toast.show(i18n.t('cmd.soonToast', { name: i18n.t('chat.fork'), wave: 'UI-11' }))} />
 			<LevelGate min="advanced"><IconButton size="sm" icon="edit" label={i18n.t('chat.edit')} disabled={busy} onclick={() => (editing = true)} /></LevelGate>

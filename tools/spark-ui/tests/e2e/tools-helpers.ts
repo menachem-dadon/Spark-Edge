@@ -40,7 +40,7 @@ export async function open(page: Page, route: string, { servers = [filesServer],
 	await openApp(page, 'gallery', { level: 'advanced', live: loaded, ...options });
 	const chosen = fresh ? tools ?? {} : {
 		...tools,
-		builtin: { computer: true, conversations: true, javascript: 'always', math: true, attachments: true, ...tools?.builtin as object },
+		builtin: { computer: true, conversations: true, javascript: 'always', math: true, ...tools?.builtin as object },
 		folder: { enabled: true, read: true, ...tools?.folder as object },
 		behavior: { mcp: true, ...tools?.behavior as object }
 	};
@@ -73,6 +73,7 @@ interface Sent {
 		tool_choice?: string;
 		stream?: boolean;
 		model?: string;
+		n_predict?: number;
 	};
 	background?: boolean;
 }
@@ -84,8 +85,10 @@ interface StoredConversation {
 	messages: { role: string; content: string; extra?: { name: string; attachment?: string }[] }[];
 }
 
+// The requests are the ones that write: after an answer the window also asks the engine to read ahead (n_predict 0).
 export async function chatState(page: Page): Promise<{ requests: Sent[]; conversations: StoredConversation[] }> {
-	return (await (await page.request.get('/api/test/chat')).json()) as { requests: Sent[]; conversations: StoredConversation[] };
+	const state = (await (await page.request.get('/api/test/chat')).json()) as { requests: Sent[]; conversations: StoredConversation[] };
+	return { ...state, requests: state.requests.filter(({ body }) => body.n_predict !== 0) };
 }
 
 export interface ToolState {

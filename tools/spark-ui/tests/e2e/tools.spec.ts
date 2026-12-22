@@ -84,7 +84,7 @@ test.describe('tools in an answer', () => {
 		await chip.click();
 		const panel = page.getByRole('dialog', { name: 'הכלים שהמודל מקבל' });
 		await expect(panel).toContainText('filesystem');
-		await panel.getByRole('switch', { name: 'בדיקה של מצב המחשב' }).click();
+		await panel.getByRole('switch', { name: 'מצב המחשב והמנוע' }).click();
 		await expect(chip).toHaveText('כלים: 5');
 		await page.keyboard.press('Escape');
 		await turns(page, { reply: 'שלום' });
@@ -366,13 +366,13 @@ test.describe('titles written by a model', () => {
 });
 
 test.describe('global tool settings', () => {
-	const prefs = async (page: Page) => ((await (await page.request.get('/api/ui-preferences')).json()) as { values: { tools?: { builtin?: Record<string, unknown> } } }).values.tools;
+	const prefs = async (page: Page) => ((await (await page.request.get('/api/ui-preferences')).json()) as { values: { tools?: { builtin?: Record<string, unknown>; folder?: Record<string, unknown> } } }).values.tools;
 	const conversation = async (page: Page, id: string) => (await chatState(page)).conversations.find((item) => item.id === id) as unknown as { settings: Record<string, unknown> } | undefined;
 
 	test('the switches of the tools button change the Tools screen, and a new conversation gets the same choice', async ({ page }) => {
 		await open(page, 'chat');
 		const chip = page.getByRole('button', { name: /^כלים:/ });
-		await expect(chip).toHaveText('כלים: 7');
+		await expect(chip).toHaveText('כלים: 6');
 		await chip.click();
 		const panel = page.getByRole('dialog', { name: 'הכלים שהמודל מקבל' });
 		await expect(panel).toContainText('השינויים כאן חלים על כל השיחות, כמו במסך הכלים.');
@@ -381,24 +381,32 @@ test.describe('global tool settings', () => {
 		await expect(panel.getByRole('switch', { name: 'רק בשיחה הזו' })).toHaveCount(0);
 		expect(await axe(page)).toEqual([]);
 		// A built-in tool: the choice of every conversation, kept by the manager.
-		await panel.getByRole('switch', { name: 'בדיקה של מצב המחשב' }).click();
-		await expect(chip).toHaveText('כלים: 6');
+		await panel.getByRole('switch', { name: 'מצב המחשב והמנוע' }).click();
+		await expect(chip).toHaveText('כלים: 5');
+		await expect(panel.getByRole('switch', { checked: true })).toHaveCount(5);
 		await expect.poll(async () => (await prefs(page))?.builtin?.computer).toBe(false);
 		// An MCP server: turned off on the manager, and its switch stays to turn it on again.
 		await panel.getByRole('switch', { name: 'filesystem' }).click();
 		await expect.poll(async () => (await toolState(page)).servers[0]?.enabled).toBe(false);
-		await expect(chip).toHaveText('כלים: 3');
+		await expect(chip).toHaveText('כלים: 4');
 		await expect(panel.getByRole('switch', { name: 'filesystem' })).not.toBeChecked();
 		await panel.getByRole('switch', { name: 'filesystem' }).click();
 		await expect.poll(async () => (await toolState(page)).servers[0]?.enabled).toBe(true);
+		await expect(chip).toHaveText('כלים: 5');
+		// Each group of folder tools has its own switch, as in the Tools screen.
+		await panel.getByRole('switch', { name: 'הרצת פקודות' }).click();
 		await expect(chip).toHaveText('כלים: 6');
+		await expect.poll(async () => (await prefs(page))?.folder).toMatchObject({ enabled: true, read: true, write: false, shell: true });
 		await page.keyboard.press('Escape');
 		// The Tools screen shows the same choice.
 		await page.locator('.rail [data-area="tools"]').click();
+		await page.locator('#tools-tab-builtin').click();
 		await expect(page.getByRole('switch', { name: 'מצב המחשב והמנוע' })).not.toBeChecked();
+		await expect(page.getByRole('switch', { name: 'הרצת פקודות' })).toBeChecked();
+		await page.getByRole('switch', { name: 'כתיבה ועריכה של קבצים' }).click();
 		// A new conversation uses the same settings.
 		await page.keyboard.press('Control+n');
-		await expect(chip).toHaveText('כלים: 6');
+		await expect(chip).toHaveText('כלים: 7');
 		await turns(page, { reply: 'שלום' });
 		await send(page, 'שלום');
 		await expect(answers(page)).toContainText('שלום');

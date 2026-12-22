@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LibraryModel, LiveMetrics, ManagerStatus, RuntimeModel } from '$lib/api/types';
+import type { LibraryModel, LiveMetrics, LoadProgress, ManagerStatus, RuntimeModel } from '$lib/api/types';
 import { engineView, loadFraction } from '$lib/state/engine';
 
 const GB = 1024 ** 3;
@@ -83,9 +83,17 @@ describe('engine strip', () => {
 
 	it('turns the load stages into one fraction', () => {
 		expect(loadFraction(undefined)).toBe(0);
-		expect(loadFraction({ current: 'text_model', value: 0.5 })).toBe(0.5);
-		expect(loadFraction({ stages: ['text_model', 'mmproj_model'], current: 'text_model', value: 1 })).toBeCloseTo(0.9);
-		expect(loadFraction({ stages: ['text_model', 'mmproj_model'], current: 'mmproj_model', value: 0.5 })).toBeCloseTo(0.95);
-		expect(loadFraction({ stages: ['text_model'], current: 'text_model', value: 7 })).toBe(1);
+		const of = (progress: LoadProgress) => loadFraction({ value: 'loading', progress });
+		expect(of({ current: 'text_model', value: 0.5 })).toBe(0.5);
+		expect(of({ stages: ['text_model', 'mmproj_model'], current: 'text_model', value: 1 })).toBeCloseTo(0.9);
+		expect(of({ stages: ['text_model', 'mmproj_model'], current: 'mmproj_model', value: 0.5 })).toBeCloseTo(0.95);
+		expect(of({ stages: ['text_model'], current: 'text_model', value: 7 })).toBe(1);
+	});
+
+	it('follows the whole load that the manager measures, not only the weights', () => {
+		const weights: LoadProgress = { stages: ['text_model'], current: 'text_model', value: 1 };
+		expect(loadFraction({ value: 'loading', progress: weights, load: 0.6 })).toBe(0.6);
+		expect(loadFraction({ value: 'loading', load: 0 })).toBe(0);
+		expect(loadFraction({ value: 'loading', progress: weights, load: 3 })).toBe(1);
 	});
 });

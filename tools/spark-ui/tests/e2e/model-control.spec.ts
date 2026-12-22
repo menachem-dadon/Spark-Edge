@@ -17,6 +17,9 @@ const eject = (page: Page) => page.locator('.chat-head [data-action="unload"]');
 const picker = (page: Page) => page.getByRole('dialog', { name: 'בחירת מודל לשיחה' });
 const rail = (page: Page, area: string) => page.locator(`.rail [data-area="${area}"]`);
 
+// Where the arrow of the picker and the unload button are.
+const place = (page: Page) => page.locator('.chat-head').evaluate((head) => ['.model-chip > svg:last-child', '.eject'].map((part) => Math.round(head.querySelector(part)!.getBoundingClientRect().x)));
+
 async function script(page: Page, value: Record<string, unknown>) {
 	await page.request.post('/api/test/chat', { data: value });
 }
@@ -82,8 +85,11 @@ test.describe('the picker shows the model that is loaded', () => {
 		const asked = watch(page);
 		await openChat(page, {});
 		await expect(chip(page)).toHaveText('אין מודל טעון');
-		await expect(eject(page)).toHaveCount(0);
-		await expect(page.locator('.new-chat')).toContainText('אין מודל טעון');
+		// The unload button keeps its place, and does nothing until a model is loaded.
+		await expect(eject(page)).toBeDisabled();
+		await expect(eject(page)).toHaveAccessibleName('אין מודל טעון');
+		await expect(page.locator('.new-chat p')).toHaveCount(0);
+		const before = await place(page);
 		await send(page, 'הודעה שמחכה');
 		await expect(picker(page)).toBeVisible();
 		await expect(picker(page)).toContainText('כדי לשלוח צריך מודל טעון');
@@ -96,7 +102,8 @@ test.describe('the picker shows the model that is loaded', () => {
 		// The choice loads the model, and the picker names it from the press on.
 		await picker(page).locator(`[data-model="${GEMMA}"]`).click();
 		await expect(chip(page)).toContainText('Gemma 3 12B');
-		await expect(eject(page)).toBeVisible();
+		await expect(eject(page)).toBeEnabled();
+		expect(await place(page)).toEqual(before);
 		await expect(composer(page)).toHaveValue('הודעה שמחכה');
 		await composer(page).press('Enter');
 		await expect(answers(page)).toContainText('שלום! זו תשובה לדוגמה.');
@@ -109,7 +116,7 @@ test.describe('the picker shows the model that is loaded', () => {
 		await openChat(page, {});
 		const application = (await (await page.request.get('/api/application')).json()) as Record<string, unknown>;
 		await pushLive(page, { application: { ...application, default_model: GEMMA } });
-		await expect(page.locator('.new-chat')).toContainText('בשליחה ייטען מודל ברירת המחדל, Gemma 3 12B');
+		await expect(page.locator('.gen-status')).toContainText('בשליחה ייטען מודל ברירת המחדל: Gemma 3 12B');
 		await expect(chip(page)).toHaveText('אין מודל טעון');
 		expect(asked.loads).toEqual([]);
 		await send(page, 'שאלה');
@@ -144,9 +151,9 @@ test.describe('the picker shows the model that is loaded', () => {
 		await pushLive(page, { models: models({ [GEMMA]: 'loading' }) });
 		await expect(chip(page)).toContainText('טוען:');
 		await expect(chip(page)).toContainText('Gemma 3 12B');
-		await expect(eject(page)).toHaveCount(0);
+		await expect(eject(page)).toBeDisabled();
 		await pushLive(page, { models: models({ [GEMMA]: 'loaded' }) });
-		await expect(chip(page)).toHaveText('Gemma 3 12B');
+		await expect(chip(page)).toContainText('Gemma 3 12B');
 		await pushLive(page, { models: models({}) });
 		await expect(chip(page)).toHaveText('אין מודל טעון');
 	});
@@ -188,7 +195,7 @@ test.describe('stop and unload', () => {
 		expect(await axe(page)).toEqual([]);
 		await eject(page).click();
 		await expect(chip(page)).toHaveText('אין מודל טעון');
-		await expect(eject(page)).toHaveCount(0);
+		await expect(eject(page)).toBeDisabled();
 		await expect(answers(page).locator('.engine-card')).toContainText('נעצר');
 		await expect(answers(page)).toContainText('תשובה שנכתבת');
 		await expect(composer(page)).toBeFocused();

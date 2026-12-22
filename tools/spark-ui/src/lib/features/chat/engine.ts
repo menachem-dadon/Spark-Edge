@@ -101,28 +101,39 @@ export async function preEncode(body: Record<string, unknown>, signal: AbortSign
 }
 
 const props = new Map<string, ModelProps>();
+// The models to ask again. The last answer serves until the new one comes.
+const stale = new Set<string>();
 
-// What a loaded model can do. autoload=false: asking must not load a model. null when it is not loaded.
+// What a loaded model can do. autoload=false: asking must not load a model. null when the model never answered.
 export async function modelProps(model: string): Promise<ModelProps | null> {
-	const known = props.get(model);
-	if (known) return known;
+	const known = lastProps(model);
+	if (propsKnown(model)) return known;
 	try {
 		const response = await fetch('/props?' + new URLSearchParams({ model, autoload: 'false' }).toString());
-		if (!response.ok) return null;
+		if (!response.ok) return known;
 		const body = (await response.json()) as { default_generation_settings?: { n_ctx?: number; params?: unknown }; modalities?: { vision?: boolean; audio?: boolean }; chat_template_caps?: unknown };
 		const settings = body.default_generation_settings;
 		const result = { contextSize: settings?.n_ctx ?? 0, vision: body.modalities?.vision === true, audio: body.modalities?.audio === true, defaults: readDefaults(settings?.params), reasoning: readReasoningCapabilities(body.chat_template_caps) };
 		props.set(model, result);
+		stale.delete(model);
 		return result;
 	} catch {
-		return null;
+		return known;
 	}
 }
 
+export function lastProps(model: string): ModelProps | null {
+	return props.get(model) ?? null;
+}
+
+// False when the model did not answer yet, or not since it was loaded again.
+export function propsKnown(model: string): boolean {
+	return props.has(model) && !stale.has(model);
+}
+
 // A model loaded again may have another context size.
-export function forgetProps(model?: string): void {
-	if (model) props.delete(model);
-	else props.clear();
+export function forgetProps(model: string): void {
+	stale.add(model);
 }
 
 // The answers this window started and did not see end, so a reload can look for them (3.4).

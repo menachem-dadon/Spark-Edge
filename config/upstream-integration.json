@@ -52,7 +52,9 @@
     "tools/server/server-models.h",
     "tools/server/server-slot-sched.cpp",
     "tools/server/server-slot-sched.h",
-    "tools/server/server.cpp"
+    "tools/server/server-tools.cpp",
+    "tools/server/server.cpp",
+    "tools/server/tests/unit/test_tools_builtin.py"
   ],
   "points": [
     {
@@ -67,7 +69,7 @@
           "COINIT_APARTMENTTHREADED"
         ],
         "tools/sparkmoe/http-facade.cpp": [
-          "serve_ui_asset",
+          "serve_spark_ui",
           "proxy_request"
         ],
         "tools/sparkmoe/CMakeLists.txt": [
@@ -172,6 +174,9 @@
         ],
         "tools/server/server-common.cpp": [
           "has_reasoning_budget"
+        ],
+        "tools/server/server-tools.cpp": [
+          "powershell_args(command)"
         ],
         "tests/test-chat.cpp": [
           "Expected explicit unlimited reasoning budget"

@@ -18,7 +18,8 @@ async function hebrewKey(page: Page, key: string, code: string, modifiers: { ctr
 }
 
 async function chatRequests(page: Page): Promise<number> {
-	return ((await (await page.request.get('/api/test/chat')).json()) as { requests: unknown[] }).requests.length;
+	// The requests that write: after an answer the window also asks the engine to read ahead (n_predict 0).
+	return ((await (await page.request.get('/api/test/chat')).json()) as { requests: { body: { n_predict?: number } }[] }).requests.filter(({ body }) => body.n_predict !== 0).length;
 }
 
 test('the shortcuts of the window work with a Hebrew keyboard layout too', async ({ page }) => {
@@ -65,7 +66,8 @@ test('the shortcuts of a conversation: regenerate, copy, settings, prompts and t
 	// Ctrl+Shift+C copies the last answer.
 	await page.locator('.msgs').focus();
 	await page.keyboard.press('Control+Shift+C');
-	await expect(page.locator('.toast')).toContainText('ההודעה הועתקה.');
+	await expect(page.locator('.msg-ai .copied')).toHaveCount(1);
+	await expect(page.locator('.toast')).toHaveCount(0);
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Get-ChildItem');
 
 	// Ctrl+Shift+R writes the last answer again, as a new version next to the old one.

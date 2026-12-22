@@ -16,8 +16,9 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import AttachmentChip from './AttachmentChip.svelte';
 	import { useChat } from './chat.svelte';
-	import { pasteAsFile, prepareFile, type Capability, type FileProblem } from './files';
+	import { listingName, pastedName, pasteAsFile, prepareFile, type Capability, type FileProblem } from './files';
 	import { focusComposer, menuClosed } from './focus';
+	import ContextRing from './ContextRing.svelte';
 	import GenStatus from './GenStatus.svelte';
 	import LiveMarkdown from './LiveMarkdown.svelte';
 	import PromptSheet from './PromptSheet.svelte';
@@ -65,6 +66,9 @@
 	const running = $derived(conversationId ? chat.running[conversationId] : undefined);
 	// The message being written, or the last one with numbers.
 	const last = $derived(chat.path.findLast((message) => message.role === 'assistant' && (running !== undefined || message.timings !== undefined)));
+	// The tokens of the conversation: what the answer that is written now reads and writes, or what the last one did.
+	const counted = $derived(chat.path.findLast((message) => message.role === 'assistant' && message.timings !== undefined)?.timings);
+	const used = $derived(running && running.prompt > 0 ? running.prompt + running.tokens : (counted?.prompt_n ?? 0) + (counted?.cache_n ?? 0) + (counted?.predicted_n ?? 0));
 	const reasoningText: Partial<Record<ReasoningChoice, MessageKey>> = { model: 'chat.reasonModel', off: 'chat.reasonOff', low: 'chat.reasonLow', medium: 'chat.reasonMedium', high: 'chat.reasonHigh', max: 'chat.reasonMax' };
 	const menuReasoning = $derived(reasoningMenu(reasoning, reasoningProfile));
 	const chosenReasoning = $derived(menuReasoning.choices.includes(settings.reasoning) ? settings.reasoning : 'model');
@@ -216,7 +220,7 @@
 		try {
 			if (file.folder) {
 				const inside = (await api.findWorkspaceFiles(`${file.path}/`)).files.map((item) => item.path);
-				await addFiles([new File([inside.join('\n') || '(empty)'], i18n.t('mention.listing', { name: file.name }), { type: 'text/plain' })]);
+				await addFiles([new File([inside.join('\n') || '(empty)'], listingName(file.name), { type: 'text/plain' })]);
 			} else {
 				const blob = await api.readWorkspaceFile(file.path);
 				await addFiles([new File([blob], file.path, { type: blob.type === 'application/octet-stream' ? '' : blob.type })]);
@@ -340,7 +344,7 @@
 			return;
 		}
 		const value = data.getData('text/plain');
-		const file = pasteAsFile(value, settings.pasteToFile, i18n.t('chat.pastedName', { count: ++pasted }));
+		const file = pasteAsFile(value, settings.pasteToFile, pastedName(++pasted));
 		if (!file) return;
 		event.preventDefault();
 		toast.show(i18n.t('chat.pastedToast'));
@@ -351,6 +355,22 @@
 		const list = [...(event.currentTarget.files ?? [])];
 		event.currentTarget.value = '';
 		void addFiles(list);
+	}
+
+	// The button that ends the thinking goes away with it, so the focus moves to the message box first.
+	let ending = $state(false);
+	$effect.pre(() => {
+		if (running?.phase !== 'thinking' && document.activeElement?.closest('[data-end-thinking]')) focusComposer();
+	});
+	async function endThinking() {
+		const target = running;
+		if (ending) return;
+		ending = true;
+		try {
+			if (!(await chat.endThinking()) && running === target && running?.phase === 'thinking') toast.show(i18n.t('chat.thinkingEndFailed'), { tone: 'error' });
+		} finally {
+			ending = false;
+		}
 	}
 
 	const soon = (key: MessageKey, wave: string) => toast.show(i18n.t('cmd.soonToast', { name: i18n.t(key), wave }));
@@ -368,7 +388,7 @@
 
 <div class="composer-wrap">
 	<div class="composer-inner">
-		<GenStatus {running} model={chat.model} {contextSize} {last} />
+		<GenStatus {running} model={chat.model} {last} />
 		<!-- A press on the edges of the box is a mouse shortcut: the keyboard reaches the field with Tab. -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="composer" onmousedown={boxPress}>
@@ -394,7 +414,7 @@
 				</Menu>
 				<input bind:this={picker} type="file" multiple hidden onchange={picked} />
 				<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} onclick={() => soon('chat.prompts', 'UI-11')} />
-				<LevelGate min="advanced"><ToolsPopover {can} /></LevelGate>
+				<LevelGate min="advanced"><ToolsPopover /></LevelGate>
 				{#if menuReasoning.choices.length}
 					<Menu label={i18n.t('chat.reasoningMenu')} onCloseFocus={menuClosed}>
 						{#snippet trigger({ props })}<button {...props} class="chip"><Icon name="brain" />{i18n.t('chat.reasoning', { value: reasoningLabel(chosenReasoning) })}</button>{/snippet}
@@ -411,7 +431,11 @@
 						{/if}
 					</Menu>
 				{/if}
+				{#if running?.phase === 'thinking'}
+					<IconButton icon="play" flip label={i18n.t('chat.thinkingEnd')} title={i18n.t('chat.thinkingEndHint')} aria-disabled={ending} data-end-thinking onclick={() => void endThinking()} />
+				{/if}
 				<span class="spacer"></span>
+				<ContextRing {used} total={contextSize} />
 				<IconButton icon="mic" label={i18n.t('chat.mic')} title={i18n.t('chat.mic')} onclick={() => soon('chat.mic', 'UI-11')} />
 				<button class={['send-btn', running && 'stop']} aria-label={running ? i18n.t('chat.stop') : i18n.t('chat.send')} onclick={() => void send()}><Icon name={running ? 'stop' : 'up'} /></button>
 			</div>

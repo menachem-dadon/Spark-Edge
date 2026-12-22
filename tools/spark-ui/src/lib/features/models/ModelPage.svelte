@@ -291,12 +291,7 @@
 	.path-chip :global(.icon-btn) { width: 22px; height: 22px; }
 	.file-chip { padding-inline: 8px; }
 	.path-chip :global(.icon-btn svg.i) { width: 13px; height: 13px; }
-	/* Only the settings scroll. Each column keeps the room of its scroll bar, and a little room for the focus rings. */
-	.page-split { flex: 1; min-height: 0; }
-	.page-split > .page-inner { height: 100%; padding-block: 0; }
 	.one { padding-top: 4px; }
-	.mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; }
-	.mcol, .side-col { min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 4px 4px 56px; margin-inline: -4px; }
 	.defaults { margin-top: 20px; }
 	.missing { margin-bottom: 16px; align-items: center; }
 	.back { color: var(--accent); font-weight: 600; }
@@ -307,10 +302,5 @@
 		.page-split > .page-inner { height: auto; padding-bottom: 40px; }
 		.mgrid { grid-template-columns: minmax(0, 1fr); }
 		.mcol, .side-col { overflow: visible; scrollbar-gutter: auto; padding-bottom: 0; }
-	}
-	@media (max-height: 539px) {
-		.page-split, .mcol, .side-col { overflow: visible; scrollbar-gutter: auto; }
-		.page-split > .page-inner { height: auto; padding-bottom: 40px; }
-		.mcol, .side-col { padding-bottom: 0; }
 	}
 </style>

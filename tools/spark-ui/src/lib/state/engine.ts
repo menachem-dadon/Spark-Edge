@@ -26,7 +26,10 @@ export interface EngineView {
 // The share of the load that the stages after the main model take, each (the same split as the chat UI).
 const TAIL_SHARE = 0.1;
 
-export function loadFraction(progress: LoadProgress | undefined): number {
+// How much of a load is done, 0 to 1. The manager measures the whole load; the stages alone cover only the weights.
+export function loadFraction(status: RuntimeModel['status'] | undefined): number {
+	if (status?.load !== undefined) return Math.min(1, Math.max(0, status.load));
+	const progress = status?.progress;
 	if (!progress) return 0;
 	const stages = progress.stages ?? [];
 	const value = Math.min(1, Math.max(0, progress.value));
@@ -81,7 +84,7 @@ export function engineView(input: {
 		state,
 		modelId: chosen.id,
 		modelName: row?.display_name ?? chosen.name ?? chosen.id,
-		progress: state === 'loading' || state === 'reloading' ? loadFraction(chosen.status.progress) : undefined,
+		progress: state === 'loading' || state === 'reloading' ? loadFraction(chosen.status) : undefined,
 		tokensPerSecond: live && live.tokens_per_second > 0 ? live.tokens_per_second : undefined,
 		driveBytesPerSecond: live?.paging?.enabled ? live.drive_bytes_per_second : undefined,
 		tier: state === 'failed' ? undefined : tierOf(row, live),

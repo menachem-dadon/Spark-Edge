@@ -1,6 +1,7 @@
 // Files attached to a message (3.12 to 3.18): what kind each one is, and how it is prepared before it is sent.
 // Images can be made smaller, PDF files are read as text or turned into page images, text files are read as
 // text. Every file the model needs as bytes is stored on the manager first, so the conversation keeps it.
+import type { MessageKey, Params } from '$lib/i18n';
 import type { ChatSettings } from './settings';
 import type { Attachment, AttachmentKind } from './types';
 
@@ -153,6 +154,18 @@ export async function prepareFile(file: File, settings: Pick<ChatSettings, 'maxI
 	}
 	const stored = await upload(file, file.name);
 	return { attachment: { type: kind, ...base, attachment: stored.id } };
+}
+
+// The model reads the names of files, so the names that the app gives are English in every language of the screen.
+export const pastedName = (count: number) => `Pasted text ${count}.txt`;
+export const listingName = (folder: string) => `Files in the folder ${folder}`;
+
+// The name on the screen: the names of the app in its language, and any other name as it is.
+export function shownName(name: string, t: (key: MessageKey, params?: Params) => string): string {
+	const count = /^Pasted text (\d+)\.txt$/.exec(name)?.[1];
+	if (count) return t('chat.pastedName', { count });
+	const folder = /^Files in the folder (.+)$/.exec(name)?.[1];
+	return folder ? t('mention.listing', { name: folder }) : name;
 }
 
 // A long paste becomes a text file, so the box stays readable (3.15).

@@ -243,6 +243,7 @@ const frameCases: FrameCase[] = [
 	{ name: 'engine strip', theirs: '#strip', ours: '.engine-strip', props: ['height', 'display', 'align-items', 'padding-inline-start', 'padding-inline-end', 'font-size', 'color'] },
 	{ name: 'engine strip item', theirs: '#strip .es-item + .es-item', ours: '.engine-strip .es-item + .es-item', props: ['height', 'padding-inline-start', 'padding-inline-end', 'column-gap', 'border-inline-start-width', 'border-inline-start-color', 'white-space'] },
 	{ name: 'engine strip value', theirs: '#strip .es-item b', ours: '.engine-strip .es-item b', props: ['color', 'font-weight'] },
+	{ name: 'version', theirs: '#strip .version', ours: '.engine-strip .version', props: ['font-size', 'color', 'padding-inline-end'] },
 	{ name: 'live dot', theirs: '#stripDot', ours: '.engine-strip .live-dot', props: ['width', 'height', 'border-top-left-radius', 'background-color', 'box-shadow'] }
 ];
 
@@ -251,6 +252,7 @@ const paletteCases: FrameCase[] = [
 	{ name: 'palette', theirs: '.palette', ours: '.palette', props: ['width', 'border-top-left-radius', 'border-top-color', 'background-color', 'box-shadow'] },
 	{ name: 'palette search', theirs: '.pal-input', ours: '.pal-input', props: ['padding-top', 'padding-inline-start', 'column-gap', 'border-bottom-width', 'border-bottom-color'] },
 	{ name: 'palette search field', theirs: '.pal-input input', ours: '.pal-input input', props: ['font-size', 'background-color', 'border-top-width'] },
+	{ name: 'palette places', theirs: '#palWhere', ours: '.pal-input .seg', props: ['display', 'height', 'padding-top', 'border-top-left-radius', 'background-color'] },
 	{ name: 'palette list', theirs: '.pal-list', ours: '.pal-list', props: ['max-height', 'padding-top', 'padding-inline-start'] },
 	{ name: 'palette group', theirs: '.pal-group', ours: '.pal-group', props: ['font-size', 'font-weight', 'color', 'padding-top', 'padding-bottom', 'padding-inline-start'] },
 	{ name: 'palette row', theirs: '.pal-item[aria-selected="false"]', ours: '.pal-item[aria-selected="false"]', props: ['height', 'padding-inline-start', 'border-top-left-radius', 'font-size', 'column-gap', 'background-color', 'color'] },

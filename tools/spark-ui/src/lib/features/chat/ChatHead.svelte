@@ -10,6 +10,7 @@
 	import ConversationMenu from './ConversationMenu.svelte';
 	import { focusComposer, menuClosed } from './focus';
 	import ModelPicker from './ModelPicker.svelte';
+	import { openNewChat } from './new-chat';
 
 	interface Props {
 		onRename: (id: string) => void;
@@ -22,34 +23,34 @@
 	const live = useLive();
 	const actions = useModelActions();
 	const title = $derived(chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new'));
-	// One button ends what this window writes with the model and takes the model out of memory. It shows only while a model is
-	// loaded, and stays until the model is gone.
+	// One button ends what this window writes with the model and takes the model out of memory. It keeps its place when no
+	// model is loaded, so the name beside it does not move.
 	const active = $derived(chat.active);
 	const loaded = $derived(active.state === 'loaded');
 	const unloading = $derived(chat.unloading !== '' && chat.unloading === active.id);
 	const writing = $derived(Object.values(chat.running).some((run) => run.model === active.id && !run.watching));
 	const model = $derived(live.library?.models.find((entry) => entry.id === active.id)?.display_name ?? active.id);
-	const unloadLabel = $derived(i18n.t(unloading ? 'chat.unloading' : writing ? 'chat.stopUnload' : 'chat.unload', { model }));
+	const unloadLabel = $derived(loaded ? i18n.t(unloading ? 'chat.unloading' : writing ? 'chat.stopUnload' : 'chat.unload', { model }) : i18n.t('chat.unloadNone'));
 
 	async function unload() {
 		if (unloading) return;
-		// The button goes away with the model, so the focus moves to the message box first.
+		// The button turns off with the model, so the focus moves to the message box first.
 		focusComposer();
 		await actions.stopAndUnload(active.id);
 	}
 </script>
 
 <div class="chat-head">
-	<IconButton icon="sidebar" label={i18n.t('chat.listToggle')} data-toggle="list" pressed={chat.listOpen} onclick={() => (chat.listOpen = !chat.listOpen)} />
+	<!-- The buttons of the two side panels stay at the two ends of the row: only their icons change. -->
+	<IconButton icon={chat.listOpen ? 'list-open' : 'list-closed'} flip label={i18n.t('chat.listToggle')} title={i18n.t(chat.listOpen ? 'chat.listClose' : 'chat.listOpen')} data-toggle="list" pressed={chat.listOpen} onclick={() => (chat.listOpen = !chat.listOpen)} />
+	{#if !chat.listOpen}<IconButton icon="compose" label={i18n.t('chat.new')} title="{i18n.t('chat.new')} (Ctrl+N)" data-action="new-chat" onclick={() => openNewChat(chat)} />{/if}
 	<h1 class="chat-title"><bdi>{title}</bdi></h1>
-	<div class="model-actions">
+	<!-- Names of models are English, so this part reads from left to right in every language. -->
+	<div class="model-actions" dir="ltr">
 		<ModelPicker />
-		{#if loaded}
-			<button type="button" class={['eject', unloading && 'busy']} data-action="unload" aria-label={unloadLabel} title={unloadLabel} aria-disabled={unloading} onclick={() => void unload()}><Icon name={unloading ? 'refresh' : 'eject'} /></button>
-		{/if}
+		<button type="button" class={['eject', unloading && 'busy']} data-action="unload" aria-label={unloadLabel} title={unloadLabel} disabled={!loaded} aria-disabled={unloading} onclick={() => void unload()}><Icon name={unloading ? 'refresh' : 'eject'} /></button>
 	</div>
 	<IconButton icon="columns" label={i18n.t('chat.compare')} title={i18n.t('chat.compare')} onclick={() => toast.show(i18n.t('cmd.soonToast', { name: i18n.t('chat.compare'), wave: 'UI-11' }))} />
-	<IconButton icon="sidebar" flip label={i18n.t('chat.inspector')} data-toggle="inspector" pressed={chat.inspectorOpen} onclick={() => (chat.inspectorOpen = !chat.inspectorOpen)} />
 	{#if chat.current}
 		{@const current = chat.current}
 		<Menu label={i18n.t('chat.more')} onCloseFocus={menuClosed}>
@@ -59,26 +60,33 @@
 	{:else}
 		<IconButton icon="dots" label={i18n.t('chat.more')} disabled />
 	{/if}
+	<IconButton icon={chat.inspectorOpen ? 'panel-open' : 'panel-closed'} flip label={i18n.t('chat.inspector')} title={i18n.t(chat.inspectorOpen ? 'chat.inspectorHide' : 'chat.inspectorShow')} data-toggle="inspector" pressed={chat.inspectorOpen} onclick={() => (chat.inspectorOpen = !chat.inspectorOpen)} />
 </div>
 
 <style>
-	.chat-head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding-inline: 20px 10px; border-bottom: 1px solid var(--border); }
-	.chat-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; }
-	/* One frame for the name of the model and the button that unloads it, with a thin line between them. */
-	.model-actions { display: flex; align-items: stretch; min-width: 0; height: 32px; border: 1px solid var(--border); border-radius: 999px; background: var(--layer); }
-	.model-actions :global(.model-chip) { min-width: 0; height: 100%; border: 0; background: none; }
-	.model-actions:has(.eject) :global(.model-chip) { border-start-end-radius: 0; border-end-end-radius: 0; }
-	.model-actions :global(.model-chip:hover), .eject:hover { background: var(--surface-2); }
+	.chat-head { height: 52px; flex: none; display: flex; align-items: center; gap: 6px; padding-inline: 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
+	.chat-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; padding-inline-start: 6px; }
+	/* One frame for the name of the model and the button that unloads it, with a thin line between them. Its width does not
+	   follow the name, so the arrow and the unload button keep their place when a model loads or leaves. */
+	.model-actions { flex: 0 1 400px; display: flex; align-items: stretch; min-width: 0; height: 32px; margin-inline-end: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--layer); }
+	.model-actions :global(.model-chip) { flex: 1; min-width: 0; max-width: none; height: 100%; border: 0; background: none; }
+	.model-actions :global(.model-chip > svg:last-child) { margin-inline-start: auto; }
+	.model-actions :global(.model-chip) { border-start-end-radius: 0; border-end-end-radius: 0; }
+	.model-actions :global(.model-chip:hover), .eject:hover:enabled { background: var(--surface-2); }
 	.model-actions :global(:focus-visible) { outline-offset: -2px; }
 	.eject { flex: none; width: 34px; display: grid; place-items: center; border-inline-start: 1px solid var(--border); border-start-end-radius: 999px; border-end-end-radius: 999px; color: var(--text-2); transition: background var(--m-fast), color var(--m-fast); }
-	.eject:hover { color: var(--text); }
+	.eject:hover:enabled { color: var(--text); }
+	.eject:disabled { cursor: default; }
+	.eject:disabled :global(svg.i) { opacity: .4; }
 	.eject :global(svg.i) { width: 16px; height: 16px; }
 	.eject.busy { cursor: default; }
 	.eject.busy :global(svg.i) { animation: spin 1s linear infinite; }
 	@keyframes spin { to { transform: rotate(360deg); } }
 	.model-actions :global(.model-chip bdi) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+	@media (max-width: 1100px) { .model-actions { flex-basis: 320px; } }
 	@media (max-width: 700px) {
 		.chat-head { gap: 4px; padding-inline: 6px; }
-		.model-actions :global(.chip-tag) { display: none; }
+		.model-actions { flex-basis: 220px; }
+		.model-actions :global(.chip-tags) { display: none; }
 	}
 </style>

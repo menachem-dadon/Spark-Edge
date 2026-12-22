@@ -9,7 +9,7 @@ export function defaultProfile() {
 		ple_cache_mib: 64, slots: 0, io_threads: 4, io_mode: 'buffered', cache_policy: 'hybrid', overlap: 'off', prefetch: 'off',
 		dense_residency: 'auto', paged_layers: 0, inference_threads: 0, cpu_repack: 'auto', ctx_size: 8192, batch_size: 1024, ubatch_size: 512,
 		parallel: 1, ctx_checkpoints: 32, cache_ram_mib: 8192, cache_reuse: 256, cache_type_k: 'f16', cache_type_v: 'f16', context_shift: false,
-		reasoning: 'default', speculative_types: '', mtp_enabled: false, mtp_model: '', chat_template_file: '', mtp_cache_mib: 512,
+		reasoning: 'default', chat_context: 'auto', speculative_types: '', mtp_enabled: false, mtp_model: '', chat_template_file: '', mtp_cache_mib: 512,
 		mtp_draft_tokens: 3, mtp_min_tokens: 0, mtp_p_min: 0, mtp_threads: 0, mtp_backend_sampling: true, ngram_options: {}, vision: true, image_max_tokens: 0
 	};
 }
@@ -114,8 +114,8 @@ export function createModels({ live, publish, chat }) {
 		for (const item of config.models_max === 1 ? live().models.data : []) if (item.id !== id && item.id !== config.background_model && item.status.value !== 'unloaded') setRuntime(item.id, { value: 'unloaded' });
 		const entry = profiles.get(id) ?? profiles.set(id, { profile: defaultProfile(), revision: 1, applied: null, override: false }).get(id);
 		entry.applied = structuredClone(entry.profile);
-		setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0 } });
-		later(300, () => setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0.5 } }));
+		setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0 }, load: 0 });
+		later(300, () => setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0.5 }, load: 0.5 }));
 		later(700, () => setRuntime(id, { value: 'loaded' }));
 	}
 

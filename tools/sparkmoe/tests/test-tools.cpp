@@ -494,9 +494,11 @@ static void test_center(const std::string & self, const fs::path & base) {
     sparkmoe::mcp_hub hub(hub_options);
     const std::string id = hub.add({{"name", "Notes"}, {"kind", "stdio"}, {"command", sparkmoe::join_command({self, "--server"})}})["id"];
     json saved = sparkmoe::tool_settings::initialize({{"builtin", {{"conversations", true}}}}, true);
+    saved["folder"] = json::object();
     sparkmoe::tool_center::options options;
     options.settings = [&]() { return saved; };
     options.computer = []() { return json{{"memory", "enough"}}; };
+    options.default_folder = folder / "default";
     sparkmoe::tool_center center(options, hub, conversations);
     const auto names = [&]() {
         std::vector<std::string> result;
@@ -555,6 +557,16 @@ static void test_center(const std::string & self, const fs::path & base) {
     CHECK(has("read_media"));
     CHECK(center.call({{"name", "read_media"}, {"arguments", {{"path", "sub/deep.png"}}}})["attachments"][0]["name"] == "deep.png");
     CHECK(center.call({{"name", "read_media"}, {"arguments", {{"path", "a.txt"}}}})["error"] == true);
+    // "@" works with every folder tool off. "enabled" of an older profile keeps its groups off.
+    saved["folder"] = {{"path", folder.u8string()}, {"enabled", false}, {"read", true}, {"shell", true}};
+    CHECK(!has("read_media") && !center.settings().folder_shell);
+    CHECK(center.files("deep")["files"].size() == 1 && center.read_file("sub/deep.png").bytes == "picture");
+    // The default folder is made only for a tool that needs it.
+    saved["folder"] = json::object();
+    CHECK(center.list()["folder"]["default"] == true && center.files("a")["files"].empty() && !fs::exists(folder / "default"));
+    saved["folder"] = {{"enabled", true}, {"write", true}};
+    CHECK(center.settings().folder_write && fs::exists(folder / "default"));
+    saved["folder"] = {{"path", folder.u8string()}, {"enabled", true}, {"read", true}};
     // Without the engine program the other tools still work, and the reason is told.
     CHECK(!center.list()["folder"]["error"].get<std::string>().empty());
 }

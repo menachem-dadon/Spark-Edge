@@ -6,12 +6,11 @@
 	import type { Attachment } from './types';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import { goto } from '$app/navigation';
-	import { translateParts } from '$lib/i18n';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 
-	// An empty conversation (3.1): which model will answer, and a few ideas to start from.
+	// An empty conversation (3.1): a few ideas to start from. The model that answers shows in the head of the screen.
 	interface Props {
 		attachments: readonly Attachment[];
 		onSuggest: (text: string) => void;
@@ -21,11 +20,8 @@
 	const chat = useChat();
 	const live = useLive();
 	const i18n = useI18n();
-	const nameOf = (id: string) => live.library?.models.find((entry) => entry.id === id)?.display_name ?? id;
-	// What the first message does: goes to the loaded model, loads the default model, or waits for a choice.
-	const active = $derived(chat.active);
-	const text = $derived(active.id ? { key: 'chat.ncText' as const, model: nameOf(active.id) } : chat.standby ? { key: 'chat.ncStandby' as const, model: nameOf(chat.standby) } : null);
-	const choices = $derived(live.library?.models.some((model) => model.available && !model.draft_only) ?? false);
+	// A computer without any model needs one before the first message.
+	const none = $derived(live.library !== null && !live.library.models.some((model) => model.available && !model.draft_only));
 	let suggestions = $state.raw<ReturnType<typeof chat.starters.visible>>([]);
 	$effect(() => {
 		void chat.starterRevision;
@@ -38,14 +34,7 @@
 	<div>
 		<BrandMark size={132} motion="ambient" />
 		<h2>{i18n.t('chat.ncTitle')}</h2>
-		{#if text}
-			<p>{#each translateParts(i18n.locale, text.key, { model: text.model }) as part, index (index)}{#if part.param}<bdi>{part.text}</bdi>{:else}{part.text}{/if}{/each}</p>
-		{:else if active.state === 'unknown'}
-			<p>{i18n.t('chat.modelChecking')}</p>
-		{:else if choices}
-			<p>{i18n.t('chat.ncChoose')}</p>
-			<LinkButton onclick={() => (chat.pickerOpen = true)}>{i18n.t('chat.chooseModel')}</LinkButton>
-		{:else}
+		{#if none}
 			<p>{i18n.t('chat.ncNoModel')}</p>
 			<LinkButton iconEnd="next" onclick={() => void goto('#/models')}>{i18n.t('chat.ncToModels')}</LinkButton>
 		{/if}

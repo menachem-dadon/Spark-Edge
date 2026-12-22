@@ -373,6 +373,37 @@ def test_speed_script_reports_with_provenance(manager, models, tmp_path):
     assert results["agent"]["after_background_cached_ratio"]["median"] >= 0.5
 
 
+def test_api_requests_reach_the_engine_as_they_came(manager, models):
+    """The chat screen adds the time and short instructions to its own requests. A client of the API gets nothing it did not send:
+    the engine reads the same number of tokens with and without the manager in the middle."""
+    engine = f"http://127.0.0.1:{manager.router_port}"
+    question = [{"role": "user", "content": "ABC"}]
+    limits = {"model": models.agent, "max_tokens": 1, "temperature": 0}
+
+    def tokens(base, route, body, headers=None):
+        response = requests.post(base + route, json={**limits, **body}, headers=headers, timeout=120)
+        assert response.status_code == 200, response.text
+        usage = response.json()["usage"]
+        return usage["prompt_tokens"] if "prompt_tokens" in usage else usage["input_tokens"] + usage.get("cache_read_input_tokens", 0)
+
+    for messages in (question, [{"role": "system", "content": SYSTEM}, *question]):
+        sent = tokens(manager.base, "/v1/chat/completions", {"messages": messages})
+        assert sent == tokens(engine, "/v1/chat/completions", {"messages": messages})
+    assert tokens(manager.base, "/v1/messages", {"messages": question}, ANTHROPIC_HEADERS) == tokens(engine, "/v1/messages", {"messages": question}, ANTHROPIC_HEADERS)
+    assert tokens(manager.base, "/v1/responses", {"input": "ABC"}) == tokens(engine, "/v1/responses", {"input": "ABC"})
+
+
+def test_the_chat_choice_of_a_model_is_kept(manager, models):
+    """Whether the chat screen adds the time and its instructions for this model (automatic, always, never)."""
+    profile = lambda: manager.api("GET", for_model("/api/model-profile", models.load))["profile"]
+    assert profile()["chat_context"] == "auto"
+    save_profile(manager, models.load, chat_context="off")
+    assert profile()["chat_context"] == "off"
+    with pytest.raises(RuntimeError, match="HTTP 400"):
+        save_profile(manager, models.load, chat_context="sometimes")
+    save_profile(manager, models.load, chat_context="auto")
+
+
 def test_settings_reject_invalid_cache_reuse(manager, models):
     revision = manager.api("GET", for_model("/api/model-profile", models.agent))["revision"]
     response = manager.call("POST", "/api/model-profile", {"model": models.agent, "profile": {"cache_reuse": -1}, "revision": revision})

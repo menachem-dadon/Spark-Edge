@@ -346,6 +346,9 @@ struct desktop_window::implementation {
         if (FAILED(result)) { return result; }
         settings->put_AreDevToolsEnabled(FALSE);
         settings->put_IsStatusBarEnabled(FALSE);
+        // A sideways swipe on the touchpad must not leave the screen, as it does in a browser.
+        ComPtr<ICoreWebView2Settings6> gestures;
+        if (SUCCEEDED(settings.As(&gestures))) { gestures->put_IsSwipeNavigationEnabled(FALSE); }
         const std::weak_ptr<int> lifetime = callbacks;
         EventRegistrationToken token{};
         if (custom_frame) {

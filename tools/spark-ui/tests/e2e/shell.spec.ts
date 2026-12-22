@@ -159,9 +159,12 @@ test.describe('command palette', () => {
 		await expect(page).toHaveURL(/#\/tools\/servers$/);
 	});
 
-	test('Tab moves to the list, which answers the same keys', async ({ page }) => {
+	test('Tab moves over the choice of where to look to the list, which answers the same keys', async ({ page }) => {
 		await openApp(page, 'chat');
 		await page.keyboard.press('Control+k');
+		await page.keyboard.press('Tab');
+		await expect(page.locator('.pal-input .seg :focus')).toHaveCount(1);
+		await page.keyboard.press('Tab');
 		await page.keyboard.press('Tab');
 		const list = page.getByRole('listbox', { name: 'תוצאות' });
 		await expect(list).toBeFocused();

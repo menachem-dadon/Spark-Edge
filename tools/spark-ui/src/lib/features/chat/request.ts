@@ -1,6 +1,7 @@
 // Builds the request to the engine (/v1/chat/completions) from the messages of a conversation, the same way the
 // old UI does, so answers stay the same: attachments become content parts, and only chosen settings are sent.
 import type { ToolDefinition } from '$lib/features/tools/types';
+import { isOldMeta, messageMeta } from './message-meta';
 import type { ChatSettings } from './settings';
 import type { reasoningRequest } from './reasoning';
 import type { Attachment, ChatMessage } from './types';
@@ -140,7 +141,8 @@ export async function buildRequest(path: readonly ChatMessage[], settings: ChatS
 		if (message.role === 'assistant' && !message.content && !message.reasoning && calls.length === 0 && index !== path.length - 1) continue;
 		let content = await contentOf(message, read, options.vision);
 		if (options.sparkContext && message.role === 'user' && message.spark_meta) {
-			content = typeof content === 'string' ? message.spark_meta + content : [{ type: 'text', text: message.spark_meta }, ...content];
+			const meta = isOldMeta(message.spark_meta) ? messageMeta(new Date(message.created_at)) : message.spark_meta;
+			content = typeof content === 'string' ? meta + content : [{ type: 'text', text: meta }, ...content];
 		}
 		if (options.sparkContext && message.role === 'system' && !messages.some((item) => item.role === 'system') && typeof content === 'string') {
 			content += '\n\n' + options.sparkContext;
@@ -198,11 +200,12 @@ export async function buildRequest(path: readonly ChatMessage[], settings: ChatS
 }
 
 // After an answer, the engine can read the whole conversation ahead, so the next message starts faster
-// (the "prepare the cache" setting). Nothing is written: n_predict is 0.
+// (the "prepare the cache" setting). Nothing is written: n_predict is 0. The empty message at the end stands for the next one:
+// many templates drop the thinking of an answer only when a new message comes after it.
 export async function buildPreEncode(path: readonly ChatMessage[], settings: ChatSettings, options: RequestOptions, read: FileReader): Promise<Record<string, unknown>> {
 	const full = await buildRequest(path, settings, options, read);
 	return {
-		messages: full.messages, model: options.model, n_predict: 0, stream: false,
+		messages: [...(full.messages as ApiMessage[]), { role: 'user', content: '' }], model: options.model, n_predict: 0, stream: false,
 		...Object.fromEntries(['tools', 'chat_template_kwargs', 'reasoning_effort', 'thinking_budget_tokens', 'reasoning_budget_message', 'reasoning_format']
 			.filter((key) => key in full).map((key) => [key, full[key]]))
 	};

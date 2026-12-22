@@ -417,8 +417,7 @@ test.describe('The focus of the message box (8.3.7)', () => {
 	test('the focus does not move from another field', async ({ page }) => {
 		await openChat(page);
 		await slowAnswer(page);
-		await page.getByRole('button', { name: 'חיפוש בשיחות' }).click();
-		const search = page.getByRole('searchbox', { name: 'חיפוש בשיחות' });
+		const search = page.locator('.inspector').getByRole('textbox', { name: 'הנחיית מערכת' });
 		await search.click();
 		await search.pressSequentially('abc');
 		await answerEnds(page);
@@ -459,8 +458,8 @@ test.describe('The focus of the message box (8.3.7)', () => {
 		await expect(composer(page)).toHaveValue('טיוטה של');
 		// A letter in another field stays there.
 		await page.getByRole('button', { name: 'חיפוש בשיחות' }).click();
-		const search = page.getByRole('searchbox', { name: 'חיפוש בשיחות' });
-		await search.click();
+		const search = page.getByRole('combobox', { name: 'חיפוש ופקודות' });
+		await expect(search).toBeFocused();
 		await typeHebrew(page, 'ב', 'KeyC');
 		await expect(search).toHaveValue('ב');
 		await expect(composer(page)).toHaveValue('טיוטה של');

@@ -317,7 +317,7 @@
 	</main>
 	<EngineStrip />
 </div>
-<CommandPalette bind:open={shell.paletteOpen} {commands} />
+<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} />
 <Onboarding />
 <ToastHost {toaster} />
 <SwapDialog ask={swap} />

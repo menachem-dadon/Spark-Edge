@@ -21,10 +21,10 @@ GREP_MARKER = "llama_cpp_test_tools_builtin_marker_grep_search"
 # image the container runtime tests run their shell in
 CONTAINER_IMAGE = "busybox"
 
-COMMAND_LEAVING_A_PROCESS = "start /b ping -n 30 127.0.0.1 & echo started" if os.name == "nt" else "sleep 30 & echo started"
-COMMAND_OUTLIVING_THE_TIMEOUT = "ping -n 30 127.0.0.1 & echo done" if os.name == "nt" else "sleep 30; echo done"
-COMMAND_RUNNING_UNTIL_STOPPED = "ping -n 30 127.0.0.1 > nul" if os.name == "nt" else "sleep 30"
-COMMAND_ENDING_AFTER_3_SECONDS = "echo hello & ping -n 4 127.0.0.1 > nul & echo bye" if os.name == "nt" else "echo hello; sleep 3; echo bye"
+COMMAND_LEAVING_A_PROCESS = "Start-Process ping -ArgumentList '-n 30 127.0.0.1' -NoNewWindow; echo started" if os.name == "nt" else "sleep 30 & echo started"
+COMMAND_OUTLIVING_THE_TIMEOUT = "ping -n 30 127.0.0.1; echo done" if os.name == "nt" else "sleep 30; echo done"
+COMMAND_RUNNING_UNTIL_STOPPED = "Start-Sleep 30" if os.name == "nt" else "sleep 30"
+COMMAND_ENDING_AFTER_3_SECONDS = "echo hello; Start-Sleep 3; echo bye" if os.name == "nt" else "echo hello; sleep 3; echo bye"
 
 BACKGROUND_CONV_ID = "conv-background"
 
@@ -241,9 +241,28 @@ def test_tools_builtin_exec_shell_command_double_quotes():
     global server
     server.start()
 
-    res = call_tool("exec_shell_command", {"command": f"\"{sys.executable}\" -c \"print('quoted arg')\""})
+    res = call_tool("exec_shell_command", {"command": f"{'& ' if os.name == 'nt' else ''}\"{sys.executable}\" -c \"print('quoted arg')\""})
     assert "quoted arg" in res["plain_text_response"]
     assert "[exit code: 0]" in res["plain_text_response"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows runs commands in PowerShell")
+@pytest.mark.parametrize("command, code, expected", [
+    ("Get-Date -Format yyyy", 0, "20"),
+    ("Write-Output '\u05e9\u05dc\u05d5\u05dd \"a\"'", 0, "\u05e9\u05dc\u05d5\u05dd \"a\""),
+    ("Get-ChildItem C:/Windows | Select-Object -First 1 Name", 0, "Name"),
+    ("cmd /c exit 7", 7, ""),
+    ("Get-Item C:/no-such-file", 1, "Cannot find path"),
+    ("echo a && echo b", 1, "not a valid statement separator"),
+])
+def test_tools_builtin_exec_shell_command_powershell(command, code, expected):
+    global server
+    server.start()
+
+    text = call_tool("exec_shell_command", {"command": command})["plain_text_response"]
+    assert expected in text
+    assert f"[exit code: {code}]" in text
+    assert "CLIXML" not in text and "FromBase64String" not in text
 
 
 def test_tools_builtin_exec_shell_command_returns_when_the_shell_exits():

@@ -26,7 +26,9 @@
 </div>
 
 <style>
-	.toast { position: fixed; bottom: calc(var(--strip-h) + 18px); inset-inline: 0; margin-inline: auto; width: max-content; max-width: calc(100% - 32px); z-index: 60; display: flex; align-items: center; gap: 10px; padding-block: 10px; padding-inline: 14px 16px; border-radius: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); font-size: 13.5px; animation: rise var(--m-dialog) var(--ease); }
+	/* Under the head of the screen, so it does not cover the message box or the buttons of the head. */
+	.toast { position: fixed; top: calc(var(--title-h) + 62px); inset-inline: 0; margin-inline: auto; width: max-content; max-width: calc(100% - 32px); z-index: 60; display: flex; align-items: center; gap: 10px; padding-block: 10px; padding-inline: 14px 16px; border-radius: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); font-size: 13.5px; animation: drop var(--m-dialog) var(--ease); }
+	@keyframes drop { from { opacity: 0; translate: 0 -8px; } to { opacity: 1; translate: 0 0; } }
 	.toast > :global(svg.i) { color: var(--success); }
 	.toast.error > :global(svg.i) { color: var(--danger); }
 </style>

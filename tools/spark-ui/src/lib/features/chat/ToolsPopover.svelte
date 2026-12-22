@@ -4,18 +4,13 @@
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import Popover from '$lib/design-system/components/Popover.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { globalSources, iconOf, toolsFor, type ToolSource } from '$lib/features/tools/catalog';
-	import { callLabel } from '$lib/features/tools/messages';
-	import { conversationOff } from '$lib/features/tools/settings';
+	import { globalSources, iconOf, type ToolSource } from '$lib/features/tools/catalog';
 	import ToolSwitch from '$lib/features/tools/ToolSwitch.svelte';
 	import { useTools } from '$lib/features/tools/tools.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
-	import type { Capability } from './files';
 	import { menuClosed } from './focus';
-	import { filesOf } from './tool-run';
 
-	let { can }: { can: Capability } = $props();
 	const chat = useChat();
 	const tools = useTools();
 	const i18n = useI18n();
@@ -24,11 +19,15 @@
 	let open = $state(false);
 
 	const supported = $derived(chat.supportsTools(chat.model));
-	const off = $derived(conversationOff(chat.current?.settings ?? {}));
 	const rows = $derived(globalSources(tools.settings, tools.servers));
-	const given = $derived(toolsFor(tools.list?.tools ?? [], tools.settings, {
-		supported, off, files: filesOf(chat.path).length > 0, vision: can.vision, audio: can.audio
-	}));
+	// The button counts the switches that are on, also when one switch gives the model a few tools.
+	const count = $derived(rows.filter((item) => item.on).length);
+	// The same names as in the Tools screen.
+	const titles = $derived<Record<string, string>>({
+		read: i18n.t('builtin.read'), write: i18n.t('builtin.write'), shell: i18n.t('builtin.shell'),
+		computer_status: i18n.t('builtin.computer'), search_conversations: i18n.t('builtin.conversations'), run_javascript: i18n.t('builtin.javascript'), symbolic_math: i18n.t('builtin.math')
+	});
+	const folderIcons = { read: 'search', write: 'edit', shell: 'code' } as const;
 
 	$effect(() => {
 		if (open && tools.live.mcp === null) tools.connect().catch(() => undefined);
@@ -38,14 +37,12 @@
 	});
 
 	function detailOf(item: ToolSource): string {
-		if (item.kind === 'folder') {
-			const folder = tools.settings.folder;
-			if (!folder.path && !folder.enabled && !tools.list?.folder?.default) return i18n.t('builtin.folderNone');
-			if (folder.enabled && !(folder.read || folder.write || folder.shell)) return i18n.t('chat.toolsFolderPermissions');
-			if (folder.enabled && tools.list?.folder?.exists === false) return i18n.t('builtin.folderMissing');
+		if (item.kind === 'folder' && item.on) {
+			const folder = tools.list?.folder;
+			if (folder?.exists === false) return i18n.t('builtin.folderMissing');
+			if (folder?.error) return i18n.t('builtin.folderFailed', { error: folder.error });
 		}
 		if (item.kind === 'mcp' && item.on) {
-			if (!tools.settings.behavior.mcp) return i18n.t('chat.toolsMcpOff');
 			const server = tools.servers.find((value) => value.id === item.source.slice(4));
 			if (server?.status === 'connecting') return i18n.t('tools.connecting');
 			if (server?.status !== 'connected') return i18n.t('chat.toolsDisconnected');
@@ -71,7 +68,7 @@
 
 <Popover label={i18n.t('chat.toolsTitle')} bind:open onCloseFocus={menuClosed}>
 	{#snippet trigger({ props })}
-		<button {...props} class="chip"><Icon name="tool" />{i18n.t('chat.toolsCount', { count: given.length })}</button>
+		<button {...props} class="chip"><Icon name="tool" />{i18n.t('chat.toolsCount', { count })}</button>
 	{/snippet}
 	<div class="head">{i18n.t('chat.toolsTitle')}</div>
 	<p class="note">{i18n.t('chat.toolsShared')}</p>
@@ -80,11 +77,10 @@
 	{/if}
 	<div class="rows">
 		{#each rows as item, index (item.source)}
-			{@const mcp = item.kind === 'mcp' || item.kind === 'mcpGroup'}
-			{@const title = item.kind === 'mcpGroup' ? i18n.t('behavior.mcp') : item.kind === 'folder' ? i18n.t('chat.toolsFolder') : item.kind === 'builtin' ? callLabel({ name: item.name, source: 'window' }, false, i18n.t) : item.name}
+			{@const title = item.kind === 'folder' || item.kind === 'builtin' ? titles[item.name] : item.name}
 			{@const detail = detailOf(item)}
 			<div class="row">
-				<Icon name={mcp ? 'plug' : item.kind === 'folder' ? 'folder' : iconOf(item.name, item.kind === 'custom' ? 'custom' : 'window')} />
+				<Icon name={item.kind === 'mcp' ? 'plug' : item.kind === 'folder' ? folderIcons[item.name as keyof typeof folderIcons] : iconOf(item.name, item.kind === 'custom' ? 'custom' : 'window')} />
 				<span class="name">
 					<bdi id="{uid}-{index}">{title}</bdi>
 					{#if detail}<span class="detail" id="{uid}-{index}-detail">{detail}</span>{/if}

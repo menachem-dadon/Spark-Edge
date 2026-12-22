@@ -5,6 +5,7 @@
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import { formatBytes } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
+	import { shownName } from './files';
 	import type { Attachment } from './types';
 
 	// A file attached to a message (3.13): a small preview, the name and its size. A click opens the viewer.
@@ -17,20 +18,21 @@
 	let { file, onOpen, onRemove }: Props = $props();
 	const i18n = useI18n();
 	const icons: Record<Attachment['type'], IconName> = { image: 'photo', audio: 'mic', video: 'play', pdf: 'file', text: 'file' };
+	const name = $derived(shownName(file.name, i18n.t));
 	const detail = $derived(file.width && file.height ? `${file.width}x${file.height}` : file.size ? formatBytes(i18n.locale, file.size) : '');
 </script>
 
 <span class="attach">
-	<button type="button" class="open" aria-label={i18n.t('chat.preview', { name: file.name })} onclick={onOpen}>
+	<button type="button" class="open" aria-label={i18n.t('chat.preview', { name })} onclick={onOpen}>
 		{#if file.type === 'image' && file.attachment}
 			<img class="thumb" src={attachmentUrl(file.attachment)} alt="" />
 		{:else}
 			<span class="thumb icon"><Icon name={icons[file.type]} /></span>
 		{/if}
-		<bdi>{file.name}</bdi>
+		<bdi>{name}</bdi>
 		{#if detail}<span class="muted ltr">{detail}</span>{/if}
 	</button>
-	{#if onRemove}<IconButton size="sm" icon="x" class="remove" label={i18n.t('chat.removeFile', { name: file.name })} onclick={onRemove} />{/if}
+	{#if onRemove}<IconButton size="sm" icon="x" class="remove" label={i18n.t('chat.removeFile', { name })} onclick={onRemove} />{/if}
 </span>
 
 <style>

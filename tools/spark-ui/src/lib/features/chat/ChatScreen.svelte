@@ -1,3 +1,10 @@
+<script module lang="ts">
+	import type { ReasoningProfile } from './reasoning';
+
+	// The thinking choices of each model page, kept between visits to this screen.
+	const profiles = new Map<string, ReasoningProfile | undefined>();
+</script>
+
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -18,7 +25,7 @@
 	import ConversationList from './ConversationList.svelte';
 	import ConversationTabs from './ConversationTabs.svelte';
 	import * as engine from './engine';
-	import { composerField, focusComposer, typesToComposer } from './focus';
+	import { composerField, focusComposer, focusListToggle, typesToComposer } from './focus';
 	import Inspector from './Inspector.svelte';
 	import MessageList from './MessageList.svelte';
 	import NewChat from './NewChat.svelte';
@@ -41,7 +48,7 @@
 	let dragging = $state(0);
 	let attachments = $state<readonly Attachment[]>([]);
 	let info = $state<engine.ModelProps | null>(null);
-	let reasoningProfile = $state<import('./reasoning').ReasoningProfile>();
+	let reasoningProfile = $state<ReasoningProfile>();
 	// The conversation whose name is edited in the list (from the list or from the menu at the top).
 	let renaming = $state<string | null>(null);
 
@@ -108,21 +115,6 @@
 		});
 	});
 
-	// The list and the settings that lie over the conversation start under its head, so the buttons that open them stay in
-	// reach (8.3.4). The place of the head changes with the tabs of the conversations.
-	let main = $state<HTMLElement | null>(null);
-	let coverTop = $state(0);
-	$effect(() => {
-		void settings.tabs;
-		const head = main?.querySelector<HTMLElement>('.chat-head');
-		if (!main || !head) return;
-		const place = () => (coverTop = head.offsetTop + head.offsetHeight);
-		const observer = new ResizeObserver(place);
-		observer.observe(head);
-		observer.observe(main);
-		void tick().then(place);
-		return () => observer.disconnect();
-	});
 	const covered = $derived((narrow.current && chat.listOpen) || (covering.current && chat.inspectorOpen));
 
 	// A press on the dim part beside them closes them, and the focus goes to the message box.
@@ -155,19 +147,36 @@
 		return () => (shell.detail = undefined);
 	});
 
-	// What the model can take (pictures, sound) and its context size. A model loaded again is asked again.
+	// What the model can take (pictures, sound), its thinking depths and its context size. A model loaded again is asked
+	// again. The last answer stays on the screen until the new one comes, and a question that fails is asked again, so the
+	// parts of the message box do not come and go.
 	$effect(() => {
 		const name = model;
-		void status;
-		info = null;
-		reasoningProfile = undefined;
+		const loaded = status === 'loaded';
+		info = name ? engine.lastProps(name) : null;
 		if (!name) return;
-		if (status === 'loaded') engine.forgetProps(name);
+		if (loaded) engine.forgetProps(name);
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		let current = true;
-		void engine.modelProps(name).then((value) => {
-			if (current) info = value;
-		});
+		const ask = async (pause: number) => {
+			const value = await engine.modelProps(name);
+			if (!current) return;
+			info = value;
+			if (loaded && !engine.propsKnown(name)) timer = setTimeout(() => void ask(Math.min(pause * 2, 10_000)), pause);
+		};
+		void ask(500);
+		return () => {
+			current = false;
+			clearTimeout(timer);
+		};
+	});
+	$effect(() => {
+		const name = model;
+		reasoningProfile = profiles.get(name);
+		if (!name) return;
+		let current = true;
 		void api.getModelProfile(name).then((value) => {
+			profiles.set(name, value.profile.chat_reasoning);
 			if (current) reasoningProfile = value.profile.chat_reasoning;
 		}).catch(() => {});
 		return () => (current = false);
@@ -224,7 +233,7 @@
 			return;
 		}
 		navigator.clipboard.writeText(textOf(answer)).then(
-			() => toast.show(i18n.t('chat.copied')),
+			() => chat.markCopied(answer.id),
 			() => toast.show(i18n.t('chat.copyFailed'), { tone: 'error' })
 		);
 	}
@@ -237,7 +246,7 @@
 		if (narrow.current && chat.listOpen && inside('.conv-list')) {
 			chat.listOpen = false;
 			event.preventDefault();
-			document.querySelector<HTMLElement>('.chat-head [data-toggle="list"]')?.focus();
+			focusListToggle();
 		} else if (chat.inspectorOpen && inside('.inspector, [data-toggle="inspector"]')) {
 			chat.inspectorOpen = false;
 			event.preventDefault();
@@ -286,14 +295,15 @@
 </script>
 
 <svelte:window onkeydown={keydown} />
-<div class={['chat', !chat.inspectorOpen && 'insp-closed', !chat.listOpen && 'list-closed']} style:--cover-top="{coverTop}px" data-chat>
+<div class={['chat', !chat.inspectorOpen && 'insp-closed', !chat.listOpen && 'list-closed']} data-chat>
+	<!-- One head over the list, the conversation and its settings, so its buttons keep their place when a side opens. -->
+	<ChatHead onRename={(target) => (renaming = target)} />
 	<ConversationList {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
 	<!-- The drop target is the whole conversation; the message box has its own button to choose files. -->
 	<!-- A press on an empty part is a mouse shortcut: the keyboard reaches the message box with Ctrl+L or by typing. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-	<div class="chat-main" bind:this={main} ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={emptyPress}>
+	<div class="chat-main" ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={emptyPress}>
 		{#if settings.tabs}<ConversationTabs />{/if}
-		<ChatHead onRename={(target) => (renaming = target)} />
 		{#if chat.current}
 			<MessageList {settings} />
 		{:else}
@@ -319,12 +329,14 @@
 		<div class="cover-dim" aria-hidden="true" onclick={closeCovers}></div>
 	{/if}
 </div>
+<div class="sr-only" role="status">{chat.copied ? i18n.t('chat.copied') : ''}</div>
 <ViewerSheet />
 <ChatErrorDialog />
 
 <style>
-	.chat { display: grid; grid-template-columns: var(--list-w) minmax(0, 1fr) var(--insp-w) 0px; height: 100%; transition: grid-template-columns var(--m-panel) var(--ease); }
+	.chat { display: grid; grid-template-columns: var(--list-w) minmax(0, 1fr) var(--insp-w) 0px; grid-template-rows: auto minmax(0, 1fr); height: 100%; transition: grid-template-columns var(--m-panel) var(--ease); }
 	.chat.insp-closed { grid-template-columns: var(--list-w) minmax(0, 1fr) 0px 0px; }
+	.chat > :global(.chat-head) { grid-column: 1 / -1; }
 	.chat.insp-closed :global(.inspector) { border: 0; }
 	.chat.list-closed { grid-template-columns: 0px minmax(0, 1fr) var(--insp-w) 0px; }
 	.chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr) 0px 0px; }
@@ -339,13 +351,14 @@
 	@media (max-width: 1180px) {
 		.chat, .chat.insp-closed { grid-template-columns: var(--list-w) minmax(0, 1fr); position: relative; }
 		.chat.list-closed, .chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr); }
-		.chat :global(.inspector) { position: absolute; inset-block: var(--cover-top, 0) 0; inset-inline-end: 0; width: var(--insp-w); z-index: 5; box-shadow: var(--shadow); }
+		/* A side that lies over the conversation starts under the head: its place is the second row of the grid. */
+		.chat :global(.inspector) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset-block: 0; inset-inline-end: 0; width: var(--insp-w); z-index: 5; box-shadow: var(--shadow); }
 		.chat.insp-closed :global(.inspector) { display: none; }
-		.cover-dim { position: absolute; inset-block: var(--cover-top, 0) 0; inset-inline: 0; z-index: 4; background: color-mix(in srgb, var(--text) 18%, transparent); animation: fade var(--m-fast) var(--ease); }
+		.cover-dim { position: absolute; grid-area: 2 / 1 / 3 / -1; inset: 0; z-index: 4; background: color-mix(in srgb, var(--text) 18%, transparent); animation: fade var(--m-fast) var(--ease); }
 	}
 	@media (max-width: 999px) {
 		.chat, .chat.list-closed, .chat.list-closed.insp-closed { grid-template-columns: minmax(0, 1fr); }
-		.chat :global(.conv-list) { position: absolute; inset-block: var(--cover-top, 0) 0; inset-inline-start: 0; width: min(var(--list-w), 85%); z-index: 6; background: var(--layer); box-shadow: var(--shadow); }
+		.chat :global(.conv-list) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset-block: 0; inset-inline-start: 0; width: min(var(--list-w), 85%); z-index: 6; background: var(--layer); box-shadow: var(--shadow); }
 		.chat.list-closed :global(.conv-list) { display: none; }
 		.chat :global(.inspector) { width: min(var(--insp-w), 85%); }
 	}

@@ -13,6 +13,12 @@ const AG = '#screen-agents';
 const SV = '#screen-server';
 const AC = '#screen-activity';
 
+// A page with two columns that stay side by side (the server screen): each column scrolls by itself.
+const columns = (screen: string): FrameCase[] => [
+	{ name: 'page body inner', theirs: `${screen} .page-split > .page-inner`, ours: '.page .page-split > .page-inner', props: ['max-width', 'padding-top', 'padding-inline-start', 'padding-bottom'] },
+	{ name: 'main column', theirs: `${screen} .mcol`, ours: '.page .mcol', props: ['overflow-y', 'scrollbar-gutter', ...box] },
+	{ name: 'side column', theirs: `${screen} .side-col`, ours: '.page .side-col', props: ['overflow-y', 'scrollbar-gutter', ...box] }
+];
 const head = (screen: string): FrameCase[] => [
 	{ name: 'page head', theirs: `${screen} > .page-top`, ours: '.page > .page-top', props: ['position', 'z-index', 'overflow-y', 'scrollbar-gutter'] },
 	{ name: 'page head inner', theirs: `${screen} > .page-top > .page-inner`, ours: '.page > .page-top > .page-inner', props: ['max-width', 'padding-top', 'padding-inline-start', 'padding-bottom'] },
@@ -104,7 +110,8 @@ const endStep: FrameCase[] = [
 ];
 
 const serverCases: FrameCase[] = [
-	...head(SV),
+	...head(SV).filter((item) => !item.name.startsWith('page body')),
+	...columns(SV),
 	{ name: 'columns', theirs: `${SV} .mgrid`, ours: '.page .mgrid', props: ['display', 'column-gap', 'align-items', 'margin-top', 'grid-template-columns'] },
 	{ name: 'state card', theirs: `${SV} .mgrid .card`, ours: '.page .mgrid .card', props: [...box, 'background-color'] },
 	{ name: 'state', theirs: `${SV} .hero-status`, ours: '.page .hero-status', props: flex },

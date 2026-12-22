@@ -150,7 +150,7 @@ export const chatDefaults: ChatSettings = {
 	titleMode: 'first-line',
 	titleTemplate: '',
 	rawOutput: false,
-	preEncode: false,
+	preEncode: true,
 	excludeReasoning: false,
 	rawSwitch: false,
 	customJson: '',

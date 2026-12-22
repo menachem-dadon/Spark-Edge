@@ -7,7 +7,7 @@ import { activeModel, type ActiveModel } from './active-model';
 import { StarterDeck } from './starters';
 import { getContext, setContext } from 'svelte';
 import { api, ApiError, attachmentUrl } from '$lib/api/client';
-import { allTools, canAlwaysAllow, globalSources, sourceOf, toolsFor } from '$lib/features/tools/catalog';
+import { allTools, canAlwaysAllow, folderGroup, globalSources, sourceOf, sourceOff, toolsFor } from '$lib/features/tools/catalog';
 import { conversationOff, FOLLOW_GLOBAL_KEY, readToolSettings } from '$lib/features/tools/settings';
 import type { ToolEntry } from '$lib/features/tools/types';
 import type { ToolsStore } from '$lib/features/tools/tools.svelte';
@@ -15,11 +15,11 @@ import type { LiveState } from '$lib/state/live.svelte';
 import * as engine from './engine';
 import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles, readOldDatabase, type OldData, type PendingFile } from './import';
 import { buildPreEncode, buildRequest } from './request';
-import { messageMeta, sparkInstructions } from './message-meta';
+import { isOldMeta, messageMeta, sparkInstructions } from './message-meta';
 import { ReasoningTimer, reasoningRequest } from './reasoning';
 import { chatDefaults, effectiveSettings, importOldSettings, readSettings, type ChatSettings, type ConversationKey } from './settings';
 import { mergeToolCalls, readChat, readSse, textChunks, type StreamEvent } from './stream';
-import { argumentsOf, filesOf, infoOf, isOpen, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from './tool-run';
+import { argumentsOf, infoOf, isOpen, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from './tool-run';
 import { helperTitleBody, ownTitleBody, titlePrompt, writeTitle } from './title';
 import { appendMessage, leafOf, newId, pathTo, switchVersion, titleFrom } from './tree';
 import type { Attachment, CallState, ChatMessage, Conversation, ConversationSummary } from './types';
@@ -37,6 +37,8 @@ export interface Running {
 	progress: number;
 	done: number;
 	total: number;
+	// All the tokens of the question, with the cached part.
+	prompt: number;
 	// Pieces of the answer so far; the engine sends about one token in each.
 	tokens: number;
 	started: number;
@@ -100,6 +102,11 @@ interface Target {
 // Tools that waited longer than this when the window closed are not started by themselves in the next one.
 const RESUME_TOOLS_MS = 10 * 60_000;
 
+// Parameters. A smaller model gets no time and no instructions of the app, unless the settings of the model say so.
+const SMALLEST_WITH_CONTEXT = 500_000_000;
+// How long the button of a copied message shows its check mark.
+const COPIED_MS = 3000;
+
 const SAVE_KEYS = ['name', 'created_at', 'updated_at', 'pinned', 'model', 'settings', 'current', 'messages'] as const;
 
 function payload(conversation: Conversation): Omit<Conversation, 'revision'> {
@@ -144,6 +151,9 @@ export class ChatStore {
 	inspectorOpen = $state(true);
 	// The list of conversations at the side (2.4). Settings > Appearance decides whether it opens again with the chat screen.
 	listOpen = $state(true);
+	// The message that was copied a moment ago: its copy button shows a check mark instead of a notice over the screen.
+	copied = $state('');
+	#copiedTimer: ReturnType<typeof setTimeout> | undefined;
 	viewer = $state<Viewer | null>(null);
 	listError = $state<string | null>(null);
 	notice = $state<Notice | null>(null);
@@ -348,6 +358,12 @@ export class ChatStore {
 		const index = this.tabs.indexOf(id);
 		this.tabs = this.tabs.filter((item) => item !== id);
 		return this.tabs[Math.max(0, index - 1)] ?? null;
+	}
+
+	markCopied(id: string): void {
+		clearTimeout(this.#copiedTimer);
+		this.copied = id;
+		this.#copiedTimer = setTimeout(() => (this.copied = ''), COPIED_MS);
 	}
 
 	startNew(): void {
@@ -736,7 +752,7 @@ export class ChatStore {
 	}
 
 	#begin(id: string, values: Pick<Running, 'message' | 'model'> & Partial<Running>): Running {
-		const running: Running = { phase: 'waiting', progress: 0, done: 0, total: 0, tokens: 0, started: Date.now(), controller: new AbortController(), driveStart: null, resumed: false, tool: '', rounds: 0, watching: false, ...values };
+		const running: Running = { phase: 'waiting', progress: 0, done: 0, total: 0, prompt: 0, tokens: 0, started: Date.now(), controller: new AbortController(), driveStart: null, resumed: false, tool: '', rounds: 0, watching: false, ...values };
 		this.running = { ...this.running, [id]: running };
 		// The kept object, so every change to it shows.
 		return this.running[id] ?? running;
@@ -766,13 +782,17 @@ export class ChatStore {
 		return this.live.library?.models.find((item) => item.id === model)?.metadata?.supports_tools ?? null;
 	}
 
+	// Very small models copy the time and the instructions of the app into their answers, so "auto" leaves them out there.
+	#addsContext(model: string, choice: 'auto' | 'on' | 'off' = 'auto'): boolean {
+		if (choice !== 'auto') return choice === 'on';
+		const size = this.live.library?.models.find((item) => item.id === model)?.metadata?.params;
+		return !size || size >= SMALLEST_WITH_CONTEXT;
+	}
+
 	get legacyToolsConflict(): boolean {
 		if (!this.current) return false;
 		const off = conversationOff(this.current.settings);
-		const settings = this.tools.settings;
-		return globalSources(settings, this.tools.servers).some((source) =>
-			source.on && off.includes(source.source) && (source.kind !== 'mcp' || settings.behavior.mcp)
-		);
+		return globalSources(this.tools.settings, this.tools.servers).some((source) => source.on && sourceOff(off, source.source));
 	}
 
 	async followGlobalTools(): Promise<void> {
@@ -814,19 +834,14 @@ export class ChatStore {
 			return settings.behavior.mcp && (this.tools.live.mcp === null || server?.enabled === true)
 				&& server?.tools?.find((item) => item.name === entry.tool)?.permission !== 'block';
 		}
-		if (entry.source === 'folder') {
-			const folder = settings.folder;
-			const permission = entry.name === 'background_task' || entry.kind === 'act' ? folder.shell : entry.kind === 'files' ? folder.write : folder.read;
-			return folder.enabled && permission;
-		}
+		if (entry.source === 'folder') return settings.folder[folderGroup(entry)];
 		return allTools(entry.source === 'builtin' ? [entry] : [], settings).some((item) => item.source === entry.source && sourceOf(item) === sourceOf(entry));
 	}
 
 	// What the model may use in this answer. Without tools in its template it gets none.
 	async #kit(conversation: Conversation, model: string, signal: AbortSignal): Promise<ToolKit> {
 		const [props, profile] = await Promise.all([engine.modelProps(model), api.getModelProfile(model).catch(() => null)]);
-		const files = filesOf(pathTo(conversation.messages, conversation.current));
-		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), files, math: false, vision: this.#vision(model, props), audio: props?.audio ?? false, maxText: longestResult(props?.contextSize ?? 0), reasoning: profile?.profile.chat_reasoning, knowledgeCutoff: profile?.profile.knowledge_cutoff };
+		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), math: false, vision: this.#vision(model, props), audio: props?.audio ?? false, maxText: longestResult(props?.contextSize ?? 0), reasoning: profile?.profile.chat_reasoning, knowledgeCutoff: profile?.profile.knowledge_cutoff, context: this.#addsContext(model, profile?.profile.chat_context) };
 		const supported = this.supportsTools(model);
 		if (supported !== true) return kit;
 		const prefs = await api.getUiPreferences().catch(() => null);
@@ -835,7 +850,7 @@ export class ChatStore {
 		const settings = this.tools.settings;
 		kit.math = settings.builtin.math;
 		const managed = await this.tools.ready(settings, signal).catch(() => []);
-		kit.entries = toolsFor(managed, settings, { supported, off: conversationOff(conversation.settings), files: files.length > 0, vision: kit.vision, audio: kit.audio });
+		kit.entries = toolsFor(managed, settings, { supported, off: conversationOff(conversation.settings), vision: kit.vision, audio: kit.audio });
 		// Plain copies, so the engine gets the same text in every round.
 		kit.definitions = kit.entries.map((entry) => $state.snapshot(entry.definition));
 		return kit;
@@ -947,7 +962,7 @@ export class ChatStore {
 		if (!message) return;
 		const { model } = running;
 		const { signal } = running.controller;
-		Object.assign(running, { phase: 'waiting', progress: 0, done: 0, total: 0, tokens: 0, started: Date.now(), thinkingSince: undefined, driveStart: this.#driveBytes(model), resumed: false });
+		Object.assign(running, { phase: 'waiting', progress: 0, done: 0, total: 0, prompt: 0, tokens: 0, started: Date.now(), thinkingSince: undefined, driveStart: this.#driveBytes(model), resumed: false });
 		message.finish = null;
 		delete message.error;
 		// Calls that were cut in the middle: the model writes them again.
@@ -1208,6 +1223,7 @@ export class ChatStore {
 					running.phase = 'reading';
 					running.done = Math.max(0, event.processed - event.cache);
 					running.total = Math.max(0, event.total - event.cache);
+					running.prompt = event.total;
 					running.progress = running.total > 0 ? Math.min(1, running.done / running.total) : 1;
 				}
 				break;
@@ -1289,12 +1305,12 @@ export class ChatStore {
 	}
 
 	#sparkContext(conversation: Conversation, path: readonly ChatMessage[], model: string, kit: ToolKit, settings: ChatSettings): string | undefined {
-		if (!path.some((message) => message.role === 'user' && message.spark_meta)) return;
+		if (!kit.context || !path.some((message) => message.role === 'user' && message.spark_meta)) return;
 		const contexts = (conversation.settings.sparkContexts ?? {}) as Record<string, unknown>;
 		const saved = Object.hasOwn(contexts, model) ? contexts[model] : undefined;
-		if (typeof saved === 'string') return saved;
-		const locale = settings.metaLocale || globalThis.navigator?.language || '';
-		const context = sparkInstructions(model, kit.knowledgeCutoff ?? '', settings.metaUser, locale);
+		if (typeof saved === 'string' && !isOldMeta(saved)) return saved;
+		const name = this.live.library?.models.find((item) => item.id === model)?.auto_name || model;
+		const context = sparkInstructions(name, kit.knowledgeCutoff ?? '', settings.metaUser, settings.metaLocale);
 		conversation.settings.sparkContexts = { ...contexts, [model]: context };
 		return context;
 	}

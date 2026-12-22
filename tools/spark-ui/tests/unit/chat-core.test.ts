@@ -281,8 +281,20 @@ describe('Markdown', () => {
 
 	it('gives each block its own direction, so English runs left to right in a Hebrew window (wave UI-8)', async () => {
 		const html = await renderMarkdown('# Title\n\nText\n\n- one\n\n> quote\n\n| a | b |\n| - | - |\n| 1 | 2 |', labels);
-		for (const tag of ['h1', 'p', 'ul', 'li', 'blockquote', 'table', 'th', 'td']) expect(html, tag).toMatch(new RegExp(`<${tag} dir="auto"`));
+		for (const tag of ['h1', 'p', 'blockquote', 'table', 'th', 'td']) expect(html, tag).toMatch(new RegExp(`<${tag} dir="auto"`));
 		expect(await renderMarkdown('```js\nlet a;\n```', labels)).toContain('class="codeblock" dir="ltr"');
+	});
+
+	it('gives a list and its items one direction, so the bullets stay on the side of the text', async () => {
+		expect(await renderMarkdown('- one\n- two', labels)).toContain('<ul dir="ltr"');
+		const hebrew = String.fromCodePoint(0x5e9, 0x5dc, 0x5d5, 0x5dd);
+		expect(await renderMarkdown(`- **${hebrew}** one\n- two`, labels)).toContain('<ul dir="rtl"');
+		expect(await renderMarkdown(`3. "${hebrew}"`, labels)).toMatch(/<ol [^>]*dir="rtl"/);
+		expect(await renderMarkdown('- 12\n- 13', labels)).toContain('<ul dir="auto"');
+		// An English name at the start does not turn a Hebrew list around, and no item has a direction of its own.
+		const mixed = await renderMarkdown(`- Qwen ${hebrew} ${hebrew}\n\n- ${hebrew}`, labels);
+		expect(mixed).toContain('<ul dir="rtl"');
+		expect(mixed).not.toMatch(/<(li|p) [^>]*dir=/);
 	});
 
 	it('shows raw HTML only as text and opens Markdown links outside', async () => {

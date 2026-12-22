@@ -32,7 +32,6 @@
 	// The state of the folder (it may be gone) and of the file tools comes from the manager, and changes with these settings.
 	$effect(() => {
 		void folder.path;
-		void folder.enabled;
 		void folder.read;
 		void folder.write;
 		void folder.shell;
@@ -72,11 +71,11 @@
 	}
 </script>
 
-{#snippet own(key: 'computer' | 'conversations' | 'math' | 'attachments', ids: { controlId: string; titleId: string; descId: string | undefined })}
+{#snippet own(key: 'computer' | 'conversations' | 'math', ids: { controlId: string; titleId: string; descId: string | undefined })}
 	<ToolSwitch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={builtin[key]} onToggle={(value) => change(tools.save({ builtin: { [key]: value } }))} />
 {/snippet}
 
-{#snippet inFolder(key: 'enabled' | 'read' | 'write' | 'shell' | 'full_path', ids: { controlId: string; titleId: string; descId: string | undefined })}
+{#snippet inFolder(key: 'read' | 'write' | 'shell' | 'full_path', ids: { controlId: string; titleId: string; descId: string | undefined })}
 	<ToolSwitch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={folder[key]} onToggle={(value) => change(tools.save({ folder: { [key]: value } }))} />
 {/snippet}
 
@@ -96,9 +95,6 @@
 	<SettingRow icon="grid" title={i18n.t('builtin.math')} description={i18n.t('builtin.mathDesc')}>
 		{#snippet control(ids)}{@render own('math', ids)}{/snippet}
 	</SettingRow>
-	<SettingRow icon="file" title={i18n.t('tool.read_attachment')} description={i18n.t('builtin.attachmentsDesc')}>
-		{#snippet control(ids)}{@render own('attachments', ids)}{/snippet}
-	</SettingRow>
 	<SettingRow icon="code" layout="stack" min="developer" title={i18n.t('builtin.custom')} description={i18n.t('builtin.customDesc')}>
 		{#snippet extra()}{#if customBad}<span class="bad" role="alert">{i18n.t('builtin.customBad')}</span>{/if}{/snippet}
 		{#snippet control(ids)}
@@ -115,9 +111,6 @@
 </div>
 
 <SettingGroup title={i18n.t('builtin.folder')}>
-	<SettingRow icon="folder" title={i18n.t('chat.toolsFolder')} description={i18n.t('builtin.folderEnabledDesc')}>
-		{#snippet control(ids)}{@render inFolder('enabled', ids)}{/snippet}
-	</SettingRow>
 	<SettingRow icon="folder" title={i18n.t('builtin.folderTitle')} description={i18n.t('builtin.folderDesc')}>
 		{#snippet control()}
 			{#if folder.path}

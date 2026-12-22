@@ -1,26 +1,84 @@
 <script lang="ts">
 	import { Dialog } from 'bits-ui';
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import Segmented from '$lib/design-system/components/Segmented.svelte';
+	import { highlight, whenLabel } from '$lib/features/chat/groups';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
-	import { filterCommands, groupOrder, type Command, type CommandGroup } from './commands';
+	import { conversationCommand, filterCommands, groupOrder, type Command, type CommandGroup, type FoundConversation } from './commands';
+	import type { SearchIn } from './shell.svelte';
 
+	// The one search window (2.3, 3.5): commands, models, settings and places, and every conversation with its messages.
+	// Ctrl+K and the title bar open it on everything, and the search button of the conversation list on the conversations.
 	interface Props {
 		open: boolean;
+		searchIn: SearchIn;
 		commands: readonly Command[];
+		conversations: readonly FoundConversation[];
+		// Looks in the names and in the messages of all the conversations.
+		search: (text: string, signal: AbortSignal) => Promise<readonly FoundConversation[]>;
+		go: (href: string) => void;
 	}
 
-	let { open = $bindable(false), commands }: Props = $props();
+	let { open = $bindable(false), searchIn = $bindable('all'), commands, conversations, search, go }: Props = $props();
 	const i18n = useI18n();
 	const scope = useUiScope();
 	const listId = $props.id();
+	// With everything on, the conversations take a part of the window, and one more row opens the rest.
+	const FEW = 6;
+	// Without a search the window shows the newest conversations, not thousands of rows.
+	const MOST = 100;
 	let query = $state('');
 	let selected = $state(0);
 	let input = $state<HTMLInputElement | null>(null);
 	let list = $state<HTMLElement | null>(null);
+	let found = $state.raw<{ term: string; items: readonly FoundConversation[]; failed?: boolean } | null>(null);
+	let now = $state(Date.now());
 
+	const term = $derived(query.trim());
 	const groupLabel = (group: CommandGroup) => i18n.t(`palette.group.${group}`);
-	const results = $derived(filterCommands(commands, query, groupLabel));
+	const words = $derived({ now: i18n.t('chat.now'), yesterday: i18n.t('chat.yesterday') });
+
+	// The names match at once. The messages are in the manager, so its answer comes after a short pause in typing.
+	$effect(() => {
+		const text = term;
+		if (!open || !text) return;
+		void conversations;
+		const request = new AbortController();
+		const timer = setTimeout(() => {
+			search(text, request.signal).then(
+				(items) => {
+					if (!request.signal.aborted) found = { term: text, items };
+				},
+				() => {
+					if (!request.signal.aborted) found = { term: text, items: [], failed: true };
+				}
+			);
+		}, 150);
+		return () => {
+			clearTimeout(timer);
+			request.abort();
+		};
+	});
+	const answered = $derived(found?.term === term && !found.failed);
+	const newest = $derived([...conversations].sort((a, b) => (b.updated_at ?? 0) - (a.updated_at ?? 0)));
+	const matches = $derived.by(() => {
+		if (!term) return searchIn === 'conversations' ? newest.slice(0, MOST) : [];
+		if (answered && found) return found.items;
+		const needle = term.toLocaleLowerCase();
+		return newest.filter((item) => (item.name || i18n.t('chat.untitled')).toLocaleLowerCase().includes(needle));
+	});
+
+	const results = $derived.by(() => {
+		const rows = matches.map((item) => conversationCommand({ t: i18n.t, go }, item));
+		if (searchIn === 'conversations') return rows;
+		if (!term) return filterCommands(commands, '', groupLabel);
+		const few = rows.slice(0, FEW);
+		if (rows.length > FEW) few.push({ id: 'conversations.more', group: 'conversations', icon: 'search', label: i18n.t('palette.moreChats', { count: rows.length }), run: () => (searchIn = 'conversations') });
+		const others = filterCommands(commands.filter((command) => !command.id.startsWith('conv.')), query, groupLabel);
+		return groupOrder.flatMap((group) => [...others.filter((command) => command.group === group), ...(group === 'conversations' ? few : [])]);
+	});
 	const groups = $derived(groupOrder.map((group) => ({ group, items: results.filter((command) => command.group === group) })).filter((entry) => entry.items.length > 0));
+	const empty = $derived(searchIn === 'all' ? i18n.t('palette.empty') : !term ? i18n.t('chat.listEmpty') : !answered && !found?.failed ? i18n.t('palette.searching') : i18n.t('chat.searchNone', { query: term }));
 	const optionId = (index: number) => `${listId}-option-${index}`;
 	// The arrow key caps of the footer.
 	const arrowUp = String.fromCodePoint(0x2191);
@@ -31,11 +89,17 @@
 	// A new search starts at the first result.
 	$effect(() => {
 		void query;
+		void searchIn;
 		selected = 0;
 	});
 
 	$effect(() => {
-		if (!open) query = '';
+		if (open) {
+			now = Date.now();
+			return;
+		}
+		query = '';
+		found = null;
 	});
 
 	// The chosen row stays in view while the arrows move it.
@@ -45,6 +109,11 @@
 
 	function choose(command: Command | undefined) {
 		if (!command) return;
+		if (command.id === 'conversations.more') {
+			command.run();
+			input?.focus();
+			return;
+		}
 		open = false;
 		command.run();
 	}
@@ -55,7 +124,7 @@
 		else if (event.key === 'ArrowUp') selected = Math.max(0, selected - 1);
 		else if (event.key === 'Home' && event.ctrlKey) selected = 0;
 		else if (event.key === 'End' && event.ctrlKey) selected = Math.max(0, last);
-		else if (event.key === 'Enter') choose(results[selected]);
+		else if (event.key === 'Enter' && !event.isComposing) choose(results[selected]);
 		else return;
 		event.preventDefault();
 	}
@@ -64,6 +133,8 @@
 		return results.indexOf(command);
 	}
 </script>
+
+{#snippet marked(text: string)}{#each highlight(text, term) as part, index (index)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
 
 <Dialog.Root bind:open>
 	<Dialog.Portal to={scope.portal}>
@@ -87,10 +158,20 @@
 								aria-controls={listId}
 								aria-autocomplete="list"
 								aria-activedescendant={results.length ? optionId(selected) : undefined}
-								placeholder={i18n.t('palette.placeholder')}
+								placeholder={i18n.t(searchIn === 'all' ? 'palette.placeholder' : 'palette.placeholderChats')}
 								autocomplete="off"
 								spellcheck="false"
 								onkeydown={keydown}
+							/>
+							<Segmented
+								size="sm"
+								label={i18n.t('palette.where')}
+								options={[
+									{ value: 'all', label: i18n.t('palette.all') },
+									{ value: 'conversations', label: i18n.t('palette.group.conversations') }
+								]}
+								bind:value={searchIn}
+								onchange={() => input?.focus()}
 							/>
 							<kbd>Esc</kbd>
 						</div>
@@ -113,7 +194,7 @@
 										<!-- Focus stays on the search field or the list, and the arrows move the choice, so rows take no tab stop. -->
 										<!-- svelte-ignore a11y_click_events_have_key_events -->
 										<div
-											class="pal-item"
+											class={['pal-item', command.snippet && 'found']}
 											role="option"
 											id={optionId(index)}
 											tabindex="-1"
@@ -122,7 +203,12 @@
 											onmousemove={() => (selected = index)}
 										>
 											<Icon name={command.icon} />
-											<bdi>{command.label}</bdi>
+											{#if command.group === 'conversations' && term}
+												<span class="what"><bdi>{@render marked(command.label)}</bdi>{#if command.snippet}<span class="snip" dir="auto">{@render marked(command.snippet)}</span>{/if}</span>
+											{:else}
+												<bdi>{command.label}</bdi>
+											{/if}
+											{#if command.time}<span class="when">{whenLabel(command.time, now, i18n.locale, words)}</span>{/if}
 											{#if command.hint}<span class="hint">{middleDot} {command.hint}</span>{/if}
 											{#if command.soon}<span class="soon">{i18n.t('palette.soon')}</span>{/if}
 											{#if command.keys}<kbd>{command.keys}</kbd>{/if}
@@ -131,7 +217,7 @@
 								</div>
 							{/each}
 						</div>
-						{#if results.length === 0}<div class="pal-group pal-empty">{i18n.t('palette.empty')}</div>{/if}
+						{#if results.length === 0}<div class="pal-group pal-empty">{empty}</div>{/if}
 						<div class="sr-only" aria-live="polite">{query ? i18n.t('palette.count', { count: results.length }) : ''}</div>
 						<div class="pal-foot" aria-hidden="true">
 							<span><kbd>{arrowUp}</kbd> <kbd>{arrowDown}</kbd> {i18n.t('palette.move')}</span>
@@ -171,6 +257,13 @@
 	.pal-item .soon { font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--fill); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
 	.pal-item kbd, .pal-item .soon { margin-inline-start: auto; }
 	.pal-item .soon + kbd { margin-inline-start: 6px; }
+	/* A conversation: the name and the time in one line, and under the name the text that was found. */
+	.pal-item bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.pal-item .what { flex: 1; min-width: 0; display: grid; gap: 2px; }
+	.pal-item .when { margin-inline-start: auto; flex: none; font-size: 11.5px; color: var(--text-2); }
+	.pal-item.found { height: auto; min-height: 38px; padding-block: 8px; align-items: flex-start; }
+	.pal-item .snip { font-size: 12.5px; line-height: 1.55; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding-inline: 1px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
 	.pal-item[aria-selected='true'] { background: var(--accent-soft); }
 	.pal-item[aria-selected='true'] :global(svg.i) { color: var(--accent); }
 	.pal-foot { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-2); }

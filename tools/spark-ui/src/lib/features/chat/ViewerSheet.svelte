@@ -6,6 +6,7 @@
 	import Sheet from '$lib/design-system/components/Sheet.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
+	import { shownName } from './files';
 	import { createPreview, removePreview } from './preview';
 
 	// One place to look at things from the chat (3.13, 3.23, 3.24): an attached file, a diagram made larger,
@@ -13,7 +14,7 @@
 	const chat = useChat();
 	const i18n = useI18n();
 	const viewer = $derived(chat.viewer);
-	const title = $derived(!viewer ? '' : viewer.kind === 'html' ? i18n.t('chat.codePreview') : viewer.kind === 'diagram' ? i18n.t('chat.diagram') : viewer.attachment.name);
+	const title = $derived(!viewer ? '' : viewer.kind === 'html' ? i18n.t('chat.codePreview') : viewer.kind === 'diagram' ? i18n.t('chat.diagram') : shownName(viewer.attachment.name, i18n.t));
 	let failed = $state(false);
 	// The page tried to load from the internet, and the reader allowed it for this preview.
 	let blocked = $state(false);
@@ -54,7 +55,7 @@
 		{#if failed}
 			<p class="callout err"><Icon name="alert" />{i18n.t('chat.previewFailed')}</p>
 		{:else if file.type === 'image' && file.attachment}
-			<img class="image" src={attachmentUrl(file.attachment)} alt={file.name} onerror={() => (failed = true)} />
+			<img class="image" src={attachmentUrl(file.attachment)} alt={shownName(file.name, i18n.t)} onerror={() => (failed = true)} />
 		{:else if file.type === 'audio' && file.attachment}
 			<audio controls src={attachmentUrl(file.attachment)} aria-label={i18n.t('chat.previewAudio')} onerror={() => (failed = true)}></audio>
 		{:else if file.type === 'video' && file.attachment}

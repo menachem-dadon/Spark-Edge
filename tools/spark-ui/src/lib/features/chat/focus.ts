@@ -40,6 +40,11 @@ export function focusComposer(leaving?: Element | null): boolean {
 	return document.activeElement === field;
 }
 
+// The list closed, so the focus goes back to the button that opens it.
+export function focusListToggle(): void {
+	document.querySelector<HTMLElement>('.chat-head [data-toggle="list"]')?.focus();
+}
+
 // A menu or a panel of the chat closed: the focus goes to the message box, or stays where an action put it on purpose
 // (a new name, a dialog). False gives it back to the button of the menu.
 export function menuClosed(): boolean {

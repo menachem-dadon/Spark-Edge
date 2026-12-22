@@ -7,16 +7,15 @@ import { buildPreEncode, buildRequest } from '$lib/features/chat/request';
 import { chatDefaults } from '$lib/features/chat/settings';
 import { findPrompts, replaceTrigger, triggerAt } from '$lib/features/chat/suggest';
 import { cleanTitle, helperTitleBody, ownTitleBody, TITLE_FOLLOW_UP, titlePrompt } from '$lib/features/chat/title';
-import { argumentsOf, cutResult, filesOf as attachmentsOf, infoOf, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from '$lib/features/chat/tool-run';
+import { argumentsOf, cutResult, infoOf, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from '$lib/features/chat/tool-run';
 import { finishOf, roundsOf, textOf, timingsOf, turnsOf, type Answer } from '$lib/features/chat/turns';
 import type { Attachment, ChatMessage } from '$lib/features/chat/types';
-import { allTools, canAlwaysAllow, globalSources, iconOf, rowValue, sourceOf, toolsFor } from '$lib/features/tools/catalog';
+import { allTools, canAlwaysAllow, globalSources, iconOf, rowValue, sourceOf, sourceOff, toolsFor } from '$lib/features/tools/catalog';
 import { callLabel } from '$lib/features/tools/messages';
 import { expandTemplate, filesOf, nameOfUri, promptContent, variablesOf } from '$lib/features/tools/resources';
 import { joinCommand, readServers } from '$lib/features/tools/servers-file';
 import { conversationOff, ownTools, parseCustomTools, patchToolSettings, readToolSettings, sourcesOff, toolDefaults, toolLimits } from '$lib/features/tools/settings';
 import type { McpServer, ToolDefinition, ToolEntry } from '$lib/features/tools/types';
-import { partsAround, readAttachment } from '$lib/features/tools/window-tools';
 import { translate } from '$lib/i18n';
 
 const define = (name: string): ToolDefinition => ({ type: 'function', function: { name, description: '', parameters: { type: 'object', properties: {} } } });
@@ -55,11 +54,18 @@ describe('the settings of the tools', () => {
 		expect(patchToolSettings(undefined, { behavior: { max_rounds: 10, timeout: 30 } })).toMatchObject({ behavior: { max_rounds: 10, timeout: 30 } });
 	});
 
-	it('keeps downgradable settings explicit and restores folder permissions when re-enabled', () => {
-		const stored = patchToolSettings({ folder: { enabled: true, read: true } }, { folder: { enabled: false } });
+	it('keeps downgradable settings explicit, with the old switch over the folder tools', () => {
+		const stored = patchToolSettings({ folder: { enabled: true, read: true } }, { folder: { read: false } });
 		expect(stored).toMatchObject({ version: 1, builtin: { computer: false, math: false }, behavior: { mcp: false },
-			folder: { enabled: false, read: false, write: false, shell: false, permissions: { read: true, write: false, shell: false } } });
-		expect(patchToolSettings(stored, { folder: { enabled: true } })).toMatchObject({ folder: { enabled: true, read: true, write: false, shell: false } });
+			folder: { enabled: false, read: false, write: false, shell: false } });
+		expect(patchToolSettings(stored, { folder: { shell: true } })).toMatchObject({ folder: { enabled: true, read: false, write: false, shell: true } });
+	});
+
+	it('keeps the folder tools off when the old switch over them was off, also the ones that looked on', () => {
+		const stored = { version: 1, folder: { path: 'D:/work', enabled: false, read: false, write: false, shell: false, permissions: { read: true, write: false, shell: true } } };
+		expect(readToolSettings(stored).folder).toMatchObject({ path: 'D:/work', read: false, write: false, shell: false });
+		expect(patchToolSettings(stored, { folder: { read: true } }).folder).not.toHaveProperty('permissions');
+		expect(readToolSettings({ folder: { enabled: false, read: true } }).folder.read).toBe(false);
 	});
 
 	it('has the same defaults and limits as the manager', () => {
@@ -88,12 +94,6 @@ describe('the settings of the tools', () => {
 		expect(sourcesOff({})).toEqual([]);
 	});
 
-	it('requires explicit permission to offer the attachment reader', () => {
-		expect(allTools([], toolDefaults)).toEqual([]);
-		const settings = readToolSettings({ builtin: { attachments: true } });
-		expect(allTools([], settings).map((item) => item.name)).toContain('read_attachment');
-	});
-
 	it('keeps the custom tools that are off for every conversation (8.3.8)', () => {
 		expect(readToolSettings({ custom_off: ['a', 'a', 2] }).custom_off).toEqual(['a']);
 		expect(patchToolSettings(undefined, { custom_off: ['get_weather'] })).toMatchObject({ custom_off: ['get_weather'] });
@@ -117,23 +117,39 @@ describe('the settings of the tools', () => {
 		const settings = readToolSettings({ builtin: { computer: false, javascript: 'block' }, folder: { path: 'D:/work', read: false }, custom: JSON.stringify([define('get_weather')]), custom_off: ['get_weather'] });
 		const servers = [{ id: 's1', name: 'files', enabled: false }] as unknown as Parameters<typeof globalSources>[1];
 		expect(globalSources(settings, servers).map((item) => [item.source, item.on])).toEqual([
+			['folder:read', false],
+			['folder:write', false],
+			['folder:shell', false],
 			['builtin:computer_status', false],
-			['builtin:run_javascript', false],
 			['builtin:search_conversations', false],
+			['builtin:run_javascript', false],
 			['builtin:symbolic_math', false],
-			['builtin:read_attachment', false],
-			['folder', false],
-			['mcp', false],
 			['mcp:s1', false],
 			['builtin:get_weather', false]
 		]);
-		expect(globalSources(toolDefaults, []).map((item) => item.source)).toContain('folder');
+	});
+
+	it('shows a server as on only when the general MCP switch is on too', () => {
+		const servers = [{ id: 's1', name: 'files', enabled: true }] as unknown as Parameters<typeof globalSources>[1];
+		const on = (mcp: boolean) => globalSources(readToolSettings({ behavior: { mcp } }), servers).find((item) => item.source === 'mcp:s1')?.on;
+		expect(on(false)).toBe(false);
+		expect(on(true)).toBe(true);
+	});
+
+	it('gives each folder tool to one of three switches, and an older conversation can keep all of them off', () => {
+		const tool = (name: string, kind: ToolEntry['kind']) => entry(name, { source: 'folder', kind });
+		const list = [tool('read_file', 'read'), tool('write_file', 'files'), tool('exec_shell_command', 'act'), tool('background_task', 'read')];
+		expect(list.map(sourceOf)).toEqual(['folder:read', 'folder:write', 'folder:shell', 'folder:shell']);
+		const settings = readToolSettings({ folder: { enabled: true, shell: true } });
+		expect(allTools(list, settings).map((item) => item.name)).toEqual(['exec_shell_command', 'background_task']);
+		expect(sourceOff(['folder'], 'folder:shell')).toBe(true);
+		expect(sourceOff(['folder:read'], 'folder:shell')).toBe(false);
 	});
 });
 
 describe('the tools a model gets', () => {
 	const managed = [entry('computer_status'), entry('read_media', { source: 'folder' }), entry('move', { source: 'mcp', server: 's1', kind: 'files', permission: 'ask' }), entry('gone', { source: 'mcp', server: 's1', permission: 'block' })];
-	const context = { supported: true as boolean | null, off: [] as string[], files: false, vision: false, audio: false };
+	const context = { supported: true as boolean | null, off: [] as string[], vision: false, audio: false };
 	const names = (list: ToolEntry[]) => list.map((item) => item.name);
 
 	it('gives nothing to a model whose template has no tools, or when that is not known', () => {
@@ -142,10 +158,10 @@ describe('the tools a model gets', () => {
 	});
 
 	it('leaves out blocked tools, sources that are off, and tools with nothing to work on', () => {
-		const settings = readToolSettings({ builtin: { computer: true, javascript: 'always', math: true, attachments: true },
+		const settings = readToolSettings({ builtin: { computer: true, javascript: 'always', math: true },
 			behavior: { mcp: true }, folder: { enabled: true, read: true } });
 		expect(names(toolsFor(managed, settings, context))).toEqual(['computer_status', 'move', 'run_javascript', 'symbolic_math']);
-		expect(names(toolsFor(managed, settings, { ...context, files: true, vision: true }))).toEqual(['computer_status', 'read_media', 'move', 'run_javascript', 'symbolic_math', 'read_attachment']);
+		expect(names(toolsFor(managed, settings, { ...context, vision: true }))).toEqual(['computer_status', 'read_media', 'move', 'run_javascript', 'symbolic_math']);
 		expect(names(toolsFor(managed, settings, { ...context, off: ['mcp:s1', 'builtin:run_javascript'] }))).toEqual(['computer_status', 'symbolic_math']);
 	});
 
@@ -186,7 +202,7 @@ describe('the tools a model gets', () => {
 });
 
 describe('one call of a tool', () => {
-	const kit: ToolKit = { entries: [entry('computer_status')], definitions: [], revoked: new Set(), files: [], math: true, vision: false, audio: false, maxText: 50 };
+	const kit: ToolKit = { entries: [entry('computer_status')], definitions: [], revoked: new Set(), context: true, math: true, vision: false, audio: false, maxText: 50 };
 	const run = (item: ToolEntry | undefined, values: Record<string, unknown> | null = {}, signal = new AbortController().signal) => runCall(item, 'computer_status', values, { conversation: 'c', approved: false, kit, signal });
 	const answer = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })));
 
@@ -290,11 +306,9 @@ describe('an answer with tools, as the reader sees it', () => {
 		expect(asked && finishOf(asked)).toBe('aborted');
 	});
 
-	it('finds the results of one message, and the files of the conversation', () => {
+	it('finds the results of one message', () => {
 		expect(resultsAfter(path, 'a1').map((item) => item.id)).toEqual(['t1', 't2']);
 		expect(resultsAfter(path, 'a2')).toEqual([]);
-		const file: Attachment = { type: 'text', name: 'a.txt', size: 1, mime: 'text/plain', text: 'x' };
-		expect(attachmentsOf([message('u', null, 'user', { extra: [file] }), message('t', 'u', 'tool', { extra: [file] })])).toEqual([file]);
 	});
 });
 
@@ -332,40 +346,6 @@ describe('tools in the request to the engine', () => {
 		const path = [message('u1', null, 'user'), message('t1', 'u1', 'tool', { tool_call_id: '9' }), message('u2', 't1', 'user')];
 		const { messages } = (await buildRequest(path, chatDefaults, options, read)) as { messages: { role: string }[] };
 		expect(messages.map((item) => item.role)).toEqual(['user', 'user']);
-	});
-});
-
-describe('the files attached to a conversation, for the model', () => {
-	const file = (name: string, text?: string, type: Attachment['type'] = 'text'): Attachment => ({ type, name, size: 1, mime: '', ...(text === undefined ? {} : { text }) });
-	const can = { vision: false, audio: false };
-
-	it('finds a file by its name, the newest first, and says which ones there are', () => {
-		const files = [file('notes.md', 'old'), file('notes.md', 'new'), file('b.txt', 'b')];
-		expect(readAttachment({ name: 'NOTES.md' }, files, can).text).toBe('new');
-		expect(readAttachment({ name: 'b' }, files, can).text).toBe('b');
-		expect(readAttachment({ name: 'zzz' }, files, can)).toEqual({ text: expect.stringContaining('notes.md, b.txt'), error: true });
-	});
-
-	it('reads a long file in parts, or around a text', () => {
-		const long = 'a'.repeat(12_000) + 'needle' + 'b'.repeat(3000);
-		expect(readAttachment({ name: 'x' }, [file('x', long)], can).text).toContain('use offset 12000');
-		expect(readAttachment({ name: 'x', offset: 12_000 }, [file('x', long)], can).text.startsWith('needle')).toBe(true);
-		const found = readAttachment({ name: 'x', search: 'NEEDLE' }, [file('x', long)], can).text;
-		expect(found).toContain('appears 1 times');
-		expect(found).toContain('needle');
-		expect(readAttachment({ name: 'x', search: 'nothing' }, [file('x', long)], can).text).toContain('was not found');
-	});
-
-	it('gives a picture back only to a model that sees', () => {
-		const photo = file('p.png', undefined, 'image');
-		expect(readAttachment({ name: 'p.png' }, [photo], can).error).toBe(true);
-		expect(readAttachment({ name: 'p.png' }, [photo], { vision: true, audio: false }).extra).toEqual([photo]);
-	});
-
-	it('joins parts that touch', () => {
-		const { parts, total } = partsAround(`x needle needle ${'-'.repeat(5000)} needle`, 'needle');
-		expect(total).toBe(3);
-		expect(parts).toHaveLength(2);
 	});
 });
 

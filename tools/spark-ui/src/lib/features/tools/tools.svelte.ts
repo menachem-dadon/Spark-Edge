@@ -113,6 +113,10 @@ export class ToolsStore {
 	}
 
 	async add(input: McpServerInput): Promise<McpServer> {
+		if (input.enabled && !this.settings.behavior.mcp) {
+			await this.#stopServers();
+			await this.save({ behavior: { mcp: true } });
+		}
 		const server = await api.addMcpServer(input);
 		this.#put(server);
 		return server;
@@ -161,18 +165,32 @@ export class ToolsStore {
 		return this.update(server, { permissions: { [tool]: permission } });
 	}
 
+	async #stopServers(except?: string): Promise<void> {
+		if (this.live.mcp === null) await this.connect();
+		for (const server of this.servers) if (server.enabled && server.id !== except) await this.update(server.id, { enabled: false });
+	}
+
+	// A server that turns on turns the general MCP switch on. The servers that this switch kept quiet stay off.
+	async #setServer(id: string, on: boolean): Promise<void> {
+		if (!on || this.settings.behavior.mcp) {
+			await this.update(id, { enabled: on });
+			return;
+		}
+		await this.#stopServers(id);
+		await this.save({ behavior: { mcp: true } });
+		await this.update(id, { enabled: true });
+	}
+
 	// The switches in the composer and in the settings edit the same choices.
 	async setSource(source: string, on: boolean): Promise<void> {
-		if (source.startsWith('mcp:')) {
-			await this.update(source.slice(4), { enabled: on });
-			return;
-		}
+		if (source.startsWith('mcp:')) return this.#setServer(source.slice(4), on);
 		if (source === 'mcp') {
+			// The general switch turns every server off with it.
 			await this.save({ behavior: { mcp: on } });
-			if (on) await this.connect().catch(() => undefined);
+			await (on ? this.connect().catch(() => undefined) : this.#stopServers());
 			return;
 		}
-		if (source === 'folder') return this.save({ folder: { enabled: on } });
+		if (source.startsWith('folder:')) return this.save({ folder: { [source.slice('folder:'.length)]: on } });
 		const name = source.slice('builtin:'.length);
 		if (name in builtinFlags) return this.save({ builtin: { [builtinFlags[name as keyof typeof builtinFlags]]: on } });
 		if (name === 'run_javascript') return this.save({ builtin: { javascript: on ? 'ask' : 'block' } });

@@ -12,8 +12,6 @@ export interface ToolKit {
 	entries: ToolEntry[];
 	definitions: ToolDefinition[];
 	revoked: Set<string>;
-	// The files attached to the conversation.
-	files: Attachment[];
 	math: boolean;
 	vision: boolean;
 	audio: boolean;
@@ -21,6 +19,8 @@ export interface ToolKit {
 	maxText: number;
 	reasoning?: ReasoningProfile;
 	knowledgeCutoff?: string;
+	// The app adds the time and its short instructions.
+	context: boolean;
 }
 
 export interface CallOutcome {
@@ -108,8 +108,8 @@ export async function runCall(entry: ToolEntry | undefined, name: string, values
 	const spent = () => Math.round(performance.now() - started);
 	try {
 		if (entry.source === 'window') {
-			const result = await runWindowTool(entry.name, values, { files: kit.files, math: kit.math, vision: kit.vision, audio: kit.audio, signal });
-			return { state: result.error ? 'error' : 'done', text: cutResult(result.text, kit.maxText), milliseconds: spent(), ...(result.extra?.length ? { extra: result.extra } : {}) };
+			const result = await runWindowTool(entry.name, values, { math: kit.math, signal });
+			return { state: result.error ? 'error' : 'done', text: cutResult(result.text, kit.maxText), milliseconds: spent() };
 		}
 		const result = await api.callTool({ name: entry.name, source: entry.source, server: entry.server, tool: entry.tool, arguments: values, conversation: options.conversation, approved: options.approved }, signal);
 		const extra = mediaOf(result.attachments, kit);
@@ -140,9 +140,4 @@ export function resultsAfter(path: readonly ChatMessage[], asked: string): ChatM
 		result.push(message);
 	}
 	return result;
-}
-
-// The files of a conversation that the model can ask for again.
-export function filesOf(path: readonly ChatMessage[]): Attachment[] {
-	return path.filter((message) => message.role === 'user').flatMap((message) => message.extra ?? []);
 }

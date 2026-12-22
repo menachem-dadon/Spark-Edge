@@ -38,7 +38,8 @@ export type RuntimeStatus = 'loaded' | 'loading' | 'unloaded' | 'sleeping' | 'do
 export interface RuntimeModel {
 	id: string;
 	name?: string;
-	status: { value: RuntimeStatus; failed?: boolean; exit_code?: number; progress?: LoadProgress };
+	// load: how much of the whole load is done, 0 to 1, with the steps after the weights.
+	status: { value: RuntimeStatus; failed?: boolean; exit_code?: number; progress?: LoadProgress; load?: number };
 	sparkmoe?: { favorite: boolean; is_default: boolean; last_loaded: boolean; failure?: LoadFailure };
 }
 
@@ -349,6 +350,8 @@ export interface ModelProfile {
 	reasoning: ReasoningLevel;
 	chat_reasoning?: import('$lib/features/chat/reasoning').ReasoningProfile;
 	knowledge_cutoff?: string;
+	// Whether the chat adds the time and its short instructions. "auto": not for very small models.
+	chat_context?: 'auto' | 'on' | 'off';
 	speculative_types: string;
 	mtp_enabled: boolean;
 	mtp_model: string;

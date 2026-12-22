@@ -44,7 +44,7 @@ export const appearanceDefaults: Appearance = {
 	readingWidth: 760,
 	reduceMotion: false,
 	sidebarPinned: true,
-	names: { vendor: false, capabilities: true, quant: true, quantOnPicker: false, org: false, allTags: false, fullName: false },
+	names: { vendor: false, capabilities: true, quant: true, quantOnPicker: true, org: false, allTags: false, fullName: false },
 	customCss: ''
 };
 

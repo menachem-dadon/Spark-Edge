@@ -28,6 +28,9 @@ async function script(page: Page, value: Record<string, unknown>) {
 	await page.request.post('/api/test/chat', { data: value });
 }
 
+// The requests that write an answer: after one, the window also asks the engine to read ahead (n_predict 0).
+const written = async (page: Page) => (await state(page)).requests.filter(({ body }) => body.n_predict !== 0);
+
 async function state(page: Page) {
 	return (await (await page.request.get('/api/test/chat')).json()) as {
 		requests: { body: { messages: { role: string; content: unknown }[]; model: string; stream: boolean; continue_final_message?: boolean; [key: string]: unknown } }[];
@@ -89,7 +92,9 @@ test.describe('writing and answers', () => {
 	test('a new chat sends a message and shows the answer as it is written', async ({ page }) => {
 		await openChat(page);
 		await expect(page.getByRole('heading', { name: 'במה נעבוד היום?' })).toBeVisible();
-		await expect(page.locator('.new-chat')).toContainText('Qwen3 30B A3B');
+		// The model is in the head, so the screen has no text about it.
+		await expect(page.locator('.chat-head .model-chip')).toContainText('Qwen3 30B A3B');
+		await expect(page.locator('.new-chat p')).toHaveCount(0);
 		// A suggestion fills the message box, it does not send.
 		const choices = page.locator('[data-starter]');
 		await expect(choices).toHaveCount(3);
@@ -108,12 +113,12 @@ test.describe('writing and answers', () => {
 		await expect(answers(page).locator('.engine-card')).toContainText('12.5 טוקנים/שנ׳');
 		await expect(page.locator('.conv[aria-current="true"]')).toContainText('מה שלומך היום?');
 		await expect(page.locator('.titlebar')).toContainText('מה שלומך היום?');
-		// The context meter shows between answers.
-		await expect(page.locator('.gen-status')).toContainText('מתוך 32.8K טוקנים של ההקשר');
+		// The ring in the message box says how full the context is.
+		await expect(page.locator('.context-ring')).toHaveAttribute('title', /מתוך 32\.8K/);
 		const sent = await state(page);
 		expect(sent.requests[0]?.body.stream).toBe(true);
 		expect(sent.requests[0]?.body.model).toBe('qwen3-30b-a3b');
-		expect(sent.requests[0]?.body.messages.at(-1)).toEqual({ role: 'user', content: expect.stringMatching(/^<meta>[\s\S]+<\/meta>\nמה שלומך היום\?$/) });
+		expect(sent.requests[0]?.body.messages.at(-1)).toEqual({ role: 'user', content: expect.stringMatching(/^<now>[^<]+<\/now>\nמה שלומך היום\?$/) });
 		await expect.poll(async () => (await state(page)).conversations[0]?.messages.length).toBe(2);
 	});
 
@@ -131,8 +136,7 @@ test.describe('writing and answers', () => {
 		await script(page, { delayMs: 5 });
 		await answers(page).getByRole('button', { name: 'המשך' }).click();
 		await expect(answers(page)).toContainText('והמשך.');
-		const { requests } = await state(page);
-		expect(requests.at(-1)?.body.continue_final_message).toBe(true);
+		expect((await written(page)).at(-1)?.body.continue_final_message).toBe(true);
 	});
 
 	test('Esc in the message box stops the answer', async ({ page }) => {
@@ -180,7 +184,7 @@ test.describe('writing and answers', () => {
 		await editor.fill('שאלה מתוקנת שוב');
 		await page.getByRole('button', { name: 'שמירה בלי שליחה' }).click();
 		await expect(userMessages(page)).toContainText('שאלה מתוקנת שוב');
-		expect((await state(page)).requests).toHaveLength(2);
+		expect(await written(page)).toHaveLength(2);
 	});
 
 	test('the thinking shows while it is written and folds when the answer starts', async ({ page }) => {
@@ -437,12 +441,50 @@ test.describe('the list of conversations', () => {
 		await page.goto('/#/chat');
 		await expect(page.locator('.conv-row')).toHaveCount(2);
 		await page.getByRole('button', { name: 'חיפוש בשיחות' }).click();
-		await page.getByRole('searchbox', { name: 'חיפוש בשיחות' }).fill('בננה');
-		const results = page.getByRole('region', { name: 'תוצאות החיפוש' });
-		await expect(results).toContainText('שיחה אחת');
-		await expect(results.locator('mark').first()).toHaveText('בננה');
-		await page.getByRole('searchbox', { name: 'חיפוש בשיחות' }).fill('מדבר');
-		await expect(results).toContainText('לא נמצאו שיחות עם "מדבר"');
+		const dialog = page.getByRole('dialog', { name: 'חיפוש ופקודות' });
+		const field = dialog.getByRole('combobox');
+		await expect(field).toBeFocused();
+		// Without a search: the newest conversations, and nothing else.
+		await expect(dialog.getByRole('option')).toHaveCount(2);
+		await field.fill('בננה');
+		await expect(dialog.getByRole('option')).toHaveCount(1);
+		await expect(dialog.getByRole('option')).toContainText('מתכון לעוגה');
+		await expect(dialog.locator('.snip mark').first()).toHaveText('בננה');
+		expect(await axe(page)).toEqual([]);
+		await field.fill('מדבר');
+		await expect(dialog).toContainText('לא נמצאו שיחות עם "מדבר"');
+		await field.fill('בננה');
+		await expect(dialog.getByRole('option')).toHaveCount(1);
+		await page.keyboard.press('Enter');
+		await expect(dialog).toHaveCount(0);
+		await expect(answers(page)).toContainText('מערבבים בננה');
+	});
+
+	test('one search window: Ctrl+K looks in everything, with a few conversations and a row that opens the rest', async ({ page }) => {
+		await openApp(page, 'models', { live: loaded() });
+		// More conversations than the list of the newest ones, and the word is only in their messages.
+		for (let index = 0; index < 9; index++) await seed(page, `שיחה ${index}`, 'שאלה', `הגדרות של ענן מספר ${index}`);
+		await page.goto('/#/chat');
+		await expect(page.locator('.conv-row')).toHaveCount(9);
+		await page.keyboard.press('Control+k');
+		const dialog = page.getByRole('dialog', { name: 'חיפוש ופקודות' });
+		const field = dialog.getByRole('combobox');
+		await field.fill('הגדרות');
+		// Commands and places answer together with the conversations.
+		await expect(dialog.getByRole('option').filter({ hasText: 'הגדרות של ענן' })).toHaveCount(6);
+		await expect(dialog.getByRole('group').first()).toBeVisible();
+		expect(await dialog.getByRole('group').count()).toBeGreaterThan(1);
+		const more = dialog.getByRole('option').filter({ hasText: 'כל השיחות שנמצאו (9)' });
+		await more.click();
+		await expect(dialog.getByRole('option')).toHaveCount(9);
+		await expect(dialog.getByRole('radio', { name: 'שיחות' }).or(dialog.getByRole('button', { name: 'שיחות', exact: true }))).toBeVisible();
+		await expect(field).toBeFocused();
+		await expect(field).toHaveValue('הגדרות');
+		// The next Ctrl+K starts with everything again.
+		await page.keyboard.press('Escape');
+		await page.keyboard.press('Control+k');
+		await expect(field).toHaveValue('');
+		await expect(dialog.getByRole('group')).not.toHaveCount(1);
 	});
 
 	test('closing search during a streamed answer cancels stale results and restores list scroll and focus', async ({ page }) => {
@@ -458,12 +500,11 @@ test.describe('the list of conversations', () => {
 		expect(scroll).toBeGreaterThan(0);
 
 		const openSearch = page.getByRole('button', { name: 'חיפוש בשיחות' });
-		const field = page.getByRole('searchbox', { name: 'חיפוש בשיחות' });
+		const field = page.getByRole('combobox', { name: 'חיפוש ופקודות' });
 		await expect(field).toHaveCount(0);
 		await openSearch.focus();
 		await openSearch.press('Enter');
 		await expect(field).toBeFocused();
-		await expect(page.locator('.conv-top').getByRole('button', { name: /שיחה חדשה/ })).toBeVisible();
 
 		const requested = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
@@ -487,7 +528,7 @@ test.describe('the list of conversations', () => {
 		await expect(field).toHaveCount(0);
 		release.resolve();
 		await finished.promise;
-		await expect(page.locator('.sresults')).toHaveCount(0);
+		await expect(page.locator('.palette')).toHaveCount(0);
 		expect(await list.evaluate((element) => element.scrollTop)).toBe(scroll);
 		await expect(sendButton(page)).toHaveAccessibleName('עצירה');
 		await sendButton(page).click();

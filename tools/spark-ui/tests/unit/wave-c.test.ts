@@ -25,11 +25,39 @@ describe('Wave C request metadata', () => {
 			{ role: 'user', content: original.spark_meta + original.content },
 			{ role: 'user', content: later.spark_meta + later.content }
 		], chat_template_kwargs: { spark_message_metadata: true } });
-		expect((await buildPreEncode([imported, original, later], chatDefaults, options, read)).chat_template_kwargs).toEqual(after.chat_template_kwargs);
+		// The read-ahead ends with an empty message, so the templates that drop the thinking of an answer drop it here too.
+		const ahead = await buildPreEncode([imported, original, later], chatDefaults, options, read);
+		expect(ahead).toMatchObject({ n_predict: 0, chat_template_kwargs: after.chat_template_kwargs });
+		expect(ahead.messages).toEqual([...(after.messages as unknown[]), { role: 'user', content: '' }]);
 		expect(original.content).toBe('First');
 		const helper = await buildRequest([original], chatDefaults, { model: 'm', vision: false }, read);
 		expect(helper.messages).toEqual([{ role: 'user', content: 'First' }]);
 		expect(helper).not.toHaveProperty('chat_template_kwargs');
+	});
+});
+
+describe('the time and the instructions of the app', () => {
+	it('sends one short line with the time, and tells about the network only when it is off', () => {
+		const at = new Date(2026, 11, 22, 18, 7);
+		expect(messageMeta(at, true)).toBe('<now>Tue, 22 Dec 2026, 18:07</now>\n');
+		expect(messageMeta(at)).toBe(messageMeta(at, true));
+		expect(messageMeta(at, false)).toBe('<now>Tue, 22 Dec 2026, 18:07, offline</now>\n');
+	});
+
+	it('sends the longer block of an older chat as the short line', async () => {
+		const at = new Date(2026, 11, 20, 9, 30);
+		const old = { ...user('u', 'Hi', '<meta>\nLocal time: Sunday, 20/12/2026, 09:30 GMT+02:00 (Asia/Jerusalem)\nNetwork: online\n</meta>\n'), created_at: at.getTime() };
+		const body = await buildRequest([old], chatDefaults, { model: 'm', vision: false, sparkContext: 'x' }, read);
+		expect(body.messages).toEqual([{ role: 'system', content: 'x' }, { role: 'user', content: messageMeta(at) + 'Hi' }]);
+	});
+
+	it('is English and short, and tells the locale only when the user wrote one', () => {
+		const text = sparkInstructions('LFM3 1.7B', '', '', '');
+		expect(text).toMatch(/^[\x20-\x7e\n]+$/);
+		expect(text).not.toContain('locale');
+		expect(text).toContain("language of the user's message");
+		expect(text.length).toBeLessThan(330);
+		expect(sparkInstructions('m', 'June 2025', 'Dana', 'he-IL')).toMatch(/cutoff: June 2025\.[^]*Dana[^]*he-IL/);
 	});
 });
 

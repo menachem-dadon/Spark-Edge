@@ -2,7 +2,7 @@
 
 Base: `7258196bf3df9cd7d78e8a00111f5412cf8c55da`. Generated from the manifest and working-tree diff.
 
-52 patched upstream files; 14 integration groups. Spark Edge-owned additions are excluded.
+54 patched upstream files; 14 integration groups. Spark Edge-owned additions are excluded.
 
 | Upstream file | Added lines | Removed lines |
 | --- | ---: | ---: |
@@ -57,7 +57,9 @@ Base: `7258196bf3df9cd7d78e8a00111f5412cf8c55da`. Generated from the manifest an
 | `tools/server/server-models.h` | 7 | 1 |
 | `tools/server/server-slot-sched.cpp` | 30 | 4 |
 | `tools/server/server-slot-sched.h` | 33 | 0 |
+| `tools/server/server-tools.cpp` | 30 | 4 |
 | `tools/server/server.cpp` | 10 | 0 |
+| `tools/server/tests/unit/test_tools_builtin.py` | 24 | 5 |
 
 Branding, documentation and package-lock changes are included. Line counts are
 a maintenance signal, not a correctness or complexity score. Use the updater

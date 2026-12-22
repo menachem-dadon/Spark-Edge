@@ -117,12 +117,24 @@ function safeLinks() {
 // Each paragraph, heading, list, quote and table takes its direction from its own first letters (dir="auto"), so an
 // English answer runs left to right in the Hebrew window and the other way around (plan 6, messages; U-07).
 const blocks = new Set(['p', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'table', 'th', 'td', 'dt', 'dd']);
+// The browser leaves out the text of a child that has a direction of its own, so "auto" on a list sees no letters and falls back
+// to left to right, with the bullets on the wrong side. So the list says one direction itself, and its items follow it.
 function autoDirection() {
 	return (tree: Root) => {
-		visit(tree, 'element', (node: Element) => {
-			if (blocks.has(node.tagName) && node.properties.dir === undefined) node.properties.dir = 'auto';
+		visit(tree, 'element', (node: Element, _index, parent) => {
+			if (!blocks.has(node.tagName) || node.properties.dir !== undefined) return;
+			if (node.tagName === 'li' || (parent?.type === 'element' && parent.tagName === 'li' && node.tagName === 'p')) return;
+			node.properties.dir = (node.tagName === 'ul' || node.tagName === 'ol' ? directionOf(textOf(node)) : undefined) ?? 'auto';
 		});
 	};
+}
+
+// The direction of the first letter, but a text that is mostly Hebrew stays right to left when it starts with an English name.
+export function directionOf(text: string): 'rtl' | 'ltr' | undefined {
+	const letters = text.match(/\p{L}/gu);
+	if (!letters) return undefined;
+	const rtl = letters.filter((letter) => /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(letter));
+	return letters[0] === rtl[0] || rtl.length > letters.length / 2 ? 'rtl' : 'ltr';
 }
 
 // Text with $...$, $$...$$, \( \) or \[ \] may have math. A plain price like "$5" is not enough on its own.

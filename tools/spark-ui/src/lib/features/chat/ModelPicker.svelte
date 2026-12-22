@@ -9,7 +9,8 @@
 	import { isLoaded, libraryFit, runtimeStatus, speedOf, type Fit } from '$lib/features/models/model-info';
 	import { groupByVendor, makerImage, userImage, vendorOf } from '$lib/features/models/vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
-	import { fileNameOf, nameTags } from '$lib/features/models/model-names';
+	import { fileNameOf } from '$lib/features/models/model-names';
+	import ModelTags from '$lib/features/models/ModelTags.svelte';
 	import { readAppearance } from '$lib/state/appearance';
 	import { formatNumber } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
@@ -23,11 +24,6 @@
 	// SEARCH_FROM models get a search field (8.3.10).
 	const SEARCH_FROM = 10;
 
-	interface Props {
-		large?: boolean;
-	}
-
-	let { large = false }: Props = $props();
 	const chat = useChat();
 	const live = useLive();
 	const i18n = useI18n();
@@ -59,12 +55,6 @@
 		});
 	});
 	const groups = $derived(names.vendor ? groupByVendor(found) : [{ vendor: undefined, models: found }]);
-	// On the button: the quantization, and MTP when the model guesses ahead (speculative decoding).
-	const chipTags = $derived.by(() => {
-		if (!entry || !names.quantOnPicker) return [];
-		const tags = nameTags(entry, nameOf(entry));
-		return [tags.quant, tags.speculative ? 'MTP' : ''].filter(Boolean);
-	});
 	const fitText: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
 	const fitClass: Record<Fit, string> = { ok: 'fit-ok', tight: 'fit-tight', ssd: 'fit-ssd', slow: 'fit-tight' };
 
@@ -133,10 +123,14 @@
 
 <Popover label={i18n.t('chat.modelMenu')} bind:open={chat.pickerOpen} onCloseFocus={menuClosed} onOpenFocus={openFocus}>
 	{#snippet trigger({ props })}
-		<button {...props} class={['model-chip', large && 'lg']} title={i18n.t('chat.modelChip')}>
-			<span class={['live-dot', active.state === 'loaded' ? '' : active.state === 'loading' ? 'busy' : 'off']}></span>
+		<!-- Names of models are English: the picture, the name and the tags run from left to right in every language. -->
+		<button {...props} class="model-chip" dir="ltr" title={i18n.t('chat.modelChip')}>
+			<span class={['face', entry && 'known']} aria-hidden="true">
+				{#if entry}<VendorMark vendor={vendorOf(entry)} image={makerImage(entry)} custom={userImage(entry)} />{/if}
+				<span class={['live-dot', active.state === 'loaded' ? '' : active.state === 'loading' ? 'busy' : 'off']}></span>
+			</span>
 			{#if active.state === 'loading'}<span class="chip-word">{i18n.t('chat.chipLoading')}</span>{/if}
-			<bdi>{current ? (entry ? nameOf(entry) : current) : i18n.t(active.state === 'none' ? 'chat.noModel' : 'chat.modelChecking')}</bdi>{#each chipTags as tag (tag)}<span class="chip-tag">{tag}</span>{/each}<Icon name="down" />
+			<bdi>{current ? (entry ? nameOf(entry) : current) : i18n.t(active.state === 'none' ? 'chat.noModel' : 'chat.modelChecking')}</bdi>{#if entry}<span class="chip-tags"><ModelTags model={entry} name={nameOf(entry)} quant={names.quantOnPicker} capabilities={names.capabilities} /></span>{/if}<Icon name="down" />
 		</button>
 	{/snippet}
 	{#if chat.needsModel && choices.length > 0}
@@ -148,7 +142,7 @@
 	{#if searchable}
 		<div class="find">
 			<Icon name="search" />
-			<input bind:this={search} bind:value={query} type="search" dir="auto" autocomplete="off" spellcheck="false" placeholder={i18n.t('chat.modelSearch')} aria-label={i18n.t('chat.modelSearch')} onkeydown={searchKey} />
+			<input bind:this={search} bind:value={query} type="search" autocomplete="off" spellcheck="false" placeholder={i18n.t('chat.modelSearch')} aria-label={i18n.t('chat.modelSearch')} onkeydown={searchKey} />
 		</div>
 		<p class="sr-only" role="status">{query ? i18n.t('chat.modelsFound', { count: found.length }) : ''}</p>
 		{#if found.length === 0}<p class="none">{i18n.t('chat.modelsNone')}</p>{/if}
@@ -160,11 +154,10 @@
 	{#each group.models as model (model.id)}
 		{@const state = runtimeStatus(live.models, model.id)}
 		{@const fit = fitLabel(model)}
-		{@const tags = nameTags(model, nameOf(model))}
-		<button class="menu-item" aria-pressed={model.id === current} data-model={model.id} onclick={() => void choose(model)}>
+		<button class="menu-item" dir="ltr" aria-pressed={model.id === current} data-model={model.id} onclick={() => void choose(model)}>
 			<span class="hex-tile" aria-hidden="true"><VendorMark vendor={vendorOf(model)} image={makerImage(model)} custom={userImage(model)} /></span>
 			<span
-				><span class="nm"><bdi>{nameOf(model)}</bdi></span>{#if names.quant && tags.quant}<span class="tag-in">{tags.quant}</span>{/if}{#if names.org && tags.org}<span class="tag-in">{tags.org}</span>{/if}<br /><span class={['fit-label', fit.css]}>{fit.text}</span></span
+				><span class="line"><span class="nm"><bdi>{nameOf(model)}</bdi></span><ModelTags {model} name={nameOf(model)} quant={names.quant} capabilities={names.capabilities} org={names.org} /></span><span class={['fit-label', fit.css]}><bdi>{fit.text}</bdi></span></span
 			>
 			{#if model.missing}
 				<span class="pill pill-miss">{i18n.t('model.statusMissing')}</span>
@@ -187,19 +180,24 @@
 </Popover>
 
 <style>
-	.model-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding-inline: 10px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--layer); font-size: 13px; max-width: 280px; transition: background var(--m-fast); }
+	.model-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding-inline: 10px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--layer); font-size: 13px; max-width: 440px; transition: background var(--m-fast); }
 	.model-chip bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.model-chip:hover { background: var(--surface-2); }
 	.model-chip :global(svg.i) { width: 14px; height: 14px; color: var(--text-2); }
-	.model-chip.lg { height: 40px; padding-inline: 14px 12px; font-size: 14px; }
 	.menu-item { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: start; }
 	.menu-item:hover, .menu-item:focus-visible { background: var(--fill-hover); }
 	.menu-item[aria-pressed="true"] { background: var(--accent-soft); }
 	.menu-item .hex-tile { width: 28px; height: 31px; font-size: 12px; }
 	.menu-item .nm { font-weight: 600; font-size: 13.5px; }
 	.menu-item .fit-label { font-weight: 500; }
-	.tag-in, .chip-tag { margin-inline-start: 6px; font: 500 11px/1 var(--font-mono); color: var(--text-2); direction: ltr; }
-	.chip-tag { margin-inline-start: 0; flex: none; }
+	.menu-item .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+	.menu-item .nm { margin-inline-end: 4px; }
+	.chip-tags { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+	/* The picture of the model, with the dot that says whether it is loaded on its corner. */
+	.face { position: relative; display: grid; place-items: center; flex: none; min-width: 8px; }
+	.face.known { width: 20px; height: 20px; }
+	.face.known :global(.vendor-mark) { width: 100%; height: 100%; }
+	.face.known .live-dot { position: absolute; inset-inline-end: -3px; inset-block-end: -2px; box-shadow: 0 0 0 2px var(--layer); }
 	.family { margin: 6px 10px 2px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
 	.menu-act { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 9px; font-size: 13px; text-align: start; color: var(--text); }
 	.menu-act:hover, .menu-act:focus-visible { background: var(--fill-hover); }

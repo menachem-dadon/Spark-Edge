@@ -172,80 +172,76 @@
 		</div>
 	{/snippet}
 
-	<div class="mgrid">
-		<div>
-			{#if status?.pending}
-				<div class="banner pending" role="status">
-					<Icon name="info" />
-					<span class="grow">{i18n.t('server.pending')}{#if newPort}{' '}{i18n.t('server.pendingPort', { url: `http://127.0.0.1:${newPort}` })}{/if}</span>
-					<Button size="sm" variant="primary" disabled={busy} onclick={() => void restart()}>{i18n.t('server.apply')}</Button>
-				</div>
-			{/if}
+	{#snippet side()}<ServerSide />{/snippet}
 
-			<div class="card" data-state={view}>
-				<div class="hero-status">
-					<span class={['big-icon', view !== 'ready' && 'stopped']} aria-hidden="true"><Icon name="server" /></span>
-					<div role="status"><h2>{i18n.t(title[view])}</h2><div class="muted">{sub}</div></div>
-				</div>
-				{#if view === 'exited' && status?.last_error}<p class="last-error mono-in">{status.last_error}</p>{/if}
-				<div class="stat-row">
-					<div class="stat"><div class="k">{i18n.t('server.active')}</div><div class="v" data-stat="active">{live.requests?.active.length ?? status?.active_requests ?? 0}</div></div>
-					<div class="stat">
-						<div class="k">{i18n.t('server.loaded')}</div>
-						<div class="v" data-stat="loaded">{loadedIds.length}{#if config?.models_max}{' '}<small>{i18n.t('server.loadedOf', { max: config.models_max })}</small>{/if}</div>
-					</div>
-					<div class="stat"><div class="k">{i18n.t('server.today')}</div><div class="v" data-stat="today">{new Intl.NumberFormat(i18n.locale).format(live.requests?.today ?? 0)}</div></div>
-					<div class="stat"><div class="k">{i18n.t('server.port')}</div><div class="v" data-stat="port"><bdi>{port}</bdi></div></div>
-				</div>
-			</div>
-
-			<SettingGroup title={i18n.t('server.addresses')}>
-				{#each list as address (address.id)}
-					<div class="ep">
-						<div><div class="epn">{names[address.id]}</div><div class="epd">{i18n.t(about[address.id])}</div></div>
-						<div class="url">{address.url}</div>
-						<Button size="sm" icon="copy" aria-label={i18n.t('server.copyFor', { name: names[address.id] })} onclick={() => void copy(address.url, i18n.t('server.copied', { name: names[address.id] }))}>{i18n.t('server.copy')}</Button>
-					</div>
-				{/each}
-			</SettingGroup>
-
-			<h3 class="sgroup-title">{i18n.t('server.samples')}</h3>
-			<div class="card samples">
-				<Segmented options={languages} bind:value={language} label={i18n.t('server.sampleLanguage')} />
-				<CodeBlock title={language} text={sample.map(([, text]) => text).join('')} copyLabel={i18n.t('server.copy')} onCopy={(text) => void copy(text, i18n.t('server.sampleCopied'))}>
-					{#each sample as [kind, text], index (index)}{#if kind}<span class="tok-{kind}">{text}</span>{:else}{text}{/if}{/each}
-				</CodeBlock>
-				{#if needsKey}<p class="muted key-hint">{i18n.t('server.sampleKeyHint', { key: sampleKey })}</p>{/if}
-			</div>
-
-			<SettingGroup title={i18n.t('server.loading')}>
-				{#key settingKey}
-					<SettingRow icon="power" title={i18n.t('server.autoload')} description={i18n.t('server.autoloadDesc')}>
-						{#snippet control({ titleId, descId })}
-							<Switch checked={config?.models_autoload ?? true} disabled={!config || busy} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void save({ models_autoload: event.currentTarget.checked })} />
-						{/snippet}
-					</SettingRow>
-					<SettingRow icon="layers" title={i18n.t('server.max')} description={i18n.t('server.maxDesc')}>
-						{#snippet control({ titleId, descId })}
-							<NumberInput value={config?.models_max ?? 0} min={0} max={64} labelledby={titleId} describedby={descId} disabled={!config || busy} onCommit={(value) => void save({ models_max: value })} />
-						{/snippet}
-					</SettingRow>
-					<SettingRow icon="models" title={i18n.t('server.helper')} description={i18n.t('server.helperDesc')}>
-						{#snippet control({ titleId, descId })}
-							<Select options={helperOptions} value={config?.background_model ?? ''} disabled={!config || busy} aria-labelledby={titleId} aria-describedby={descId} onchange={(value) => void save({ background_model: value })} />
-						{/snippet}
-					</SettingRow>
-				{/key}
-			</SettingGroup>
-
-			{#key settingKey}<NetworkGroup {config} disabled={busy} onConfig={(patch) => void save(patch)} onCopy={(url, name) => void copy(url, i18n.t('server.copied', { name }))} />{/key}
+	{#if status?.pending}
+		<div class="banner pending" role="status">
+			<Icon name="info" />
+			<span class="grow">{i18n.t('server.pending')}{#if newPort}{' '}{i18n.t('server.pendingPort', { url: `http://127.0.0.1:${newPort}` })}{/if}</span>
+			<Button size="sm" variant="primary" disabled={busy} onclick={() => void restart()}>{i18n.t('server.apply')}</Button>
 		</div>
-		<ServerSide />
+	{/if}
+
+	<div class="card" data-state={view}>
+		<div class="hero-status">
+			<span class={['big-icon', view !== 'ready' && 'stopped']} aria-hidden="true"><Icon name="server" /></span>
+			<div role="status"><h2>{i18n.t(title[view])}</h2><div class="muted">{sub}</div></div>
+		</div>
+		{#if view === 'exited' && status?.last_error}<p class="last-error mono-in">{status.last_error}</p>{/if}
+		<div class="stat-row">
+			<div class="stat"><div class="k">{i18n.t('server.active')}</div><div class="v" data-stat="active">{live.requests?.active.length ?? status?.active_requests ?? 0}</div></div>
+			<div class="stat">
+				<div class="k">{i18n.t('server.loaded')}</div>
+				<div class="v" data-stat="loaded">{loadedIds.length}{#if config?.models_max}{' '}<small>{i18n.t('server.loadedOf', { max: config.models_max })}</small>{/if}</div>
+			</div>
+			<div class="stat"><div class="k">{i18n.t('server.today')}</div><div class="v" data-stat="today">{new Intl.NumberFormat(i18n.locale).format(live.requests?.today ?? 0)}</div></div>
+			<div class="stat"><div class="k">{i18n.t('server.port')}</div><div class="v" data-stat="port"><bdi>{port}</bdi></div></div>
+		</div>
 	</div>
+
+	<SettingGroup title={i18n.t('server.addresses')}>
+		{#each list as address (address.id)}
+			<div class="ep">
+				<div><div class="epn">{names[address.id]}</div><div class="epd">{i18n.t(about[address.id])}</div></div>
+				<div class="url">{address.url}</div>
+				<Button size="sm" icon="copy" aria-label={i18n.t('server.copyFor', { name: names[address.id] })} onclick={() => void copy(address.url, i18n.t('server.copied', { name: names[address.id] }))}>{i18n.t('server.copy')}</Button>
+			</div>
+		{/each}
+	</SettingGroup>
+
+	<h3 class="sgroup-title">{i18n.t('server.samples')}</h3>
+	<div class="card samples">
+		<Segmented options={languages} bind:value={language} label={i18n.t('server.sampleLanguage')} />
+		<CodeBlock title={language} text={sample.map(([, text]) => text).join('')} copyLabel={i18n.t('server.copy')} onCopy={(text) => void copy(text, i18n.t('server.sampleCopied'))}>
+			{#each sample as [kind, text], index (index)}{#if kind}<span class="tok-{kind}">{text}</span>{:else}{text}{/if}{/each}
+		</CodeBlock>
+		{#if needsKey}<p class="muted key-hint">{i18n.t('server.sampleKeyHint', { key: sampleKey })}</p>{/if}
+	</div>
+
+	<SettingGroup title={i18n.t('server.loading')}>
+		{#key settingKey}
+			<SettingRow icon="power" title={i18n.t('server.autoload')} description={i18n.t('server.autoloadDesc')}>
+				{#snippet control({ titleId, descId })}
+					<Switch checked={config?.models_autoload ?? true} disabled={!config || busy} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void save({ models_autoload: event.currentTarget.checked })} />
+				{/snippet}
+			</SettingRow>
+			<SettingRow icon="layers" title={i18n.t('server.max')} description={i18n.t('server.maxDesc')}>
+				{#snippet control({ titleId, descId })}
+					<NumberInput value={config?.models_max ?? 0} min={0} max={64} labelledby={titleId} describedby={descId} disabled={!config || busy} onCommit={(value) => void save({ models_max: value })} />
+				{/snippet}
+			</SettingRow>
+			<SettingRow icon="models" title={i18n.t('server.helper')} description={i18n.t('server.helperDesc')}>
+				{#snippet control({ titleId, descId })}
+					<Select options={helperOptions} value={config?.background_model ?? ''} disabled={!config || busy} aria-labelledby={titleId} aria-describedby={descId} onchange={(value) => void save({ background_model: value })} />
+				{/snippet}
+			</SettingRow>
+		{/key}
+	</SettingGroup>
+
+	{#key settingKey}<NetworkGroup {config} disabled={busy} onConfig={(patch) => void save(patch)} onCopy={(url, name) => void copy(url, i18n.t('server.copied', { name }))} />{/key}
 </Page>
 
 <style>
-	.mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; margin-top: 20px; }
 	.pending { margin-bottom: 12px; }
 	.hero-status { display: flex; align-items: center; gap: 16px; }
 	.big-icon { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--success-soft); color: var(--success); flex: none; }
@@ -263,7 +259,6 @@
 	.samples :global(.codeblock) { margin: 12px 0 0; }
 	.key-hint { margin: 10px 2px 0; font-size: 12.5px; }
 	@media (max-width: 1180px) {
-		.mgrid { grid-template-columns: minmax(0, 1fr); }
 		.stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	}
 </style>

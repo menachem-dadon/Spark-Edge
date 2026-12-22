@@ -2073,7 +2073,26 @@ static std::string tools_task_report(const tools_task_read & r, const json & tas
 //
 
 static constexpr size_t SERVER_TOOL_EXEC_SHELL_COMMAND_MAX_OUTPUT_SIZE = 16 * 1024; // 16 KB
+static constexpr int    SERVER_TOOL_EXEC_SHELL_COMMAND_TIMEOUT         = 30;        // seconds
 static constexpr int    SERVER_TOOL_EXEC_SHELL_COMMAND_MAX_TIMEOUT     = 60;        // seconds
+
+#ifdef _WIN32
+// Windows PowerShell 5.1 is part of every Windows. The command goes in as base64, so no quote of it is lost on the way.
+// It runs in the -Command mode, because -EncodedCommand writes errors as XML. The exit code is the one of the last program.
+static std::vector<std::string> powershell_args(const std::string & command) {
+    const char * windows = std::getenv("SystemRoot");
+    const std::string program = std::string(windows ? windows : "C:\\Windows") + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+    const std::string script =
+        "$ProgressPreference='SilentlyContinue';"
+        "try{[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$Host.UI.RawUI.BufferSize=[Management.Automation.Host.Size]::new(200,3000)}catch{};"
+        "$OutputEncoding=[Console]::OutputEncoding;"
+        "try{$SparkCommand=[ScriptBlock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + base64::encode(command.data(), command.size()) + "'))+[char]10+'$global:SparkOk=$?')}"
+        "catch{[Console]::Out.WriteLine($_.Exception.InnerException.Message);exit 1};"
+        "$global:SparkOk=$false;.$SparkCommand|Out-Default;"
+        "if($SparkOk){exit 0}elseif($LASTEXITCODE){exit $LASTEXITCODE}else{exit 1}";
+    return {program, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-Command", script};
+}
+#endif
 
 struct server_tool_exec_shell_command : server_tool {
     tools_tasks * tasks;
@@ -2091,14 +2110,22 @@ struct server_tool_exec_shell_command : server_tool {
             {"type", "function"},
             {"function", {
                 {"name", name},
+#ifdef _WIN32
+                {"description", "Run a command in Windows PowerShell 5.1 and return its output (stdout and stderr combined). This is Windows, not Linux."},
+#else
                 {"description", "Execute a shell command and return its output (stdout and stderr combined)."},
+#endif
                 {"parameters", {
                     {"type", "object"},
                     {"properties", {
                         // first, so a client can show it while the command still streams; the tool ignores it
                         {"description",     {{"type", "string"},  {"description", "Short plain-language description of what this command does, starting with a verb, e.g. 'List files in the project root'. 3 to 10 words. Shown to the user."}}},
+#ifdef _WIN32
+                        {"command",         {{"type", "string"},  {"description", "PowerShell command. Separate commands with ; because && does not work. Start a program whose path is in quotes with &."}}},
+#else
                         {"command",         {{"type", "string"},  {"description", "Shell command to execute"}}},
-                        {"timeout",         {{"type", "integer"}, {"description", string_format("Timeout in seconds (default 10, max %d), none for a background command", SERVER_TOOL_EXEC_SHELL_COMMAND_MAX_TIMEOUT)}}},
+#endif
+                        {"timeout",         {{"type", "integer"}, {"description", string_format("Timeout in seconds (default %d, max %d), none for a background command", SERVER_TOOL_EXEC_SHELL_COMMAND_TIMEOUT, SERVER_TOOL_EXEC_SHELL_COMMAND_MAX_TIMEOUT)}}},
                         {"max_output_size", {{"type", "integer"}, {"description", string_format("Maximum output size in bytes (default %zu)", SERVER_TOOL_EXEC_SHELL_COMMAND_MAX_OUTPUT_SIZE)}}},
                         {"background",      {{"type", "boolean"}, {"description", "Run the command as a background task (default false), for long-running commands such as dev servers, watchers, builds or downloads. It has no timeout: if it still runs after background_after_seconds, the call returns with a task id and the first output; read the new output and stop the task with background_task. Do not add `&` or `nohup` yourself."}}},
                         {"notify",          {{"type", "string"},  {"enum", json::array({"exit", "progress", "none"})}, {"description", "For a background task: when you want to get an update without asking, on exit (default), on new output too, or never"}}},
@@ -2112,18 +2139,17 @@ struct server_tool_exec_shell_command : server_tool {
 
     json invoke(json params, server_tool::stream * st, const std::function<bool()> & should_stop) const override {
         std::string command   = params.at("command").get<std::string>();
-        int    timeout        = json_value(params, "timeout",         10);
+        int    timeout        = json_value(params, "timeout",         SERVER_TOOL_EXEC_SHELL_COMMAND_TIMEOUT);
         size_t max_output     = (size_t) json_value(params, "max_output_size", (int) SERVER_TOOL_EXEC_SHELL_COMMAND_MAX_OUTPUT_SIZE);
 
         timeout    = std::min(timeout,    SERVER_TOOL_EXEC_SHELL_COMMAND_MAX_TIMEOUT);
         max_output = std::min(max_output, SERVER_TOOL_EXEC_SHELL_COMMAND_MAX_OUTPUT_SIZE);
 
         // an isolate is always POSIX regardless of host OS, so it always gets `sh -c`
-        // cmd gets the command as written: /d skips AutoRun, /s removes only the outer quotes
 #ifdef _WIN32
         std::vector<std::string> args = !json_value(params, "runtime", std::string()).empty()
             ? std::vector<std::string>{"sh", "-c", command}
-            : std::vector<std::string>{"cmd", "/d", "/s", "/c", "\"" + command + "\""};
+            : powershell_args(command);
 #else
         std::vector<std::string> args = {"sh", "-c", command};
 #endif

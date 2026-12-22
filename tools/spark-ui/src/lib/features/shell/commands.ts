@@ -21,6 +21,17 @@ export interface Command {
 	// The wave that builds the feature. Choosing the command then says when it comes.
 	soon?: string;
 	run: () => void;
+	// A conversation that was found: where the text is in it, and the time of its last message.
+	snippet?: string;
+	time?: number;
+}
+
+export interface FoundConversation {
+	id: string;
+	name: string;
+	pinned?: boolean;
+	updated_at?: number;
+	snippet?: string;
 }
 
 export interface CommandContext {
@@ -28,8 +39,8 @@ export interface CommandContext {
 	level: Level;
 	library: readonly LibraryModel[];
 	runtime: readonly RuntimeModel[];
-	// Recent conversations, newest first (pinned ones lead the list of the chat too).
-	conversations?: readonly { id: string; name: string; pinned?: boolean }[];
+	// The conversations, newest first (pinned ones lead the list of the chat too).
+	conversations?: readonly FoundConversation[];
 	// The OpenAI-compatible address of the local API.
 	apiUrl: string;
 	go(href: string): void;
@@ -52,6 +63,18 @@ function statusHint(ctx: CommandContext, id: string): string | undefined {
 	return undefined;
 }
 
+export function conversationCommand(ctx: Pick<CommandContext, 't' | 'go'>, conversation: FoundConversation): Command {
+	return {
+		id: `conv.${conversation.id}`,
+		group: 'conversations',
+		icon: conversation.pinned ? 'pin' : 'chat',
+		label: conversation.name || ctx.t('chat.untitled'),
+		snippet: conversation.snippet,
+		time: conversation.updated_at,
+		run: () => ctx.go(`#/chat/${conversation.id}`)
+	};
+}
+
 export function buildCommands(ctx: CommandContext): Command[] {
 	const { t } = ctx;
 	const later = (id: string, group: CommandGroup, icon: IconName, label: MessageKey, wave: string, hint?: MessageKey): Command => ({
@@ -72,7 +95,7 @@ export function buildCommands(ctx: CommandContext): Command[] {
 		run: () => ctx.go(`#/settings/${panel}`)
 	});
 	const commands: Command[] = [
-		{ id: 'new-chat', group: 'actions', icon: 'plus', label: t('cmd.newChat'), keys: 'Ctrl N', run: () => ctx.go('#/chat') },
+		{ id: 'new-chat', group: 'actions', icon: 'compose', label: t('cmd.newChat'), keys: 'Ctrl N', run: () => ctx.go('#/chat') },
 		{ id: 'connect-agent', group: 'actions', icon: 'link', label: t('cmd.connectAgent'), hint: t('cmd.connectAgentHint'), run: () => ctx.go('#/agents') },
 		{ id: 'add-mcp', group: 'actions', icon: 'plug', label: t('cmd.addMcp'), run: () => ctx.go('#/tools/servers') },
 		{ id: 'copy-api', group: 'actions', icon: 'copy', label: t('cmd.copyApi'), hint: ctx.apiUrl, run: () => ctx.copyApiUrl() },
@@ -85,11 +108,9 @@ export function buildCommands(ctx: CommandContext): Command[] {
 		later('new-project', 'actions', 'folder', 'cmd.newProject', 'UI-11'),
 		later('bin', 'actions', 'trash', 'cmd.bin', 'UI-11')
 	];
-	// The palette offers the pinned conversations and the most recent ones; the chat list has the rest.
+	// Before a search the palette offers the pinned conversations and the most recent ones. A search looks in all of them.
 	const recent = [...(ctx.conversations ?? [])].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))).slice(0, 8);
-	for (const conversation of recent) {
-		commands.push({ id: `conv.${conversation.id}`, group: 'conversations', icon: conversation.pinned ? 'pin' : 'chat', label: conversation.name || t('chat.untitled'), run: () => ctx.go(`#/chat/${conversation.id}`) });
-	}
+	for (const conversation of recent) commands.push(conversationCommand(ctx, conversation));
 	const loaded = ctx.runtime.find((model) => model.status.value === 'loaded' && model.sparkmoe?.last_loaded) ?? ctx.runtime.find((model) => model.status.value === 'loaded');
 	if (loaded) {
 		const name = ctx.library.find((model) => model.id === loaded.id)?.display_name ?? loaded.id;

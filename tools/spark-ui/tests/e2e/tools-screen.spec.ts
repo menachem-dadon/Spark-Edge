@@ -204,10 +204,18 @@ test.describe('built-in tools and behavior', () => {
 		await page.getByRole('switch', { name: 'שרתי MCP בשיחות' }).click();
 		expect(await axe(page)).toEqual([]);
 		await page.getByRole('tab', { name: /שרתי MCP/ }).click();
-		await expect(page.locator('.callout.note')).toContainText('שרתי MCP כבויים לכל השיחות');
+		// The general switch turned every server off with it, and a server that turns on turns it on again.
+		const server = page.getByRole('switch', { name: /filesystem/ });
+		await expect(server).not.toBeChecked();
+		await expect.poll(async () => (await toolState(page)).servers[0]?.enabled).toBe(false);
 		await page.locator('.rail [data-area="chat"]').click();
-		// The computer, search in conversations, JavaScript and math; no MCP.
-		await expect(page.getByRole('button', { name: /^כלים:/ })).toHaveText('כלים: 4');
+		// Reading files, the computer, search in conversations, JavaScript and math; no MCP.
+		const chip = page.getByRole('button', { name: /^כלים:/ });
+		await expect(chip).toHaveText('כלים: 5');
+		await chip.click();
+		await page.getByRole('dialog', { name: 'הכלים שהמודל מקבל' }).getByRole('switch', { name: 'filesystem' }).click();
+		await expect(chip).toHaveText('כלים: 6');
+		await expect.poll(async () => (await saved(page)).behavior?.mcp).toBe(true);
 	});
 
 	test('the arrows move between the tabs, and the dark theme is readable', async ({ page }) => {

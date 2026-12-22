@@ -131,6 +131,11 @@
 
 	const kvTypes = ['f16', 'bf16', 'q8_0', 'q5_1', 'q5_0', 'q4_1', 'q4_0', 'iq4_nl'].map((value) => ({ value, label: value }));
 	const engineChoices = $derived([{ value: '', label: i18n.t('row.engineDefault') }, ...engines.map((id) => ({ value: id, label: id })), ...(profile.worker_engine && !engines.includes(profile.worker_engine) ? [{ value: profile.worker_engine, label: profile.worker_engine }] : [])]);
+	const contextTextChoices = $derived([
+		{ value: 'auto' as const, label: i18n.t('row.chatContextAuto') },
+		{ value: 'on' as const, label: i18n.t('row.chatContextOn') },
+		{ value: 'off' as const, label: i18n.t('row.chatContextOff') }
+	]);
 	const reasoningChoices = $derived(
 		(['default', 'off', 'low', 'medium', 'high', 'max'] as const).map((value) => ({ value, label: i18n.t(`row.reasoning${value[0]?.toUpperCase()}${value.slice(1)}` as 'row.reasoningOff') }))
 	);
@@ -447,6 +452,11 @@
 	<SettingRow icon="edit" min="advanced" title={i18n.t('row.knowledgeCutoff')}>
 		{#snippet control({ controlId, titleId })}
 			<input class="field" id={controlId} aria-labelledby={titleId} value={profile.knowledge_cutoff ?? ''} maxlength={128} onchange={(event) => onSave({ knowledge_cutoff: event.currentTarget.value.trim() })} />
+		{/snippet}
+	</SettingRow>
+	<SettingRow icon="clock" min="advanced" title={i18n.t('row.chatContext')} description={i18n.t('row.chatContextDesc')}>
+		{#snippet control({ titleId, descId })}
+			<Select options={contextTextChoices} value={profile.chat_context ?? 'auto'} aria-labelledby={titleId} aria-describedby={descId} onchange={(value) => onSave({ chat_context: value })} />
 		{/snippet}
 	</SettingRow>
 	<SettingRow icon="brain" min="developer" title={i18n.t('row.reasonLevels')} description={i18n.t('row.reasonLevelsDesc')}>
