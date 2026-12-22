@@ -91,6 +91,17 @@ def test_vision_model_reports_its_projector(vision):
     assert preset_value(vision.manager, vision.model, "image-max-tokens") == "256"
 
 
+def test_memory_plan_counts_the_projector_once(vision):
+    """The library adds the mmproj to the weights that stay in memory, so the plan must not add it again."""
+    with_vision = profile_response(vision.manager, vision.model)["recommendation"]
+    vision.manager.configure(vision.model, vision=False)
+    without = profile_response(vision.manager, vision.model)["recommendation"]
+    vision.manager.configure(vision.model, vision=True)
+    text = profile_response(vision.manager, vision.text_model)["recommendation"]
+    assert with_vision["resident_mib"] == text["resident_mib"] + 2
+    assert without["resident_mib"] == text["resident_mib"]
+
+
 def test_invalid_image_token_limit_is_rejected(vision):
     current = profile_response(vision.manager, vision.model)
     for value in (8, 16385, -1):

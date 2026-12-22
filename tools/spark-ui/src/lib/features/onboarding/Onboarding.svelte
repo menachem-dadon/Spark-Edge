@@ -12,14 +12,14 @@
 	import Steps from '$lib/design-system/components/Steps.svelte';
 	import type { IconName } from '$lib/design-system/icons';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { recommendedFile, sizeFit, type Fit } from '$lib/features/models/model-info';
+	import type { Fit } from '$lib/features/models/model-info';
 	import { bestIsa, driveGrade, driveKind, driveSpeed } from '$lib/features/settings/hardware';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { formatBytes, formatRate } from '$lib/format';
 	import type { MessageKey } from '$lib/i18n';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
-	import { defaultPick, driveRead, pickSpeed, picksFor, type ModelPick, type PickTier } from './picks';
+	import { defaultPick, downloadBytes, downloadSpace, driveRead, memoryClass, pickFiles, pickFit, pickSpeed, picksFor, type ModelPick, type PickId, type Recommendation } from './picks';
 
 	// The first-run wizard (12.7): what the computer can do, a model that fits it, and its download. It opens by itself
 	// when the library is empty and it never ran, and again from Settings > General or the command palette.
@@ -35,7 +35,7 @@
 	let scanError = $state('');
 	let measuring = $state(false);
 	let measureFailed = $state(false);
-	let chosen = $state<PickTier>('balanced');
+	let chosen = $state<PickId>('qwen35');
 	let catalogs = $state<Record<string, Catalog | null>>({});
 	let jobId = $state('');
 	let starting = $state(false);
@@ -46,10 +46,12 @@
 	const stepNames = $derived([i18n.t('ob.step1'), i18n.t('ob.step2'), i18n.t('ob.step3'), i18n.t('ob.step4'), i18n.t('ob.step5')]);
 	const total = $derived(hardware ? hardware.memory.total_mib * MIB : (live.metrics?.memory?.total_bytes ?? 0));
 	const picks = $derived(picksFor(total));
-	const pick = $derived(picks.find((item) => item.tier === chosen) ?? picks[1]!);
+	const pick = $derived(picks.find((item) => item.id === chosen) ?? picks[1]!);
+	const free = $derived(downloadSpace(hardware, live.downloads?.directory));
 	const job = $derived(jobId ? live.downloads?.jobs.find((item) => item.id === jobId) : undefined);
 	const progress = $derived(job && job.total_bytes > 0 ? Math.min(1, job.downloaded_bytes / job.total_bytes) : 0);
-	const tierLabel: Record<PickTier, MessageKey> = { fast: 'ob.fast', balanced: 'ob.balanced', smart: 'ob.smart' };
+	const roleLabel: Record<PickId, MessageKey> = { lfm3: 'ob.roleFast', qwen35: 'ob.roleDaily', gemma4: 'ob.roleLanguages', qwen4: 'ob.roleSmart' };
+	const recommendedLabel: Record<Recommendation, MessageKey> = { best: 'ob.recommended', streaming: 'ob.recommendedStreaming', regular: 'ob.recommendedRegular' };
 	const fitText: Record<Fit, MessageKey> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
 	const fitClass: Record<Fit, string> = { ok: 'fit-ok', tight: 'fit-tight', ssd: 'fit-ssd', slow: 'fit-tight' };
 	const fitIcon: Record<Fit, IconName> = { ok: 'check', tight: 'alert', ssd: 'bolt', slow: 'alert' };
@@ -88,17 +90,19 @@
 			scanError = failure(reason);
 			return;
 		}
-		chosen = defaultPick(picksFor(total), total);
 		void loadCatalogs();
-		if (hardware.drive.speed) return;
-		measuring = true;
-		try {
-			hardware = await api.measureDrive();
-		} catch {
-			measureFailed = true;
-		} finally {
-			measuring = false;
+		if (!hardware.drive.speed) {
+			measuring = true;
+			try {
+				hardware = await api.measureDrive();
+			} catch {
+				measureFailed = true;
+			} finally {
+				measuring = false;
+			}
 		}
+		// The speed of the drive decides whether a model larger than memory is a good first choice.
+		chosen = defaultPick(picks, total, driveRead(hardware), free);
 	}
 
 	// The real file sizes, from Hugging Face. Without an answer, the estimate stays.
@@ -115,29 +119,29 @@
 		);
 	}
 
-	function fileOf(item: ModelPick) {
-		const catalog = catalogs[item.repo];
-		return catalog ? recommendedFile(catalog.files, item.moe, total) : undefined;
-	}
-
-	function fitOf(item: ModelPick): Fit {
-		return sizeFit(fileOf(item)?.size_bytes ?? item.bytes, item.moe, total);
-	}
-
+	// Everything that downloads, with the part that reads images.
 	function sizeOf(item: ModelPick): string {
-		const file = fileOf(item);
-		return file ? formatBytes(i18n.locale, file.size_bytes) : i18n.t('ob.about', { size: formatBytes(i18n.locale, item.bytes) });
+		const catalog = catalogs[item.repo];
+		const size = formatBytes(i18n.locale, downloadBytes(item, catalog, total));
+		return catalog ? size : i18n.t('ob.about', { size });
 	}
 
 	function speedOf(item: ModelPick): string {
-		const tokens = pickSpeed(item, fileOf(item)?.size_bytes ?? item.bytes, total, driveRead(hardware));
+		const tokens = pickSpeed(item, total, driveRead(hardware));
 		return tokens < 1 ? i18n.t('ob.speedSlow') : i18n.t('ob.speed', { count: Math.round(tokens) });
 	}
 
 	function describe(item: ModelPick): string {
-		if (item.tier === 'fast') return i18n.t('ob.fastDesc');
-		if (item.tier === 'balanced') return i18n.t(item.vision ? 'ob.balancedVision' : 'ob.balancedDesc');
-		return i18n.t(fitOf(item) === 'ssd' ? 'ob.smartSsd' : 'ob.smartDesc');
+		if (item.id === 'lfm3') return i18n.t('ob.lfm3Desc');
+		if (item.id === 'qwen35') return i18n.t('ob.qwen35Desc');
+		if (item.id === 'gemma4') return i18n.t('ob.gemma4Desc');
+		const fit = pickFit(item, total);
+		if (item.experts && (fit === 'ssd' || fit === 'slow')) return i18n.t('ob.qwen4Experts', { used: item.experts.used, count: item.experts.count });
+		return i18n.t('ob.qwen4Desc');
+	}
+
+	function lacksSpace(item: ModelPick): boolean {
+		return free !== undefined && downloadBytes(item, catalogs[item.repo], total) > free;
 	}
 
 	async function startDownload() {
@@ -146,10 +150,9 @@
 		downloadError = '';
 		try {
 			const catalog = catalogs[pick.repo] ?? (catalogs[pick.repo] = await api.getCatalog(pick.repo));
-			const file = recommendedFile(catalog.files, pick.moe, total);
+			// A model that reads images downloads with the part that does it (mmproj).
+			const { model: file, projector } = pickFiles(pick, catalog, total);
 			if (!file) throw new Error(i18n.t('ob.noFile'));
-			// A model that reads images downloads with its projector (mmproj).
-			const projector = pick.vision ? (catalog.projectors.find((item) => /f16/i.test(item.name)) ?? catalog.projectors[0]) : undefined;
 			const before = new Set((live.downloads?.jobs ?? []).map((item) => item.id));
 			const state = await api.addDownload(file.url, projector ? [projector.url] : []);
 			live.apply('downloads', state);
@@ -206,8 +209,8 @@
 
 	const nextLabel = $derived(step === 0 ? i18n.t('ob.start') : step === 2 ? i18n.t('ob.download') : step === 3 ? i18n.t('ob.continueBackground') : i18n.t('common.next'));
 	const memoryText = $derived.by(() => {
-		const gb = total / 1024 ** 3;
-		return i18n.t(gb >= 32 ? 'ob.memoryLarge' : gb >= 16 ? 'ob.memoryMedium' : gb >= 8 ? 'ob.memorySmall' : 'ob.memoryTiny');
+		const size = memoryClass(total);
+		return i18n.t(size === 32 ? 'ob.memoryLarge' : size === 16 ? 'ob.memoryMedium' : size === 8 ? 'ob.memorySmall' : 'ob.memoryTiny');
 	});
 	const eta = $derived.by(() => {
 		if (!job) return '';
@@ -270,7 +273,7 @@
 													<div class="hv">{i18n.t('ob.memory', { size: hardware ? formatBytes(i18n.locale, total) : '' })}</div>
 													<div class="muted">{hardware ? memoryText : ''}</div>
 												</div>
-												{#if hardware}{@render fitLabel(total >= 8 * 1024 ** 3 ? 'ok' : 'tight', i18n.t(total >= 8 * 1024 ** 3 ? 'ob.fits' : 'ob.tight'))}{/if}
+												{#if hardware}{@render fitLabel(memoryClass(total) >= 8 ? 'ok' : 'tight', i18n.t(memoryClass(total) >= 8 ? 'ob.fits' : 'ob.tight'))}{/if}
 											</li>
 											<li class={[hardware && !measuring && 'done']}>
 												<span class="srow-icon"><Icon name="drive" /></span>
@@ -304,13 +307,16 @@
 									<h2>{i18n.t('ob.pickTitle')}</h2>
 									<p class="lead">{i18n.t('ob.pickLead')}</p>
 									<div class="picks" role="group" aria-label={i18n.t('ob.pickTitle')}>
-										{#each picks as item (item.tier)}
-											{@const fit = fitOf(item)}
-											<button type="button" class="pick" aria-pressed={item.tier === chosen} data-pick={item.tier} onclick={() => (chosen = item.tier)}>
-												<span class="pk">{i18n.t(tierLabel[item.tier])}</span>
+										{#each picks as item (item.id)}
+											{@const fit = pickFit(item, total)}
+											<button type="button" class="pick" aria-pressed={item.id === chosen} data-pick={item.id} onclick={() => (chosen = item.id)}>
+												<span class="pk">{i18n.t(roleLabel[item.id])}{#if item.recommended}<span class="rec">{i18n.t(recommendedLabel[item.recommended])}</span>{/if}</span>
 												<span class="pn"><bdi>{item.name}</bdi></span>
 												<span class="pd">{i18n.t('ob.pickDesc', { size: sizeOf(item), speed: speedOf(item), text: describe(item) })}</span>
-												{@render fitLabel(fit, i18n.t(fitText[fit]))}
+												<span class="fits">
+													{@render fitLabel(fit, i18n.t(fitText[fit]))}
+													{#if lacksSpace(item)}<span class="fit-label fit-tight" data-no-space><Icon name="drive" />{i18n.t('ob.noSpace', { free: formatBytes(i18n.locale, free ?? 0) })}</span>{/if}
+												</span>
 											</button>
 										{/each}
 									</div>
@@ -331,7 +337,7 @@
 											</div>
 										</div>
 									{/if}
-									<p class="lead small">{i18n.t(pick.moe ? 'ob.moeNote' : 'ob.denseNote')}</p>
+									<p class="lead small">{i18n.t(pick.experts ? 'ob.moeNote' : 'ob.denseNote')}</p>
 								</div>
 							{:else}
 								<div class="ob-hero">
@@ -362,10 +368,10 @@
 <style>
 	.onboard { position: fixed; inset: var(--title-h) 0 0; z-index: 85; display: grid; place-items: center; background: var(--wall); animation: fade var(--m-dialog) var(--ease); }
 	/* One height for every step, so the steps bar stays in one place; a long step scrolls inside (wave UI-8.2). */
-	.ob-card { width: 820px; max-width: calc(100vw - 48px); height: 560px; max-height: calc(100% - 32px); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+	.ob-card { width: 820px; max-width: calc(100vw - 48px); height: 640px; max-height: calc(100% - 32px); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
 	.ob-top { display: flex; align-items: center; gap: 14px; padding: 16px 20px; }
 	.ob-top :global(.wsteps) { flex: 1; }
-	.ob-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 8px 48px 24px; display: grid; align-content: center; }
+	.ob-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 8px 48px 24px; display: grid; align-content: safe center; }
 	.ob-body h2 { font: 600 28px/1.3 var(--font-display); margin: 0 0 8px; }
 	.lead { color: var(--text-2); font-size: 15px; line-height: 1.7; margin: 0 0 20px; max-width: 560px; }
 	.lead.small { margin-top: 18px; font-size: 14px; }
@@ -387,13 +393,15 @@
 	.hw-list li.done { opacity: 1; }
 	.hw-list .srow-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--layer); color: var(--text-2); border: 1px solid var(--border); }
 	.hv { font-weight: 600; }
-	.picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-	.pick { position: relative; display: grid; gap: 8px; align-content: start; text-align: start; padding: 16px; border: 1.5px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+	.pick { position: relative; display: grid; gap: 6px; align-content: start; text-align: start; padding: 12px 16px; border: 1.5px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--m-fast), box-shadow var(--m-fast); }
 	.pick:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
 	.pick[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-	.pk { font-size: 12px; font-weight: 700; color: var(--accent); }
+	.pk { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; font-size: 12px; font-weight: 700; color: var(--accent); }
+	.rec { padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11px; }
 	.pn { font-weight: 600; font-size: 15px; }
 	.pd { font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
+	.fits { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 	.ob-body :global(.have) { margin-top: 14px; }
 	.dl { max-width: 460px; margin: 0 auto; width: 100%; }
 	.dl-error { max-width: 560px; margin-block: 8px 0; margin-inline: auto; text-align: start; }

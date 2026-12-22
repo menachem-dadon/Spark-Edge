@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Hardware, LibraryModel } from '$lib/api/types';
-import { defaultPick, driveRead, pickFit, picksFor, pickSpeed } from '$lib/features/onboarding/picks';
+import type { Catalog, Hardware, LibraryModel } from '$lib/api/types';
+import { defaultPick, downloadBytes, downloadSpace, driveRead, pickFiles, pickFit, picksFor, pickSpeed } from '$lib/features/onboarding/picks';
 import { fileNameOf, nameTags, orgOf } from '$lib/features/models/model-names';
 import { groupByVendor, makerImage, makerName, vendorOf, vendorOfRepo, vendors } from '$lib/features/models/vendors';
 import { bestIsa, cpuDetail, driveGrade, driveLine, driveSpeed, engineCards, engineFit, engineName, engineVersion, gpuLine, memoryLine, osLine } from '$lib/features/settings/hardware';
@@ -207,40 +207,88 @@ describe('hardware lines', () => {
 });
 
 describe('first-run picks', () => {
-	it('offers larger models to a computer with more memory', () => {
-		expect(picksFor(8 * GB).map((pick) => pick.name)).toEqual(['Qwen3 1.7B', 'Qwen3 4B', 'Qwen3 30B A3B']);
-		expect(picksFor(16 * GB).map((pick) => pick.name)).toEqual(['Qwen3 4B', 'Gemma 3 12B', 'Qwen3 30B A3B']);
-		expect(picksFor(64 * GB).map((pick) => pick.name)).toEqual(['Qwen3 4B', 'Qwen3 30B A3B', 'gpt-oss 120B']);
-		for (const memory of [8, 16, 64]) expect(picksFor(memory * GB).map((pick) => pick.tier)).toEqual(['fast', 'balanced', 'smart']);
+	const NVME = 1580e6;
+	const named = (memory: number) => picksFor(memory * GB).map((pick) => pick.name);
+	const recommended = (memory: number) => Object.fromEntries(picksFor(memory * GB).filter((pick) => pick.recommended).map((pick) => [pick.name, pick.recommended]));
+	const speed = (id: string, memory: number, drive = NVME) => pickSpeed(picksFor(memory * GB).find((pick) => pick.id === id)!, memory * GB, drive);
+
+	it('offers the same four models, with the smaller Gemma 4 under 8GB', () => {
+		for (const memory of [8, 16, 32, 64]) expect(named(memory)).toEqual(['LFM3 1.7B', 'Qwen3.5 4B', 'Gemma 4 E4B', 'Qwen4 35B-A3B']);
+		for (const memory of [4, 6]) expect(named(memory)).toEqual(['LFM3 1.7B', 'Qwen3.5 4B', 'Gemma 4 E2B', 'Qwen4 35B-A3B']);
 	});
 
-	it('every pick is a real GGUF repository', () => {
-		for (const memory of [8, 16, 64]) for (const pick of picksFor(memory * GB)) expect(pick.repo).toMatch(/^[\w-]+\/[\w.-]+-GGUF$/);
+	it('recommends by the memory, also when Windows reports a little less than is installed', () => {
+		for (const memory of [32, 31.2, 64]) expect(recommended(memory)).toEqual({ 'Qwen4 35B-A3B': 'best' });
+		for (const memory of [16, 15.7, 24]) expect(recommended(memory)).toEqual({ 'Gemma 4 E4B': 'regular', 'Qwen4 35B-A3B': 'streaming' });
+		for (const memory of [8, 7.7, 12]) expect(recommended(memory)).toEqual({ 'Qwen3.5 4B': 'best' });
+		for (const memory of [6, 5.8]) expect(recommended(memory)).toEqual({ 'Gemma 4 E2B': 'best' });
+		for (const memory of [4, 3.8, 2]) expect(recommended(memory)).toEqual({ 'LFM3 1.7B': 'best' });
 	});
 
-	it('chooses the smartest model unless it would be slow', () => {
-		const roomy = picksFor(16 * GB);
-		expect(pickFit(roomy[2]!, 16 * GB)).toBe('ssd');
-		expect(defaultPick(roomy, 16 * GB)).toBe('smart');
-		const small = picksFor(4 * GB);
-		expect(pickFit(small[2]!, 4 * GB)).toBe('slow');
-		expect(defaultPick(small, 4 * GB)).toBe('balanced');
+	it('chooses a recommended model that has room on the drive and runs at a usable speed', () => {
+		const first = (memory: number, free?: number, drive = NVME) => defaultPick(picksFor(memory * GB), memory * GB, drive, free === undefined ? undefined : free * GB);
+		expect(first(15.7, 200)).toBe('qwen4');
+		expect(first(15.7)).toBe('qwen4');
+		// 34GB do not fit in 14GB, and a hard disk is too slow for expert streaming
+		expect(first(15.7, 14)).toBe('gemma4');
+		expect(first(15.7, 200, 120 * MIB)).toBe('gemma4');
+		expect(first(32, 14)).toBe('gemma4');
+		expect(first(8, 200)).toBe('qwen35');
+		expect(first(8, 2)).toBe('lfm3');
+		expect(first(6, 200)).toBe('gemma4');
+		expect(first(4, 200)).toBe('lfm3');
+		// nothing fits: the recommendation stays, and its card says why
+		expect(first(8, 0.5)).toBe('qwen35');
 	});
 
-	it('estimates the writing speed from memory, and from the drive for a model larger than memory', () => {
-		const [fast, balanced, smart] = picksFor(16 * GB);
-		const nvme = 2000 * MIB;
-		// A dense model in memory reads all of its weights for each word.
-		expect(Math.round(pickSpeed(fast!, fast!.bytes, 16 * GB, nvme))).toBe(12);
-		expect(Math.round(pickSpeed(balanced!, balanced!.bytes, 16 * GB, nvme))).toBe(4);
-		// A mixture of experts larger than memory reads only its active experts, half of them from the drive.
-		const fromDrive = pickSpeed(smart!, smart!.bytes, 16 * GB, nvme);
-		expect(fromDrive).toBeGreaterThan(1.5);
-		expect(fromDrive).toBeLessThan(3);
-		// A slower drive gives a slower estimate, and the same model in a larger memory is faster.
-		expect(pickSpeed(smart!, smart!.bytes, 16 * GB, 120 * MIB)).toBeLessThan(1);
-		expect(pickSpeed(smart!, smart!.bytes, 32 * GB, nvme)).toBeGreaterThan(10);
-		// The measured speed of the drive wins over its kind.
+	it('counts only the experts that work, not the whole file', () => {
+		// the speeds that were measured on a computer with 15.7GB of memory and a drive of 1.58GB/s
+		expect(speed('lfm3', 15.7)).toBeCloseTo(12.8, 0);
+		expect(speed('qwen35', 15.7)).toBeCloseTo(5.1, 0);
+		expect(speed('gemma4', 15.7)).toBeCloseTo(4.9, 0);
+		expect(speed('qwen4', 15.7)).toBeGreaterThan(2.2);
+		expect(speed('qwen4', 15.7)).toBeLessThan(3);
+		// a dense model of the same size would read 21GB for each token
+		const qwen4 = picksFor(16 * GB)[3]!;
+		const dense = { ...qwen4, shared: qwen4.shared + qwen4.experts!.bytes, experts: undefined };
+		expect(speed('qwen4', 15.7)).toBeGreaterThan(8 * pickSpeed(dense, 15.7 * GB, NVME));
+		// a slower drive is slower, and more memory needs the drive less
+		expect(speed('qwen4', 15.7, 120 * MIB)).toBeLessThan(1);
+		expect(speed('qwen4', 64)).toBeGreaterThan(speed('qwen4', 15.7));
+	});
+
+	it('does not count the table that stays on the drive as memory', () => {
+		const qwen4 = picksFor(32 * GB)[3]!;
+		expect(pickFit(qwen4, 32 * GB)).toBe('tight');
+		expect(pickFit({ ...qwen4, streamed: 0 }, 32 * GB)).toBe('ssd');
+		expect(pickFit(qwen4, 16 * GB)).toBe('ssd');
+		for (const id of [0, 1, 2]) expect(pickFit(picksFor(16 * GB)[id]!, 16 * GB)).toBe('ok');
+	});
+
+	it('downloads the named file with the part that reads images', () => {
+		const file = (name: string, size_bytes: number) => ({ name, url: `https://huggingface.co/x/resolve/main/${name}`, size_bytes, parts: 1, quant: 'Q4_0', sha256: '' });
+		const catalog = (files: ReturnType<typeof file>[], projectors: ReturnType<typeof file>[]) => ({ files, projectors }) as unknown as Catalog;
+		for (const pick of [...picksFor(16 * GB), ...picksFor(6 * GB)]) {
+			expect(pick.repo).toMatch(/^[\w-]+\/[\w.-]+-gguf$/i);
+			expect(Boolean(pick.projector)).toBe(pick.id !== 'lfm3');
+			const found = pickFiles(pick, catalog([file('other-Q4_0.gguf', 1), file(pick.file, 5)], [file('mmproj-F32.gguf', 9), ...(pick.projector ? [file(pick.projector.file, 2)] : [])]), 16 * GB);
+			expect([found.model?.name, found.projector?.name]).toEqual([pick.file, pick.projector?.file]);
+		}
+		// a repository that replaced its files: its best file and its image part
+		const qwen35 = picksFor(16 * GB)[1]!;
+		const replaced = catalog([file('Qwen3.5-4B-Q4_0.gguf', 3 * GB)], [file('mmproj-F32.gguf', 9), file('vision-mmproj-f16.gguf', GB)]);
+		expect(pickFiles(qwen35, replaced, 16 * GB)).toMatchObject({ model: { name: 'Qwen3.5-4B-Q4_0.gguf' }, projector: { name: 'vision-mmproj-f16.gguf' } });
+		expect(downloadBytes(qwen35, replaced, 16 * GB)).toBe(4 * GB);
+		expect(downloadBytes(qwen35, null, 16 * GB)).toBe(2_740_937_888 + 672_423_616);
+	});
+
+	it('knows the free space only for the drive that was checked', () => {
+		expect(downloadSpace(hardware(), 'c:\\Models')).toBe(hardware().drive.free_bytes);
+		expect(downloadSpace(hardware(), 'D:/Models')).toBeUndefined();
+		expect(downloadSpace(null, 'C:/Models')).toBeUndefined();
+	});
+
+	it('takes the measured speed of the drive over its kind', () => {
 		const drive = hardware().drive;
 		expect(driveRead(hardware())).toBe(2000 * MIB);
 		expect(driveRead(hardware({ drive: { ...drive, speed: { bytes_per_second: 900 * MIB, measured_ms: 0, source: 'model', bytes: 1, elapsed_ms: 1 } } }))).toBe(900 * MIB);

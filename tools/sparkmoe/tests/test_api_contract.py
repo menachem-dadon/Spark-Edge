@@ -346,7 +346,10 @@ def test_chat_and_agent_defaults_reach_the_engine(manager, models):
     config = engine_config(manager, models.agent)
     assert config["context_shift"] is False
     assert config["ctx_checkpoints"] == 32
-    assert config["cache_ram_mib"] == 8192
+    # This model has a fixed expert cache, so saved prompts get the memory that is free next to it, up to the default.
+    state = manager.api("GET", for_model("/api/model-profile", models.agent))
+    assert state["profile"]["cache_ram_mib"] == 8192
+    assert config["cache_ram_mib"] == state["applied_profile"]["cache_ram_mib"] and 256 <= config["cache_ram_mib"] <= 8192
     assert config["cache_reuse"] == 256
     assert (config["cache_type_k"], config["cache_type_v"]) == ("f16", "f16")
 
@@ -521,19 +524,29 @@ def test_measured_memory_plan_reaches_the_engine(manager, moe_model):
     assert config["cache_bytes"] == applied["cache"] * 2**20
 
 
-def test_prompt_cache_borrows_from_hybrid_expert_cache(manager, moe_model):
-    save_profile(manager, moe_model, mode="explicit", context_mode="manual", ctx_size=256, memory_mode="manual", cache=64,
+def test_prompt_cache_borrows_from_the_automatic_expert_cache(manager, moe_model):
+    save_profile(manager, moe_model, mode="explicit", context_mode="manual", ctx_size=256, memory_mode="auto", cache_mode="auto", cache_ram_mib=64,
                  cache_policy="hybrid", slots=0, io_threads=2, inference_threads=2, batch_size=4, ubatch_size=4)
     manager.api("POST", "/api/model-apply", {"model": moe_model})
     manager.load(moe_model)
-    paging = manager.api("GET", for_model("/sparkmoe/v1/paging", moe_model))
-    assert paging["cache_limit_bytes"] == 64 * 2**20
+    planned = manager.api("GET", for_model("/sparkmoe/v1/paging", moe_model))["cache_limit_bytes"]
     chat(manager, moe_model)
     chat(manager, moe_model, system=OTHER_SYSTEM)
     paging = manager.api("GET", for_model("/sparkmoe/v1/paging", moe_model))
     # one saved prompt borrows a whole 32 MiB step
-    assert paging["cache_limit_bytes"] == 32 * 2**20 and paging["resize_failures"] == 0
+    assert paging["cache_limit_bytes"] == planned - 32 * 2**20 and paging["resize_failures"] == 0
     assert cached_ratio(chat(manager, moe_model).json()["usage"]) >= 0.9
+
+
+def test_manual_memory_keeps_the_expert_cache_at_its_size(manager, moe_model):
+    """A profile saved before the cache had a mode of its own: manual memory means a fixed size."""
+    save_profile(manager, moe_model, mode="explicit", context_mode="manual", ctx_size=256, memory_mode="manual", cache=64, cache_mode="",
+                 cache_policy="hybrid", slots=0, io_threads=2, inference_threads=2, batch_size=4, ubatch_size=4)
+    manager.api("POST", "/api/model-apply", {"model": moe_model})
+    manager.load(moe_model)
+    chat(manager, moe_model)
+    chat(manager, moe_model, system=OTHER_SYSTEM)
+    assert manager.api("GET", for_model("/sparkmoe/v1/paging", moe_model))["cache_limit_bytes"] == 64 * 2**20
 
 
 # Connectors (wave 3: A-10, A-06, A-04).

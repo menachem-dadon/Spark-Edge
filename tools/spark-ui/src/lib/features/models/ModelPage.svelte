@@ -154,14 +154,11 @@
 	}
 
 	async function applyCache(mib: number) {
-		if (profile?.profile.cache_policy !== 'hybrid') {
-			toast.show(i18n.t('row.cacheApplyNeedsHybrid'), { tone: 'error' });
-			return;
-		}
+		// The size is saved first, so the next load has it too. A save that did not go through said so already.
+		await queue;
+		if (profile?.profile.cache !== mib) return;
 		try {
-			save({ cache: mib });
-			await queue;
-			await api.resizeExpertCache(id, mib);
+			profile = await api.resizeExpertCache(id, mib);
 			toast.show(i18n.t('row.cacheApplied'));
 		} catch (reason) {
 			actions.error(reason);
@@ -254,7 +251,7 @@
 						<div class="callout err"><Icon name="alert" /><div>{failed}</div></div>
 					{:else if profile}
 						{#key settingsKey}
-							<ModelSettings {model} settings={profile} {loaded} {fit} {engines} onSave={save} onApplyCache={(mib) => void applyCache(mib)} onError={actions.error} />
+							<ModelSettings {model} settings={profile} {loaded} paging={metrics?.paging} {fit} {engines} onSave={save} onApplyCache={(mib) => void applyCache(mib)} onError={actions.error} />
 						{/key}
 						<div class="inline-actions defaults"><Button variant="ghost" icon="undo" disabled={!profile.is_override} onclick={() => void defaults()}>{i18n.t('page.defaults')}</Button></div>
 					{:else}

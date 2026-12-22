@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { axe, openApp, pushLive } from './helpers';
 
+const GB = 1024 ** 3;
 const toast = (page: Page, text: string | RegExp) => page.locator('.toast', { hasText: text });
 const panel = (page: Page) => page.locator('.spanel-inner');
 const application = async (page: Page) => (await page.request.get('/api/application')).json();
@@ -398,30 +399,62 @@ test.describe('first-run wizard', () => {
 		await expect(list.nth(3)).toContainText('לא יעזור כאן');
 		await page.getByRole('button', { name: 'הבא' }).click();
 		await expect(wizard(page)).toHaveAttribute('data-step', '3');
-		await expect(page.locator('[data-pick]')).toHaveCount(3);
-		await expect(page.locator('[data-pick="smart"]')).toHaveAttribute('aria-pressed', 'true');
-		await expect(page.locator('[data-pick="balanced"]')).toContainText('Gemma 3 12B');
-		await expect(page.locator('[data-pick="smart"]')).toContainText('18.6GB');
-		await expect(page.locator('[data-pick="smart"]')).toContainText('גדול מהזיכרון שלך');
-		await expect(page.locator('[data-pick="fast"]')).toContainText(/2\.5GB · כ-\d+ טוקנים לשנייה\. לשיחה יומיומית/);
+		await expect(page.locator('[data-pick]')).toHaveCount(4);
+		// 16GB: two recommendations, one for expert streaming and one for a regular run.
+		await expect(page.locator('.rec')).toHaveText(['מומלץ להרצה רגילה', 'מומלץ להזרמת מומחים']);
+		await expect(page.locator('[data-pick="qwen4"]')).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.locator('[data-pick="qwen4"]')).toContainText('רק 8 מתוך 256 המומחים שלו');
+		await expect(page.locator('[data-pick="qwen4"]')).toContainText('כ-3 טוקנים לשנייה');
+		await expect(page.locator('[data-pick="qwen4"] .fit-label')).toHaveText('דרך SSD');
+		await expect(page.locator('[data-pick="gemma4"]')).toContainText('Gemma 4 E4B');
+		// the size counts the part that reads images
+		await expect(page.locator('[data-pick="gemma4"]')).toContainText('5.6GB · כ-5 טוקנים לשנייה. רואה תמונות');
+		await expect(page.locator('[data-pick="lfm3"]')).toContainText(/1GB · כ-13 טוקנים לשנייה\. לשאלות קצרות/);
+		await expect(page.locator('[data-no-space]')).toHaveCount(0);
 		expect(await axe(page)).toEqual([]);
-		await page.locator('[data-pick="balanced"]').click();
-		await expect(page.locator('[data-pick="balanced"]')).toHaveAttribute('aria-pressed', 'true');
+		await page.locator('[data-pick="gemma4"]').click();
+		await expect(page.locator('[data-pick="gemma4"]')).toHaveAttribute('aria-pressed', 'true');
 		await page.getByRole('button', { name: 'הורדה', exact: true }).click();
 		await expect(wizard(page)).toHaveAttribute('data-step', '4');
-		await expect(wizard(page)).toContainText('מורידים את Gemma 3 12B');
+		await expect(wizard(page)).toContainText('מורידים את Gemma 4 E4B');
 		const downloads = await (await page.request.get('/api/downloads')).json();
 		const job = downloads.jobs.at(-1);
-		expect(job.url).toContain('unsloth/gemma-3-12b-it-GGUF');
+		expect(job.url).toMatch(/google\/gemma-4-E4B-it-qat-q4_0-gguf\/.*\/gemma-4-E4B_q4_0-it\.gguf$/);
+		// the part that reads images always downloads with the model
+		expect(job.extra_urls).toEqual([expect.stringMatching(/\/gemma-4-E4B-it-mmproj\.gguf$/)]);
 		await pushLive(page, { downloads: { ...downloads, jobs: downloads.jobs.map((item: { id: string; total_bytes?: number }) => (item.id === job.id ? { ...item, status: 'completed', downloaded_bytes: item.total_bytes ?? 1, bytes_per_second: 0 } : item)) } });
 		await expect(wizard(page)).toHaveAttribute('data-step', '5');
-		await expect(wizard(page)).toContainText('Gemma 3 12B ירד, נבדק ונוסף לספרייה.');
+		await expect(wizard(page)).toContainText('Gemma 4 E4B ירד, נבדק ונוסף לספרייה.');
 		await page.getByRole('button', { name: 'לשיחה הראשונה' }).click();
 		await expect(wizard(page)).toBeHidden();
 		await expect.poll(async () => (await uiValues(page)).onboarding).toBe('done');
 		await page.reload();
 		await expect(page.locator('h1')).toBeVisible();
 		await expect(wizard(page)).toBeHidden();
+	});
+
+	test('recommends by the memory and by the room on the drive', async ({ page }) => {
+		const drive = { root: 'C:\\', kind: 'nvme', bus: 'NVMe', model: 'SSD', total_bytes: 500 * GB, free_bytes: 14.5 * GB, folder: 'C:/Models', speed: { bytes_per_second: 1580e6, measured_ms: Date.now(), source: 'model', bytes: 1, elapsed_ms: 1 } };
+		const cases = [
+			{ gb: 31.7, badges: { qwen4: 'מומלץ למחשב שלך' }, chosen: 'gemma4' },
+			{ gb: 15.7, badges: { gemma4: 'מומלץ להרצה רגילה', qwen4: 'מומלץ להזרמת מומחים' }, chosen: 'gemma4' },
+			{ gb: 7.8, badges: { qwen35: 'מומלץ למחשב שלך' }, chosen: 'qwen35' },
+			{ gb: 5.8, badges: { gemma4: 'מומלץ למחשב שלך' }, chosen: 'gemma4' },
+			{ gb: 3.9, badges: { lfm3: 'מומלץ למחשב שלך' }, chosen: 'lfm3' }
+		];
+		await openApp(page, 'chat', { onboarding: 'new', live: empty });
+		for (const { gb, badges, chosen } of cases) {
+			await page.request.post('/api/test/settings', { data: { hardware: { memory: { total_mib: Math.round(gb * 1024), available_mib: 1024 }, drive } } });
+			await page.reload();
+			await page.getByRole('button', { name: 'בואו נתחיל' }).click();
+			await page.getByRole('button', { name: 'הבא' }).click();
+			await expect(page.locator('.rec')).toHaveCount(Object.keys(badges).length);
+			for (const [id, text] of Object.entries(badges)) await expect(page.locator(`[data-pick="${id}"] .rec`)).toHaveText(text);
+			await expect(page.locator(`[data-pick="${chosen}"]`)).toHaveAttribute('aria-pressed', 'true');
+			await expect(page.locator('[data-pick="gemma4"] .pn')).toHaveText(gb < 6.5 ? 'Gemma 4 E2B' : 'Gemma 4 E4B');
+			await expect(page.locator('[data-pick="qwen4"] [data-no-space]')).toHaveText('אין מספיק מקום בכונן. פנויים 14.5GB');
+			await expect(page.locator('[data-no-space]')).toHaveCount(1);
+		}
 	});
 
 	test('skipping it keeps it closed, and it does not open when models exist', async ({ page }) => {

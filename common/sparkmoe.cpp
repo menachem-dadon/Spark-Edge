@@ -79,6 +79,14 @@ std::vector<common_arg> sparkmoe_options() {
         }
     ).set_env("LLAMA_ARG_MOE_CACHE_POLICY"));
     add_opt(common_arg(
+        {"--moe-cache-fixed"}, "on|off",
+        "keep the hybrid expert cache at its budget; off lends its memory to saved prompts (default: off)",
+        [](common_params & params, const std::string & value) {
+            if (value != "on" && value != "off") { throw std::invalid_argument("invalid fixed MoE cache mode"); }
+            params.moe_cache_fixed = value == "on";
+        }
+    ).set_env("LLAMA_ARG_MOE_CACHE_FIXED"));
+    add_opt(common_arg(
         {"--moe-overlap"}, "on|off",
         "CPU compute/I/O overlap with per-expert readiness (default: off)",
         [](common_params & params, const std::string & value) {

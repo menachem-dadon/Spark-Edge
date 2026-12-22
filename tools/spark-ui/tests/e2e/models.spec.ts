@@ -627,6 +627,95 @@ test.describe('model page', () => {
 		await expect(page.locator('.banner')).toHaveCount(0);
 	});
 
+	test('the expert cache takes a fixed size, on a scale that does not move with the free memory', async ({ page }) => {
+		const memory = (cache_mib: number) => page.request.post('/api/test/plan', { data: { cache_mib, cache_recommended_mib: cache_mib, cache_room_mib: cache_mib, memory_budget_mib: cache_mib + 2048 } });
+		await openApp(page, 'models/qwen3-30b-a3b', { level: 'advanced' });
+		const cache = page.locator('.srow').filter({ hasText: 'מטמון מומחים בזיכרון' });
+		const field = cache.getByRole('textbox');
+		const slider = cache.getByRole('slider');
+		// Automatic: the size that the plan gives, and nothing to set.
+		await expect(cache.getByRole('button', { name: 'אוטומטי' })).toHaveAttribute('aria-pressed', 'true');
+		await expect(cache).toContainText('הגודל עכשיו: 2.3GB');
+		await expect(slider).toHaveCount(0);
+
+		await cache.getByRole('button', { name: 'גודל קבוע' }).click();
+		await expect(field).toHaveValue('2.3');
+		await expect(cache).toContainText('אפשר לבחור בין 1.1GB ל-11.6GB');
+		await field.fill('5');
+		await field.press('Enter');
+		await expect(slider).toHaveValue('5');
+		await expect(cache.locator('.over')).toContainText('יותר מהזיכרון שפנוי עכשיו למומחים (2.3GB)');
+		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile).toMatchObject({ cache_mode: 'fixed', cache: 5120, memory_mode: 'auto' });
+
+		// A size outside the scale goes back to the saved one.
+		await field.fill('40');
+		await field.press('Enter');
+		await expect(field).toHaveValue('5');
+
+		// Much less memory is free, then much more: the same size at the same place.
+		for (const free of [64, 9000]) {
+			await memory(free);
+			await page.reload();
+			await expect(cache).toContainText(free === 64 ? 'מומלץ עכשיו: 64MB' : 'מומלץ עכשיו: 8.8GB');
+			await expect(field).toHaveValue('5');
+			await expect(slider).toHaveValue('5');
+			expect([await slider.getAttribute('min'), await slider.getAttribute('max')]).toEqual(['1.1', '11.6']);
+		}
+		await expect(cache.locator('.over')).toHaveCount(0);
+
+		// Back to automatic.
+		await cache.getByRole('button', { name: 'אוטומטי' }).click();
+		await expect(slider).toHaveCount(0);
+		expect((await profileOf(page, 'qwen3-30b-a3b')).profile.cache_mode).toBe('auto');
+	});
+
+	test('the cache slider stays under the pointer while an earlier size is saved', async ({ page }) => {
+		await openApp(page, 'models/qwen3-30b-a3b', { level: 'advanced' });
+		const cache = page.locator('.srow').filter({ hasText: 'מטמון מומחים בזיכרון' });
+		await cache.getByRole('button', { name: 'גודל קבוע' }).click();
+		const slider = cache.getByRole('slider');
+		const field = cache.getByRole('textbox');
+		await expect(slider).toHaveValue('2.3');
+		// Every save takes a moment, as on a busy computer.
+		await page.route('**/api/model-profile', async (route) => {
+			if (route.request().method() === 'POST') await new Promise((done) => setTimeout(done, 400));
+			await route.continue();
+		});
+		await slider.focus();
+		await page.keyboard.press('PageUp');
+		const first = await slider.inputValue();
+		await page.keyboard.press('PageUp');
+		const second = await slider.inputValue();
+		expect(Number(second)).toBeGreaterThan(Number(first));
+		// The answer with the first size arrives while the second one waits.
+		const seen: string[] = [];
+		for (let at = 0; at < 12; at++) {
+			seen.push(await slider.inputValue());
+			await page.waitForTimeout(100);
+		}
+		expect(new Set(seen)).toEqual(new Set([second]));
+		await expect(field).toHaveValue(second);
+		expect((await profileOf(page, 'qwen3-30b-a3b')).profile.cache).toBe(Math.round(Number(second) * 1024));
+	});
+
+	test('a fixed cache of a loaded model changes without a reload', async ({ page }) => {
+		await openApp(page, 'models/qwen3-30b-a3b', { level: 'advanced', live: { metrics: loaded().metrics } });
+		const cache = page.locator('.srow').filter({ hasText: 'מטמון מומחים בזיכרון' });
+		const apply = cache.getByRole('button', { name: 'להחיל עכשיו, בלי טעינה מחדש' });
+		await cache.getByRole('button', { name: 'גודל קבוע' }).click();
+		await page.locator('.head-actions').getByRole('button', { name: 'טעינה', exact: true }).click();
+		await expect(cache).toContainText('בשימוש עכשיו: 6GB מתוך 6GB');
+		await expect(apply).toHaveCount(0);
+		await cache.getByRole('textbox').fill('3.5');
+		await cache.getByRole('textbox').press('Enter');
+		await expect(page.locator('.banner')).toBeVisible();
+		await apply.click();
+		await expect(toast(page)).toContainText('הגודל החדש של המטמון ייכנס לתוקף לפני המילה הבאה');
+		await expect(page.locator('.banner')).toHaveCount(0);
+		await expect(apply).toHaveCount(0);
+		expect((await profileOf(page, 'qwen3-30b-a3b')).applied_profile.cache).toBe(3584);
+	});
+
 	test('a change from another window is loaded instead of overwritten', async ({ page }) => {
 		await openApp(page, 'models/gemma-3-12b', { level: 'advanced' });
 		await expect(page.getByRole('combobox', { name: 'עומק חשיבה כברירת מחדל' })).toHaveValue('default');

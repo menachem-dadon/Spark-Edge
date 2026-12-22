@@ -1,17 +1,16 @@
 <script lang="ts">
 	import { api } from '$lib/api/client';
-	import type { LibraryModel, ModelProfile, ModelProfileState, ModelTemplate } from '$lib/api/types';
+	import type { LibraryModel, ModelProfile, ModelProfileState, ModelTemplate, PagingMetrics } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
-	import Range from '$lib/design-system/components/Range.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import Switch from '$lib/design-system/components/Switch.svelte';
-	import { formatBytes, formatNumber } from '$lib/format';
+	import { formatBytes } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
+	import ExpertCacheRow from './ExpertCacheRow.svelte';
 	import NumberInput from './NumberInput.svelte';
 	import OptionalNumber from '$lib/features/chat/OptionalNumber.svelte';
 	import { budgetLevels, type BudgetLevel } from '$lib/features/chat/reasoning';
@@ -23,6 +22,7 @@
 		model: LibraryModel;
 		settings: ModelProfileState;
 		loaded: boolean;
+		paging: PagingMetrics | null | undefined;
 		fit: Fit;
 		engines: string[];
 		onSave: (changes: Partial<ModelProfile>) => void;
@@ -30,7 +30,7 @@
 		onError: (error: unknown) => void;
 	}
 
-	let { model, settings, loaded, fit, engines, onSave, onApplyCache, onError }: Props = $props();
+	let { model, settings, loaded, paging, fit, engines, onSave, onApplyCache, onError }: Props = $props();
 	const i18n = useI18n();
 
 	const profile = $derived(settings.profile);
@@ -128,13 +128,6 @@
 		{ value: 'os' as const, label: i18n.t('row.modeOs') },
 		{ value: 'off' as const, label: i18n.t('row.modeOff') }
 	]);
-
-	// The expert cache slider, in gigabytes. It saves when the slider is let go.
-	const cacheMax = $derived(Math.max(1, Math.ceil(((plan.memory_budget_mib || plan.total_ram_mib || 16384) / 1024) * 10) / 10));
-	let cacheGb = $state(2);
-	$effect(() => {
-		cacheGb = Math.round((profile.cache / 1024) * 10) / 10;
-	});
 
 	const kvTypes = ['f16', 'bf16', 'q8_0', 'q5_1', 'q5_0', 'q4_1', 'q4_0', 'iq4_nl'].map((value) => ({ value, label: value }));
 	const engineChoices = $derived([{ value: '', label: i18n.t('row.engineDefault') }, ...engines.map((id) => ({ value: id, label: id })), ...(profile.worker_engine && !engines.includes(profile.worker_engine) ? [{ value: profile.worker_engine, label: profile.worker_engine }] : [])]);
@@ -235,23 +228,7 @@
 				<Select options={modeChoices} value={profile.mode} aria-labelledby={titleId} aria-describedby={descId} onchange={(value) => onSave({ mode: value })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="layers" title={i18n.t('row.cache')} description={i18n.t('row.cacheDesc')}>
-			{#snippet extra()}
-				{#if loaded}<LinkButton onclick={() => onApplyCache(Math.round(cacheGb * 1024))}>{i18n.t('row.cacheApply')}</LinkButton>{/if}
-			{/snippet}
-			{#snippet control({ titleId })}
-				<Range
-					min={0.5}
-					max={cacheMax}
-					step={0.1}
-					unit="GB"
-					format={(value) => formatNumber(i18n.locale, value)}
-					bind:value={cacheGb}
-					aria-labelledby={titleId}
-					onchange={() => onSave({ cache: Math.round(cacheGb * 1024) })}
-				/>
-			{/snippet}
-		</SettingRow>
+		<ExpertCacheRow {settings} paging={loaded ? paging : undefined} {onSave} onApply={onApplyCache} />
 		<SettingRow icon="db" min="developer" title={i18n.t('row.policy')} description={i18n.t('row.policyDesc')}>
 			{#snippet control({ titleId, descId })}
 				<Segmented

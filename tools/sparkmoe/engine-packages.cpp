@@ -22,9 +22,9 @@ extern "C" {
 #include <vector>
 
 namespace sparkmoe {
-std::vector<std::string> speculative_types_of(const std::filesystem::path & executable) {
+static std::vector<std::string> known_names(const std::filesystem::path & executable) {
     static const char * const names[] = {"draft-simple", "draft-eagle3", "draft-mtp", "draft-dflash", "draft-dflash2", "draft-dspark",
-        "draft-lilicorr", "ngram-simple", "ngram-map-k", "ngram-map-k4v", "ngram-mod", "ngram-cache"};
+        "draft-lilicorr", "ngram-simple", "ngram-map-k", "ngram-map-k4v", "ngram-mod", "ngram-cache", "--moe-cache-fixed"};
     static std::mutex mutex;
     static std::map<std::string, std::pair<std::string, std::vector<std::string>>> cache;
     std::vector<std::filesystem::path> files = {executable, executable.parent_path() / "llama-common.dll", executable.parent_path() / "libllama-common.so"};
@@ -54,6 +54,17 @@ std::vector<std::string> speculative_types_of(const std::filesystem::path & exec
     }
     cache[key] = {stamp, found};
     return found;
+}
+
+std::vector<std::string> speculative_types_of(const std::filesystem::path & executable) {
+    auto found = known_names(executable);
+    found.erase(std::remove_if(found.begin(), found.end(), [](const std::string & name) { return name.rfind("--", 0) == 0; }), found.end());
+    return found;
+}
+
+bool engine_has_fixed_cache(const std::filesystem::path & executable) {
+    const auto found = known_names(executable);
+    return std::find(found.begin(), found.end(), "--moe-cache-fixed") != found.end();
 }
 
 using json = nlohmann::ordered_json;

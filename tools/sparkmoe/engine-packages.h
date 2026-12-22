@@ -17,6 +17,9 @@ nlohmann::ordered_json app_releases(bool prerelease);
 // files cannot be read or show no type names gives an empty list: the caller does not know, and hides nothing.
 std::vector<std::string> speculative_types_of(const std::filesystem::path & executable);
 
+// The engine knows --moe-cache-fixed. An engine package from before this option does not start with it.
+bool engine_has_fixed_cache(const std::filesystem::path & executable);
+
 class engine_packages {
 public:
     explicit engine_packages(std::filesystem::path root);

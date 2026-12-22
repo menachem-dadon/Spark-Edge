@@ -764,10 +764,10 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 /* ---------- onboarding ---------- */
 .onboard { position: fixed; inset: var(--title-h) 0 0; z-index: 85; display: grid; place-items: center; background: var(--wall); animation: fade var(--m-dialog) var(--ease); }
 /* One height for every step, so the steps bar stays in one place; a long step scrolls inside (wave UI-8.2). */
-.ob-card { width: 820px; max-width: calc(100vw - 48px); height: 560px; max-height: calc(100% - 32px); background: var(--surface); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+.ob-card { width: 820px; max-width: calc(100vw - 48px); height: 640px; max-height: calc(100% - 32px); background: var(--surface); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
 .ob-top { display: flex; align-items: center; gap: 14px; padding: 16px 20px; }
 .ob-top .wsteps { flex: 1; }
-.ob-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 8px 48px 24px; display: grid; align-content: center; }
+.ob-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 8px 48px 24px; display: grid; align-content: safe center; }
 .ob-body h2 { font: 600 28px/1.3 var(--font-display); margin: 0 0 8px; }
 .ob-body > div > p.lead { color: var(--text-2); font-size: 15px; line-height: 1.7; margin: 0 0 20px; max-width: 560px; }
 .ob-foot { display: flex; align-items: center; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
@@ -779,11 +779,12 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .hw-list li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; opacity: .45; transition: opacity var(--m-panel) var(--ease); }
 .hw-list li.done { opacity: 1; }
 .hw-list .hv { font-weight: 600; }
-.picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.pick { position: relative; display: grid; gap: 8px; align-content: start; text-align: start; padding: 16px; border: 1.5px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+.picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pick { position: relative; display: grid; gap: 6px; align-content: start; text-align: start; padding: 12px 16px; border: 1.5px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--m-fast), box-shadow var(--m-fast); }
 .pick:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
 .pick[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.pick .pk { font-size: 12px; font-weight: 700; color: var(--accent); }
+.pick .pk { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; font-size: 12px; font-weight: 700; color: var(--accent); }
+.pick .rec { padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11px; }
 .pick .pn { font-weight: 600; font-size: 15px; }
 .pick .pd { font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
 .pick .sig { position: absolute; top: 12px; inset-inline-end: 12px; }
@@ -1516,7 +1517,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="sgroup-title" data-min="advanced">הזרמת מומחים<span class="badge-lvl">מתקדם</span></div>
             <div class="sgroup" data-min="advanced">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-drive"/></svg></span><div><div class="srow-title">אופן ההרצה</div><div class="srow-desc">איך המשקלים עוברים בין הכונן לזיכרון. באוטומטי Spark Edge בוחר לפי גודל המודל והזיכרון הפנוי.</div></div><div class="srow-ctrl"><select class="field" aria-label="אופן ההרצה" data-dirty><option>אוטומטי (עכשיו: הזרמה מהכונן)</option><option>הזרמת מומחים מהכונן (SSD)</option><option>מיפוי של Windows (mmap)</option><option>הכול בזיכרון</option></select></div></div>
-              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-layers"/></svg></span><div><div class="srow-title">מטמון מומחים בזיכרון</div><div class="srow-desc">כמה מומחים נשמרים בזיכרון. יותר זיכרון כאן אומר פחות קריאה מהכונן וכתיבה מהירה יותר.<br><button class="link-btn" data-toast="הגודל החדש של המטמון ייכנס לתוקף לפני המילה הבאה, בלי לטעון מחדש.">להחיל עכשיו, בלי טעינה מחדש</button></div></div><div class="srow-ctrl"><div class="range-wrap"><div class="range-row"><span></span><output>2.3GB</output></div><input class="range" type="range" min="0.5" max="6" step="0.1" value="2.3" aria-label="מטמון מומחים" data-unit="GB" data-dirty></div></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-layers"/></svg></span><div><div class="srow-title">מטמון מומחים בזיכרון</div><div class="srow-desc">כמה מומחים נשמרים בזיכרון. יותר זיכרון כאן אומר פחות קריאה מהכונן וכתיבה מהירה יותר.</div><div class="srow-desc">אפשר לבחור בין 0.6GB ל-11.5GB, והגודל לא ישתנה מעצמו. מומלץ עכשיו: 4.1GB.<br>בשימוש עכשיו: 4.1GB מתוך 5GB.<br><button class="link-btn" data-toast="הגודל החדש של המטמון ייכנס לתוקף לפני המילה הבאה, בלי לטעון מחדש.">להחיל עכשיו, בלי טעינה מחדש</button></div></div><div class="srow-ctrl"><div style="display:grid;justify-items:start;gap:10px"><div class="seg" data-dirty><button aria-pressed="false">אוטומטי</button><button aria-pressed="true">גודל קבוע</button></div><div style="display:flex;align-items:center;gap:8px"><input class="field num" value="5" aria-label="גודל מטמון המומחים" data-dirty><span class="muted">GB</span></div><div class="range-wrap"><input class="range" type="range" min="0.6" max="11.5" step="0.1" value="5" aria-label="מטמון מומחים" data-dirty></div></div></div></div>
               <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-db"/></svg></span><div><div class="srow-title">שיטת המטמון (cache policy)</div><div class="srow-desc">גמיש (hybrid): כל השכבות חולקות תקציב אחד, וזיכרון שלא בשימוש חוזר ל-Windows. קבוע (lru): לכל שכבה מקום קבוע משלה.</div></div><div class="srow-ctrl"><div class="seg" data-dirty><button aria-pressed="true">גמיש</button><button aria-pressed="false">קבוע לכל שכבה</button></div></div></div>
               <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-grid"/></svg></span><div><div class="srow-title">מקומות למומחים בכל שכבה (slots)</div><div class="srow-desc">כמה מומחים אפשר להחזיק בזיכרון בכל שכבה. אוטומטי מחשב לפי גודל המטמון.</div></div><div class="srow-ctrl"><input class="field num" value="אוטומטי" aria-label="מקומות למומחים בכל שכבה" data-dirty></div></div>
               <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-lock"/></svg></span><div><div class="srow-title">החלקים הקבועים (dense)</div><div class="srow-desc">איפה נשמרים המשקלים שכל מילה צריכה, כמו שכבות הקשב. נעול (locked) מונע מ-Windows להוציא אותם מהזיכרון.</div></div><div class="srow-ctrl"><select class="field" aria-label="החלקים הקבועים" data-dirty><option>אוטומטי</option><option>מיפוי (mmap)</option><option>בזיכרון (resident)</option><option>נעול בזיכרון (locked)</option></select></div></div>
@@ -2611,18 +2612,19 @@ api-server/   local API experiments</pre>
       </div>
       <div data-ob="3" hidden>
         <h2>איזה מודל להוריד?</h2>
-        <p class="lead">שלוש המלצות שמתאימות למחשב הזה. תמיד אפשר להוסיף עוד מודלים אחר כך.</p>
+        <p class="lead">ההמלצות לפי הזיכרון של המחשב הזה. תמיד אפשר להוסיף עוד מודלים אחר כך.</p>
         <div class="picks">
-          <button class="pick" aria-pressed="false"><span class="pk">מהיר</span><span class="pn"><bdi>Qwen4-4B</bdi></span><span class="pd">2.6GB · כ-24 טוקנים לשנייה. לשיחה יומיומית ותשובות מהירות.</span><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות</span></button>
-          <button class="pick" aria-pressed="false"><span class="pk">מאוזן</span><span class="pn"><bdi>Gemma 4 12B</bdi></span><span class="pd">8.9GB · כ-6 טוקנים לשנייה. חכם יותר, ורואה תמונות.</span><span class="fit-label fit-tight"><svg class="i"><use href="#i-alert"/></svg>צפוף</span></button>
-          <button class="pick" aria-pressed="true"><span class="pk">הכי חכם</span><span class="pn"><bdi>Qwen4-35B-A3B</bdi></span><span class="pd">17.6GB · כ-3 טוקנים לשנייה. גדול מהזיכרון שלך, ורץ בזכות הקריאה מהכונן של Spark Edge.</span><span class="fit-label fit-ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD</span></button>
+          <button class="pick" aria-pressed="false"><span class="pk">הכי מהיר</span><span class="pn"><bdi>LFM3 1.7B</bdi></span><span class="pd">1GB · כ-13 טוקנים לשנייה. לשאלות קצרות ולסיכומים. עברית לא ברשימת השפות שלו, והרישיון מגביל חברות גדולות.</span><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות</span></button>
+          <button class="pick" aria-pressed="false"><span class="pk">ליומיום</span><span class="pn"><bdi>Qwen3.5 4B</bdi></span><span class="pd">3.2GB · כ-5 טוקנים לשנייה. לשיחה, לכתיבה ולעזרה בקוד. רואה תמונות.</span><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות</span></button>
+          <button class="pick" aria-pressed="false"><span class="pk">תמונות ושפות<span class="rec">מומלץ להרצה רגילה</span></span><span class="pn"><bdi>Gemma 4 E4B</bdi></span><span class="pd">5.7GB · כ-5 טוקנים לשנייה. רואה תמונות ומכיר יותר מ-140 שפות.</span><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות</span></button>
+          <button class="pick" aria-pressed="true"><span class="pk">הכי חכם<span class="rec">מומלץ להזרמת מומחים</span></span><span class="pn"><bdi>Qwen4 35B-A3B</bdi></span><span class="pd">31.7GB · כ-3 טוקנים לשנייה. למשימות מורכבות ולקוד. רואה תמונות. בכל מילה עובדים רק 8 מתוך 256 המומחים שלו, והשאר מחכים בכונן.</span><span class="fit-label fit-ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD</span></button>
         </div>
         <button class="btn btn-ghost btn-sm" style="margin-top:14px"><svg class="i"><use href="#i-folder"/></svg>יש לי כבר מודלים: הוספת תיקייה</button>
       </div>
       <div data-ob="4" class="ob-hero" hidden>
         <svg class="hive" id="obHive" data-rings="2" data-size="12" data-gap="2.2" width="150" height="132" aria-hidden="true"></svg>
-        <h2>מורידים את <bdi>Qwen4-35B-A3B</bdi></h2>
-        <div style="max-width:460px;margin:0 auto;width:100%"><div class="progress"><i id="obBar"></i></div><div class="prog-meta"><span id="obGot">0GB מתוך 17.6GB · 52MB/s</span><span id="obEta">נותרו כ-6 דקות</span></div></div>
+        <h2>מורידים את <bdi>Qwen4 35B-A3B</bdi></h2>
+        <div style="max-width:460px;margin:0 auto;width:100%"><div class="progress"><i id="obBar"></i></div><div class="prog-meta"><span id="obGot">0GB מתוך 31.7GB · 52MB/s</span><span id="obEta">נותרו כ-10 דקות</span></div></div>
         <p class="lead" style="margin-top:18px;font-size:14px">בינתיים: המודל הזה בנוי מ"מומחים". בכל מילה עובדים רק 8 מתוך 128, ולכן Spark Edge מחזיק בזיכרון את מה שצריך עכשיו וקורא את השאר מהכונן.</p>
       </div>
       <div data-ob="5" class="ob-hero" hidden>
@@ -3242,7 +3244,7 @@ api-server/   local API experiments</pre>
       obTimer = setInterval(() => {
         v = Math.min(100, v + (reduced() ? 20 : 1.6));
         $('#obBar').style.width = v + '%';
-        $('#obGot').textContent = (17.6 * v / 100).toFixed(1) + 'GB מתוך 17.6GB · 52MB/s';
+        $('#obGot').textContent = (31.7 * v / 100).toFixed(1) + 'GB מתוך 31.7GB · 52MB/s';
         $('#obEta').textContent = v >= 100 ? 'בודק את הקובץ...' : 'נותרו כ-' + Math.max(1, Math.ceil((100 - v) / 100 * 6)) + ' דקות';
         lightHive($('#obHive'), v / 100);
         if (v >= 100) { clearInterval(obTimer); setTimeout(() => { if (!onboard.hidden && ob === 4) obShow(5); }, 600); }

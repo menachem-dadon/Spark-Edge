@@ -5,7 +5,7 @@ const MB = 1024 ** 2;
 
 export function defaultProfile() {
 	return {
-		context_mode: 'auto', memory_mode: 'auto', gpu_layers: 0, gpu_expert_cache_mib: 0, worker_engine: '', mode: 'auto', cache: 2048,
+		context_mode: 'auto', memory_mode: 'auto', gpu_layers: 0, gpu_expert_cache_mib: 0, worker_engine: '', mode: 'auto', cache: 2048, cache_mode: '',
 		ple_cache_mib: 64, slots: 0, io_threads: 4, io_mode: 'buffered', cache_policy: 'hybrid', overlap: 'off', prefetch: 'off',
 		dense_residency: 'auto', paged_layers: 0, inference_threads: 0, cpu_repack: 'auto', ctx_size: 8192, batch_size: 1024, ubatch_size: 512,
 		parallel: 1, ctx_checkpoints: 32, cache_ram_mib: 8192, cache_reuse: 256, cache_type_k: 'f16', cache_type_v: 'f16', context_shift: false,
@@ -18,7 +18,7 @@ function recommendation(model) {
 	const moe = (model?.metadata?.expert_count ?? 0) > 1;
 	const size = (model?.size_bytes ?? 0) / MB;
 	return {
-		ctx_size: 32768, cache_mib: 2355, resident_mib: moe ? 1638 : Math.round(size), expert_mib: moe ? Math.round(size - 1638) : 0, estimated_kv_mib: 1024,
+		ctx_size: 32768, cache_mib: 2355, cache_recommended_mib: 2355, cache_min_mib: 1093, cache_max_mib: 11980, cache_room_mib: 2355, resident_mib: moe ? 1638 : Math.round(size), expert_mib: moe ? Math.round(size - 1638) : 0, estimated_kv_mib: 1024,
 		memory_budget_mib: 6144, fits_in_ram: !moe, memory_fit: 'estimated', memory_source: 'estimated', supports_reasoning: true,
 		supports_mtp: Boolean(model?.metadata?.supports_mtp), supports_vision: Boolean(model?.mmproj), projector_mib: model?.mmproj ? 861 : 0, total_ram_mib: 16384
 	};
@@ -52,6 +52,8 @@ export function createModels({ live, publish, chat }) {
 	let config;
 	let promptCacheBytes;
 	let browse;
+	// What a test changes in the memory plan, for example the free memory.
+	let plan = {};
 	// Removed models by file, so adding the same file again brings back the same id, as in the manager.
 	let removed = new Map();
 	let nextJob = 1;
@@ -66,6 +68,7 @@ export function createModels({ live, publish, chat }) {
 		config = { model_directory: 'C:/Models', extra_model_directories: [], port: 0, manager_port: Number(process.env.SPARK_UI_TEST_PORT ?? 4179), models_max: 1, models_autoload: true, background_model: '', prompt_disk_cache: true, prompt_disk_cache_gib: 16 };
 		promptCacheBytes = 3.2 * GB;
 		browse = { cancelled: true };
+		plan = {};
 		removed = new Map();
 		nextJob = 1;
 	}
@@ -91,7 +94,7 @@ export function createModels({ live, publish, chat }) {
 			is_override: entry.override,
 			profile: entry.profile,
 			revision: entry.revision,
-			recommendation: recommendation(model),
+			recommendation: { ...recommendation(model), ...plan },
 			speculation: speculation(model, live().library.models),
 			applied_profile: loaded ? entry.applied : null,
 			pending: loaded && entry.applied !== null && JSON.stringify(entry.applied) !== JSON.stringify(entry.profile)
@@ -170,18 +173,19 @@ export function createModels({ live, publish, chat }) {
 
 	// The repositories the first-run wizard offers (src/lib/features/onboarding/picks.ts). Only the catalog route knows them,
 	// so the search results of the other tests stay the same.
-	function wizardCatalog(repo, stem, sizes, { moe = false, vision = false } = {}) {
-		const files = Object.entries(sizes).map(([quant, gb]) => ({ name: `${stem}-${quant}.gguf`, url: `https://huggingface.co/${repo}/resolve/main/${stem}-${quant}.gguf`, size_bytes: gb * GB, parts: 1, quant, sha256: '' }));
-		const projectors = vision ? [{ name: 'mmproj-F16.gguf', url: `https://huggingface.co/${repo}/resolve/main/mmproj-F16.gguf`, size_bytes: 854 * MB }] : [];
+	function wizardCatalog(repo, sizes, { moe = false, projector = '' } = {}) {
+		const file = (name, bytes) => ({ name, url: `https://huggingface.co/${repo}/resolve/main/${name}`, size_bytes: bytes });
+		const files = Object.entries(sizes).map(([name, gb]) => ({ ...file(name, gb * GB), parts: name.includes('-of-') ? 2 : 1, quant: /(UD-)?I?Q\d\w*/i.exec(name.split('/').pop())?.[0].toUpperCase() ?? '', sha256: '' }));
+		const vision = projector !== '';
+		const projectors = vision ? [file('mmproj-F32.gguf', 1700 * MB), file(projector, 854 * MB)] : [];
 		return { repo, revision: 'main', gated: false, downloads: 1000, likes: 10, pipeline_tag: vision ? 'image-text-to-text' : 'text-generation', architecture: '', params: 0, context_length: 32768, supports_tools: true, supports_vision: vision, moe, active_params: null, model_card_url: `https://huggingface.co/${repo}`, files, projectors };
 	}
 	const wizardCatalogs = Object.fromEntries(
 		[
-			wizardCatalog('unsloth/Qwen3-1.7B-GGUF', 'Qwen3-1.7B', { Q4_K_M: 1.1, Q8_0: 1.8 }),
-			wizardCatalog('unsloth/Qwen3-4B-Instruct-2507-GGUF', 'Qwen3-4B-Instruct-2507', { Q4_K_M: 2.5, Q8_0: 4.3 }),
-			wizardCatalog('unsloth/gemma-3-12b-it-GGUF', 'gemma-3-12b-it', { Q4_K_M: 7.3, Q8_0: 12.5 }, { vision: true }),
-			wizardCatalog('unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF', 'Qwen3-30B-A3B-Instruct-2507', { Q4_K_M: 18.6, Q8_0: 32.5 }, { moe: true }),
-			wizardCatalog('unsloth/gpt-oss-120b-GGUF', 'gpt-oss-120b', { Q4_K_M: 62.8 }, { moe: true })
+			wizardCatalog('LiquidAI/LFM3-1.7B-GGUF', { 'LFM3-1.7B-Q4_K_M.gguf': 1.02, 'LFM3-1.7B-Q8_0.gguf': 1.8 }),
+			wizardCatalog('unsloth/Qwen3.5-4B-GGUF', { 'Qwen3.5-4B-Q4_K_M.gguf': 2.55, 'Qwen3.5-4B-UD-Q4_K_XL.gguf': 2.7 }, { projector: 'mmproj-F16.gguf' }),
+			wizardCatalog('google/gemma-4-E4B-it-qat-q4_0-gguf', { 'gemma-4-E4B_q4_0-it.gguf': 4.8 }, { projector: 'gemma-4-E4B-it-mmproj.gguf' }),
+			wizardCatalog('google/gemma-4-E2B-it-qat-q4_0-gguf', { 'gemma-4-E2B_q4_0-it.gguf': 3.12 }, { projector: 'gemma-4-E2B-it-mmproj.gguf' })
 		].map((item) => [item.repo, item])
 	);
 
@@ -264,8 +268,15 @@ export function createModels({ live, publish, chat }) {
 				setRuntime(id, { value: 'unloaded' });
 				return [200, { success: true }];
 			}
-			case 'POST /sparkmoe/v1/paging/cache':
-				return [200, { ok: true, cache_mib: body?.cache_mib }];
+			case 'POST /api/model-cache': {
+				const entry = profiles.get(body?.model);
+				if (!entry?.applied || entry.applied.cache_mode !== 'fixed') return [400, { error: 'Reload the model to use a fixed expert cache size.' }];
+				Object.assign(entry.applied, { cache: body.cache_mib });
+				return [200, profileState(body.model)];
+			}
+			case 'POST /api/test/plan':
+				plan = body ?? {};
+				return [200, { ok: true }];
 			case 'GET /api/model-template':
 				return [200, { source: 'model', path: libraryModel(param('model'))?.path ?? '', template: '{%- for message in messages %}\n<|im_start|>{{ message.role }}\n{{ message.content }}<|im_end|>\n{%- endfor %}' }];
 			case 'GET /api/engines':

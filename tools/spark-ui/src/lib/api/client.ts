@@ -169,8 +169,8 @@ export const api = {
 	loadModel: (model: string, replace = false) => post<{ success: boolean }>('/models/load', replace ? { model, replace } : { model }),
 	// wait: requests that end now do not refuse the unload, and the error names who still uses the model. stop: the user agreed to end them.
 	unloadModel: (model: string, how: { wait?: true; stop?: true } = {}) => post<{ success: boolean }>('/models/unload', { model, ...how }),
-	// Changes the expert cache of a loaded model before its next token, without loading it again.
-	resizeExpertCache: (model: string, cacheMib: number) => post<{ ok?: boolean }>('/sparkmoe/v1/paging/cache', { model, cache_mib: cacheMib }),
+	// Changes the expert cache of a model that runs with a fixed size, before its next token and without loading it again.
+	resizeExpertCache: (model: string, cacheMib: number) => post<ModelProfileState>('/api/model-cache', { model, cache_mib: cacheMib }),
 	getModelTemplate: (model: string) => request<ModelTemplate>('/api/model-template?' + query({ model })),
 	// check asks GitHub for the engines there. The answer is kept, so without check the last list comes back.
 	getEngines: (check = false) => request<EnginesState>(check ? '/api/engines?check=1' : '/api/engines'),

@@ -155,6 +155,8 @@ struct model_profile {
     std::string worker_engine;
     std::string mode = "auto";
     int cache = 2048;
+    // "auto" plans the expert cache, "fixed" loads it with exactly the size in cache. Empty, as in older profiles, follows memory_mode.
+    std::string cache_mode;
     int ple_cache_mib = 64;
     int slots = 0;
     int io_threads = 4;
@@ -235,6 +237,10 @@ struct app_state {
     int64_t pending_import_ms = 0;
     std::unique_ptr<sparkmoe::memory_measurements> measurements;
     std::unordered_set<std::string> loaded_models;
+    // The memory in MiB that each running model holds. Its own plan counts it as free, because a reload gives it back.
+    std::map<std::string, uint64_t> model_memory;
+    // The expert cache sizes in MiB that were set while the model runs, until its next load.
+    std::map<std::string, int> live_cache;
     json last_model_status = json::array();
     // Why the last load of each model failed in this run of the engine (load_failure_reason), with "key" = model and engine port of that load.
     std::map<std::string, json> model_failures;
@@ -495,6 +501,7 @@ json profile_json(const model_profile & profile) {
         {"worker_engine", profile.worker_engine},
         {"mode", profile.mode},
         {"cache", profile.cache},
+        {"cache_mode", profile.cache_mode},
         {"ple_cache_mib", profile.ple_cache_mib},
         {"slots", profile.slots},
         {"io_threads", profile.io_threads},
@@ -544,6 +551,7 @@ model_profile profile_from_json(const json & input, const model_profile & base) 
     profile.worker_engine = input.value("worker_engine", profile.worker_engine);
     profile.mode = input.value("mode", profile.mode);
     profile.cache = input.value("cache", profile.cache);
+    profile.cache_mode = input.value("cache_mode", profile.cache_mode);
     profile.ple_cache_mib = input.value("ple_cache_mib", profile.ple_cache_mib);
     profile.slots = input.value("slots", profile.slots);
     profile.io_threads = input.value("io_threads", profile.io_threads);
@@ -584,6 +592,11 @@ model_profile profile_from_json(const json & input, const model_profile & base) 
     profile.vision = input.value("vision", profile.vision);
     profile.image_max_tokens = input.value("image_max_tokens", profile.image_max_tokens);
     return profile;
+}
+
+// The user chose the size of the expert cache, so the plan does not change it and saved prompts do not borrow from it.
+bool fixed_cache(const model_profile & profile) {
+    return profile.cache > 0 && (profile.cache_mode == "fixed" || (profile.cache_mode.empty() && profile.memory_mode == "manual"));
 }
 
 // The space that the saved conversations take. clear removes them; a file that a model reads now stays.
@@ -747,6 +760,10 @@ void validate_profile(const model_profile & profile, bool validate_files = true)
     }
     if ((profile.mode == "explicit" || profile.mode == "auto") && profile.parallel != 1) {
         throw std::runtime_error("expert paging currently requires one parallel chat slot");
+    }
+    if ((!profile.cache_mode.empty() && profile.cache_mode != "auto" && profile.cache_mode != "fixed") ||
+            (profile.cache_mode == "fixed" && profile.cache == 0)) {
+        throw std::runtime_error("invalid expert cache size");
     }
     if (profile.io_mode != "buffered" && profile.io_mode != "direct") {
         throw std::runtime_error("invalid expert storage I/O mode");
@@ -926,6 +943,7 @@ void write_profile(std::ostream & output, const model_profile & profile) {
 }
 
 model_profile resolved_profile(const app_state & state, const std::string & model);
+std::filesystem::path model_engine_path(const app_state & state, const model_profile & profile);
 
 json recipe_locked(const app_state & state, const std::string & model) {
     json recipe = profile_json(state.default_profile);
@@ -1057,6 +1075,11 @@ void write_preset_locked(app_state & state) {
             if (profile.image_max_tokens > 0) output << "image-max-tokens = " << profile.image_max_tokens << '\n';
         }
         write_profile(output, profile);
+        // Both the router and the engine of the model read this option, and an older engine package does not know it.
+        if (fixed_cache(profile) && profile.cache_policy == "hybrid" && sparkmoe::engine_has_fixed_cache(model_engine_path(state, {})) &&
+                sparkmoe::engine_has_fixed_cache(model_engine_path(state, profile))) {
+            output << "moe-cache-fixed = on\n";
+        }
 #if defined(_WIN32)
         std::string primary = state.engine_id;
         if (!profile.worker_engine.empty()) {
@@ -1389,12 +1412,13 @@ json model_recommendation(const app_state & state, const std::string & id, const
         projector = model.value("mmproj", std::string());
     }
     // The mmproj loads whole into RAM next to the model, and only while vision is on.
-    uint64_t projector_mib = 0;
-    if (!projector.empty() && profile.vision) {
+    uint64_t projector_bytes = 0;
+    if (!projector.empty()) {
         std::error_code error;
-        const auto bytes = std::filesystem::file_size(std::filesystem::u8path(projector), error);
-        if (!error) projector_mib = (bytes + mib - 1) / mib;
+        projector_bytes = std::filesystem::file_size(std::filesystem::u8path(projector), error);
+        if (error) projector_bytes = 0;
     }
+    const uint64_t projector_mib = profile.vision ? (projector_bytes + mib - 1) / mib : 0;
     const json overrides = state.overrides.count(id) ? state.overrides.at(id) : json::object();
     auto number = [&](const char * key, uint64_t fallback = 0) -> uint64_t {
         return metadata.contains(key) && metadata[key].is_number_integer() && metadata[key].get<int64_t>() > 0 ? metadata[key].get<uint64_t>() : fallback;
@@ -1403,11 +1427,16 @@ json model_recommendation(const app_state & state, const std::string & id, const
     const uint64_t available = result["available_ram_mib"].get<uint64_t>();
     const uint64_t reserve = windows_reserve_mib(state.application, total);
     const uint64_t background_reserve = background_reserve_mib(state, id);
-    const uint64_t budget = available > reserve + background_reserve ? available - reserve - background_reserve : 0;
+    const auto own = state.model_memory.find(id);
+    const uint64_t reusable = std::min(total, available + (own == state.model_memory.end() ? 0 : own->second));
+    const uint64_t budget = reusable > reserve + background_reserve ? reusable - reserve - background_reserve : 0;
     // Background requests are short: the background model gets a small context and no prompt cache.
     const bool background = !state.router.background_model.empty() && state.router.background_model == id;
     // a table that the engine streams from disk (the qwen4exp per-layer embeddings) takes only its row cache
-    const uint64_t resident = number("resident_bytes") / mib + (number("streamed_bytes") ? static_cast<uint64_t>(profile.ple_cache_mib) : 0) + projector_mib;
+    // resident_bytes of the library counts the mmproj too
+    const uint64_t weights = number("resident_bytes") > projector_bytes ? (number("resident_bytes") - projector_bytes) / mib : 0;
+    const uint64_t text_resident = weights + (number("streamed_bytes") ? static_cast<uint64_t>(profile.ple_cache_mib) : 0);
+    const uint64_t resident = text_resident + projector_mib;
     const uint64_t experts = (number("expert_bytes") + mib - 1) / mib;
     const uint64_t trained = number("context_length", 4096);
     const bool has_weights = metadata.contains("expert_bytes") && metadata.contains("resident_bytes");
@@ -1434,6 +1463,10 @@ json model_recommendation(const app_state & state, const std::string & id, const
     const uint64_t expert_used = number("expert_used_count");
     const uint64_t expert_floor = std::min(experts, std::max<uint64_t>(512,
         expert_count && expert_used ? 2 * experts * expert_used / expert_count : experts / 16));
+    // The sizes that the user can choose: from the experts of one token, up to all of them or what this computer holds next to the
+    // weights of the model. They do not depend on the free memory, so the scale stays the same.
+    const uint64_t cache_min = std::max<uint64_t>(64, expert_count && expert_used ? (experts * expert_used + expert_count - 1) / expert_count : experts / 16);
+    const uint64_t cache_max = std::max(cache_min, std::min(experts, total > reserve + text_resident ? total - reserve - text_resident : 0));
     // memory for the context, the experts and the prompt cache
     uint64_t free = budget > resident + compute ? budget - resident - compute : 0;
     const uint64_t full_free = free > experts ? free - experts : 0;
@@ -1455,16 +1488,21 @@ json model_recommendation(const app_state & state, const std::string & id, const
         while (context > 4096 && !fits(context)) context = std::max<uint64_t>(4096, context / 2);
         return context;
     };
-    // only the hybrid expert cache can shrink while the model runs
-    const bool shared = profile.cache_policy == "hybrid";
+    // only the hybrid expert cache can shrink while the model runs, and a fixed size does not
+    const bool hybrid = profile.cache_policy == "hybrid";
+    const bool fixed = fixed_cache(profile);
+    const bool shared = hybrid && !fixed;
+    const uint64_t chosen_cache = fixed ? static_cast<uint64_t>(profile.cache) : 0;
     bool fits_in_ram = profile.mode == "os" || profile.mode == "off";
     if (profile.mode == "auto" && profile.slots == 0 && has_weights) {
-        fits_in_ram = experts == 0 || context_mib(std::min<uint64_t>(32768, trained), true) <= full_free;
+        // a chosen size below all the experts asks for paging, also when the memory has room for them
+        fits_in_ram = experts == 0 || (context_mib(std::min<uint64_t>(32768, trained), true) <= full_free &&
+            !(profile.cache_mode == "fixed" && fixed && chosen_cache < experts));
     }
     // A paged model reads each expert that a microbatch uses once, so a larger microbatch reads less from the disk per token.
     // The hybrid cache lets the active layer use all of its experts, so the engine keeps this microbatch. The lru cache cuts it to its slots.
     // A model in RAM also processes a prompt faster in large microbatches, while their compute buffers fit.
-    const uint64_t ubatch = !fits_in_ram ? (shared ? 512 : std::min<uint64_t>(128, std::max<uint64_t>(2, free / 64))) :
+    const uint64_t ubatch = !fits_in_ram ? (hybrid ? 512 : std::min<uint64_t>(128, std::max<uint64_t>(2, free / 64))) :
         std::min<uint64_t>(512, std::max<uint64_t>(2, free / 16));
     // The compute buffers grow at most in proportion to the microbatch. resolved_profile applies the planned microbatch only in these modes.
     const uint64_t saved_ubatch = static_cast<uint64_t>(std::max(1, profile.ubatch_size));
@@ -1477,8 +1515,11 @@ json model_recommendation(const app_state & state, const std::string & id, const
         context = largest(131072, [&](uint64_t value) { return context_mib(value, true) <= full_free; });
     } else {
         // balanced: 64K while the context takes at most half of the free memory, 32K otherwise, and less only to keep the expert floor
-        context = largest(65536, [&](uint64_t value) { return value <= 32768 || context_mib(value, !shared) <= free / 2; });
-        context = largest(context, [&](uint64_t value) { return context_mib(value, !shared) + expert_floor <= free; });
+        // Next to a fixed cache 64K must fit in the rest. A large fixed size does not shorten the context below that: the user hears that memory is limited.
+        context = largest(65536, [&](uint64_t value) {
+            return value <= 32768 || (fixed ? context_mib(value, true) + chosen_cache <= free : context_mib(value, !shared) <= free / 2);
+        });
+        context = largest(context, [&](uint64_t value) { return context_mib(value, !hybrid) + expert_floor <= free; });
     }
     if (background) context = std::min<uint64_t>(context, 16384);
     const uint64_t loaded_context = profile.context_mode == "auto" ? context : profile.ctx_size > 0 ? static_cast<uint64_t>(profile.ctx_size) : trained;
@@ -1492,7 +1533,7 @@ json model_recommendation(const app_state & state, const std::string & id, const
         // no expert cache to share: the prompt cache takes what is left, up to the upstream default or one saved context
         prompt_cache = std::min<uint64_t>(std::max<uint64_t>(8192, copy), left);
         cache = std::max<uint64_t>(64, std::min<uint64_t>(8192, left));
-    } else if (shared) {
+    } else if (hybrid) {
         // The expert cache lends the prompt cache its memory while saved prompts need it (sparkmoe_share_prompt_cache), and holds it otherwise.
         prompt_cache = std::min<uint64_t>(std::max<uint64_t>(8192, copy), left > expert_floor ? left - expert_floor : 0);
         cache = std::max<uint64_t>({64, expert_floor, std::min<uint64_t>(left, 8192 + prompt_cache)});
@@ -1501,10 +1542,21 @@ json model_recommendation(const app_state & state, const std::string & id, const
         cache = std::max<uint64_t>({64, expert_floor, std::min<uint64_t>(8192, left > copy ? left - copy : 0)});
         prompt_cache = std::min<uint64_t>(std::max<uint64_t>(8192, copy), left > cache ? left - cache : 0);
     }
+    const uint64_t expert_room = free > kv + checkpoint_mib ? free - kv - checkpoint_mib : 0;
+    const uint64_t recommended = std::clamp(fits_in_ram || expert_room >= experts ? std::min(experts, expert_room) : cache, cache_min, cache_max);
+    if (fixed) {
+        cache = chosen_cache;
+        // Saved prompts get what is left next to the fixed size. The small minimum keeps their copies on disk in use.
+        if (!fits_in_ram) prompt_cache = std::max<uint64_t>(256, std::min<uint64_t>(std::max<uint64_t>(8192, copy), left > cache ? left - cache : 0));
+    }
     if (background) prompt_cache = 0;
-    const bool enough = fits_in_ram ? kv + checkpoint_mib <= full_free : kv + checkpoint_mib + expert_floor <= free;
+    const bool enough = fits_in_ram ? kv + checkpoint_mib <= full_free : kv + checkpoint_mib + (fixed ? cache : expert_floor) <= free;
     result["ctx_size"] = context;
     result["cache_mib"] = cache;
+    result["cache_recommended_mib"] = recommended;
+    result["cache_min_mib"] = cache_min;
+    result["cache_max_mib"] = cache_max;
+    result["cache_room_mib"] = expert_room;
     result["prompt_cache_mib"] = prompt_cache;
     result["prompt_cache_shared"] = shared && !fits_in_ram;
     result["ctx_checkpoints"] = checkpoints;
@@ -1516,6 +1568,7 @@ json model_recommendation(const app_state & state, const std::string & id, const
     result["kv_bytes_per_token"] = kv_per_token;
     result["compute_mib"] = compute + extra_compute;
     result["memory_budget_mib"] = budget;
+    result["model_memory_mib"] = own == state.model_memory.end() ? 0 : own->second;
     result["has_weight_estimate"] = has_weights;
     result["fits_in_ram"] = fits_in_ram;
     result["agent_ready"] = loaded_context >= 32768;
@@ -1540,11 +1593,17 @@ model_profile resolved_profile(const app_state & state, const std::string & id) 
     const json recommendation = model_recommendation(state, id, profile);
     const json overrides = state.overrides.count(id) ? state.overrides.at(id) : json::object();
     if (profile.context_mode == "auto") profile.ctx_size = recommendation["ctx_size"].get<int>();
+    const bool fixed = fixed_cache(profile);
+    if (!fixed && (profile.memory_mode == "auto" || profile.cache_mode == "auto")) profile.cache = recommendation["cache_mib"].get<int>();
     if (profile.memory_mode == "auto") {
-        profile.cache = recommendation["cache_mib"].get<int>();
         // a value the user set for this model wins
         if (!overrides.contains("cache_ram_mib")) profile.cache_ram_mib = recommendation["prompt_cache_mib"].get<int>();
         if (!overrides.contains("ctx_checkpoints")) profile.ctx_checkpoints = recommendation["ctx_checkpoints"].get<int>();
+    }
+    // Saved prompts do not borrow from a fixed cache, so they stay within the memory that is free next to it.
+    if (fixed && profile.cache_policy == "hybrid" && !recommendation["fits_in_ram"].get<bool>() && profile.cache_ram_mib != 0) {
+        const int room = recommendation["prompt_cache_mib"].get<int>();
+        profile.cache_ram_mib = profile.cache_ram_mib < 0 ? room : std::min(profile.cache_ram_mib, room);
     }
     if (profile.mode == "auto" && recommendation["fits_in_ram"].get<bool>()) profile.mode = "os";
     if (profile.context_mode == "auto" && profile.memory_mode == "auto" && !overrides.contains("ubatch_size")) {
@@ -1706,16 +1765,27 @@ void validate_draft_choice_locked(const app_state & state, const std::string & i
     }
 }
 
+// The saved settings that a running model has in effect: the ones it loaded with, and a cache size that was set since.
+json applied_recipe_locked(const app_state & state, const std::string & id) {
+    json recipe = state.applied_recipes.at(id);
+    if (const auto live = state.live_cache.find(id); live != state.live_cache.end()) {
+        recipe["cache_mode"] = "fixed";
+        recipe["cache"] = live->second;
+    }
+    return recipe;
+}
+
 json model_profile_response(app_state & state, const std::string & requested) {
     const std::string id = canonical_model(state, requested);
     const auto recipe = recipe_locked(state, id);
-    const auto applied = state.applied_recipes.find(id);
     const auto profile = profile_from_json(recipe, state.default_profile);
+    json applied_profile = state.applied_profiles.count(id) ? profile_json(state.applied_profiles.at(id)) : json(nullptr);
+    if (const auto live = state.live_cache.find(id); live != state.live_cache.end() && applied_profile.is_object()) applied_profile["cache"] = live->second;
     return {{"model", id}, {"is_override", state.overrides.count(id) != 0}, {"profile", recipe},
         {"revision", state.profile_revisions[id]}, {"recommendation", model_recommendation(state, id, profile)},
         {"speculation", speculation_options_locked(state, id, profile)},
-        {"applied_profile", state.applied_profiles.count(id) ? profile_json(state.applied_profiles.at(id)) : json(nullptr)},
-        {"pending", applied != state.applied_recipes.end() && applied->second != recipe}};
+        {"applied_profile", applied_profile},
+        {"pending", state.applied_recipes.count(id) != 0 && applied_recipe_locked(state, id) != recipe}};
 }
 
 // A name the user gave stays; the automatic name follows the metadata. A library saved before wave UI-8.4 has no
@@ -1842,6 +1912,7 @@ json library_response_locked(app_state & state) {
 
 void apply_all_locked(app_state & state) {
     state.applied_router = state.router;
+    state.live_cache.clear();
     for (const auto & model : state.library) {
         const auto id = model["id"].get<std::string>();
         state.applied_profiles[id] = resolved_profile(state, id);
@@ -3264,6 +3335,38 @@ void unload_model(app_state & state, const std::string & requested, bool wait, b
     throw sparkmoe::spark_error("SE-BUSY-UNLOADING");
 }
 
+// Notes the memory that a running model holds, for its plan. Call without state.mutex.
+void note_model_memory(app_state & state, const std::string & requested) {
+    std::string id;
+    int port;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        id = canonical_model(state, requested);
+        port = state.applied_router.port;
+    }
+    httplib::Client client("127.0.0.1", port);
+    client.set_connection_timeout(0, 300000);
+    client.set_read_timeout(1);
+    const auto result = client.Get("/sparkmoe/v1/paging?autoload=0&model=" + httplib::encode_uri_component(id));
+    const auto body = result && result->status == 200 ? json::parse(result->body, nullptr, false) : json();
+    const uint64_t bytes = body.is_object() ? body.value("process_rss_bytes", uint64_t(0)) : 0;
+    std::lock_guard<std::mutex> lock(state.mutex);
+    if (bytes) state.model_memory[id] = bytes / 1048576;
+    // a busy engine that did not answer in time still holds the memory
+    else if (result || !state.loaded_models.count(id)) state.model_memory.erase(id);
+}
+
+// Changes the expert cache of a running model before its next token.
+void resize_running_cache(int port, const std::string & id, int mib) {
+    httplib::Client client("127.0.0.1", port);
+    client.set_connection_timeout(1);
+    client.set_read_timeout(10);
+    const auto result = client.Post("/sparkmoe/v1/paging/cache?autoload=0&model=" + httplib::encode_uri_component(id),
+        json({{"model", id}, {"cache_mib", mib}}).dump(), "application/json");
+    if (!result) throw sparkmoe::spark_error("SE-ENGINE-UNAVAILABLE");
+    if (result->status != 202) throw sparkmoe::upstream_error(result->status, result->body);
+}
+
 // request: a generation request; the router loads the model when the request reaches it.
 // start: load the model if it is not running.
 // apply: also reload a running model whose saved settings changed.
@@ -3303,11 +3406,13 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
     if (mode == prepare_mode::request && !running && running_only) throw sparkmoe::spark_error("SE-REQ-MODEL-NOT-LOADED", {{"model", id}});
     if (mode == prepare_mode::request && !running && !router.models_autoload) throw sparkmoe::spark_error("SE-REQ-AUTOLOAD-DISABLED");
     if (!running) measure_model(state, id);
+    if (!running || mode == prepare_mode::apply) note_model_memory(state, id);
     bool pending;
     bool remeasured;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
-        pending = !state.applied_recipes.count(id) || state.applied_recipes.at(id) != recipe_locked(state, id);
+        if (!running) state.live_cache.erase(id);
+        pending = !state.applied_recipes.count(id) || applied_recipe_locked(state, id) != recipe_locked(state, id);
         // A model that is not running loads with its measured memory plan. Only its own preset section changes, so running models are untouched.
         remeasured = !pending && !running && !state.applied_profiles.at(id).memory_measured && resolved_profile(state, id).memory_measured;
     }
@@ -3339,6 +3444,17 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
         if (rewrite && !reload_router_models(router)) throw sparkmoe::spark_error("SE-ENGINE-ERROR", "The model server could not read the saved settings.");
         if (mode == prepare_mode::request) return true;
         const auto load_status = rewrite ? model_status(router_models(router.port), id) : status;
+        if (rewrite) {
+            int loaded_cache = 0;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                if (state.live_cache.count(id)) loaded_cache = state.applied_profiles.at(id).cache;
+            }
+            // An unchanged preset does not restart the model, so its cache still has the size that was set while it ran.
+            if (loaded_cache > 0 && model_running(load_status)) resize_running_cache(router.port, id, loaded_cache);
+            std::lock_guard<std::mutex> lock(state.mutex);
+            state.live_cache.erase(id);
+        }
         if (load_status == "unloaded" || load_status == "failed") {
             for (int attempt = 0; ; ++attempt) {
                 const auto response = client.Post("/models/load", json({{"model", id}}).dump(), "application/json");
@@ -5964,6 +6080,7 @@ int run_manager() {
         try {
             const auto model = request.get_param_value("model");
             validate_model_id(model);
+            note_model_memory(state, model);
             std::lock_guard<std::mutex> lock(state.mutex);
             json_response(response, model_profile_response(state, model));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
@@ -6111,6 +6228,31 @@ int run_manager() {
             prepare_model(state, model, prepare_mode::apply);
             std::lock_guard<std::mutex> lock(state.mutex);
             json_response(response, model_profile_response(state, model));
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    // Changes the expert cache of a running model without a reload. The window saves the size first, so the next load has it too.
+    server.Post("/api/model-cache", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto input = json::parse(request.body);
+            const int mib = input.at("cache_mib").get<int>();
+            if (mib < 1) throw std::runtime_error("invalid expert cache size");
+            std::string id;
+            int port;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                id = canonical_model(state, input.at("model").get<std::string>());
+                port = state.applied_router.port;
+                const auto applied = state.applied_profiles.find(id);
+                // a planned cache lends its memory to saved prompts, so only a reload can fix its size
+                if (applied == state.applied_profiles.end() || !fixed_cache(applied->second) || applied->second.cache_policy != "hybrid") {
+                    throw std::runtime_error("Reload the model to use a fixed expert cache size.");
+                }
+            }
+            resize_running_cache(port, id, mib);
+            std::lock_guard<std::mutex> lock(state.mutex);
+            state.live_cache[id] = mib;
+            json_response(response, model_profile_response(state, id));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
     server.Post("/api/start", [&](const httplib::Request & request, httplib::Response & response) {

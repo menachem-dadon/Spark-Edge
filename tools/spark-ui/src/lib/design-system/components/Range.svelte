@@ -13,9 +13,11 @@
 		unlimitedAt?: number;
 		unlimitedLabel?: string;
 		format?: (value: number) => string;
+		// false hides the row above the slider, when a number field next to it shows the value.
+		output?: boolean;
 	}
 
-	let { value = $bindable(), label, min, max, step = 1, unit = '', unlimitedAt, unlimitedLabel, format, id, class: className, ...rest }: Props = $props();
+	let { value = $bindable(), label, min, max, step = 1, unit = '', unlimitedAt, unlimitedLabel, format, output = true, id, class: className, ...rest }: Props = $props();
 	const uid = $props.id();
 	const inputId = $derived(id ?? `${uid}-range`);
 
@@ -24,7 +26,7 @@
 </script>
 
 <div class={['range-wrap', className]}>
-	<div class="range-row">{#if label}<label for={inputId}>{label}</label>{:else}<span></span>{/if}<output for={inputId}>{shown}</output></div>
+	{#if output}<div class="range-row">{#if label}<label for={inputId}>{label}</label>{:else}<span></span>{/if}<output for={inputId}>{shown}</output></div>{/if}
 	<input class="range" id={inputId} type="range" {min} {max} {step} bind:value style:--p="{percent}%" aria-valuetext={shown} {...rest} />
 </div>
 

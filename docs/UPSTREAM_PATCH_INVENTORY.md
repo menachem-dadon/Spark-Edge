@@ -15,7 +15,7 @@ Base: `7258196bf3df9cd7d78e8a00111f5412cf8c55da`. Generated from the manifest an
 | `common/arg.cpp` | 4 | 0 |
 | `common/chat.cpp` | 7 | 0 |
 | `common/common.cpp` | 17 | 0 |
-| `common/common.h` | 14 | 0 |
+| `common/common.h` | 15 | 0 |
 | `common/jinja/caps.cpp` | 33 | 9 |
 | `common/jinja/caps.h` | 2 | 0 |
 | `common/jinja/runtime.h` | 2 | 0 |

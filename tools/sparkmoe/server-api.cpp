@@ -6,6 +6,7 @@
 #include "../server/server-context.h"
 #include "../server/server-common.h"
 #include <algorithm>
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -117,6 +118,7 @@ json sparkmoe_config_json(const common_params & params, const llama_context * co
             {"cache_bytes", params.moe_paging.cache_bytes},
             {"ple_cache_bytes", params.moe_paging.ple_cache_bytes ? params.moe_paging.ple_cache_bytes : 64ull * 1024 * 1024},
             {"cache_policy", params.moe_paging.cache_policy == LLAMA_MOE_CACHE_HYBRID ? "hybrid" : "lru"},
+            {"cache_fixed", params.moe_cache_fixed},
             {"slots_per_layer", params.moe_paging.n_slots},
             {"io_threads", params.moe_paging.io_threads},
             {"overlap", params.moe_paging.overlap},
@@ -145,6 +147,9 @@ json sparkmoe_config_json(const common_params & params, const llama_context * co
         };
 }
 
+// The expert cache size that a client set while the model runs, 0 = the size the model loaded with.
+static std::atomic<uint64_t> live_cache_bytes{0};
+
 void sparkmoe_share_prompt_cache(llama_context * context, const common_params & params, size_t prompt_cache_bytes) {
     const auto & paging = params.moe_paging;
     llama_moe_paging_stats stats{};
@@ -152,10 +157,12 @@ void sparkmoe_share_prompt_cache(llama_context * context, const common_params & 
             !llama_context_moe_paging_get_stats(context, &stats)) {
         return;
     }
+    const uint64_t live = live_cache_bytes.load(std::memory_order_relaxed);
+    const uint64_t budget = live ? live : paging.cache_bytes;
     // whole 32 MiB steps, so small prompts do not resize the expert cache on every request
     const uint64_t step = 32ull << 20;
-    const uint64_t lent = std::min<uint64_t>(paging.cache_bytes, (prompt_cache_bytes + step - 1) / step * step);
-    const uint64_t target = paging.cache_bytes - lent;
+    const uint64_t lent = params.moe_cache_fixed ? 0 : std::min<uint64_t>(budget, (prompt_cache_bytes + step - 1) / step * step);
+    const uint64_t target = budget - lent;
     if (stats.cache_limit_bytes == target) {
         return;
     }
@@ -176,6 +183,7 @@ void server_routes::init_sparkmoe_routes(std::function<server_http_res_ptr()> ma
             res->status = 400;
             res->data = safe_json_to_str({{"error", "resize requires hybrid mode and a budget covering every layer floor"}});
         } else {
+            live_cache_bytes.store(static_cast<uint64_t>(mib) * 1024 * 1024, std::memory_order_relaxed);
             res->status = 202;
             res->data = safe_json_to_str({{"accepted", true}, {"apply", "before next decode"}});
         }

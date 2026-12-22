@@ -323,6 +323,8 @@ export interface ModelProfile {
 	worker_engine: string;
 	mode: PagingMode;
 	cache: number;
+	// "auto" plans the size of the expert cache, "fixed" loads exactly the size in cache. Empty, as in older profiles, follows memory_mode.
+	cache_mode: '' | 'auto' | 'fixed';
 	ple_cache_mib: number;
 	slots: number;
 	io_threads: number;
@@ -364,7 +366,13 @@ export interface ModelProfile {
 
 export interface ModelRecommendation {
 	ctx_size: number;
+	// The expert cache of the next load: the planned size, or the fixed one that the user chose.
 	cache_mib: number;
+	// The planned size now, the sizes that the user can choose (they do not depend on the free memory), and the memory that is free for experts now.
+	cache_recommended_mib: number;
+	cache_min_mib: number;
+	cache_max_mib: number;
+	cache_room_mib: number;
 	resident_mib: number;
 	expert_mib: number;
 	expert_floor_mib?: number;

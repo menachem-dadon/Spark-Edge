@@ -509,6 +509,7 @@ struct common_params {
         30000,
     };
     uint64_t moe_draft_cache_bytes = 512ull * 1024 * 1024;
+    bool moe_cache_fixed = false; // Spark Edge: saved prompts do not borrow from the hybrid expert cache
     // Spark Edge: disk tier of the prompt cache, an empty path turns it off
     std::string prompt_cache_disk_path;
     uint64_t prompt_cache_disk_bytes = 16ull << 30;

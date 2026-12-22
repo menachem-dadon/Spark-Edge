@@ -178,7 +178,14 @@
         ],
         "tools/sparkmoe/server-api.cpp": [
           "common_json",
-          "void sparkmoe_drop_draft_methods("
+          "void sparkmoe_drop_draft_methods(",
+          "params.moe_cache_fixed ? 0 :"
+        ],
+        "common/common.h": [
+          "moe_cache_fixed"
+        ],
+        "common/sparkmoe.cpp": [
+          "--moe-cache-fixed"
         ]
       }
     },
