@@ -6,6 +6,7 @@ import type {
 	ApplicationSettings,
 	BrowseResult,
 	Catalog,
+	CompareFit,
 	DownloadSettings,
 	DownloadsState,
 	EnginesState,
@@ -177,6 +178,11 @@ export const api = {
 	loadModel: (model: string, replace = false) => post<{ success: boolean }>('/models/load', replace ? { model, replace } : { model }),
 	// wait: requests that end now do not refuse the unload, and the error names who still uses the model. stop: the user agreed to end them.
 	unloadModel: (model: string, how: { wait?: true; stop?: true } = {}) => post<{ success: boolean }>('/models/unload', { model, ...how }),
+	// Two models side by side: whether the second one has room next to the first one, its load there, and the end of it.
+	compareFit: (first: string, second: string) => request<CompareFit>('/api/compare?' + query({ first, second })),
+	startCompare: (first: string, second: string) => post<{ ok: boolean }>('/api/compare', { first, second }),
+	// unloaded: the model that left the memory, or nothing.
+	endCompare: () => request<{ ok: boolean; unloaded: string }>('/api/compare', { method: 'DELETE' }),
 	// Changes the expert cache of a model that runs with a fixed size, before its next token and without loading it again.
 	resizeExpertCache: (model: string, cacheMib: number) => post<ModelProfileState>('/api/model-cache', { model, cache_mib: cacheMib }),
 	getModelTemplate: (model: string) => request<ModelTemplate>('/api/model-template?' + query({ model })),

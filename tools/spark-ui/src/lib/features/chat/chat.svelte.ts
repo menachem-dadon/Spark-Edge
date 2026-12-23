@@ -24,52 +24,18 @@ import { buildPreEncode, buildRequest } from './request';
 import { isOldMeta, messageMeta, sparkInstructions } from './message-meta';
 import { ReasoningTimer, reasoningRequest } from './reasoning';
 import { chatDefaults, effectiveSettings, importOldSettings, readSettings, type ChatSettings, type ConversationKey } from './settings';
-import { mergeToolCalls, readChat, readSse, textChunks, type StreamEvent } from './stream';
+import { applyEvent, driveBytes, measureDrive, newRunning, type Running } from './running';
+import { CompareStore } from './compare.svelte';
+import { COMPARE_KEY } from './comparison';
+import { readChat, readSse, textChunks, type StreamEvent } from './stream';
 import { argumentsOf, infoOf, isOpen, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from './tool-run';
 import { helperTitleBody, ownTitleBody, titlePrompt, writeTitle } from './title';
 import { appendMessage, leafOf, newId, pathTo, switchVersion, titleFrom } from './tree';
 import type { Attachment, CallState, ChatMessage, Compaction, Conversation, ConversationSummary } from './types';
 
-// "tools": a tool runs. "approval": a tool waits for the user. "limit": the answer used tools as many times as the setting allows.
-// "compacting": the model summarizes the old part of the conversation.
-export type Phase = 'waiting' | 'reading' | 'thinking' | 'writing' | 'tools' | 'approval' | 'limit' | 'compacting';
+export type { Phase, Running } from './running';
 
 export type Decision = 'yes' | 'always' | 'no';
-
-export interface Running {
-	message: string;
-	model: string;
-	phase: Phase;
-	// How much of the question the engine has read, 0 to 1, and the tokens behind it (without the cached part).
-	progress: number;
-	done: number;
-	total: number;
-	// All the tokens of the question, with the cached part.
-	prompt: number;
-	// Pieces of the answer so far; the engine sends about one token in each.
-	tokens: number;
-	started: number;
-	thinkingSince?: number;
-	controller: AbortController;
-	// The paging counter of the model when the answer started, to tell how much this answer read from the drive.
-	driveStart: number | null;
-	resumed: boolean;
-	// The tool that runs now, or waits for the user.
-	tool: string;
-	// How many times this answer used tools, for the card that asks whether to go on.
-	rounds: number;
-	// Another window writes this answer, and this one only shows it.
-	watching: boolean;
-	// Stops only the summary, and the answer goes on without it.
-	compacting?: AbortController;
-	// A conversation larger than the context is summarized in parts.
-	part: number;
-	parts: number;
-	// The engine refused the question because it does not fit in the context.
-	overflow: boolean;
-	// A summary failed or was stopped, so this answer does not ask for one again.
-	noSummary: boolean;
-}
 
 // What an answer does next: ask the model, read again an answer the engine already writes, or go on with its tools.
 type Step = { kind: 'write'; message: string; continueLast: boolean } | { kind: 'replay'; message: string; stream: string; kept: number; started: number } | { kind: 'tools'; message: string };
@@ -196,6 +162,8 @@ export class ChatStore {
 	readonly find = new FindState();
 	// What the model made in the open conversation, and the one of it that shows beside it.
 	readonly artifacts = new ArtifactView(() => this.path);
+	// One question to two models (compare.svelte.ts).
+	readonly compare = new CompareStore(this);
 	readonly #cache = new Map<string, Conversation>();
 	readonly #saving = new Map<string, Promise<void>>();
 	readonly #files = new Map<string, Promise<string>>();
@@ -338,6 +306,7 @@ export class ChatStore {
 	stopModel(model: string): void {
 		for (const [id, running] of Object.entries(this.running)) if (running.model === model && !running.watching) this.stop(id, true);
 		for (const [controller, used] of this.#background) if (used === model) controller.abort();
+		this.compare.stopModel(model);
 	}
 
 	// Opens the picker for a message that has no model to go to.
@@ -363,7 +332,7 @@ export class ChatStore {
 	}
 
 	isRunning(id: string | undefined): boolean {
-		return id !== undefined && id in this.running;
+		return id !== undefined && (id in this.running || this.compare.isRunning(id));
 	}
 
 	// The list, newest first. Called again when another window changes a conversation.
@@ -439,9 +408,11 @@ export class ChatStore {
 				throw reason;
 			}
 		}
+		this.compare.forgetNew();
 		this.current = conversation;
 		if (!this.tabs.includes(id)) this.tabs = [...this.tabs, id].slice(-6);
 		void this.#follow(id);
+		void this.compare.resume();
 		return true;
 	}
 
@@ -468,6 +439,7 @@ export class ChatStore {
 	}
 
 	startNew(): void {
+		this.compare.forgetNew();
 		this.find.close();
 		this.starters.reset();
 		this.starterRevision++;
@@ -490,6 +462,20 @@ export class ChatStore {
 		this.current = null;
 	}
 
+	// The conversation of a first message, open and empty. A comparison takes it before it shows.
+	async create(name: string, model: string, settings: Record<string, unknown> = {}, take?: (conversation: Conversation) => void): Promise<Conversation> {
+		const created = await api.createConversation({ name, model, settings: { reasoning: this.defaults.reasoning, ...$state.snapshot(this.draft.settings), ...settings }, messages: [], current: null, ...(this.draft.project ? { project: this.draft.project } : {}) });
+		const conversation = reactive(created);
+		this.#cache.set(created.id, conversation);
+		take?.(conversation);
+		this.current = conversation;
+		this.tabs = [...this.tabs, created.id].slice(-6);
+		this.starters.reset();
+		this.starterRevision++;
+		this.draft = { settings: {} };
+		return conversation;
+	}
+
 	// Sends a message: creates the conversation when it is new, adds the message and an empty answer, and writes it.
 	async send(text: string, extra: Attachment[] = []): Promise<string | null> {
 		const content = text.trim();
@@ -505,20 +491,13 @@ export class ChatStore {
 		}
 		if (!conversation) {
 			try {
-				const created = await api.createConversation({ name: titleFrom(content || extra[0]?.name || ''), model, settings: { reasoning: this.defaults.reasoning, ...$state.snapshot(this.draft.settings) }, messages: [], current: null, ...(this.draft.project ? { project: this.draft.project } : {}) });
-				conversation = reactive(created);
-				this.#cache.set(created.id, conversation);
-				this.current = conversation;
-				this.tabs = [...this.tabs, created.id].slice(-6);
-				this.starters.reset();
-				this.starterRevision++;
-				this.draft = { settings: {} };
+				conversation = await this.create(titleFrom(content || extra[0]?.name || ''), model);
 			} catch (reason) {
 				this.#saveError(reason);
 				return null;
 			}
 		}
-		const release = await this.#claim(conversation.id);
+		const release = await this.claim(conversation.id);
 		if (!release) return null;
 		const user: ChatMessage = { id: newId(), parent: conversation.current, children: [], role: 'user', content, created_at: Date.now(), spark_meta: messageMeta(new Date(), globalThis.navigator?.onLine) };
 		if (extra.length) user.extra = extra;
@@ -539,7 +518,7 @@ export class ChatStore {
 		if (!conversation || !old || old.role !== 'assistant' || this.#busy(conversation.id)) return;
 		const target = this.#target();
 		if (!target) return;
-		const release = await this.#claim(conversation.id);
+		const release = await this.claim(conversation.id);
 		if (!release) return;
 		const answer: ChatMessage = { id: newId(), parent: old.parent, children: [], role: 'assistant', content: '', model: target.model, created_at: Date.now() };
 		conversation.messages = appendMessage(conversation.messages, answer);
@@ -557,7 +536,7 @@ export class ChatStore {
 		if (conversation.messages.find((item) => item.id === failed.parent)?.role !== 'tool') return this.regenerate(messageId);
 		const target = this.#target();
 		if (!target) return;
-		const release = await this.#claim(conversation.id);
+		const release = await this.claim(conversation.id);
 		if (release) await this.#answer(conversation, { kind: 'write', message: messageId, continueLast: false }, release, target);
 	}
 
@@ -574,7 +553,7 @@ export class ChatStore {
 		}
 		const target = this.#target();
 		if (!target) return;
-		const release = await this.#claim(conversation.id);
+		const release = await this.claim(conversation.id);
 		if (!release) return;
 		const { model } = target;
 		const user: ChatMessage = { id: newId(), parent: old.parent, children: [], role: 'user', content: text.trim(), created_at: Date.now(), spark_meta: messageMeta(new Date(), globalThis.navigator?.onLine) };
@@ -597,7 +576,7 @@ export class ChatStore {
 		if (!asked) return;
 		const target = this.#target();
 		if (!target) return;
-		const release = await this.#claim(conversation.id);
+		const release = await this.claim(conversation.id);
 		if (!release) return;
 		const atTools = message.role === 'tool' || (message.finish === 'tool_calls' && Boolean(message.tool_calls?.length));
 		if (atTools) {
@@ -672,6 +651,7 @@ export class ChatStore {
 	// Stops the answer. A summary before it stops first: the message then goes out without it. all: everything ends.
 	stop(id = this.current?.id, all = false): void {
 		if (!id) return;
+		this.compare.stop(id);
 		const running = this.running[id];
 		if (!running) return;
 		if (running.compacting && !all) {
@@ -796,8 +776,16 @@ export class ChatStore {
 	}
 
 	// A new conversation with everything up to the last message of an answer.
-	async branch(last: string, name: string): Promise<string | null> {
-		return this.current ? this.#add(branchOf($state.snapshot(this.current), last, name)) : null;
+	// won: the answer comes from a comparison, with its model and the name of the other one. The new conversation is no comparison.
+	async branch(last: string, name: string, won?: { model: string; over: string }): Promise<string | null> {
+		if (!this.current) return null;
+		const branch = branchOf($state.snapshot(this.current), last, name);
+		if (won) {
+			const { [COMPARE_KEY]: _, ...settings } = branch.settings;
+			Object.assign(branch, { model: won.model, settings });
+			branch.messages.at(-1)!.chosen_over = won.over;
+		}
+		return this.#add(branch);
 	}
 
 	async #add(conversation: NewConversation): Promise<string> {
@@ -882,14 +870,10 @@ export class ChatStore {
 		return Boolean(this.live.library?.models.find((item) => item.id === model)?.mmproj);
 	}
 
-	#driveBytes(model: string): number | null {
-		return this.live.metrics?.models[model]?.paging?.bytes_read ?? null;
-	}
-
 	// Only one window at a time writes to a conversation, so a tool never runs twice and no text is lost. The lock ends with
 	// the window. null: another window has it.
-	async #claim(id: string): Promise<(() => void) | null> {
-		const release = await this.#lock(id);
+	async claim(id: string): Promise<(() => void) | null> {
+		const release = await this.lock(id);
 		if (!release) this.notice = { kind: 'otherWindow' };
 		return release;
 	}
@@ -898,7 +882,7 @@ export class ChatStore {
 		return this.isRunning(id) || this.#claims.has(id);
 	}
 
-	async #lock(id: string): Promise<(() => void) | null> {
+	async lock(id: string): Promise<(() => void) | null> {
 		if (this.#claims.has(id)) return null;
 		this.#claims.add(id);
 		const open = () => void this.#claims.delete(id);
@@ -924,7 +908,7 @@ export class ChatStore {
 	}
 
 	#begin(id: string, values: Pick<Running, 'message' | 'model'> & Partial<Running>): Running {
-		const running: Running = { phase: 'waiting', progress: 0, done: 0, total: 0, prompt: 0, tokens: 0, started: Date.now(), controller: new AbortController(), driveStart: null, resumed: false, tool: '', rounds: 0, watching: false, part: 1, parts: 1, overflow: false, noSummary: false, ...values };
+		const running = newRunning(values);
 		this.running = { ...this.running, [id]: running };
 		// The kept object, so every change to it shows.
 		return this.running[id] ?? running;
@@ -1011,10 +995,10 @@ export class ChatStore {
 	}
 
 	// What the model may use in this answer. Without tools in its template it gets none.
-	async #kit(conversation: Conversation, model: string, signal: AbortSignal): Promise<ToolKit> {
+	async #kit(conversation: Conversation, model: string, signal: AbortSignal, withTools = true): Promise<ToolKit> {
 		const [props, profile, project] = await Promise.all([engine.modelProps(model), api.getModelProfile(model).catch(() => null), conversation.project ? this.projects?.context(conversation.project) : undefined]);
 		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), math: false, vision: this.#vision(model, props), audio: props?.audio ?? false, maxText: longestResult(props?.contextSize ?? 0), reasoning: profile?.profile.chat_reasoning, knowledgeCutoff: profile?.profile.knowledge_cutoff, context: this.#addsContext(model, profile?.profile.chat_context), project };
-		const supported = this.supportsTools(model);
+		const supported = withTools && this.supportsTools(model);
 		if (supported !== true) return kit;
 		const prefs = await api.getUiPreferences().catch(() => null);
 		if (!prefs || signal.aborted) return kit;
@@ -1145,7 +1129,7 @@ export class ChatStore {
 		if (!message) return;
 		const { model } = running;
 		const { signal } = running.controller;
-		const fresh = () => Object.assign(running, { phase: 'waiting', progress: 0, done: 0, total: 0, prompt: 0, tokens: 0, started: Date.now(), thinkingSince: undefined, driveStart: this.#driveBytes(model), resumed: false, overflow: false });
+		const fresh = () => Object.assign(running, { phase: 'waiting', progress: 0, done: 0, total: 0, prompt: 0, tokens: 0, started: Date.now(), thinkingSince: undefined, driveStart: driveBytes(this.live, model), resumed: false, overflow: false });
 		fresh();
 		message.finish = null;
 		delete message.error;
@@ -1183,10 +1167,22 @@ export class ChatStore {
 			if (pending && reasoning.seconds !== undefined) engine.rememberAnswer({ ...pending, reasoningSeconds: reasoning.seconds }, this.storage);
 			await this.#apply(conversation, message, stream, signal, base, reasoning.seconds);
 		} catch (reason) {
-			if (!signal.aborted) await this.#stillHere();
+			if (!signal.aborted) await this.stillHere();
 			this.#failed(message, reason, signal.aborted);
 		}
-		this.#measure(message, running);
+		measureDrive(this.live, message, running);
+	}
+
+	// The request for one answer of a comparison: as in the chat, without tools. seconds: how long the model may think.
+	async compareBody(conversation: Conversation, message: ChatMessage, model: string, signal: AbortSignal): Promise<{ body: Record<string, unknown>; seconds: number | undefined }> {
+		this.#preEncode?.abort();
+		const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
+		const kit = await this.#kit(conversation, model, signal, false);
+		const props = await engine.modelProps(model);
+		const path = pathTo(conversation.messages, message.parent);
+		const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, this.#lastTemplateReasoning(conversation, model));
+		const body = await buildRequest(path, settings, { model, vision: kit.vision, tools: [], sparkContext: this.#sparkContext(conversation, path, model, kit, settings), project: kit.project, reasoning }, this.readFile);
+		return { body, seconds: reasoning.seconds };
 	}
 
 	// The request of the conversation for work of the program, such as a title or a summary: the messages and the tools as in the
@@ -1312,7 +1308,7 @@ export class ChatStore {
 		if (!target) return { kind: 'model' };
 		const { model } = target;
 		const conversation = this.#cache.get(id) ?? (await this.#reload(id));
-		const release = await this.#lock(id);
+		const release = await this.lock(id);
 		if (!release) return { kind: 'busy' };
 		this.#preEncode?.abort();
 		const running = this.#begin(id, { message: '', model, phase: 'compacting' });
@@ -1387,7 +1383,7 @@ export class ChatStore {
 			}
 			await this.#apply(conversation, message, stream, signal, message.content.slice(0, step.kept));
 		} catch (reason) {
-			if (!signal.aborted) await this.#stillHere();
+			if (!signal.aborted) await this.stillHere();
 			this.#failed(message, reason, signal.aborted);
 		}
 	}
@@ -1515,7 +1511,7 @@ export class ChatStore {
 				}
 				const outcome = await runCall(entry, info.name, values, { conversation: conversation.id, approved: info.approved === true, kit: { ...kit, math }, signal });
 				// A window that closes writes nothing more: the one that opens next goes on from here.
-				if (!signal.aborted) await this.#stillHere();
+				if (!signal.aborted) await this.stillHere();
 				if (outcome.state === 'approval') {
 					info.approved = false;
 					info.state = 'approval';
@@ -1562,64 +1558,22 @@ export class ChatStore {
 		}
 		if (message.finish) return;
 		// The engine always ends an answer with a reason. Without one the connection broke, and the text is a part of it.
-		if (!signal.aborted) await this.#stillHere();
+		if (!signal.aborted) await this.stillHere();
 		message.finish = 'aborted';
 	}
 
 	// The requests of a window that reloads or closes break off a moment before it goes, while the engine keeps writing.
 	// That is not an error: the window that opens next reads the rest (resume). So wait here, and only a window that
 	// stayed after all goes on to say that the answer stopped.
-	async #stillHere(): Promise<void> {
+	async stillHere(): Promise<void> {
 		if (!this.#leaving) return;
 		await new Promise((resolve) => setTimeout(resolve, 4000));
 		this.#leaving = false;
 	}
 
 	#event(message: ChatMessage, running: Running | undefined, event: StreamEvent): void {
-		const now = Date.now();
-		switch (event.type) {
-			case 'meta':
-				if (event.id) message.completion_id = event.id;
-				if (event.model) message.model = event.model;
-				break;
-			case 'progress':
-				if (running && (running.phase === 'waiting' || running.phase === 'reading')) {
-					// "processed" counts the cached tokens too; only the rest is read now.
-					running.phase = 'reading';
-					running.done = Math.max(0, event.processed - event.cache);
-					running.total = Math.max(0, event.total - event.cache);
-					running.prompt = event.total;
-					running.progress = running.total > 0 ? Math.min(1, running.done / running.total) : 1;
-				}
-				break;
-			case 'delta':
-				if (message.first_token_ms === undefined && running && !running.resumed) message.first_token_ms = now - running.started;
-				if (running && (event.content || event.reasoning)) running.tokens += 1;
-				if (event.reasoning) {
-					message.reasoning = (message.reasoning ?? '') + event.reasoning;
-					if (running) {
-						if (running.phase !== 'thinking') running.thinkingSince = now;
-						running.phase = 'thinking';
-						message.thinking_ms = now - (running.thinkingSince ?? now);
-					}
-				}
-				if (event.content) {
-					message.content += event.content;
-					if (running) {
-						if (running.phase === 'thinking' && running.thinkingSince !== undefined) message.thinking_ms = now - running.thinkingSince;
-						running.phase = 'writing';
-					}
-				}
-				if (event.toolCalls.length) message.tool_calls = mergeToolCalls(message.tool_calls ?? [], event.toolCalls);
-				break;
-			case 'done':
-				if (event.timings) message.timings = event.timings;
-				message.finish = event.finishReason === 'length' ? 'length' : event.finishReason === 'tool_calls' ? 'tool_calls' : 'stop';
-				break;
-			case 'error':
-				this.#failed(message, new ApiError(0, event.message, event.code), false);
-				break;
-		}
+		const failed = applyEvent(message, running, event);
+		if (failed) this.#failed(message, failed, false);
 	}
 
 	#failed(message: ChatMessage, reason: unknown, aborted: boolean): void {
@@ -1645,14 +1599,6 @@ export class ChatStore {
 	// The model left memory while the message was on its way: the dialog offers to choose one, as when none is loaded.
 	#problem(message: string, code: string | undefined, model: string | undefined): ChatError {
 		return code === 'SE-REQ-MODEL-NOT-LOADED' ? { kind: 'unavailable', message: '', code } : { kind: 'engine', message, code, model };
-	}
-
-	// How much of the model the answer read from the drive, in the numbers of the message.
-	#measure(message: ChatMessage, running: Running): void {
-		const end = this.#driveBytes(running.model);
-		if (running.driveStart === null || end === null || end < running.driveStart) return;
-		const hit = this.live.metrics?.models[running.model]?.paging?.cache_hit_rate;
-		message.timings = { ...(message.timings ?? {}), drive_bytes: end - running.driveStart, ...(hit === undefined ? {} : { expert_hit_rate: hit }) };
 	}
 
 	#finish(conversation: Conversation): void {
@@ -1719,7 +1665,7 @@ export class ChatStore {
 	}
 
 	async #resumeOne(answer: engine.PendingAnswer, stream: string | null): Promise<void> {
-		const release = await this.#lock(answer.conversation);
+		const release = await this.lock(answer.conversation);
 		if (!release) {
 			// Another window writes this answer. Its text shows here too, and that window saves it.
 			if (stream) await this.#watch(answer, stream);

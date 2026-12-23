@@ -189,5 +189,13 @@
     "anthropic_type": "api_error",
     "en": "The model could not be loaded. Check Activity for details.",
     "he": "לא ניתן לטעון את המודל. פרטים במסך הפעילות."
+  },
+  "SE-LOAD-NO-ROOM": {
+    "http": 409,
+    "openai_type": "invalid_request_error",
+    "openai_code": "not_enough_memory",
+    "anthropic_type": "invalid_request_error",
+    "en": "There is not enough free memory to load '{model}' next to the other model. About {missing_mib} MB are missing.",
+    "he": "אין מספיק זיכרון פנוי כדי לטעון את '{model}' לצד המודל השני. חסרים כ-{missing_mib} MB."
   }
 }

@@ -43,7 +43,6 @@ export const heShell = {
 	'palette.move': 'מעבר',
 	'palette.choose': 'בחירה',
 	'palette.close': 'סגירה',
-	'palette.soon': 'בקרוב',
 	'palette.count': { one: 'תוצאה אחת', other: '{count} תוצאות' },
 	'palette.group.actions': 'פעולות',
 	'palette.group.conversations': 'שיחות',

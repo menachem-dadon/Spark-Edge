@@ -17,6 +17,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import { menuClosed } from './focus';
+	import { openCompare } from './new-chat';
 
 	// The model that answers now (3.34, 15.1): the button shows only a model that is loaded or loads, never a plan. In the
 	// list the loaded models come first, then favorites, then the rest of the library. Choosing a model that is off starts
@@ -164,9 +165,7 @@
 	{/each}
 	{/each}
 	</div>
-	<button class="menu-act" onclick={() => toast.show(i18n.t('cmd.soonToast', { name: i18n.t('chat.compare'), wave: 'UI-11' }))}
-		><Icon name="columns" />{i18n.t('chat.compareFromMenu')}<span class="soon">{i18n.t('chat.soon')}</span></button
-	>
+	<button class="menu-act" onclick={() => ((chat.pickerOpen = false), openCompare(chat))}><Icon name="columns" />{i18n.t('chat.compareFromMenu')}</button>
 	{#snippet footer()}
 		<LinkButton iconEnd="next" onclick={() => go('#/models')}>{i18n.t('chat.manageModels')}</LinkButton>
 		{#if entry}<LinkButton onclick={() => go(`#/models/${encodeURIComponent(entry.id)}`)}>{i18n.t('chat.modelSettings')}</LinkButton>{/if}
@@ -201,7 +200,6 @@
 	.menu-act { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 9px; font-size: 13px; text-align: start; color: var(--text); }
 	.menu-act:hover, .menu-act:focus-visible { background: var(--fill-hover); }
 	.menu-act :global(svg.i) { width: 16px; height: 16px; color: var(--accent); }
-	.soon { margin-inline-start: auto; font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border-radius: 999px; padding: 1px 8px; }
 	.chip-word { flex: none; color: var(--text-2); }
 	.ask { display: flex; align-items: flex-start; gap: 8px; margin: 2px 2px 6px; padding: 8px 10px; border-radius: 9px; background: var(--accent-soft); font-size: 13px; line-height: 1.55; max-width: 340px; }
 	.ask :global(svg.i) { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--accent); }

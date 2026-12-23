@@ -17,6 +17,7 @@
 	import BinSheet from '$lib/features/chat/BinSheet.svelte';
 	import { ChatStore, setChat } from '$lib/features/chat/chat.svelte';
 	import { composerField } from '$lib/features/chat/focus';
+	import { openCompare } from '$lib/features/chat/new-chat';
 	import AppContextMenu from '$lib/features/shell/AppContextMenu.svelte';
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
@@ -179,12 +180,13 @@
 			openBin: () => (shell.binOpen = true),
 			newProject: () => shell.newProject(),
 			newChat,
-			soon: (label, wave) => toaster.show(t('cmd.soonToast', { name: label, wave }))
+			compare: () => openCompare(chat)
 		})
 	);
 
 	function newChat() {
 		chat.draft.project = undefined;
+		chat.compare.forgetNew();
 		void goto('#/chat').then(() => document.querySelector<HTMLElement>('[data-composer]')?.focus());
 	}
 

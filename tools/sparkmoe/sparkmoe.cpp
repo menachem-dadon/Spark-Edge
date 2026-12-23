@@ -212,6 +212,8 @@ struct model_profile {
     int image_max_tokens = 256;
     // Not saved: whether the memory plan of a resolved profile came from a measurement of the model.
     bool memory_measured = false;
+    // Not saved: the small plan of a model that runs next to another one: a short context and no prompt cache.
+    bool compact = false;
 };
 
 // Settings saved before this revision can hold old defaults (migrate_defaults lists them).
@@ -256,6 +258,12 @@ struct app_state {
     std::map<std::string, uint64_t> model_memory;
     // The expert cache sizes in MiB that were set while the model runs, until its next load.
     std::map<std::string, int> live_cache;
+    // Two models that the user compares side by side. Both stay loaded, also above the limit of models, while they are used.
+    // loaded: the second one was loaded for this, so it leaves at the end.
+    struct { std::string first, second; bool loaded = false; int64_t used_ms = 0; } pair;
+    // The models that use only a part of the processor now, with the number of models that share it (share_processor).
+    std::map<std::string, int> cpu_shares;
+    std::mutex share_mutex;
     json last_model_status = json::array();
     // Why the last load of each model failed in this run of the engine (load_failure_reason), with "key" = model and engine port of that load.
     std::map<std::string, json> model_failures;
@@ -971,7 +979,8 @@ void write_profile(std::ostream & output, const model_profile & profile) {
     }
 }
 
-model_profile resolved_profile(const app_state & state, const std::string & model);
+// compact: the small plan that a model gets next to another one.
+model_profile resolved_profile(const app_state & state, const std::string & model, bool compact = false);
 std::filesystem::path model_engine_path(const app_state & state, const model_profile & profile);
 
 json recipe_locked(const app_state & state, const std::string & model) {
@@ -1418,6 +1427,12 @@ uint64_t windows_reserve_mib(const json & application, uint64_t total_mib) {
     return chosen > 0 ? static_cast<uint64_t>(chosen) : automatic_reserve_mib(total_mib);
 }
 
+// The memory that a model takes when it loads with this plan and this part of its experts, before it saves any prompt.
+uint64_t plan_memory_mib(const json & plan, const model_profile & profile, uint64_t experts_mib) {
+    return plan["resident_mib"].get<uint64_t>() + experts_mib + plan["compute_mib"].get<uint64_t>() + plan["estimated_kv_mib"].get<uint64_t>() +
+        static_cast<uint64_t>(profile.ctx_checkpoints) * plan["checkpoint_mib"].get<uint64_t>();
+}
+
 // The memory that the background model takes when it loads with its plan. Other plans keep it free while the background model is not loaded.
 uint64_t background_reserve_mib(const app_state & state, const std::string & id) {
     const auto & helper = state.router.background_model;
@@ -1426,9 +1441,7 @@ uint64_t background_reserve_mib(const app_state & state, const std::string & id)
     if (model == state.library.end() || model->contains("error") || !model_files_present(*model)) return 0;
     const auto profile = resolved_profile(state, helper);
     const json plan = model_recommendation(state, helper, profile);
-    return plan["resident_mib"].get<uint64_t>() + plan["expert_mib"].get<uint64_t>() + plan["compute_mib"].get<uint64_t>() +
-        plan["estimated_kv_mib"].get<uint64_t>() + static_cast<uint64_t>(profile.ctx_checkpoints) * plan["checkpoint_mib"].get<uint64_t>() +
-        static_cast<uint64_t>(std::max(0, profile.cache_ram_mib));
+    return plan_memory_mib(plan, profile, plan["expert_mib"].get<uint64_t>()) + static_cast<uint64_t>(std::max(0, profile.cache_ram_mib));
 }
 
 // The memory plan of a model: context, expert cache, prompt cache and checkpoints. It uses a measurement of the model when one is cached, and an estimate from metadata otherwise.
@@ -1465,6 +1478,8 @@ json model_recommendation(const app_state & state, const std::string & id, const
     const uint64_t budget = reusable > reserve + background_reserve ? reusable - reserve - background_reserve : 0;
     // Background requests are short: the background model gets a small context and no prompt cache.
     const bool background = !state.router.background_model.empty() && state.router.background_model == id;
+    // So does the second model of a comparison, which loads next to the first one.
+    const bool compact = background || profile.compact || (!id.empty() && state.pair.second == id);
     // a table that the engine streams from disk (the qwen4exp per-layer embeddings) takes only its row cache
     // resident_bytes of the library counts the mmproj too
     const uint64_t weights = number("resident_bytes") > projector_bytes ? (number("resident_bytes") - projector_bytes) / mib : 0;
@@ -1554,7 +1569,7 @@ json model_recommendation(const app_state & state, const std::string & id, const
         });
         context = largest(context, [&](uint64_t value) { return context_mib(value, !hybrid) + expert_floor <= free; });
     }
-    if (background) context = std::min<uint64_t>(context, 16384);
+    if (compact) context = std::min<uint64_t>(context, 16384);
     const uint64_t loaded_context = profile.context_mode == "auto" ? context : profile.ctx_size > 0 ? static_cast<uint64_t>(profile.ctx_size) : trained;
     const uint64_t kv = kv_mib(loaded_context);
     const uint64_t copy = copy_mib(loaded_context);
@@ -1582,7 +1597,7 @@ json model_recommendation(const app_state & state, const std::string & id, const
         // Saved prompts get what is left next to the fixed size. The small minimum keeps their copies on disk in use.
         if (!fits_in_ram) prompt_cache = std::max<uint64_t>(256, std::min<uint64_t>(std::max<uint64_t>(8192, copy), left > cache ? left - cache : 0));
     }
-    if (background) prompt_cache = 0;
+    if (compact) prompt_cache = 0;
     const bool enough = fits_in_ram ? kv + checkpoint_mib <= full_free : kv + checkpoint_mib + (fixed ? cache : expert_floor) <= free;
     result["ctx_size"] = context;
     result["cache_mib"] = cache;
@@ -1607,6 +1622,7 @@ json model_recommendation(const app_state & state, const std::string & id, const
     result["agent_ready"] = loaded_context >= 32768;
     result["headroom_mib"] = reserve;
     result["background_model"] = background;
+    result["compact"] = compact;
     result["background_reserve_mib"] = background_reserve;
     result["memory_source"] = measured ? "measured" : "estimated";
     result["estimate"] = !measured;
@@ -1621,8 +1637,9 @@ json model_recommendation(const app_state & state, const std::string & id, const
     return result;
 }
 
-model_profile resolved_profile(const app_state & state, const std::string & id) {
+model_profile resolved_profile(const app_state & state, const std::string & id, bool compact) {
     model_profile profile = profile_from_json(recipe_locked(state, id), state.default_profile);
+    profile.compact = compact;
     const json recommendation = model_recommendation(state, id, profile);
     const json overrides = state.overrides.count(id) ? state.overrides.at(id) : json::object();
     if (profile.context_mode == "auto") profile.ctx_size = recommendation["ctx_size"].get<int>();
@@ -1643,6 +1660,7 @@ model_profile resolved_profile(const app_state & state, const std::string & id) 
         profile.ubatch_size = std::min(profile.batch_size, recommendation["ubatch_size"].get<int>());
     }
     profile.memory_measured = recommendation["memory_source"] == "measured";
+    profile.compact = recommendation["compact"].get<bool>();
     return profile;
 }
 
@@ -1956,8 +1974,9 @@ void apply_all_locked(app_state & state) {
 }
 
 std::vector<std::string> router_arguments(const app_state & state) {
-    // 0 is no limit. The manager keeps the other models at the user's limit (make_room).
-    const int models_max = state.router.models_max > 0 && !state.router.background_model.empty() ? state.router.models_max + 1 : state.router.models_max;
+    // 0 is no limit. The manager keeps the limit of the user (make_room), so the router has room for the second model of a
+    // comparison and for the background model.
+    const int models_max = state.router.models_max > 0 ? state.router.models_max + 1 + (state.router.background_model.empty() ? 0 : 1) : 0;
     std::vector<std::string> arguments = {
         "--host", "127.0.0.1",
         "--port", std::to_string(state.applied_router.port),
@@ -2038,6 +2057,8 @@ void start_router_locked(app_state & state) {
     validate_router_config(state.router);
     validate_profile(state.default_profile);
     const int last_port = state.automatic_port ? state.applied_router.port : 0;
+    state.pair = {};
+    state.cpu_shares.clear();
     apply_all_locked(state);
     state.automatic_port = state.router.port == 0;
     if (state.automatic_port) {
@@ -3266,6 +3287,7 @@ struct request_lease {
         std::lock_guard<std::mutex> lock(state.mutex);
         ++state.model_requests[this->model];
         state.model_last_used[this->model] = now_ms();
+        if (this->model == state.pair.first || this->model == state.pair.second) state.pair.used_ms = now_ms();
     }
     ~request_lease() {
         std::lock_guard<std::mutex> lock(state.mutex);
@@ -3278,41 +3300,53 @@ struct request_lease {
     std::string model;
 };
 
-// With a background model the router allows one more model, so the manager keeps the other models at the user's limit: before another model loads, it unloads the idle one used least recently.
-// Call with operation_mutex held. Returns false while all of them are busy.
-bool make_room(app_state & state, const router_config & router, const std::string & id, const json & runtime) {
-    if (router.background_model.empty() || router.models_max <= 0 || id == router.background_model) return true;
-    std::string idle;
-    {
-        std::lock_guard<std::mutex> lock(state.mutex);
-        // a model with an admitted request counts before the router starts to load it
-        std::unordered_set<std::string> others;
-        for (const auto & entry : state.model_requests) others.insert(entry.first);
-        for (const auto & row : runtime) {
-            const auto other = row.value("id", std::string());
-            if (model_running(model_status(runtime, other))) others.insert(other);
+// The other model of the comparison that this model is a part of, or empty. Call with state.mutex held.
+std::string pair_partner_locked(const app_state & state, const std::string & id) {
+    if (id.empty() || state.pair.second.empty()) return {};
+    return state.pair.first == id ? state.pair.second : state.pair.second == id ? state.pair.first : std::string();
+}
+
+// The router has room for more models than the limit of the user, so the manager keeps that limit: before a model loads, it
+// unloads the idle ones used least recently. The background model does not count, and neither does the partner in a comparison.
+// Call with operation_mutex held. Returns false while the others are busy.
+bool make_room(app_state & state, const router_config & router, const std::string & id, json runtime) {
+    if (router.models_max <= 0 || id == router.background_model) return true;
+    while (true) {
+        std::string idle;
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            // a model with an admitted request counts before the router starts to load it
+            std::unordered_set<std::string> others;
+            for (const auto & entry : state.model_requests) others.insert(entry.first);
+            for (const auto & row : runtime) {
+                const auto other = row.value("id", std::string());
+                if (model_running(model_status(runtime, other))) others.insert(other);
+            }
+            others.erase(id);
+            others.erase(router.background_model);
+            others.erase(pair_partner_locked(state, id));
+            if (static_cast<int>(others.size()) < router.models_max) return true;
+            int64_t oldest = std::numeric_limits<int64_t>::max();
+            for (const auto & other : others) {
+                if (state.model_requests.count(other)) continue;
+                const auto used = state.model_last_used.find(other);
+                const int64_t time = used == state.model_last_used.end() ? 0 : used->second;
+                if (time < oldest) { oldest = time; idle = other; }
+            }
         }
-        others.erase(id);
-        others.erase(router.background_model);
-        if (static_cast<int>(others.size()) < router.models_max) return true;
-        int64_t oldest = std::numeric_limits<int64_t>::max();
-        for (const auto & other : others) {
-            if (state.model_requests.count(other)) continue;
-            const auto used = state.model_last_used.find(other);
-            const int64_t time = used == state.model_last_used.end() ? 0 : used->second;
-            if (time < oldest) { oldest = time; idle = other; }
+        if (idle.empty()) return false;
+        httplib::Client client("127.0.0.1", router.port);
+        client.set_connection_timeout(1);
+        client.set_read_timeout(30);
+        if (!client.Post("/models/unload", json({{"model", idle}}).dump(), "application/json")) throw sparkmoe::spark_error("SE-ENGINE-UNAVAILABLE");
+        bool stopped = false;
+        for (int attempt = 0; attempt < 300 && !stopped; ++attempt) {
+            runtime = router_models(router.port);
+            stopped = !model_running(model_status(runtime, idle));
+            if (!stopped) std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
+        if (!stopped) throw sparkmoe::spark_error("SE-BUSY-UNLOADING");
     }
-    if (idle.empty()) return false;
-    httplib::Client client("127.0.0.1", router.port);
-    client.set_connection_timeout(1);
-    client.set_read_timeout(30);
-    if (!client.Post("/models/unload", json({{"model", idle}}).dump(), "application/json")) throw sparkmoe::spark_error("SE-ENGINE-UNAVAILABLE");
-    for (int attempt = 0; attempt < 300; ++attempt) {
-        if (!model_running(model_status(router_models(router.port), idle))) return true;
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-    throw sparkmoe::spark_error("SE-BUSY-UNLOADING");
 }
 
 // An explicit choice of the user always gets a model slot. A model that still loads stops loading, background work on the
@@ -3322,11 +3356,16 @@ bool make_room(app_state & state, const router_config & router, const std::strin
 void free_slot_for_choice(app_state & state, const router_config & router, const std::string & id, json runtime, bool replace, bool full) {
     if (router.models_max <= 0 || (!router.background_model.empty() && id == router.background_model)) return;
     const auto patience = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    std::string partner;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        partner = pair_partner_locked(state, id);
+    }
     while (true) {
         std::vector<std::string> others;
         for (const auto & row : runtime) {
             const auto other = row.value("id", std::string());
-            if (other == id || other == router.background_model || !model_running(model_status(runtime, other))) continue;
+            if (other == id || other == router.background_model || other == partner || !model_running(model_status(runtime, other))) continue;
             others.push_back(other);
         }
         if (others.empty() || (!full && static_cast<int>(others.size()) < router.models_max)) return;
@@ -3339,6 +3378,7 @@ void free_slot_for_choice(app_state & state, const router_config & router, const
         }
         std::string idle, loading, background, answering;
         int64_t oldest = std::numeric_limits<int64_t>::max();
+        int idle_count = 0;
         {
             std::lock_guard<std::mutex> lock(state.mutex);
             for (const auto & other : others) {
@@ -3346,6 +3386,7 @@ void free_slot_for_choice(app_state & state, const router_config & router, const
                 const auto status = model_status(runtime, other);
                 if (!busy && status == "loading") { loading = other; continue; }
                 if (!busy) {
+                    ++idle_count;
                     const auto used = state.model_last_used.find(other);
                     const int64_t time = used == state.model_last_used.end() ? 0 : used->second;
                     if (time < oldest) { oldest = time; idle = other; }
@@ -3358,9 +3399,9 @@ void free_slot_for_choice(app_state & state, const router_config & router, const
                 else if (answering.empty()) answering = other;
             }
         }
-        // an idle loaded model: the router unloads it by itself, the least recently used first
-        if (!idle.empty() && !full) return;
-        std::string victim = !idle.empty() ? idle : !loading.empty() ? loading : std::string();
+        // enough idle models: make_room unloads them, the least recently used first
+        if (!full && static_cast<int>(others.size()) - idle_count < router.models_max) return;
+        std::string victim = full && !idle.empty() ? idle : loading;
         if (victim.empty() && !background.empty() && answering.empty()) {
             if (std::chrono::steady_clock::now() < patience && !replace) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(250));
@@ -3495,6 +3536,59 @@ void resize_running_cache(int port, const std::string & id, int mib) {
     if (result->status != 202) throw sparkmoe::upstream_error(result->status, result->body);
 }
 
+// Two models of a comparison that write at the same time get half of the processor each. A model that writes alone gets all of it.
+// An engine without this address goes on as it was. Call without state.mutex.
+void share_processor(app_state & state) {
+    std::lock_guard<std::mutex> sharing(state.share_mutex);
+    std::map<std::string, int> wanted;
+    int port;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        port = state.applied_router.port;
+        for (const auto & entry : state.cpu_shares) wanted[entry.first] = 1;
+        const auto writes = [&](const std::string & id) { return state.model_requests.count(id) && state.loaded_models.count(id); };
+        if (!state.pair.second.empty() && writes(state.pair.first) && writes(state.pair.second)) wanted[state.pair.first] = wanted[state.pair.second] = 2;
+        for (auto entry = wanted.begin(); entry != wanted.end();) {
+            const auto now = state.cpu_shares.find(entry->first);
+            entry = (now == state.cpu_shares.end() ? 1 : now->second) == entry->second ? wanted.erase(entry) : std::next(entry);
+        }
+    }
+    for (const auto & [id, models] : wanted) {
+        httplib::Client client("127.0.0.1", port);
+        client.set_connection_timeout(1);
+        client.set_read_timeout(2);
+        const auto result = client.Post("/sparkmoe/v1/cpu-share?autoload=0&model=" + httplib::encode_uri_component(id),
+            json({{"model", id}, {"models", models}}).dump(), "application/json");
+        if (result && result->status == 200) append_log(state, "The model " + id + " uses " + (models == 1 ? "the whole processor" : "half of the processor"));
+        std::lock_guard<std::mutex> lock(state.mutex);
+        // the engine did not answer in time: the next look tries again, but not for a model that left
+        if (models == 1) { if (result || !state.loaded_models.count(id)) state.cpu_shares.erase(id); }
+        else if (result) state.cpu_shares[id] = models;
+    }
+}
+
+// Whether the second model of a comparison has room next to the first one, with the small plan that it gets there. fits: the
+// memory of Windows stays free too. tight: it loads, but the computer may slow down. none: missing_mib is what has to be freed.
+// Call with state.mutex held.
+json pair_fit_locked(const app_state & state, const std::string & first, const std::string & second) {
+    constexpr int64_t least_free = 512;
+    const auto need = [&](const std::string & id, bool compact) {
+        const auto profile = resolved_profile(state, id, compact);
+        const json plan = model_recommendation(state, id, profile);
+        const bool whole = plan["fits_in_ram"].get<bool>();
+        return std::make_pair(static_cast<int64_t>(plan_memory_mib(plan, profile, whole ? plan["expert_mib"].get<uint64_t>() : static_cast<uint64_t>(std::max(0, profile.cache)))), plan);
+    };
+    const json memory = recommendation_json();
+    const auto [size, plan] = need(second, true);
+    int64_t free = memory["available_ram_mib"].get<int64_t>() - size - static_cast<int64_t>(background_reserve_mib(state, second));
+    // the first model takes its memory only when it loads
+    if (!state.loaded_models.count(first)) free -= need(first, false).first;
+    const int64_t reserve = static_cast<int64_t>(windows_reserve_mib(state.application, memory["total_ram_mib"].get<uint64_t>()));
+    const bool loaded = state.loaded_models.count(second) > 0;
+    return {{"fit", loaded || (free >= reserve && plan["fits_in_ram"].get<bool>()) ? "fits" : free >= least_free ? "tight" : "none"}, {"loaded", loaded},
+        {"size_mib", size}, {"free_mib", std::max<int64_t>(0, free)}, {"missing_mib", std::max<int64_t>(0, least_free - free)}, {"estimate", plan["estimate"]}};
+}
+
 // request: a generation request; the router loads the model when the request reaches it.
 // start: load the model if it is not running.
 // apply: also reload a running model whose saved settings changed.
@@ -3536,13 +3630,22 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
     if (!running) measure_model(state, id);
     if (!running || mode == prepare_mode::apply) note_model_memory(state, id);
     bool pending;
-    bool remeasured;
+    bool remeasured = false;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
-        if (!running) state.live_cache.erase(id);
+        if (!running) {
+            state.live_cache.erase(id);
+            // it loads with all of its threads
+            state.cpu_shares.erase(id);
+        }
         pending = !state.applied_recipes.count(id) || applied_recipe_locked(state, id) != recipe_locked(state, id);
         // A model that is not running loads with its measured memory plan. Only its own preset section changes, so running models are untouched.
-        remeasured = !pending && !running && !state.applied_profiles.at(id).memory_measured && resolved_profile(state, id).memory_measured;
+        // The same holds for the small plan of a comparison, and for the full plan after it.
+        if (!pending && !running) {
+            const auto & applied = state.applied_profiles.at(id);
+            const auto next = resolved_profile(state, id);
+            remeasured = (!applied.memory_measured && next.memory_measured) || applied.compact != next.compact;
+        }
     }
     if (running && (mode != prepare_mode::apply || !pending)) return true;
     if (!running && mode != prepare_mode::request) free_slot_for_choice(state, router, id, runtime, replace, false);
@@ -3607,14 +3710,86 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
     return true;
 }
 
+// Loads the second model of a comparison next to the first one. The user chose it, after pair_fit_locked told what it takes.
+// Call with operation_mutex held, after the comparison before it ended.
+void load_pair(app_state & state, const std::string & first, const std::string & second) {
+    int port;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        const json fit = pair_fit_locked(state, first, second);
+        if (fit["fit"] == "none") throw sparkmoe::spark_error("SE-LOAD-NO-ROOM", {{"model", second}, {"missing_mib", fit["missing_mib"]}});
+        port = state.applied_router.port;
+    }
+    const bool running = model_running(model_status(router_models(port), second));
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (running && pair_partner_locked(state, first) == second) {
+            // the next question, perhaps in the other order: which of them was loaded for the comparison stays as it was
+            state.pair.used_ms = now_ms();
+            return;
+        }
+        state.pair = {first, second, !running, now_ms()};
+    }
+    try { prepare_model(state, second, prepare_mode::start); }
+    catch (...) {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        state.pair = {};
+        throw;
+    }
+}
+
+// The comparison ended: the model that was loaded for it leaves, and the other one gets the whole processor again.
+// Returns the model that left, or nothing. Call without operation_mutex.
+std::string end_pair(app_state & state) {
+    std::string second;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (state.pair.loaded) second = state.pair.second;
+        state.pair = {};
+    }
+    share_processor(state);
+    if (second.empty()) return {};
+    try { unload_model(state, second, true, false); }
+    catch (const std::exception & error) {
+        // an agent or a program uses it now, so it leaves when another model needs the place
+        append_log(state, "The model " + second + " stays after the comparison: " + error.what());
+        return {};
+    }
+    return second;
+}
+
+// The comparison ends by itself when nobody used it for a few minutes, for example after its window closed.
+void watch_pair(app_state & state) {
+    static const int64_t idle_ms = [] {
+        const char * seconds = std::getenv("SPARKMOE_PAIR_IDLE_SECONDS");
+        return int64_t(1000) * (seconds && *seconds ? std::max(1, std::atoi(seconds)) : 300);
+    }();
+    std::string second;
+    int port;
+    bool ended;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (state.pair.second.empty() && state.cpu_shares.empty()) return;
+        if (state.model_requests.count(state.pair.first) || state.model_requests.count(state.pair.second)) state.pair.used_ms = now_ms();
+        second = state.pair.second;
+        port = state.applied_router.port;
+        ended = !second.empty() && now_ms() - state.pair.used_ms > idle_ms;
+    }
+    if (ended && model_status(router_models(port), second) != "loading") end_pair(state);
+    else share_processor(state);
+}
+
 // The models that run now, the main one first, so they load again after a restart. Call without state.mutex.
 std::vector<std::string> models_to_restore(app_state & state) {
     int port;
     std::string main;
+    std::string compared;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
         if (!process_running_locked(state)) return {};
         port = state.applied_router.port;
+        // a model that runs only for a comparison does not come back
+        if (state.pair.loaded) compared = state.pair.second;
         main = state.application.value("last_loaded_model", std::string{});
     }
     const auto runtime = router_models(port);
@@ -3622,7 +3797,7 @@ std::vector<std::string> models_to_restore(app_state & state) {
     if (!runtime.is_array()) return result;
     for (const auto & row : runtime) {
         const auto id = row.value("id", std::string{});
-        if (id.empty() || !model_running(model_status(runtime, id))) continue;
+        if (id.empty() || id == compared || !model_running(model_status(runtime, id))) continue;
         if (id == main) result.insert(result.begin(), id);
         else result.push_back(id);
     }
@@ -3698,6 +3873,11 @@ std::shared_ptr<request_lease> admit_request(app_state & state, const std::strin
         if (stopped()) throw std::runtime_error("The client closed the connection.");
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
+}
+
+// The two answers of a comparison have an address of their own in the engine: the ID of the conversation, a dot and a number.
+std::string conversation_of(const std::string & stream) {
+    return stream.substr(0, stream.find('.'));
 }
 
 // Clients that have a setting for a small or fast model can use this ID. It is not listed in /v1/models.
@@ -3811,7 +3991,7 @@ json public_models(app_state & state, bool detailed) {
         const auto status = model_status(runtime, id);
         if (!id.empty() && (status == "loaded" || status == "sleeping")) {
             loaded.insert(id);
-            if (!state.loaded_models.count(id) && !no_chat.count(id)) latest = id;
+            if (!state.loaded_models.count(id) && !no_chat.count(id) && !(state.pair.loaded && id == state.pair.second)) latest = id;
         }
     }
     state.loaded_models = std::move(loaded);
@@ -6652,6 +6832,52 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             json_response(response, model_profile_response(state, model));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
+    // Two models side by side. GET: whether the second one has room next to the first one. POST: loads it there. DELETE: the end.
+    server.Get("/api/compare", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            const auto first = canonical_model(state, request.get_param_value("first"));
+            const auto second = canonical_model(state, request.get_param_value("second"));
+            validate_model_id(first);
+            validate_model_id(second);
+            json result = pair_fit_locked(state, first, second);
+            result["pair"] = !state.pair.second.empty() && pair_partner_locked(state, first) == second;
+            json_response(response, result);
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    server.Post("/api/compare", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto input = json::parse(request.body);
+            std::string first, second;
+            bool same;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                first = canonical_model(state, input.at("first").get<std::string>());
+                second = canonical_model(state, input.at("second").get<std::string>());
+            }
+            validate_model_id(first);
+            validate_model_id(second);
+            if (first == second) throw sparkmoe::spark_error("SE-REQ-INVALID", "A comparison needs two different models.");
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                same = pair_partner_locked(state, first) == second;
+                // another model takes the place of the first one, so that one leaves and the second one stays
+                if (!same && state.pair.loaded && state.pair.second == first) std::swap(state.pair.first, state.pair.second);
+            }
+            if (!same) end_pair(state);
+            std::lock_guard<std::mutex> operation(state.operation_mutex);
+            load_pair(state, first, second);
+            json_response(response, {{"ok", true}});
+        } catch (const sparkmoe::spark_error & error) {
+            sparkmoe::send_api_error(response, sparkmoe::api_kind::openai, error);
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    server.Delete("/api/compare", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        json_response(response, {{"ok", true}, {"unloaded", end_pair(state)}});
+    });
     // Changes the expert cache of a running model without a reload. The window saves the size first, so the next load has it too.
     server.Post("/api/model-cache", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
@@ -6960,7 +7186,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 sparkmoe::proxy_options options;
                 if (request.method == "GET" && request.path == "/v1/stream") {
                     // the app connects again to an answer that it left
-                    if (auto row = state.requests->reattach(request.get_param_value("conv_id"))) options.observer = std::make_shared<request_follower>(state, std::move(row), std::string());
+                    if (auto row = state.requests->reattach(conversation_of(request.get_param_value("conv_id")))) options.observer = std::make_shared<request_follower>(state, std::move(row), std::string());
                 }
                 sparkmoe::proxy_request(request, response, port, options);
                 return;
@@ -6993,6 +7219,10 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 model = canonical_model(state, model);
             }
             if (request.path == "/models/load") {
+                // The user chose the second model of a comparison for itself, so it loads again with its full plan.
+                bool compared;
+                { std::lock_guard<std::mutex> lock(state.mutex); compared = state.pair.loaded && state.pair.second == model; }
+                if (compared) end_pair(state);
                 std::lock_guard<std::mutex> operation(state.operation_mutex);
                 // replace: the user agreed to stop the answers of the model that holds the slot
                 const int64_t asked = now_ms();
@@ -7015,7 +7245,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 info.protocol = request.path.find("/chat/") != std::string::npos ? "chat" : request.path.find("/messages") != std::string::npos ? "messages" :
                     request.path.find("/responses") != std::string::npos ? "responses" : "completion";
                 info.model = model;
-                info.conversation = request.get_header_value(background ? "X-Spark-Conversation" : "X-Conversation-Id").substr(0, 128);
+                info.conversation = conversation_of(request.get_header_value(background ? "X-Spark-Conversation" : "X-Conversation-Id").substr(0, 128));
                 info.stream = options.stream;
                 bool content;
                 {
@@ -7030,6 +7260,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             options.admit = [&state, model, running_only, admitted, follower](const std::function<bool()> & stopped) {
                 auto lease = admit_request(state, model, running_only, stopped);
                 admitted->store(true);
+                share_processor(state);
                 int port;
                 { std::lock_guard<std::mutex> lock(state.mutex); port = state.applied_router.port; }
                 if (follower) follower->admitted(port);
@@ -7364,6 +7595,9 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
 #if defined(_WIN32)
                 apply_power_policy(state);
 #endif
+                // it unloads a model, which takes this lock for itself
+                if (operation.owns_lock()) operation.unlock();
+                watch_pair(state);
                 // Measure one model per tick while no request runs, so model settings show measured plans before the first load.
                 uint64_t revision;
                 { std::lock_guard<std::mutex> lock(state.mutex); revision = state.revision; }

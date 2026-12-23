@@ -2,7 +2,6 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import Menu from '$lib/design-system/components/Menu.svelte';
-	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -10,7 +9,7 @@
 	import ConversationMenu from './ConversationMenu.svelte';
 	import { focusComposer, menuClosed } from './focus';
 	import ModelPicker from './ModelPicker.svelte';
-	import { openNewChat } from './new-chat';
+	import { openCompare, openNewChat } from './new-chat';
 
 	interface Props {
 		// The name of the project, when its screen is open.
@@ -22,17 +21,16 @@
 	let { project, onRename, onToggleList }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
-	const toast = useToast();
 	const live = useLive();
 	const actions = useModelActions();
-	const title = $derived(project ? project : chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new'));
+	const title = $derived(project ? project : chat.compare.open && !chat.current ? i18n.t('chat.compare') : chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new'));
 	// One button ends what this window writes with the model and takes the model out of memory. While a model loads it is an X
 	// that stops the load. It keeps its place when no model is loaded, so the name beside it does not move.
 	const active = $derived(chat.active);
 	const loaded = $derived(active.state === 'loaded');
 	const loading = $derived(active.state === 'loading');
 	const unloading = $derived(chat.unloading !== '' && chat.unloading === active.id);
-	const writing = $derived(Object.values(chat.running).some((run) => run.model === active.id && !run.watching));
+	const writing = $derived(Object.values(chat.running).some((run) => run.model === active.id && !run.watching) || Boolean(chat.compare.open?.sides.some((side) => side.running?.model === active.id)));
 	const model = $derived(live.library?.models.find((entry) => entry.id === active.id)?.display_name ?? active.id);
 	const unloadLabel = $derived(
 		loading ? i18n.t(unloading ? 'chat.loadStopping' : 'chat.stopLoad', { model })
@@ -58,7 +56,7 @@
 		<ModelPicker />
 		<button type="button" class={['eject', unloading && 'busy']} data-action="unload" aria-label={unloadLabel} title={unloadLabel} disabled={!loaded && !loading} aria-disabled={unloading} onclick={() => void unload()}><Icon name={unloading ? 'refresh' : loading ? 'x' : 'eject'} /></button>
 	</div>
-	<IconButton icon="columns" label={i18n.t('chat.compare')} title={i18n.t('chat.compare')} onclick={() => toast.show(i18n.t('cmd.soonToast', { name: i18n.t('chat.compare'), wave: 'UI-11' }))} />
+	<IconButton icon="columns" label={i18n.t('chat.compare')} title={i18n.t('chat.compare')} data-action="compare" pressed={chat.compare.open !== null} onclick={() => openCompare(chat)} />
 	{#if chat.current}
 		{@const current = chat.current}
 		<Menu label={i18n.t('chat.more')} onCloseFocus={menuClosed}>

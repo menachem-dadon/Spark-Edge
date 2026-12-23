@@ -7,3 +7,9 @@ export function openNewChat(chat: ChatStore): void {
 	chat.startNew();
 	void goto('#/chat').then(() => focusComposer());
 }
+
+// A new comparison of two models, with the focus in its message box.
+export function openCompare(chat: ChatStore): void {
+	chat.compare.start();
+	void goto('#/chat').then(() => focusComposer());
+}

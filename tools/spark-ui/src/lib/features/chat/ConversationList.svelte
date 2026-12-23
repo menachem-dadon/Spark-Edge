@@ -118,7 +118,7 @@
 							{#snippet target({ props })}
 								<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} aria-current={chat.current?.id === item.id ? 'true' : undefined}>
 									{#if item.pinned}<Icon name="pin" class="pin" />{/if}
-									{#if item.forked_from}<Icon name="branch" class="pin" />{/if}
+									{#if item.compare}<Icon name="columns" class="pin" />{:else if item.forked_from}<Icon name="branch" class="pin" />{/if}
 									<span class="t"><bdi>{item.name || i18n.t('chat.untitled')}</bdi></span>
 									<span class="when">{whenLabel(item.updated_at, now, i18n.locale, words)}</span>
 									{#if chat.isRunning(item.id)}<span class="gen-dot run" aria-hidden="true"></span>{/if}

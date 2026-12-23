@@ -211,15 +211,6 @@ test.describe('command palette', () => {
 		await expect(page.locator('.toast.error')).toContainText('יש עכשיו בקשות פעילות.');
 	});
 
-	test('a command of a later wave is marked and says when it comes', async ({ page }) => {
-		await openApp(page, 'chat');
-		await page.keyboard.press('Control+k');
-		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('השוואת');
-		await expect(page.getByRole('option')).toContainText('בקרוב');
-		await page.keyboard.press('Enter');
-		await expect(page.locator('.toast')).toContainText('"השוואת מודלים" יגיע בגל UI-11');
-	});
-
 	test('lists the models of the library with their state and opens one', async ({ page }) => {
 		await openApp(page, 'chat', { live: loadedMoe() });
 		await page.keyboard.press('Control+k');

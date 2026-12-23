@@ -62,6 +62,10 @@ export function createModels({ live, publish, chat }) {
 	let nextJob = 1;
 	const timers = new Set();
 
+	let compare;
+	// The model that was loaded next to another one.
+	let pair;
+
 	function reset() {
 		for (const timer of timers) clearTimeout(timer);
 		timers.clear();
@@ -73,6 +77,8 @@ export function createModels({ live, publish, chat }) {
 		browse = { cancelled: true };
 		plan = {};
 		loadMs = 700;
+		compare = { fit: 'fits', refuses: '', failing: '', busy: null, asked: [] };
+		pair = null;
 		loads.clear();
 		removed = new Map();
 		nextJob = 1;
@@ -115,8 +121,9 @@ export function createModels({ live, publish, chat }) {
 	}
 
 	// Loading walks through the engine stages, as the router reports them. The only slot is given up by the model that held it.
-	function load(id) {
-		for (const item of config.models_max === 1 ? live().models.data : []) if (item.id !== id && item.id !== config.background_model && item.status.value !== 'unloaded') setRuntime(item.id, { value: 'unloaded' });
+	function load(id, beside = false) {
+		if (!beside) pair = null;
+		for (const item of config.models_max === 1 && !beside ? live().models.data : []) if (item.id !== id && item.id !== config.background_model && item.status.value !== 'unloaded') setRuntime(item.id, { value: 'unloaded' });
 		const entry = profiles.get(id) ?? profiles.set(id, { profile: defaultProfile(), revision: 1, applied: null, override: false }).get(id);
 		entry.applied = structuredClone(entry.profile);
 		const turn = (loads.get(id) ?? 0) + 1;
@@ -124,7 +131,9 @@ export function createModels({ live, publish, chat }) {
 		const goesOn = () => loads.get(id) === turn && live().models.data.some((item) => item.id === id && item.status.value === 'loading');
 		setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0 }, load: 0 });
 		later(loadMs * 0.4, () => goesOn() && setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0.5 }, load: 0.5 }));
-		later(loadMs, () => goesOn() && setRuntime(id, { value: 'loaded' }));
+		const fails = compare.failing === id;
+		if (fails) compare.failing = '';
+		later(loadMs, () => goesOn() && setRuntime(id, fails ? { value: 'unloaded', failed: true, exit_code: 1 } : { value: 'loaded' }));
 	}
 
 	function publishLibrary(change) {
@@ -262,6 +271,7 @@ export function createModels({ live, publish, chat }) {
 			}
 			case 'POST /models/load':
 				if (!libraryModel(body?.model)) return [400, { error: { message: 'Unknown model.', type: 'invalid_request_error' } }];
+				if (compare.busy) return [409, { error: { message: 'Another model answers now.', spark_edge_code: 'SE-BUSY-LIMIT', ...compare.busy } }];
 				load(body.model);
 				return [200, { success: true }];
 			case 'POST /models/unload': {
@@ -275,6 +285,26 @@ export function createModels({ live, publish, chat }) {
 				}
 				setRuntime(id, { value: 'unloaded' });
 				return [200, { success: true }];
+			}
+			// Two models side by side (wave UI-11). A test sets the fit, a refusal of the pair, a model whose next load fails, and who
+			// keeps the only place.
+			case 'POST /api/test/compare':
+				compare = { ...compare, ...body };
+				return [200, compare];
+			case 'GET /api/compare':
+				return [200, { fit: compare.fit, loaded: false, pair: pair !== null, size_mib: 1800, free_mib: 1536, missing_mib: compare.fit === 'none' ? 2048 : 0, estimate: false }];
+			case 'POST /api/compare':
+				compare.asked.push([body.first, body.second]);
+				if (compare.refuses) return [409, { error: { message: 'No room.', spark_edge_code: compare.refuses } }];
+				if (live().models.data.some((item) => item.id === body.second && item.status.value === 'loaded')) return [200, { ok: true }];
+				load(body.second, true);
+				pair = body.second;
+				return [200, { ok: true }];
+			case 'DELETE /api/compare': {
+				const second = pair ?? '';
+				pair = null;
+				if (second) setRuntime(second, { value: 'unloaded' });
+				return [200, { ok: true, unloaded: second }];
 			}
 			case 'POST /api/model-cache': {
 				const entry = profiles.get(body?.model);

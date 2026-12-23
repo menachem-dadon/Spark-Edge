@@ -921,6 +921,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 .cmp-wait { display: flex; align-items: flex-start; gap: 8px; color: var(--text-2); font-size: 13px; line-height: 1.6; }
 .cmp-wait svg.i { width: 16px; height: 16px; margin-top: 3px; flex: none; }
 .cmp-load { display: grid; gap: 8px; font-size: 13px; color: var(--text-2); }
+.cmp-now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; font-size: 13px; line-height: 1.6; color: var(--text-2); }
+.cmp-now [data-fit="fits"] { color: var(--text); }
 .cmp-foot { flex: none; display: grid; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
 .cmp-foot .engine-card { margin: 0; }
 .cmp-wait bdi, .cmp-load bdi { white-space: nowrap; }
@@ -1313,7 +1315,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           </div>
 
           <div class="compare" id="compareView" hidden>
-            <div class="cmp-bar"><svg class="i"><use href="#i-info"/></svg><span class="grow">שני מודלים עונים על אותה שאלה. הם רצים בתורות, אחד אחרי השני, כדי לא לחרוג מ-16GB של זיכרון.</span><button class="btn btn-sm" id="cmpEnd">סיום השוואה</button></div>
+            <div class="cmp-bar"><svg class="i"><use href="#i-info"/></svg><span class="grow">שני מודלים עונים על אותה שאלה. הם רצים בתורות, אחד אחרי השני, כדי לא לחרוג מ-16GB של זיכרון. בהשוואה הם לא משתמשים בכלים.</span><button class="btn btn-sm" id="cmpEnd">סיום השוואה</button></div>
             <div class="cmp-prompt"><div class="bubble" id="cmpQ">הסבר במשפט אחד מה זה מטמון מומחים.</div></div>
             <div class="cmp-cols">
               <section class="cmp-col" aria-label="תשובה ראשונה">
@@ -4097,7 +4099,14 @@ api-server/   local API experiments</pre>
   });
 
   /* ---------- model comparison ---------- */
-  let cmpTimers = [], cmpGeneric = false;
+  let cmpTimers = [], cmpGeneric = false, cmpBeside = false;
+  // Whether both models have room together: recommended, possible, or how much memory is missing.
+  const CMP_FIT = {
+    'Phi-5-mini': ['fits', 'מומלץ: יש מקום לשני המודלים, ויישארו כ-1.5GB פנויים.'],
+    'Gemma 4 12B': ['tight', 'אפשרי, אבל המחשב עלול להאט.'],
+    'Qwen3.6-35B-A3B': ['none', 'אין מקום לשני המודלים יחד. חסרים כ-9GB של זיכרון פנוי.'],
+    'Qwen4-35B-A3B': ['none', 'אין מקום לשני המודלים יחד. חסרים כ-9GB של זיכרון פנוי.']
+  };
   function stopCompare() { cmpTimers.forEach((t) => { clearInterval(t); clearTimeout(t); }); cmpTimers = []; }
   const cmpCols = () => $$('#compareView .cmp-col');
   const colModel = (col) => $('[data-cmp-sel]', col).value;
@@ -4109,7 +4118,7 @@ api-server/   local API experiments</pre>
     runCompare($('#cmpQ').textContent, cmpGeneric);
   }
   function runCompare(q, generic) {
-    stopCompare(); cmpGeneric = generic;
+    stopCompare(); cmpGeneric = generic; cmpBeside = false;
     $('#cmpQ').textContent = q;
     const [a, b] = cmpCols();
     [a, b].forEach((col) => {
@@ -4121,8 +4130,11 @@ api-server/   local API experiments</pre>
     const wait = document.createElement('div'); wait.className = 'cmp-wait';
     wait.innerHTML = '<svg class="i"><use href="#i-clock"/></svg><span>ממתין בתור. <bdi></bdi> יתחיל אחרי ש-<bdi></bdi> יסיים, כדי ששני המודלים לא יתפסו זיכרון באותו זמן.</span>';
     $$('bdi', wait)[0].textContent = colModel(b); $$('bdi', wait)[1].textContent = colModel(a);
-    $('[data-cmp-body]', b).appendChild(wait);
-    cmpPhase(a, () => cmpPhase(b, null));
+    const [fit, fitText] = CMP_FIT[colModel(b)], now = document.createElement('div'); now.className = 'cmp-now';
+    now.innerHTML = '<button class="btn btn-sm' + (fit === 'fits' ? ' btn-primary' : '') + '" data-load-now' + (fit === 'none' ? ' disabled' : '') + '>לטעון עכשיו</button><span data-fit="' + fit + '"></span>';
+    $('[data-fit]', now).textContent = fitText;
+    $('[data-cmp-body]', b).append(wait, now);
+    cmpPhase(a, () => { if (!cmpBeside) cmpPhase(b, null); });
   }
   function cmpPhase(col, next) {
     const name = colModel(col), m = CMP[name], body = $('[data-cmp-body]', col);
@@ -4148,7 +4160,7 @@ api-server/   local API experiments</pre>
     };
     if (!needLoad) { write(); return; }
     setCmpState(col, 'pill-info', 'נטען 0%');
-    body.innerHTML = '<div class="cmp-load"><span>טוען את <bdi></bdi>. כדי לפנות לו מקום, <bdi></bdi> יוצא מהזיכרון לזמן ההשוואה.</span><div class="meter" aria-hidden="true"><i style="width:0%"></i></div></div>';
+    body.innerHTML = '<div class="cmp-load"><span>טוען את <bdi></bdi>' + (cmpBeside ? ' לצד <bdi></bdi>.' : '. כדי לפנות לו מקום, <bdi></bdi> יוצא מהזיכרון.') + '</span><div class="meter" aria-hidden="true"><i style="width:0%"></i></div></div>';
     $$('bdi', body)[0].textContent = name; $$('bdi', body)[1].textContent = MAIN_MODEL;
     const bar = $('.meter i', body);
     let v = 0;
@@ -4169,6 +4181,7 @@ api-server/   local API experiments</pre>
   }
   $$('[data-cmp-sel]').forEach((s) => s.addEventListener('change', () => runCompare($('#cmpQ').textContent, cmpGeneric)));
   $('#compareView').addEventListener('click', (e) => {
+    if (e.target.closest('[data-load-now]')) { cmpBeside = true; cmpPhase(cmpCols()[1], null); return; }
     const b = e.target.closest('[data-pick]');
     if (!b) return;
     const col = b.closest('.cmp-col'), other = cmpCols().find((c) => c !== col);

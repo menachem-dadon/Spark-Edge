@@ -140,6 +140,7 @@
 				</LevelGate>
 			{/if}
 			{#if timings.predicted_n}<span class="ec" title={i18n.t('chat.ecTokensTitle')}><Icon name="lines" />{i18n.t('chat.ecTokens', { count: timings.predicted_n })}</span>{/if}
+			{#if answer.last.chosen_over}<span class="ec"><Icon name="columns" />{#each translateParts(i18n.locale, 'compare.chosenOver', { model: answer.last.chosen_over }) as part, index (index)}{#if part.param}<bdi>{part.text}</bdi>{:else}{part.text}{/if}{/each}</span>{/if}
 			{#if finish === 'aborted'}<span class="ec warn"><Icon name="stop" />{i18n.t('chat.stopped')}</span>{/if}
 			{#if finish === 'length'}<span class="ec warn"><Icon name="alert" />{i18n.t('chat.cut')}</span>{/if}
 		</div>

@@ -213,7 +213,7 @@ test('the bullets of a Hebrew list are at the right and stay clear of the line b
 test.describe('the frame', () => {
 	test('a message over the screen comes down under the head and covers none of its buttons', async ({ page }) => {
 		await openApp(page, 'chat', { live: loaded });
-		await page.locator('.chat-head').getByRole('button', { name: 'השוואת מודלים' }).click();
+		await page.locator('.composer input[type=file]').setInputFiles({ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) });
 		const toast = page.locator('.toast');
 		await expect(toast).toBeVisible();
 		await page.waitForTimeout(400);

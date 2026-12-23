@@ -189,6 +189,20 @@ void server_routes::init_sparkmoe_routes(std::function<server_http_res_ptr()> ma
         }
         return res;
     };
+    // Two models that write at the same time: each one uses its part of the threads that it loaded with. 1 = all of them again.
+    this->post_sparkmoe_cpu_share = [this, make_response](const server_http_req & req) {
+        auto res = make_response();
+        const int models = json::parse(req.body).value("models", 0);
+        if (models < 1 || models > 8) {
+            res->status = 400;
+            res->data = safe_json_to_str({{"error", "models must be a number from 1 to 8"}});
+            return res;
+        }
+        const int threads = std::max(1, params.cpuparams.n_threads / models);
+        llama_set_n_threads(ctx_server_api.get_llama_context(), threads, std::max(1, params.cpuparams_batch.n_threads / models));
+        res->data = safe_json_to_str({{"threads", threads}});
+        return res;
+    };
     this->get_sparkmoe_status = [this, make_response](const server_http_req &) {
         auto res = make_response();
         res->data = safe_json_to_str({

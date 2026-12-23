@@ -80,6 +80,9 @@ export interface ChatMessage {
 	// How long the model thought, and how long the first word took, in milliseconds.
 	thinking_ms?: number;
 	first_token_ms?: number;
+	// A comparison: how long the model loaded before this answer. chosen_over: the answer won against the one of this model.
+	load_ms?: number;
+	chosen_over?: string;
 	tool_calls?: ToolCallDelta[];
 	tool_call_id?: string;
 	tool?: ToolCallInfo;
@@ -114,6 +117,8 @@ export interface ConversationSummary {
 	// The conversation that this one branched from.
 	forked_from?: string;
 	project?: string;
+	// One question to two models (compare.svelte.ts).
+	compare?: boolean;
 	// A search: where the words are first (the name, the text of a message, the name of an attached file), how many messages
 	// have them, and the first of these messages.
 	match?: 'name' | 'message' | 'file';

@@ -78,6 +78,9 @@
 
 	const conversationId = $derived(chat.current?.id);
 	const running = $derived(conversationId ? chat.running[conversationId] : undefined);
+	// A question for two models: each answer shows its own state, so the box has only send and stop.
+	const comparison = $derived(compact ? null : chat.compare.open);
+	const writing = $derived(comparison ? comparison.running : running !== undefined);
 	// The message being written, or the last one with numbers.
 	const last = $derived(chat.path.findLast((message) => message.role === 'assistant' && (running !== undefined || message.timings !== undefined)));
 	// The tokens of the conversation: what the answer that is written now reads and writes, or what the last one did.
@@ -137,7 +140,7 @@
 	// The box takes the focus back at the end of an answer and after a stop (8.3.7).
 	let wasRunning = false;
 	$effect(() => {
-		const now = running !== undefined;
+		const now = writing;
 		untrack(() => {
 			if (wasRunning && !now) void tick().then(() => {
 				if (!document.activeElement?.closest('.msg-ai .codeblock, .msg-ai .mermaid-block')) focusComposer();
@@ -330,8 +333,9 @@
 	async function send() {
 		// The send and stop buttons give the focus back to the box.
 		field?.focus();
-		if (running) {
-			chat.stop();
+		if (writing) {
+			if (comparison) comparison.stop();
+			else chat.stop();
 			return;
 		}
 		if (!canSend) {
@@ -345,7 +349,7 @@
 		chat.draftFiles = [];
 		closeMenu();
 		queueMicrotask(grow);
-		const id = await chat.send(message, extra);
+		const id = await (comparison ? comparison.send(message, extra) : chat.send(message, extra));
 		if (!id) {
 			// Nothing was sent (no model is loaded, or the model is missing): the text comes back to the box.
 			chat.draftText = message;
@@ -359,9 +363,9 @@
 	function key(event: KeyboardEvent) {
 		if (menuKey(event)) return;
 		// Esc in the message box stops the answer that is being written.
-		if (event.key === 'Escape' && running) {
+		if (event.key === 'Escape' && writing) {
 			event.preventDefault();
-			chat.stop();
+			void send();
 			return;
 		}
 		if (event.key !== 'Enter' || event.isComposing) return;
@@ -446,7 +450,7 @@
 
 <div class={['composer-wrap', compact && 'compact']}>
 	<div class="composer-inner">
-		<GenStatus {running} model={chat.model} {last} />
+		{#if !comparison}<GenStatus {running} model={chat.model} {last} />{/if}
 		<!-- A press on the edges of the box is a mouse shortcut: the keyboard reaches the field with Tab. -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="composer" onmousedown={boxPress}>
@@ -460,7 +464,7 @@
 				</div>
 			{/if}
 			<div class="box">
-				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={project ? i18n.t('project.placeholder', { name: project.name }) : i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu && (menu.items.length || menu.footer) ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
+				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={comparison ? i18n.t('compare.placeholder') : project ? i18n.t('project.placeholder', { name: project.name }) : i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu && (menu.items.length || menu.footer) ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
 				{#if settings.liveMarkdown}<LiveMarkdown {field} text={chat.draftText} />{/if}
 			</div>
 			<div class="composer-row">
@@ -473,7 +477,7 @@
 				<input bind:this={picker} type="file" multiple hidden onchange={picked} />
 				{#if !compact}
 					<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} aria-haspopup="dialog" onclick={() => (shell.promptsOpen = true)} />
-					<LevelGate min="advanced"><ToolsPopover /></LevelGate>
+					{#if !comparison}<LevelGate min="advanced"><ToolsPopover /></LevelGate>{/if}
 				{/if}
 				{#if menuReasoning.choices.length}
 					<Menu label={i18n.t('chat.reasoningMenu')} onCloseFocus={menuClosed}>
@@ -496,10 +500,10 @@
 				{/if}
 				<span class="spacer"></span>
 				{#if !compact}
-					<ContextRing {used} total={contextSize} />
+					{#if !comparison}<ContextRing {used} total={contextSize} />{/if}
 					<IconButton icon="mic" label={i18n.t('chat.mic')} title={i18n.t('chat.mic')} onclick={() => soon('chat.mic', 'UI-11')} />
 				{/if}
-				<button class={['send-btn', running && 'stop']} aria-label={running ? i18n.t(running.phase === 'compacting' ? 'compact.stop' : 'chat.stop') : i18n.t('chat.send')} onclick={() => void send()}><Icon name={running ? 'stop' : 'up'} /></button>
+				<button class={['send-btn', writing && 'stop']} aria-label={writing ? i18n.t(running?.phase === 'compacting' ? 'compact.stop' : 'chat.stop') : i18n.t('chat.send')} onclick={() => void send()}><Icon name={writing ? 'stop' : 'up'} /></button>
 			</div>
 		</div>
 		{#if !compact}<div class="composer-hint"><Icon name="lock" />{i18n.t('chat.hint')}</div>{/if}

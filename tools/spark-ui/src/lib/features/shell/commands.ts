@@ -1,5 +1,4 @@
 // The commands of the palette (Ctrl+K). The list follows the approved prototype.
-// A command whose feature comes in a later wave stays in the list, marked "soon", and says so when chosen.
 import type { IconName } from '$lib/design-system/icons';
 import type { MessageKey, Params } from '$lib/i18n';
 import type { LibraryModel, RuntimeModel } from '$lib/api/types';
@@ -18,8 +17,6 @@ export interface Command {
 	hint?: string;
 	// Shortcut shown at the end of the row, such as "Ctrl N".
 	keys?: string;
-	// The wave that builds the feature. Choosing the command then says when it comes.
-	soon?: string;
 	run: () => void;
 	// A conversation that was found: where the text is in it, and the time of its last message.
 	snippet?: string;
@@ -67,7 +64,8 @@ export interface CommandContext {
 	newProject(): void;
 	// An empty conversation, outside of any project.
 	newChat(): void;
-	soon(label: string, wave: string): void;
+	// A new comparison of two models.
+	compare(): void;
 }
 
 // Only a loaded or loading model gets a state word; a model that is not loaded gets none.
@@ -96,15 +94,6 @@ export function conversationCommand(ctx: Pick<CommandContext, 't' | 'go'>, conve
 
 export function buildCommands(ctx: CommandContext): Command[] {
 	const { t } = ctx;
-	const later = (id: string, group: CommandGroup, icon: IconName, label: MessageKey, wave: string, hint?: MessageKey): Command => ({
-		id,
-		group,
-		icon,
-		label: t(label),
-		hint: hint ? t(hint) : undefined,
-		soon: wave,
-		run: () => ctx.soon(t(label), wave)
-	});
 	const settings = (id: string, icon: IconName, label: MessageKey, panel: string, hint?: MessageKey): Command => ({
 		id: `settings.${id}`,
 		group: 'settings',
@@ -121,7 +110,7 @@ export function buildCommands(ctx: CommandContext): Command[] {
 		{ id: 'diagnostics', group: 'actions', icon: 'download', label: t('cmd.diagnostics'), run: () => ctx.downloadDiagnostics() },
 		{ id: 'restart-server', group: 'actions', icon: 'refresh', label: t('cmd.restartServer'), hint: t('cmd.restartServerHint'), run: () => ctx.restartServer() },
 		{ id: 'onboarding', group: 'actions', icon: 'hex', label: t('cmd.onboarding'), run: () => ctx.openOnboarding() },
-		later('compare', 'actions', 'columns', 'cmd.compare', 'UI-11', 'cmd.compareHint'),
+		{ id: 'compare', group: 'actions', icon: 'columns', label: t('cmd.compare'), hint: t('cmd.compareHint'), run: () => ctx.compare() },
 		{ id: 'prompts', group: 'actions', icon: 'book', label: t('cmd.prompts'), hint: t('cmd.promptsHint'), run: () => ctx.openPrompts() },
 		{ id: 'export', group: 'actions', icon: 'download', label: t('cmd.export'), hint: t('cmd.exportHint'), run: () => ctx.openExport() },
 		{ id: 'new-project', group: 'actions', icon: 'folder', label: t('cmd.newProject'), run: () => ctx.newProject() },

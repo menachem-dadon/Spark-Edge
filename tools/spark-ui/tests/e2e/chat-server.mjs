@@ -1,7 +1,8 @@
 // Test stand-in for the conversation routes of the manager (/api/conversations, /api/attachments) and the chat
 // routes of the engine (/v1/chat/completions with streaming, resume through /v1/stream and /v1/streams/lookup,
 // stop with DELETE /v1/stream, and /props). POST /api/test/chat sets how the next answers behave. With holdAt, an answer
-// waits before that piece until a test sets holdAt to null, so a test can read the screen at a known point.
+// waits before that piece until a test sets holdAt to null, so a test can read the screen at a known point. "replies" and "holds"
+// are the same for one model, by its ID.
 // A request for the summary of a conversation gets the text of "summary". "overflow" is how many of the next answers do not fit
 // in the context, and "tokens" is what the engine counts for every request (else a quarter of its letters).
 // A request to a model that is off loads it first, as the manager does for programs, unless X-Spark-Autoload: never refuses that.
@@ -35,7 +36,7 @@ export function createChat({ publish, status, load, helper }) {
 		revision = 1;
 		sessions = new Map();
 		requests = [];
-		script = { reply: 'שלום! זו תשובה לדוגמה.', reasoning: '', delayMs: 15, chunk: 4, error: null, status: 200, firstDelayMs: 0, nCtx: 32768, turns: [], title: '', holdAt: null, summary: '## Goal\nThe summary of the test.', summaryFinish: 'stop', overflow: 0, tokens: null };
+		script = { reply: 'שלום! זו תשובה לדוגמה.', reasoning: '', delayMs: 15, chunk: 4, error: null, status: 200, firstDelayMs: 0, nCtx: 32768, turns: [], title: '', holdAt: null, replies: {}, holds: {}, summary: '## Goal\nThe summary of the test.', summaryFinish: 'stop', overflow: 0, tokens: null };
 	}
 
 	function changed() {
@@ -56,6 +57,7 @@ export function createChat({ publish, status, load, helper }) {
 		};
 		if (conversation.forked_from) result.forked_from = conversation.forked_from;
 		if (conversation.project) result.project = conversation.project;
+		if (conversation.settings?.compare) result.compare = true;
 		if (conversation.deleted_at) result.deleted_at = conversation.deleted_at;
 		return result;
 	}
@@ -170,7 +172,7 @@ export function createChat({ publish, status, load, helper }) {
 		const pieces = [];
 		const reasoning = body.chat_template_kwargs?.enable_thinking === false ? '' : (turn.reasoning ?? script.reasoning);
 		for (let at = 0; at < reasoning.length; at += script.chunk) pieces.push({ reasoning_content: reasoning.slice(at, at + script.chunk) });
-		const reply = body.continue_final_message ? ' והמשך.' : (turn.reply ?? (turn.calls ? '' : script.reply));
+		const reply = body.continue_final_message ? ' והמשך.' : (turn.reply ?? (turn.calls ? '' : (script.replies[model] ?? script.reply)));
 		for (let at = 0; at < reply.length; at += script.chunk) pieces.push({ content: reply.slice(at, at + script.chunk) });
 		for (const [at, call] of (turn.calls ?? []).entries()) {
 			const text = typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments ?? {});
@@ -196,7 +198,7 @@ export function createChat({ publish, status, load, helper }) {
 				write(`event: error\ndata: ${JSON.stringify({ error: { message: script.error, spark_edge_code: 'SE-ENGINE-ERROR' } })}\n\n`);
 				return finish();
 			}
-			if (index === script.holdAt) return setTimeout(step, 20);
+			if (index === (script.holds[model] ?? script.holdAt)) return setTimeout(step, 20);
 			if (index < pieces.length) {
 				write(sse({ id: completion, model, object: 'chat.completion.chunk', choices: [{ index: 0, delta: pieces[index] }] }));
 				index += 1;

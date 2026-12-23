@@ -1,6 +1,6 @@
 // The new parts of wave UI-11 next to the approved prototype: the note of a branch, the bar of the search inside a
 // conversation, the recycle bin and the prompt library. Then projects and the summary of a long conversation, and the artifacts
-// with the export.
+// with the export, and the comparison of two models.
 import { expect, test, type Page } from '@playwright/test';
 import { compareFrame, openPrototype, readFrame, type FrameCase } from './compare';
 import { go, openApp } from './helpers';
@@ -140,6 +140,33 @@ const exportCases: FrameCase[] = [
 	{ name: 'export', theirs: '#expGo', ours: '.sheet [data-export-go]', props: [...flex, 'height', ...box, ...paint, ...text] }
 ];
 
+const compareCases: FrameCase[] = [
+	{ name: 'compare bar', theirs: '.cmp-bar', ours: '.cmp-bar', props: [...flex, ...box, ...paint, 'font-size', 'line-height', 'margin-top'] },
+	{ name: 'compare bar icon', theirs: '.cmp-bar > svg', ours: '.cmp-bar > svg', props: ['width', 'height', 'color'] },
+	{ name: 'end', theirs: '#cmpEnd', ours: '[data-end-compare]', props: ['height', ...box, ...paint, ...text] },
+	{ name: 'question', theirs: '#cmpQ', ours: '.cmp-prompt .bubble', props: [...box, ...paint, 'font-size', 'line-height'] },
+	{ name: 'columns', theirs: '.cmp-cols', ours: '.cmp-cols', props: ['display', 'column-gap', ...box] },
+	{ name: 'column', theirs: '.cmp-col', ours: '.cmp-col', props: ['display', 'flex-direction', ...box, 'background-color'] },
+	{ name: 'column head', theirs: '.cmp-head', ours: '.cmp-head', props: [...flex, ...box, 'background-color', 'border-bottom-width', 'border-bottom-color'] },
+	{ name: 'column tile', theirs: '.cmp-head .hex-tile', ours: '.cmp-head .hex-tile', props: ['width', 'height'] },
+	{ name: 'column model', theirs: '.cmp-head .field', ours: '.cmp-head .field', props: ['height', ...text, ...paint, 'border-top-left-radius'] },
+	{ name: 'state', theirs: '.cmp-col:nth-child(2) .pill', ours: '[data-side="2"] .pill', props: [...box, ...paint, ...text] }
+];
+const compareWaits: FrameCase[] = [
+	{ name: 'answer', theirs: '.cmp-body', ours: '.cmp-body', props: [...box, 'font-size', 'color'] },
+	{ name: 'waiting', theirs: '.cmp-wait', ours: '.cmp-wait', props: ['display', 'align-items', 'column-gap', 'color', 'font-size', 'line-height'] },
+	{ name: 'load now line', theirs: '.cmp-now', ours: '.cmp-now', props: [...flex, 'margin-top', 'font-size', 'color'] },
+	{ name: 'load now', theirs: '[data-load-now]', ours: '[data-load-now]', props: ['height', ...box, ...paint, ...text] },
+	{ name: 'recommendation', theirs: '.cmp-now [data-fit]', ours: '.cmp-now [data-fit]', props: ['color', 'font-size'] }
+];
+const compareDone: FrameCase[] = [
+	{ name: 'state of a finished answer', theirs: '.cmp-col .pill', ours: '.cmp-col .pill', props: [...box, ...paint, ...text] },
+	{ name: 'column foot', theirs: '.cmp-foot', ours: '.cmp-foot', props: ['display', 'row-gap', ...box] },
+	{ name: 'numbers', theirs: '.cmp-foot .engine-card', ours: '.cmp-foot .engine-card', props: [...flex, 'color', 'font-size'] },
+	{ name: 'number', theirs: '.cmp-foot .ec b', ours: '.cmp-foot .ec b', props: ['color', ...text] },
+	{ name: 'go on', theirs: '[data-pick]', ours: '[data-pick]', props: ['height', ...box, ...paint, ...text] }
+];
+
 async function compare(prototype: Page, page: Page, all: FrameCase[]): Promise<string[]> {
 	await page.mouse.move(0, 0);
 	await prototype.mouse.move(0, 0);
@@ -257,5 +284,25 @@ for (const theme of ['light', 'dark'] as const) {
 		await prototype.locator('[data-ctx="export"]').click();
 		await expect(page.locator('.sheet .doc-page')).toBeVisible();
 		expect(await compare(prototype, page, exportCases)).toEqual([]);
+	});
+}
+
+for (const theme of ['light', 'dark'] as const) {
+	test(`the comparison of two models has the styles of the prototype, ${theme}`, async ({ page, context }) => {
+		await openApp(page, 'chat', { theme, level: 'advanced', live: loaded });
+		await script(page, { holdAt: 2 });
+		await page.locator('[data-action="compare"]').click();
+		await page.locator('[data-composer]').fill('hello');
+		await page.locator('[data-composer]').press('Enter');
+		await expect(page.locator('[data-load-now]')).toBeEnabled();
+		const prototype = await openPrototype(context, theme);
+		await prototype.locator('#cmpBtn').click();
+		await prototype.locator('[data-cmp-sel]').nth(1).selectOption('Phi-5-mini');
+		expect(await compare(prototype, page, [...compareCases, ...compareWaits])).toEqual([]);
+
+		await script(page, { holdAt: null });
+		await expect(page.locator('[data-pick]')).toHaveCount(2);
+		await expect(prototype.locator('[data-pick]').first()).toBeVisible({ timeout: 15_000 });
+		expect(await compare(prototype, page, compareDone)).toEqual([]);
 	});
 }

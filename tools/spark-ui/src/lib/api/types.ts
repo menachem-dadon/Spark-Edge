@@ -203,6 +203,18 @@ export interface ModelMetrics {
 	paging: PagingMetrics | null;
 }
 
+// Whether the second model of a comparison has room next to the first one. fits: the memory of Windows stays free too.
+// tight: it loads, but the computer may slow down. none: missing_mib is what has to be freed.
+export interface CompareFit {
+	fit: 'fits' | 'tight' | 'none';
+	loaded: boolean;
+	pair: boolean;
+	size_mib: number;
+	free_mib: number;
+	missing_mib: number;
+	estimate: boolean;
+}
+
 export interface LiveMetrics {
 	models: Record<string, ModelMetrics>;
 	memory: { total_bytes: number; available_bytes: number };

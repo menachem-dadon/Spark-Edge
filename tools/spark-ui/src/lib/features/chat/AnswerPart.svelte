@@ -17,10 +17,12 @@
 		raw: boolean;
 		editing: boolean;
 		followCode: boolean;
+		// The cards of pages and drawings. A comparison has no place to open them.
+		cards?: boolean;
 		onEdited: () => void;
 	}
 
-	let { part, settings, running, raw, editing, followCode, onEdited }: Props = $props();
+	let { part, settings, running, raw, editing, followCode, cards = true, onEdited }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	// null: the thinking follows the setting (open while it is written); a click decides from then on.
@@ -65,7 +67,7 @@
 	<pre class="raw" data-part={message.id}>{message.content}</pre>
 {:else if message.content}
 	<div class="body" data-part={message.id}><Markdown text={message.content} streaming={writing} fold={!settings.fullHeight} {followCode} /></div>
-	<ArtifactCards message={message.id} />
+	{#if cards}<ArtifactCards message={message.id} />{/if}
 {/if}
 {#each message.tool_calls ?? [] as call, index (index)}
 	<ToolCard {call} result={part.results.find((item) => item.tool_call_id === call.id)} {active} full={settings.fullHeight} />

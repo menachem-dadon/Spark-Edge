@@ -27,6 +27,8 @@
 	// The menu shows its own items, or the projects that the conversation can move to.
 	let moving = $state(false);
 	let top = $state<HTMLElement | null>(null);
+	// A comparison has two branches, and no summary.
+	const compared = $derived(chat.list.find((item) => item.id === id)?.compare);
 	const current = $derived(projects.find(chat.list.find((item) => item.id === id)?.project)?.id ?? '');
 
 	async function turn(to: boolean) {
@@ -109,7 +111,7 @@
 <MenuItem icon="pin" onSelect={() => void pin()}>{i18n.t(pinned ? 'chat.unpin' : 'chat.pin')}</MenuItem>
 <MenuItem icon="folder" end="next" stay onSelect={() => void turn(true)}>{i18n.t('chat.move')}</MenuItem>
 <MenuItem icon="branch" onSelect={() => void duplicate()}>{i18n.t('chat.duplicate')}</MenuItem>
-<MenuItem icon="layers" onSelect={() => void compact.now(id)}>{i18n.t('chat.compact')}</MenuItem>
+{#if !compared}<MenuItem icon="layers" onSelect={() => void compact.now(id)}>{i18n.t('chat.compact')}</MenuItem>{/if}
 <MenuItem icon="download" onSelect={() => (shell.exporting = { kind: 'conversation', id })}>{i18n.t('chat.export')}</MenuItem>
 <MenuSeparator />
 <MenuItem icon="trash" danger onSelect={() => void remove()}>{i18n.t('chat.delete')}</MenuItem>

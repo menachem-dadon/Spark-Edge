@@ -1,4 +1,5 @@
 // A conversation made from another one: a whole copy, or a branch that ends at one answer.
+import { COMPARE_KEY, readComparison } from './comparison';
 import { newId, pathTo } from './tree';
 import type { ChatMessage, Conversation } from './types';
 
@@ -21,10 +22,11 @@ function withNewIds(messages: readonly ChatMessage[]): { messages: ChatMessage[]
 // Everything in the conversation, with all the versions of its messages.
 export function copyOf(source: Conversation, name: string): NewConversation {
 	const { messages, ids } = withNewIds(source.messages);
+	const comparison = readComparison(source.settings);
 	return {
 		name,
 		model: source.model,
-		settings: source.settings,
+		settings: comparison ? { ...source.settings, [COMPARE_KEY]: { ...comparison, answers: comparison.answers.map((id) => ids.get(id) ?? '') } } : source.settings,
 		messages,
 		current: source.current ? (ids.get(source.current) ?? null) : null,
 		...(source.forked_from ? { forked_from: source.forked_from } : {}),

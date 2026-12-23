@@ -24,8 +24,11 @@ Pin requests can be registered before an expert is resident. When that expert is
 - `GET /sparkmoe/v1/paging`
 - `POST /sparkmoe/v1/paging/reset-stats`
 - `GET /sparkmoe/v1/config`
+- `POST /sparkmoe/v1/cpu-share`
 
 These routes use the server's normal API-key middleware. In Router mode add `?model=<id>` to GET requests and a `model` field to POST bodies. The Router forwards the request to that model process. Health and model-list routes retain upstream public-route behavior. Paging values come from the selected llama context; when explicit paging is off, `enabled` is false and counters are zero. `experts` in `/sparkmoe/v1/paging` is `{layer, count, states}` with one digit for each expert as in the C API, or null.
+
+`/sparkmoe/v1/cpu-share` divides the processor between models that write at the same time. `models` in the body (1 to 8) is how many of them write now: the model goes on with its threads divided by that number, and 1 gives it all of them again. The answer is `{"threads": <n>}`. The manager calls it for a comparison.
 
 The normal OpenAI-compatible `/v1/chat/completions` and `/v1/responses` endpoints are unchanged.
 
@@ -116,8 +119,18 @@ A generation request (`/v1/chat/completions`, `/v1/completions`, `/v1/responses`
 
 - With a background model (`background_model` in `/api/config`), the request goes to it when its files exist, it did not fail to load and the request body is at most twice its context size in bytes. Otherwise it stays on the model it asks for.
 - With `spark-edge-background` and no background model, or a request too large for it, the request goes to the model that answered last and is still loaded, then to the default model.
-- The background model does not count in `models-max`. Before another model loads, the manager unloads the idle model used least recently. A model with an active request is never unloaded; while all of them are busy a generation request waits, and a manual load or an agent launch returns `SE-BUSY-LIMIT`.
+- The background model does not count in `models-max`. The Router itself starts with one place more, and the manager keeps the limit of the user. Before another model loads, the manager unloads the idle model used least recently. A model with an active request is never unloaded; while all of them are busy a generation request waits, and a manual load or an agent launch returns `SE-BUSY-LIMIT`.
 - `spark-edge-background` is not listed in `/v1/models`, and only generation requests are routed by it.
+
+## Two models side by side
+
+The comparison of the chat asks two models the same question. They answer in turns, and these routes let both stay in memory above `models-max`. They answer only on this computer.
+
+- `GET /api/compare?first=<id>&second=<id>` says whether `second` has room next to `first`: `fit` is `fits` (the memory that Windows keeps stays free too), `tight` (it loads, but the computer may slow down) or `none`, with `size_mib`, `free_mib` (what stays free), `missing_mib`, `estimate` (the size was not measured yet), `loaded` and `pair` (both run for a comparison now).
+- `POST /api/compare` with `{"first": "<id>", "second": "<id>"}` loads the second model next to the first one, which goes on with its answer. The second model gets a smaller plan: a context up to 16384 tokens and no saved prompts in memory. Without room the answer is 409 `SE-LOAD-NO-ROOM` with `missing_mib`, and the first model is not affected.
+- `DELETE /api/compare` ends it: the model that was loaded for the comparison leaves, and `unloaded` in the answer has its ID. This also happens after 5 minutes without a request, and when another model loads.
+
+While both write, each one gets half of the processor. A model that was loaded for a comparison does not load again after a restart.
 
 ## Loading and unloading models
 

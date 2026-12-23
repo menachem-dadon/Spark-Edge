@@ -230,6 +230,7 @@ struct conversation_store::impl {
             {"revision", conversation.value("revision", int64_t{1})},
         };
         if (conversation.contains("forked_from")) result["forked_from"] = conversation["forked_from"];
+        if (conversation.value("settings", json::object()).contains("compare")) result["compare"] = true;
         if (conversation.contains("project")) result["project"] = conversation["project"];
         if (conversation.contains("deleted_at")) result["deleted_at"] = conversation["deleted_at"];
         return result;

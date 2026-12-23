@@ -28,7 +28,7 @@ function context(level: Level, extra: Partial<CommandContext> = {}): CommandCont
 		openBin: vi.fn(),
 		newProject: vi.fn(),
 		newChat: vi.fn(),
-		soon: vi.fn(),
+		compare: vi.fn(),
 		...extra
 	};
 }
@@ -68,12 +68,10 @@ describe('command palette', () => {
 		expect(advanced.some((command) => command.id === 'goto.gallery')).toBe(false);
 	});
 
-	it('marks commands of later waves and says so when chosen', () => {
+	it('opens a comparison of two models', () => {
 		const ctx = context('basic');
-		const compare = buildCommands(ctx).find((command) => command.id === 'compare')!;
-		expect(compare.soon).toBe('UI-11');
-		compare.run();
-		expect(ctx.soon).toHaveBeenCalledWith('השוואת מודלים', 'UI-11');
+		buildCommands(ctx).find((command) => command.id === 'compare')!.run();
+		expect(ctx.compare).toHaveBeenCalledOnce();
 		expect(ctx.go).not.toHaveBeenCalled();
 	});
 
@@ -106,10 +104,8 @@ describe('command palette', () => {
 		// A loaded model can be reloaded (built in UI-3).
 		const reload = buildCommands(ctx).find((command) => command.id === 'reload');
 		expect(reload?.label).toBe('טעינה מחדש של Qwen4');
-		expect(reload?.soon).toBeUndefined();
 		reload?.run();
 		expect(ctx.reloadModel).toHaveBeenCalledWith('qwen');
-		expect(ctx.soon).not.toHaveBeenCalled();
 	});
 
 	it('finds commands by name, hint and group, in group order', () => {

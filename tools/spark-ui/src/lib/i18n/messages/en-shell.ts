@@ -45,7 +45,6 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'palette.move': 'Move',
 	'palette.choose': 'Choose',
 	'palette.close': 'Close',
-	'palette.soon': 'Soon',
 	'palette.count': { one: 'One result', other: '{count} results' },
 	'palette.group.actions': 'Actions',
 	'palette.group.conversations': 'Chats',

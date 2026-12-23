@@ -15,6 +15,7 @@
 	import ArtifactPanel from './ArtifactPanel.svelte';
 	import ChatErrorDialog from './ChatErrorDialog.svelte';
 	import ChatHead from './ChatHead.svelte';
+	import CompareView from './CompareView.svelte';
 	import { useChat } from './chat.svelte';
 	import Composer from './Composer.svelte';
 	import ConversationList from './ConversationList.svelte';
@@ -53,6 +54,7 @@
 	let renaming = $state<string | null>(null);
 
 	const settings = $derived(chat.settings);
+	const comparison = $derived(project ? null : chat.compare.open);
 	const abilities = useModelAbilities(chat, live);
 	const info = $derived(abilities.info);
 
@@ -142,7 +144,7 @@
 
 	// The message box takes the focus when the screen opens, in a new conversation and in another one (8.3.7). The router
 	// puts the focus on the page after each move, so this runs after it. A result of the search window starts in its bar.
-	const finding = $derived(chat.find.query !== '' && chat.find.conversation === id);
+	const finding = $derived(!comparison && chat.find.query !== '' && chat.find.conversation === id);
 	afterNavigate(() => {
 		if (!finding) focusComposer();
 		else focusFind();
@@ -241,6 +243,7 @@
 			return;
 		}
 		if (!event.shiftKey || (event.code !== 'KeyR' && event.code !== 'KeyC')) return;
+		if (comparison) return event.preventDefault();
 		const answer = turnsOf(chat.path).findLast((turn) => turn.kind === 'answer');
 		// Ctrl+Shift+R also reloads the page in a browser: the chat takes it even without an answer.
 		event.preventDefault();
@@ -322,7 +325,9 @@
 	<div class="chat-main" inert={artifact !== null && narrow.current} ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={emptyPress}>
 		{#if settings.tabs}<ConversationTabs />{/if}
 		{#if finding && chat.current?.id === id}<FindBar />{/if}
-		{#if chat.current}
+		{#if comparison}
+			{#key comparison}<CompareView {comparison} {settings} />{/key}
+		{:else if chat.current}
 			<MessageList {settings} />
 		{:else if project}
 			{#if opened}
@@ -339,7 +344,7 @@
 				<Button size="sm" onclick={() => void chat.followGlobalTools().catch(() => undefined)}>{i18n.t('chat.toolsUseGlobal')}</Button>
 			</div>
 		{/if}
-		<Composer bind:this={composer} {settings} can={abilities.can} reasoning={info?.reasoning} reasoningProfile={abilities.reasoningProfile} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
+		<Composer bind:this={composer} {settings} can={comparison ? comparison.can : abilities.can} reasoning={info?.reasoning} reasoningProfile={abilities.reasoningProfile} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
 		{#if dragging > 0}
 			<div class="drop-overlay" aria-hidden="true">
 				<div class="drop-card"><Icon name="upload" /><b>{i18n.t(opened ? 'project.dropTitle' : 'chat.dropTitle')}</b><span>{i18n.t(opened ? 'project.dropText' : 'chat.dropText')}</span></div>

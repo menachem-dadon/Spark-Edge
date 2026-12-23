@@ -190,6 +190,7 @@ static void server_register_routes(server_http_context & ctx_http, server_routes
     ctx_http.get ("/sparkmoe/v1/paging",        ex_wrapper(routes.get_sparkmoe_paging));
     ctx_http.post("/sparkmoe/v1/paging/reset-stats", ex_wrapper(routes.post_sparkmoe_reset_stats));
     ctx_http.post("/sparkmoe/v1/paging/cache",  ex_wrapper(routes.post_sparkmoe_cache));
+    ctx_http.post("/sparkmoe/v1/cpu-share",     ex_wrapper(routes.post_sparkmoe_cpu_share));
     ctx_http.get ("/sparkmoe/v1/config",        ex_wrapper(routes.get_sparkmoe_config));
     ctx_http.get ("/props",                    ex_wrapper(routes.get_props));
     ctx_http.post("/props",                    ex_wrapper(routes.post_props));
@@ -575,6 +576,7 @@ static int server_run_router(common_params & params, int argc, char ** argv, con
     routes.get_sparkmoe_paging         = models_routes->proxy_get;
     routes.post_sparkmoe_reset_stats   = models_routes->proxy_post;
     routes.post_sparkmoe_cache         = models_routes->proxy_post;
+    routes.post_sparkmoe_cpu_share     = models_routes->proxy_post;
     routes.get_sparkmoe_config         = models_routes->proxy_get;
     routes.post_props                  = models_routes->proxy_post;
     routes.post_completions            = models_routes->proxy_post;

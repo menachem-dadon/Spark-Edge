@@ -1,7 +1,8 @@
 // What a conversation looks like in a file, before it becomes Markdown, a page for PDF, or Word: who said what, in order.
+import { readComparison } from '$lib/features/chat/comparison';
 import type { Timings } from '$lib/features/chat/stream';
 import { pathTo } from '$lib/features/chat/tree';
-import { textOf, timingsOf, turnsOf } from '$lib/features/chat/turns';
+import { textOf, timingsOf, turnsOf, type Turn } from '$lib/features/chat/turns';
 import type { Attachment, Conversation } from '$lib/features/chat/types';
 
 export type ExportFormat = 'md' | 'pdf' | 'docx';
@@ -59,10 +60,17 @@ export function closeCode(text: string): string {
 	return open ? `${text}\n${open}` : text;
 }
 
-export function describe(conversation: Pick<Conversation, 'name' | 'messages' | 'current' | 'updated_at'>, options: ExportOptions, words: ExportWords): ExportDocument {
+// The turns in the order of the file. In a comparison each question comes once, with the answers of both models after it.
+function inOrder({ messages, current, settings }: Pick<Conversation, 'messages' | 'current' | 'settings'>): Turn[] {
+	const leaves = readComparison(settings)?.answers ?? [current];
+	const paths = leaves.map((leaf) => turnsOf(pathTo(messages, leaf)));
+	return (paths[0] ?? []).flatMap((turn, at) => (turn.kind === 'user' ? [turn] : paths.flatMap((path) => path[at] ?? [])));
+}
+
+export function describe(conversation: Pick<Conversation, 'name' | 'messages' | 'current' | 'updated_at' | 'settings'>, options: ExportOptions, words: ExportWords): ExportDocument {
 	const parts: ExportPart[] = [];
 	const models: string[] = [];
-	for (const turn of turnsOf(pathTo(conversation.messages, conversation.current))) {
+	for (const turn of inOrder(conversation)) {
 		if (turn.kind === 'user') {
 			const { content, extra } = turn.message;
 			parts.push({ who: 'user', name: words.you, text: closeCode(content.trim()), thinking: '', engine: '', files: extra ?? [] });

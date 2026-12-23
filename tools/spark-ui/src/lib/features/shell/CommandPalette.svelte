@@ -223,7 +223,6 @@
 											{/if}
 											{#if command.time}<span class="when">{whenLabel(command.time, now, i18n.locale, words)}</span>{/if}
 											{#if command.hint}<span class="hint">{middleDot} {command.hint}</span>{/if}
-											{#if command.soon}<span class="soon">{i18n.t('palette.soon')}</span>{/if}
 											{#if command.keys}<kbd>{command.keys}</kbd>{/if}
 										</div>
 									{/each}
@@ -267,9 +266,7 @@
 	.pal-item { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding-inline: 10px; border-radius: 8px; font-size: 13.5px; text-align: start; cursor: pointer; }
 	.pal-item :global(svg.i) { color: var(--text-2); width: 17px; height: 17px; }
 	.pal-item .hint { color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-	.pal-item .soon { font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--fill); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
-	.pal-item kbd, .pal-item .soon { margin-inline-start: auto; }
-	.pal-item .soon + kbd { margin-inline-start: 6px; }
+	.pal-item kbd { margin-inline-start: auto; }
 	/* A conversation: the name and the time in one line, and under the name the text that was found. */
 	.pal-item bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.pal-item .what { flex: 1; min-width: 0; display: grid; gap: 2px; }
