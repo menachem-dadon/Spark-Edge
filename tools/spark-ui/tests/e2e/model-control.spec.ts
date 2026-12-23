@@ -151,8 +151,11 @@ test.describe('the picker shows the model that is loaded', () => {
 		await pushLive(page, { models: models({ [GEMMA]: 'loading' }) });
 		await expect(chip(page)).toContainText('טוען:');
 		await expect(chip(page)).toContainText('Gemma 3 12B');
-		await expect(eject(page)).toBeDisabled();
+		// While a model loads, the button stops the load.
+		await expect(eject(page)).toBeEnabled();
+		await expect(eject(page)).toHaveAccessibleName('עצירת הטעינה של Gemma 3 12B');
 		await pushLive(page, { models: models({ [GEMMA]: 'loaded' }) });
+		await expect(eject(page)).toHaveAccessibleName('פריקת Gemma 3 12B');
 		await expect(chip(page)).toContainText('Gemma 3 12B');
 		await pushLive(page, { models: models({}) });
 		await expect(chip(page)).toHaveText('אין מודל טעון');
@@ -172,10 +175,24 @@ test.describe('the picker shows the model that is loaded', () => {
 		await expect(picker(page)).toBeVisible();
 	});
 
-	test('a new chat from the library loads its model', async ({ page }) => {
+	test('a loaded model in the library has a button for a new chat, before its star, and no other row has it', async ({ page }) => {
 		const asked = watch(page);
 		await openApp(page, 'models', { live: { models: models({}) } });
-		await page.getByRole('button', { name: 'שיחה חדשה עם Gemma 3 12B' }).click();
+		const chat = page.locator('.mrow').getByRole('button', { name: /^שיחה חדשה עם/ });
+		await expect(page.locator('.mrow').first()).toBeVisible();
+		await expect(chat).toHaveCount(0);
+		const row = page.locator('.mrow', { hasText: 'Gemma 3 12B' });
+		const star = row.locator('.star-btn');
+		const before = (await star.boundingBox())!;
+		await row.getByRole('button', { name: 'טעינה', exact: true }).click();
+		await expect(chat).toHaveCount(1);
+		await expect(chat).toHaveAccessibleName('שיחה חדשה עם Gemma 3 12B');
+		// On the right of the star, which did not move.
+		const place = (await chat.boundingBox())!;
+		const after = (await star.boundingBox())!;
+		expect(Math.round(after.x)).toBe(Math.round(before.x));
+		expect(place.x).toBeGreaterThanOrEqual(after.x + after.width - 1);
+		await chat.click();
 		await expect(page).toHaveURL(/#\/chat$/);
 		await expect(chip(page)).toContainText('Gemma 3 12B');
 		expect(asked.loads).toEqual([GEMMA]);

@@ -620,11 +620,19 @@ struct downloads::impl {
         }
         std::smatch active;
         const bool named_active = std::regex_search(repo, active, std::regex(R"([-_.]A([0-9]+(?:\.[0-9]+)?)B(?:[-_.]|$))"));
+        // Hugging Face counts every tensor, also the lookup tables (PLE) and the MTP layers that the published size leaves out.
+        // Then the size in the name tells more: "35B-A3B" or "E4B".
+        json params = has_gguf ? gguf.value("total", json(nullptr)) : json(nullptr);
+        std::smatch size;
+        if (params.is_number() && std::regex_search(repo, size, std::regex(R"([-_.](?:([0-9]+(?:\.[0-9]+)?)B-A[0-9.]+B|E([0-9]+(?:\.[0-9]+)?)B)(?:[-_.]|$))"))) {
+            const double named = std::stod(size[size[1].matched ? 1 : 2].str()) * 1e9;
+            if (params.get<double>() > named * 1.2) params = static_cast<uint64_t>(named);
+        }
         const auto pipeline = model.value("pipeline_tag", "");
         return {{"repo", repo}, {"revision", revision}, {"files", files}, {"projectors", projectors}, {"mtp_files", mtp_files},
             {"model_card_url", "https://huggingface.co/" + repo}, {"gated", needs_approval}, {"access", access},
             {"downloads", model.value("downloads", 0)}, {"likes", model.value("likes", 0)}, {"pipeline_tag", model.value("pipeline_tag", "")},
-            {"architecture", architecture}, {"params", has_gguf ? gguf.value("total", json(nullptr)) : json(nullptr)},
+            {"architecture", architecture}, {"params", params},
             {"context_length", has_gguf ? gguf.value("context_length", json(nullptr)) : json(nullptr)},
             {"supports_tools", chat_template.empty() ? json(nullptr) : json(chat_template.find("tools") != std::string::npos)},
             {"supports_reasoning", chat_template.empty() ? json(nullptr) : json(chat_template.find("<think>") != std::string::npos ||

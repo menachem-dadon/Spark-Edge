@@ -161,7 +161,7 @@ test.describe('the wizard', () => {
 		await page.getByRole('button', { name: 'בואו נתחיל' }).click();
 		await expect(wizard).toHaveAttribute('data-step', '2');
 		expect(await boxOf(steps)).toEqual(first);
-		await page.getByRole('button', { name: 'הבא' }).click();
+		await page.getByRole('button', { name: 'הבא', exact: true }).click();
 		await expect(wizard).toHaveAttribute('data-step', '3');
 		expect(await boxOf(steps)).toEqual(first);
 	});

@@ -6,7 +6,7 @@
 	import Popover from '$lib/design-system/components/Popover.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
-	import { isLoaded, libraryFit, runtimeStatus, speedOf, type Fit } from '$lib/features/models/model-info';
+	import { forChat, isLoaded, libraryFit, runtimeStatus, speedOf, type Fit } from '$lib/features/models/model-info';
 	import { groupByVendor, makerImage, userImage, vendorOf } from '$lib/features/models/vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { fileNameOf } from '$lib/features/models/model-names';
@@ -35,7 +35,7 @@
 	const current = $derived(active.id);
 	const entry = $derived(live.library?.models.find((model) => model.id === current));
 	const choices = $derived.by(() => {
-		const models = (live.library?.models ?? []).filter((model) => !model.draft_only && (model.available || model.id === current));
+		const models = (live.library?.models ?? []).filter((model) => forChat(model) && (model.available || model.id === current));
 		const rank = (model: LibraryModel) => (isLoaded(runtimeStatus(live.models, model.id)) ? 0 : runtimeStatus(live.models, model.id) === 'loading' ? 1 : model.favorite ? 2 : 3);
 		return [...models].sort((a, b) => rank(a) - rank(b) || a.display_name.localeCompare(b.display_name));
 	});
@@ -75,7 +75,7 @@
 			if (!(await actions.load(model))) return;
 			toast.show(i18n.t('chat.modelLoadingFor', { model: model.display_name }));
 		}
-		chat.chosen = model.id;
+		chat.choose(model.id);
 	}
 
 	function go(href: string) {
@@ -121,7 +121,7 @@
 	}
 </script>
 
-<Popover label={i18n.t('chat.modelMenu')} bind:open={chat.pickerOpen} onCloseFocus={menuClosed} onOpenFocus={openFocus}>
+<Popover label={i18n.t('chat.modelMenu')} align="center" width={390} bind:open={chat.pickerOpen} onCloseFocus={menuClosed} onOpenFocus={openFocus}>
 	{#snippet trigger({ props })}
 		<!-- Names of models are English, so the picture is at the left in every language. The name is in the middle, and the tags are only in the list. -->
 		<button {...props} class="model-chip" dir="ltr" title={i18n.t('chat.modelChip')}>
@@ -156,15 +156,10 @@
 		<button class="menu-item" dir="ltr" aria-pressed={model.id === current} data-model={model.id} onclick={() => void choose(model)}>
 			<span class="hex-tile" aria-hidden="true"><VendorMark vendor={vendorOf(model)} image={makerImage(model)} custom={userImage(model)} /></span>
 			<span
-				><span class="line"><span class="nm"><bdi>{nameOf(model)}</bdi></span><ModelTags {model} name={nameOf(model)} quant={names.quant} capabilities={names.capabilities} org={names.org} /></span><span class={['fit-label', fit.css]}><bdi>{fit.text}</bdi></span></span
+				><span class="line"><span class="nm"><bdi>{nameOf(model)}</bdi></span><ModelTags {model} name={nameOf(model)} quant={names.quant} capabilities={names.capabilities} org={names.org} /></span><span class="line under"
+					><span class={['fit-label', fit.css]}><bdi>{fit.text}</bdi></span>{#if model.missing}<span class="pill pill-miss">{i18n.t('model.statusMissing')}</span>{:else if isLoaded(state)}<span class="pill pill-live">{i18n.t('model.statusLoaded')}</span>{:else if state === 'loading'}<span class="pill pill-info">{i18n.t('model.statusLoading')}</span>{/if}</span
+				></span
 			>
-			{#if model.missing}
-				<span class="pill pill-miss">{i18n.t('model.statusMissing')}</span>
-			{:else if isLoaded(state)}
-				<span class="pill pill-live">{i18n.t('model.statusLoaded')}</span>
-			{:else if state === 'loading'}
-				<span class="pill pill-info">{i18n.t('model.statusLoading')}</span>
-			{/if}
 		</button>
 	{/each}
 	{/each}
@@ -186,7 +181,7 @@
 	.model-chip bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.model-chip:hover { background: var(--surface-2); }
 	.model-chip :global(svg.i) { width: 14px; height: 14px; color: var(--text-2); }
-	.menu-item { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: start; }
+	.menu-item { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: start; }
 	.menu-item:hover, .menu-item:focus-visible { background: var(--fill-hover); }
 	.menu-item[aria-pressed="true"] { background: var(--accent-soft); }
 	.menu-item .hex-tile { width: 28px; height: 31px; font-size: 12px; }
@@ -194,6 +189,9 @@
 	.menu-item .fit-label { font-weight: 500; }
 	.menu-item .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 	.menu-item .nm { margin-inline-end: 4px; }
+	/* The state is in the second row, so the name and all its tags have the whole width. */
+	.menu-item .under { justify-content: space-between; gap: 8px; min-height: 20px; }
+	.menu-item .pill { height: 20px; padding-inline: 8px; font-size: 11.5px; }
 	/* The picture of the model, with the dot that says whether it is loaded on its corner. */
 	.face { position: relative; display: grid; place-items: center; justify-self: start; min-width: 8px; }
 	.face.known { width: 20px; height: 20px; }

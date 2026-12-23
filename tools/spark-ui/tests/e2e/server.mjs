@@ -203,7 +203,7 @@ createServer(async (req, res) => {
 		return send(res, 404, { error: 'Not found' });
 	}
 	if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/models/') || url.pathname.startsWith('/sparkmoe/')) {
-		if (!['GET /api/events', 'GET /api/application', 'POST /api/application', 'GET /api/ui-preferences', 'POST /api/ui-preferences', 'GET /api/status'].includes(route) && !url.pathname.startsWith('/api/test/') || ['POST /api/test/browse', 'POST /api/test/plan'].includes(route)) {
+		if (!['GET /api/events', 'GET /api/application', 'POST /api/application', 'GET /api/ui-preferences', 'POST /api/ui-preferences', 'GET /api/status'].includes(route) && !url.pathname.startsWith('/api/test/') || ['POST /api/test/browse', 'POST /api/test/plan', 'POST /api/test/load-time'].includes(route)) {
 			const body = req.method === 'GET' ? {} : await readBody(req);
 			const answer = await models.handle(req.method, url, body);
 			if (answer) return send(res, answer[0], answer[1]);
@@ -243,7 +243,7 @@ createServer(async (req, res) => {
 
 		// Test controls.
 		case 'GET /api/test/state':
-			return send(res, 200, { ...application, ui: ui.values, streams: streams.size });
+			return send(res, 200, { ...application, ui: ui.values, streams: streams.size, models: live.models });
 		case 'POST /api/test/bump':
 			application = { ...application, revision: application.revision + 1 };
 			return send(res, 200, application);

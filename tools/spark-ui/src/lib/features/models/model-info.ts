@@ -39,6 +39,8 @@ export interface ParamsView {
 	moe: boolean;
 	total?: string;
 	active?: string;
+	// The per-layer embedding table, which the published size of a model leaves out.
+	ple?: string;
 }
 
 export function paramsOf(model: LibraryModel): ParamsView {
@@ -46,7 +48,13 @@ export function paramsOf(model: LibraryModel): ParamsView {
 	const moe = isMoe(model);
 	const total = meta.params && meta.params > 0 ? formatParams(meta.params) : undefined;
 	const active = moe && meta.active_params && meta.active_params > 0 && meta.active_params < (meta.params ?? 0) ? formatParams(meta.active_params) : undefined;
-	return { moe, total, active };
+	const ple = meta.ple_params && meta.ple_params > 0 ? formatParams(meta.ple_params) : undefined;
+	return { moe, total, active, ple };
+}
+
+// A model that can answer in a chat: not a draft file, and not a model that only compares texts (embedding and rerank).
+export function forChat(model: Pick<LibraryModel, 'draft_only' | 'purpose'>): boolean {
+	return !model.draft_only && !model.purpose;
 }
 
 // The quantization in a GGUF file name, such as Q4_K_M or UD-IQ4_NL. The same rule as the manager uses.

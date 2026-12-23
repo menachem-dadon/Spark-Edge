@@ -55,7 +55,7 @@
 			if (looksLikeFolder && scan) {
 				const result = await api.addModelFolder(target);
 				live.apply('library', await api.getLibrary());
-				toast.show(i18n.t('add.folderAdded', { count: result.models }));
+				toast.show(i18n.t(result.listed ? 'add.folderListed' : 'add.folderAdded', { count: result.models }));
 			} else {
 				const state = await api.addToLibrary(target);
 				live.apply('library', state);

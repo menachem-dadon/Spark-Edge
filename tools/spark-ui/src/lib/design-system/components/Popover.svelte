@@ -12,13 +12,17 @@
 		children: Snippet;
 		// Links at the bottom, under a separator.
 		footer?: Snippet;
+		// Where the panel stands: from the end of the button, or in the middle under it.
+		align?: 'end' | 'center';
+		// In pixels. A narrow window makes it smaller.
+		width?: number;
 		// Puts the focus somewhere else when the panel closes. True keeps it there; false gives it back to the button.
 		onCloseFocus?: () => boolean;
 		// Puts the focus in the panel when it opens, in place of its first button. Runs when the panel is in place.
 		onOpenFocus?: () => void;
 	}
 
-	let { label, open = $bindable(false), trigger, children, footer, onCloseFocus, onOpenFocus }: Props = $props();
+	let { label, open = $bindable(false), trigger, children, footer, align = 'end', width = 360, onCloseFocus, onOpenFocus }: Props = $props();
 	const scope = useUiScope();
 
 	function closeFocus(event: Event) {
@@ -43,12 +47,12 @@
 		{#snippet child({ props })}{@render trigger({ props })}{/snippet}
 	</Popover.Trigger>
 	<Popover.Portal to={scope.portal}>
-		<Popover.Content align="end" sideOffset={6} collisionPadding={floatingPadding} aria-label={label} onOpenAutoFocus={openFocus} onCloseAutoFocus={closeFocus}>
+		<Popover.Content {align} sideOffset={6} collisionPadding={floatingPadding} aria-label={label} onOpenAutoFocus={openFocus} onCloseAutoFocus={closeFocus}>
 			<!-- The popover part mounts this only while the panel is open (and while it closes). -->
 			{#snippet child({ wrapperProps, props })}
 				<div {...wrapperProps}>
 					<!-- A non-modal dialog, as in the approved design: it holds buttons, not menu items. -->
-					<div {...attributes(props)} role="dialog" class="menu" dir={scope.dir} lang={scope.locale}>
+					<div {...attributes(props)} role="dialog" class="menu" style:width="{width}px" dir={scope.dir} lang={scope.locale}>
 						{@render children()}
 						{#if footer}<div class="menu-sep"></div><div class="menu-foot">{@render footer()}</div>{/if}
 					</div>
@@ -61,7 +65,7 @@
 <style>
 	/* Above the page, sheets and dialogs. The menu part gives this layer to its wrapper too. */
 	/* Never taller than the room the window has; a panel that does not fit scrolls. */
-	.menu { position: relative; z-index: 90; width: 360px; max-height: var(--bits-floating-available-height, none); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; animation: fade var(--m-menu) var(--ease); }
+	.menu { position: relative; z-index: 90; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; animation: fade var(--m-menu) var(--ease); }
 	.menu:focus { outline: none; }
 	.menu-sep { height: 1px; background: var(--border); margin: 6px 4px; }
 	.menu-foot { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 2px; }

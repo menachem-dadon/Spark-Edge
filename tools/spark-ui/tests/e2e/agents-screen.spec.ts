@@ -48,9 +48,9 @@ test.describe('connecting an agent', () => {
 		await expect(step(page, 'model').locator('.hint')).toContainText('ל-Qwen4-35B-A3B יש את שניהם.');
 		await expect(step(page, 'model').locator('.hint')).toContainText('רץ דרך SSD, בכ-3.1 טוקנים לשנייה');
 		expect(await axe(page)).toEqual([]);
-		await sheet(page).getByRole('button', { name: 'הבא' }).click();
+		await sheet(page).getByRole('button', { name: 'הבא', exact: true }).click();
 
-		const next = sheet(page).getByRole('button', { name: 'הבא' });
+		const next = sheet(page).getByRole('button', { name: 'הבא', exact: true });
 		await expect(next).toBeDisabled();
 		await page.request.post('/api/test/browse', { data: { cancelled: false, path: 'D:\\Projects\\api-server' } });
 		await sheet(page).getByRole('button', { name: 'בחירה' }).click();
@@ -79,7 +79,7 @@ test.describe('connecting an agent', () => {
 	test('Claude Code needs a yes to an experimental connection', async ({ page }) => {
 		await open(page, 'agents');
 		await card(page, 'claude-code').getByRole('button', { name: 'חיבור Claude Code', exact: true }).click();
-		const next = sheet(page).getByRole('button', { name: 'הבא' });
+		const next = sheet(page).getByRole('button', { name: 'הבא', exact: true });
 		await expect(step(page, 'model')).toContainText('Anthropic לא תומכת רשמית במודלים שאינם Claude');
 		await expect(next).toBeDisabled();
 		await sheet(page).getByLabel('הבנתי, להמשיך בכל זאת').check();
@@ -92,7 +92,7 @@ test.describe('connecting an agent', () => {
 		await sheet(page).getByRole('combobox').selectOption({ label: 'Gemma 4 12B' });
 		await expect(step(page, 'model').locator('.hint')).toContainText('Gemma 4 12B לא יודע להפעיל כלים');
 		// SmartiAI has no project folder, so the next step is the last one.
-		await sheet(page).getByRole('button', { name: 'הבא' }).click();
+		await sheet(page).getByRole('button', { name: 'הבא', exact: true }).click();
 		await expect(step(page, 'end')).toContainText('הפרטים האלה נכתבים לקובץ ההגדרות של SmartiAI.');
 		await sheet(page).getByRole('button', { name: 'בדיקת חיבור' }).click();
 		await expect(sheet(page).locator('.outcome')).toContainText('הוא לא הפעיל את הכלי לדוגמה');
@@ -104,7 +104,7 @@ test.describe('connecting an agent', () => {
 	test('a program that is open keeps its settings, and the sheet says what to do', async ({ page }) => {
 		await open(page, 'agents', { manager: { fail: { '/api/connections/configure': { code: 'program-running' } } } });
 		await card(page, 'smartiai').getByRole('button', { name: 'חיבור SmartiAI', exact: true }).click();
-		await sheet(page).getByRole('button', { name: 'הבא' }).click();
+		await sheet(page).getByRole('button', { name: 'הבא', exact: true }).click();
 		await sheet(page).getByRole('button', { name: 'שמירה', exact: true }).click();
 		await expect(sheet(page).getByRole('alert')).toContainText('SmartiAI פתוח עכשיו, והוא היה דורס את השינוי.');
 		await page.request.post('/api/test/agents', { data: { fail: {} } });
@@ -115,7 +115,7 @@ test.describe('connecting an agent', () => {
 	test('settings that were never made block the save', async ({ page }) => {
 		await open(page, 'agents', { manager: { fail: { notes: ['settings-missing'] } } });
 		await card(page, 'smartiai').getByRole('button', { name: 'חיבור SmartiAI', exact: true }).click();
-		await sheet(page).getByRole('button', { name: 'הבא' }).click();
+		await sheet(page).getByRole('button', { name: 'הבא', exact: true }).click();
 		await expect(sheet(page).locator('.callout.err')).toContainText('SmartiAI עוד לא נפתח אף פעם במחשב הזה');
 		await expect(sheet(page).getByRole('button', { name: 'שמירה', exact: true })).toBeDisabled();
 	});
@@ -123,9 +123,9 @@ test.describe('connecting an agent', () => {
 	test('a wrong folder stays in its step', async ({ page }) => {
 		await open(page, 'agents', { manager: { fail: { '/api/connections/preview': { code: 'folder-missing' } } } });
 		await card(page, 'codex').getByRole('button', { name: 'חיבור Codex CLI', exact: true }).click();
-		await sheet(page).getByRole('button', { name: 'הבא' }).click();
+		await sheet(page).getByRole('button', { name: 'הבא', exact: true }).click();
 		await sheet(page).getByLabel('תיקיית הפרויקט').fill('D:\\Nowhere');
-		await sheet(page).getByRole('button', { name: 'הבא' }).click();
+		await sheet(page).getByRole('button', { name: 'הבא', exact: true }).click();
 		await expect(sheet(page).getByRole('alert')).toContainText('התיקייה לא נמצאה.');
 		await expect(step(page, 'folder')).toBeVisible();
 		await sheet(page).getByRole('button', { name: 'הקודם' }).click();
@@ -135,7 +135,7 @@ test.describe('connecting an agent', () => {
 	test('a test can be stopped, and a failed one says why', async ({ page }) => {
 		await open(page, 'agents', { manager: { test: { ok: true, ms: 1, tool_called: true, delayMs: 20_000 } } });
 		await card(page, 'smartiai').getByRole('button', { name: 'חיבור SmartiAI', exact: true }).click();
-		await sheet(page).getByRole('button', { name: 'הבא' }).click();
+		await sheet(page).getByRole('button', { name: 'הבא', exact: true }).click();
 		await sheet(page).getByRole('button', { name: 'בדיקת חיבור' }).click();
 		await expect(sheet(page)).toContainText('שולח שאלה קצרה למודל...');
 		await sheet(page).getByRole('button', { name: 'ביטול הבדיקה' }).click();
@@ -152,7 +152,7 @@ test.describe('connecting an agent', () => {
 		await open(page, 'agents');
 		await card(page, 'continue').getByRole('button', { name: 'ייצוא הגדרות ל-Continue', exact: true }).click();
 		await expect(sheet(page)).toContainText('ייצוא הגדרות ל-Continue');
-		await sheet(page).getByRole('button', { name: 'הבא' }).click();
+		await sheet(page).getByRole('button', { name: 'הבא', exact: true }).click();
 		await expect(step(page, 'end')).toContainText('SPARKMOE_API_KEY');
 		const download = page.waitForEvent('download');
 		await sheet(page).getByRole('button', { name: 'שמירה וייצוא' }).click();
@@ -177,7 +177,7 @@ test.describe('saved connections', () => {
 
 		await codex.getByRole('button', { name: 'עריכת החיבור של Codex CLI' }).click();
 		await expect(step(page, 'model')).toContainText('Gemma 4 12B');
-		await sheet(page).getByRole('button', { name: 'הבא' }).click();
+		await sheet(page).getByRole('button', { name: 'הבא', exact: true }).click();
 		await expect(sheet(page).getByLabel('תיקיית הפרויקט')).toHaveValue('D:\\Projects\\api-server');
 		await page.keyboard.press('Escape');
 

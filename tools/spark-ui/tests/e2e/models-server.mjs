@@ -54,6 +54,9 @@ export function createModels({ live, publish, chat }) {
 	let browse;
 	// What a test changes in the memory plan, for example the free memory.
 	let plan = {};
+	// How long a load takes, and the number of the last load of each model: a load that was stopped does not end later.
+	let loadMs = 700;
+	const loads = new Map();
 	// Removed models by file, so adding the same file again brings back the same id, as in the manager.
 	let removed = new Map();
 	let nextJob = 1;
@@ -69,6 +72,8 @@ export function createModels({ live, publish, chat }) {
 		promptCacheBytes = 3.2 * GB;
 		browse = { cancelled: true };
 		plan = {};
+		loadMs = 700;
+		loads.clear();
 		removed = new Map();
 		nextJob = 1;
 	}
@@ -114,9 +119,12 @@ export function createModels({ live, publish, chat }) {
 		for (const item of config.models_max === 1 ? live().models.data : []) if (item.id !== id && item.id !== config.background_model && item.status.value !== 'unloaded') setRuntime(item.id, { value: 'unloaded' });
 		const entry = profiles.get(id) ?? profiles.set(id, { profile: defaultProfile(), revision: 1, applied: null, override: false }).get(id);
 		entry.applied = structuredClone(entry.profile);
+		const turn = (loads.get(id) ?? 0) + 1;
+		loads.set(id, turn);
+		const goesOn = () => loads.get(id) === turn && live().models.data.some((item) => item.id === id && item.status.value === 'loading');
 		setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0 }, load: 0 });
-		later(300, () => setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0.5 }, load: 0.5 }));
-		later(700, () => setRuntime(id, { value: 'loaded' }));
+		later(loadMs * 0.4, () => goesOn() && setRuntime(id, { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0.5 }, load: 0.5 }));
+		later(loadMs, () => goesOn() && setRuntime(id, { value: 'loaded' }));
 	}
 
 	function publishLibrary(change) {
@@ -277,6 +285,9 @@ export function createModels({ live, publish, chat }) {
 			case 'POST /api/test/plan':
 				plan = body ?? {};
 				return [200, { ok: true }];
+			case 'POST /api/test/load-time':
+				loadMs = body?.ms ?? 700;
+				return [200, { ok: true }];
 			case 'GET /api/model-template':
 				return [200, { source: 'model', path: libraryModel(param('model'))?.path ?? '', template: '{%- for message in messages %}\n<|im_start|>{{ message.role }}\n{{ message.content }}<|im_end|>\n{%- endfor %}' }];
 			case 'GET /api/engines':
@@ -327,7 +338,11 @@ export function createModels({ live, publish, chat }) {
 				return [200, { folders }];
 			case 'POST /api/model-folders': {
 				const path = String(body?.path ?? '');
-				if (folders.some((folder) => folder.path === path)) return [400, { error: 'This folder is already in the list.' }];
+				if (path === 'E:/Broken') return [400, { error: 'The folder could not be read.' }];
+				// A folder that is in the list is scanned again, and is not added a second time.
+				const known = folders.find((folder) => folder.path === path);
+				if (known) return [200, { ok: true, path, models: known.models, listed: true }];
+				if (path === 'E:/Empty') return [200, { ok: true, path, models: 0 }];
 				folders = [...folders, { path, primary: false, exists: true, models: 1, size_bytes: 2 * GB }];
 				config = { ...config, extra_model_directories: [...config.extra_model_directories, path] };
 				return [200, { ok: true, path, models: 1 }];

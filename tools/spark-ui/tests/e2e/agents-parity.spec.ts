@@ -131,7 +131,7 @@ const serverCases: FrameCase[] = [
 	{ name: 'address name', theirs: `${SV} .epn`, ours: '.page .epn', props: ['font-size', 'font-weight', 'color'] },
 	{ name: 'address about', theirs: `${SV} .epd`, ours: '.page .epd', props: ['font-size', 'color'] },
 	{ name: 'address text', theirs: `${SV} .url`, ours: '.page .url', props: [...box, ...paint, 'font-family', 'font-size', 'direction', 'overflow-x'] },
-	{ name: 'address copy', theirs: `${SV} .ep .btn`, ours: '.page .ep .btn', props: ['height', ...box, ...paint, ...text] },
+	{ name: 'address copy', theirs: `${SV} .ep .icon-btn`, ours: '.page .ep .icon-btn', props: ['height', ...box, ...paint, ...text] },
 	{ name: 'samples', theirs: `${SV} .card:has(.codeblock)`, ours: '.page .card:has(.codeblock)', props: [...box, 'background-color'] },
 	{ name: 'sample languages', theirs: `${SV} .card .seg`, ours: '.page .card .seg', props: ['display', 'height', ...box, 'background-color'] },
 	{ name: 'sample', theirs: `${SV} .codeblock`, ours: '.page .codeblock', props: [...box, 'background-color', 'margin-top', 'direction'] },

@@ -4,6 +4,7 @@ import { downloadName, modelPageOf, timeLeft } from '$lib/features/models/downlo
 import {
 	capabilitiesOf,
 	filterModels,
+	forChat,
 	formatParams,
 	libraryFit,
 	memoryParts,
@@ -57,6 +58,24 @@ describe('parameter counts', () => {
 		const dense = model('b', { metadata: { params: 12e9, active_params: 12e9 } });
 		expect(paramsOf(dense)).toEqual({ moe: false, total: '12B', active: undefined });
 		expect(paramsOf(model('c'))).toEqual({ moe: false, total: undefined, active: undefined });
+	});
+
+	it('shows the per-layer table (PLE) by itself, for a dense model too', () => {
+		const moe = model('a', { metadata: { expert_count: 256, params: 35.04e9, active_params: 3.83e9, ple_params: 20.48e9 } });
+		expect(paramsOf(moe)).toEqual({ moe: true, total: '35B', active: '3.8B', ple: '20B' });
+		const dense = model('b', { metadata: { params: 4.64e9, ple_params: 2.82e9 } });
+		expect(paramsOf(dense)).toEqual({ moe: false, total: '4.6B', active: undefined, ple: '2.8B' });
+		expect(paramsOf(model('c', { metadata: { params: 1e9, ple_params: 0 } })).ple).toBeUndefined();
+	});
+});
+
+describe('models for a chat', () => {
+	it('are not draft files, embedding models or rerank models', () => {
+		expect(forChat(model('a'))).toBe(true);
+		expect(forChat(model('b', { draft_only: true }))).toBe(false);
+		expect(forChat(model('c', { purpose: 'embedding' }))).toBe(false);
+		expect(forChat(model('d', { purpose: 'rerank' }))).toBe(false);
+		expect(forChat(model('e', { purpose: '' }))).toBe(true);
 	});
 });
 

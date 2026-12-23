@@ -149,7 +149,7 @@ export class ChatStore {
 	// Conversations in the recycle bin, for the count at the foot of the list.
 	trashCount = $state(0);
 	inspectorOpen = $state(true);
-	// The list of conversations at the side (2.4). Settings > Appearance decides whether it opens again with the chat screen.
+	// The list of conversations at the side (2.4). The preferences keep how the user left it (ChatScreen).
 	listOpen = $state(true);
 	// The message that was copied a moment ago: its copy button shows a check mark instead of a notice over the screen.
 	copied = $state('');
@@ -169,6 +169,8 @@ export class ChatStore {
 	readonly #removed = new Set<string>();
 	#preEncode: AbortController | null = null;
 	#asking: Promise<unknown> | null = null;
+	// Grows with each load that is asked or stopped, so an earlier one knows that it is not the choice any more.
+	#turn = 0;
 	// The titles and the reading ahead that this window asked for, with the model that does them.
 	readonly #background = new Map<AbortController, string>();
 	#listRevision = -1;
@@ -203,12 +205,17 @@ export class ChatStore {
 		this.live.apply('ui', await api.setUiPreferences({ chat: next }));
 	}
 
+	// A model that only compares texts, for the API. It never answers in a chat.
+	#silent(id: string): boolean {
+		return Boolean(id && this.live.library?.models.find((item) => item.id === id)?.purpose);
+	}
+
 	// The model that answers in this window, by what the engine reports.
 	get active(): ActiveModel {
 		return activeModel({
 			known: this.live.modelsKnown,
-			models: this.live.models,
-			asked: this.asked,
+			models: this.live.models.filter((model) => !this.#silent(model.id)),
+			asked: this.#silent(this.asked) ? '' : this.asked,
 			chosen: this.chosen,
 			conversation: this.current?.model ?? '',
 			helper: this.live.status?.config?.background_model ?? '',
@@ -228,20 +235,64 @@ export class ChatStore {
 	}
 
 	// Loads a model that the user chose. The picker shows it from the press on; a load that is refused shows again what is loaded.
-	async load(model: string, replace = false): Promise<void> {
-		const asking = api.loadModel(model, replace);
+	// Another model that still loads stops first, also when both have room. False when a newer choice took its place.
+	async load(model: string, replace = false): Promise<boolean> {
+		const turn = ++this.#turn;
+		const { id, state } = this.active;
+		const other = state === 'loading' && id !== model && id !== this.live.status?.config?.background_model ? id : '';
+		const before = this.#asking;
+		const asking = (async () => {
+			if (other) await this.#stopLoad(other, before);
+			if (turn === this.#turn) await api.loadModel(model, replace);
+		})();
 		this.#asking = asking;
 		this.asked = model;
 		try {
 			await asking;
+			if (turn !== this.#turn) return false;
 			this.live.markModel(model, 'loading');
-			if (model !== this.live.status?.config?.background_model) this.chosen = model;
+			if (model !== this.live.status?.config?.background_model && !this.#silent(model)) this.chosen = model;
+			return true;
+		} catch (reason) {
+			if (turn !== this.#turn) return false;
+			throw reason;
 		} finally {
-			if (this.#asking === asking) {
+			if (turn === this.#turn) {
 				this.#asking = null;
 				this.asked = '';
 			}
 		}
+	}
+
+	// The answers go to a model that runs already. A load of another one, that this window waited for, stops.
+	choose(model: string): void {
+		const { id, state } = this.active;
+		const before = this.#asking;
+		this.chosen = model;
+		if (state !== 'loading' || id === model || id === this.live.status?.config?.background_model) return;
+		this.#turn++;
+		this.#asking = null;
+		this.asked = '';
+		void this.#stopLoad(id, before);
+	}
+
+	async #stopLoad(model: string, asking: Promise<unknown> | null): Promise<void> {
+		this.stopModel(model);
+		// The stop goes after the load that it ends, never before it.
+		await asking?.catch(() => undefined);
+		try {
+			await api.unloadModel(model, { wait: true });
+			this.live.markModel(model, 'unloaded');
+		} catch {
+			// An agent or a program waits for this model. The load of the new one goes on, and asks when it needs the place.
+		}
+	}
+
+	// The user unloads a model, or stops its load. A load that was asked a moment ago arrives first, and is not the choice any more.
+	async dropLoad(model: string): Promise<void> {
+		if (this.asked !== model) return;
+		this.#turn++;
+		await this.#asking?.catch(() => undefined);
 	}
 
 	// Ends everything that this window asks of a model. The answers keep the text written so far.

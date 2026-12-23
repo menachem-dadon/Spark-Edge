@@ -28,16 +28,19 @@ interface Stored {
 	theme?: unknown;
 	level?: unknown;
 	locale?: unknown;
+	listOpen?: unknown;
 }
 
-type UiKey = 'theme' | 'level';
+type UiKey = 'theme' | 'level' | 'listOpen';
 
-// The manager stores the theme and the level (/api/ui-preferences) and the language (/api/application).
-// This browser keeps a copy only to paint the first frame in the right theme, before the manager answers.
+// The manager stores the theme, the level and whether the list of conversations is open (/api/ui-preferences) and the language (/api/application).
+// This browser keeps a copy only to paint the first frame right, before the manager answers.
 export class Preferences {
 	theme = $state<ThemeChoice>('system');
 	level = $state<Level>('basic');
 	locale = $state<Locale>('he');
+	// The list of conversations beside the chat, as the user left it in a wide window.
+	listOpen = $state(true);
 	systemDark = $state(false);
 	readonly resolvedTheme: Theme = $derived(this.theme === 'system' ? (this.systemDark ? 'dark' : 'light') : this.theme);
 	#appRevision: number | null = null;
@@ -58,6 +61,7 @@ export class Preferences {
 		if (isThemeChoice(stored.theme)) this.theme = stored.theme;
 		if (isLevel(stored.level)) this.level = stored.level;
 		if (isLocale(stored.locale)) this.locale = stored.locale;
+		if (typeof stored.listOpen === 'boolean') this.listOpen = stored.listOpen;
 	}
 
 	get connected(): boolean {
@@ -66,7 +70,7 @@ export class Preferences {
 
 	#cache(): void {
 		try {
-			this.#storage?.setItem(STORAGE_KEY, JSON.stringify({ theme: this.theme, level: this.level, locale: this.locale }));
+			this.#storage?.setItem(STORAGE_KEY, JSON.stringify({ theme: this.theme, level: this.level, locale: this.locale, listOpen: this.listOpen }));
 		} catch {
 			// Storage can be full or blocked. The choice still applies until the window closes.
 		}
@@ -96,6 +100,11 @@ export class Preferences {
 	setLevel(value: Level): Promise<boolean> {
 		this.level = value;
 		return this.#saveUi('level', value);
+	}
+
+	setListOpen(value: boolean): Promise<boolean> {
+		this.listOpen = value;
+		return this.#saveUi('listOpen', value);
 	}
 
 	// Reads the stored choices from the manager. Without a manager (a development server) the browser copy stays.
@@ -139,7 +148,7 @@ export class Preferences {
 	applyUi(ui: UiPreferences): void {
 		this.#uiConnected = true;
 		this.#uiRevision = ui.revision;
-		const { theme, level } = ui.values;
+		const { theme, level, listOpen } = ui.values;
 		let changed = false;
 		if (isThemeChoice(theme) && !this.#saving.has('theme') && theme !== this.theme) {
 			this.theme = theme;
@@ -147,6 +156,10 @@ export class Preferences {
 		}
 		if (isLevel(level) && !this.#saving.has('level') && level !== this.level) {
 			this.level = level;
+			changed = true;
+		}
+		if (typeof listOpen === 'boolean' && !this.#saving.has('listOpen') && listOpen !== this.listOpen) {
+			this.listOpen = listOpen;
 			changed = true;
 		}
 		if (changed) this.#cache();

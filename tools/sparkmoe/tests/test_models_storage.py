@@ -56,6 +56,7 @@ def test_library_lists_parameters_and_capabilities(storage):
         assert 0 < metadata["active_params"] <= metadata["params"]
         assert isinstance(metadata["supports_mtp"], bool)
         assert isinstance(metadata["has_chat_template"], bool)
+        assert models[model_id]["purpose"] == ""
     moe = models[MOE]["metadata"]
     if moe.get("expert_count") and moe.get("expert_used_count", 0) < moe["expert_count"]:
         assert moe["active_params"] < moe["params"]
@@ -96,8 +97,19 @@ def test_model_folders_add_list_and_remove(storage):
     paths = {os.path.normcase(model["path"]) for model in library(manager)}
     assert os.path.normcase(str(copy)) in paths
 
-    again = manager.call("POST", "/api/model-folders", {"path": str(extra)})
-    assert again.status_code == 400
+    # The same folder again, or a folder inside a listed one, is scanned and not listed twice.
+    assert not added["listed"]
+    again = manager.api("POST", "/api/model-folders", {"path": str(extra)})
+    assert again["ok"] and again["listed"] and again["models"] == 1
+    inside = extra / "inside"
+    inside.mkdir()
+    shutil.copyfile(model_path(manager, DENSE), inside / "inside-model.gguf")
+    nested = manager.api("POST", "/api/model-folders", {"path": str(inside)})
+    assert nested["listed"] and nested["models"] == 1
+    assert os.path.normcase(str(inside / "inside-model.gguf")) in {os.path.normcase(model["path"]) for model in library(manager)}
+    primary = manager.api("POST", "/api/model-folders", {"path": str(model_dir)})
+    assert primary["listed"] and primary["models"] >= 2
+    assert len(manager.api("GET", "/api/model-folders")["folders"]) == 2
     missing = manager.call("POST", "/api/model-folders", {"path": str(root / "no-such-folder")})
     assert missing.status_code == 400
 

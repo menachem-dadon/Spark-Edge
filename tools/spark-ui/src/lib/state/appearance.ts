@@ -26,8 +26,6 @@ export interface Appearance {
 	textScale: number;
 	readingWidth: ReadingWidth;
 	reduceMotion: boolean;
-	// The list of conversations opens again with the chat screen (2.4).
-	sidebarPinned: boolean;
 	names: ModelNameOptions;
 	// Developer: CSS on top of the design of Spark Edge (2.8).
 	customCss: string;
@@ -41,7 +39,6 @@ export const appearanceDefaults: Appearance = {
 	textScale: 100,
 	readingWidth: 760,
 	reduceMotion: false,
-	sidebarPinned: true,
 	names: { vendor: false, capabilities: true, quant: true, org: false, allTags: false, fullName: false },
 	customCss: ''
 };
@@ -63,7 +60,6 @@ export function readAppearance(stored: unknown): Appearance {
 		textScale: Math.min(130, Math.max(90, scale)),
 		readingWidth: readingWidths.includes(value.readingWidth as ReadingWidth) ? (value.readingWidth as ReadingWidth) : appearanceDefaults.readingWidth,
 		reduceMotion: flag(value.reduceMotion, appearanceDefaults.reduceMotion),
-		sidebarPinned: flag(value.sidebarPinned, appearanceDefaults.sidebarPinned),
 		names: Object.fromEntries(nameKeys.map((key) => [key, flag(names[key], appearanceDefaults.names[key])])) as unknown as ModelNameOptions,
 		customCss: typeof value.customCss === 'string' ? value.customCss.slice(0, CUSTOM_CSS_LIMIT) : ''
 	};

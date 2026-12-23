@@ -8,6 +8,7 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { describeError, errorText } from '$lib/api/errors';
 	import type { ApplicationPatch } from '$lib/api/client';
+	import { forChat } from '$lib/features/models/model-info';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { localeInfo, locales, type Locale } from '$lib/i18n';
 	import { useLive } from '$lib/state/live.svelte';
@@ -26,7 +27,7 @@
 
 	const app = $derived(live.application);
 	const levelLabels: Record<Level, 'level.basic' | 'level.advanced' | 'level.developer'> = { basic: 'level.basic', advanced: 'level.advanced', developer: 'level.developer' };
-	const models = $derived((live.library?.models ?? []).filter((model) => model.available && !model.draft_only));
+	const models = $derived((live.library?.models ?? []).filter((model) => model.available && forChat(model)));
 	const modelOptions = $derived([
 		{ value: '', label: i18n.t('general.defaultModelAuto') },
 		...models.map((model) => ({ value: model.id, label: model.display_name }))

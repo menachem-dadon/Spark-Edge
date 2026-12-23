@@ -258,11 +258,12 @@ test.describe('library', () => {
 		const library = await (await page.request.get('/api/library')).json();
 		const models = library.models.map((model: { id: string }) => (model.id === 'gemma-3-12b' ? { ...model, missing: true, available: false } : model));
 		await pushLive(page, { library: { ...library, models } });
-		await expect(row(page, 'Gemma 3 12B')).toContainText('קובץ חסר');
+		// One message says it, not two.
 		await expect(row(page, 'Gemma 3 12B')).toContainText('הקובץ לא נמצא בכונן');
+		await expect(row(page, 'Gemma 3 12B')).not.toContainText('קובץ חסר');
 		// Choosing nothing changes nothing.
 		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'איתור הקובץ' }).click();
-		await expect(row(page, 'Gemma 3 12B')).toContainText('קובץ חסר');
+		await expect(row(page, 'Gemma 3 12B')).toContainText('הקובץ לא נמצא בכונן');
 		await nextPick(page, 'D:/Moved/gemma-3-12b-it-Q4_K_M.gguf');
 		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'איתור הקובץ' }).click();
 		await expect(toast(page)).toContainText('Gemma 3 12B שוב זמין');

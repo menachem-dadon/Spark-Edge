@@ -78,8 +78,16 @@ test.describe('addresses and samples', () => {
 	test('are copied whole, and follow the language and the loaded model', async ({ page }) => {
 		await open(page, 'server');
 		const port = new URL(page.url()).port;
-		await page.getByRole('button', { name: 'העתקת הכתובת: Anthropic' }).click();
-		await expect(toast(page)).toContainText('הכתובת הועתקה: Anthropic.');
+		// The button has only an icon, and a check mark takes its place for a moment.
+		const copy = page.getByRole('button', { name: 'העתקת הכתובת: Anthropic' });
+		await expect(copy).toHaveText('');
+		const icon = () => copy.locator('svg').evaluate((svg) => svg.innerHTML);
+		const before = await icon();
+		await copy.click();
+		await expect.poll(icon).not.toBe(before);
+		await expect(page.locator('.ep [role="status"]').filter({ hasText: 'הכתובת הועתקה: Anthropic.' })).toHaveCount(1);
+		await expect(toast(page)).toHaveCount(0);
+		await expect.poll(icon, { timeout: 6000 }).toBe(before);
 		expect(await clipboard(page)).toBe(`http://127.0.0.1:${port}`);
 		const block = page.locator('.samples .codeblock');
 		await expect(block).toContainText(`curl http://127.0.0.1:${port}/v1/chat/completions`);
@@ -155,6 +163,14 @@ test.describe('the network and the keys', () => {
 		await sheet.getByRole('button', { name: 'יצירה' }).click();
 		await expect(sheet).toContainText('הוא יוצג רק פעם אחת.');
 		await expect(sheet.getByRole('textbox')).toHaveValue(/^sk-spark-[0-9a-f]{20}/);
+		// The notice is above the sheet and can be pressed, and the sheet stays open.
+		await sheet.getByRole('button', { name: 'העתקת המפתח' }).click();
+		await expect(toast(page)).toBeVisible();
+		const place = (await toast(page).boundingBox())!;
+		const point = { x: place.x + place.width / 2, y: place.y + place.height / 2 };
+		expect(await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('.toast')), point)).toBe(true);
+		await page.mouse.click(point.x, point.y);
+		await expect(sheet).toBeVisible();
 		expect(await axe(page)).toEqual([]);
 		await sheet.getByRole('button', { name: 'סיום' }).click();
 		await expect(page.locator('.key')).toContainText('Phone');

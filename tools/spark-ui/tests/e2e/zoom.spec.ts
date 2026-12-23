@@ -80,7 +80,7 @@ for (const size of sizes) {
 		// The first-run wizard.
 		await openApp(page, 'chat', { onboarding: 'new', live: { library: { models: [], revision: 2, catalog_revision: 1 } } });
 		await check('wizard', '[data-onboarding]');
-		await page.getByRole('button', { name: 'דילוג' }).click();
+		await page.getByRole('button', { name: 'דילוג על האשף' }).click();
 		await expect(page.locator('[data-onboarding]')).toBeHidden();
 
 		// The command palette.

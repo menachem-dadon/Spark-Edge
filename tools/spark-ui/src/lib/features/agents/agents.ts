@@ -2,7 +2,7 @@
 import { ApiError } from '$lib/api/client';
 import { describeError, errorText } from '$lib/api/errors';
 import type { LibraryModel, ModelRecommendation } from '$lib/api/types';
-import { capabilitiesOf, libraryFit, type Fit } from '$lib/features/models/model-info';
+import { capabilitiesOf, forChat, libraryFit, type Fit } from '$lib/features/models/model-info';
 import { contextLabel } from '$lib/features/models/profile';
 import { formatNumber } from '$lib/format';
 import type { Locale, MessageKey, Params } from '$lib/i18n';
@@ -97,7 +97,7 @@ export function connectionOf(agent: Agent, connections: readonly SavedConnection
 
 // The models an agent can use.
 export function agentModels(models: readonly LibraryModel[]): LibraryModel[] {
-	return models.filter((model) => model.available && !model.missing && !model.draft_only);
+	return models.filter((model) => model.available && !model.missing && forChat(model));
 }
 
 // A tiny model answers fast but loses its way in the many steps of an agent.

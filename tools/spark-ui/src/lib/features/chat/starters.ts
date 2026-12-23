@@ -12,12 +12,16 @@ type Starter = {
 	en: { preview: string; prompt: string };
 };
 
+// Three kinds of ideas. Most are ready to send. A preview that ends with ":" waits for the user: the cursor stands after it, or in
+// the next line for a longer text. The model asks questions only where a talk needs them, such as a quiz or a mock interview.
 type CatalogRow = [id: string, domain: string, needs: Requirement, icon: IconName, hePreview: string, heDetails: string, enPreview: string, enDetails: string];
+
+const promptOf = (preview: string, details: string) => (preview.endsWith(':') ? preview + details : `${preview}. ${details}`);
 
 export const starters: readonly Starter[] = (catalog as CatalogRow[]).map(([id, domain, needs, icon, hePreview, heDetails, enPreview, enDetails]) => ({
 	id, domain, needs, icon,
-	he: { preview: hePreview, prompt: `${hePreview} ${heDetails}` },
-	en: { preview: enPreview, prompt: `${enPreview} ${enDetails}` }
+	he: { preview: hePreview, prompt: promptOf(hePreview, heDetails) },
+	en: { preview: enPreview, prompt: promptOf(enPreview, enDetails) }
 }));
 
 const HISTORY = 'spark-edge.chat.starter-history';

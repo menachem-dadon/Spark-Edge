@@ -7,8 +7,8 @@ export type PickId = 'lfm3' | 'qwen35' | 'gemma4' | 'qwen4';
 // "streaming": for running a model larger than memory with expert streaming. "regular": for a model that is whole in memory.
 export type Recommendation = 'best' | 'streaming' | 'regular';
 
-export interface ModelPick {
-	id: PickId;
+// A model that the app offers to download, before anyone asked Hugging Face about it.
+export interface OfferedModel {
 	repo: string;
 	name: string;
 	file: string;
@@ -21,6 +21,10 @@ export interface ModelPick {
 	experts?: { bytes: number; used: number; count: number };
 	// A lookup table that stays on the drive: a token reads almost nothing from it.
 	streamed?: number;
+}
+
+export interface ModelPick extends OfferedModel {
+	id: PickId;
 	recommended?: Recommendation;
 }
 
@@ -68,7 +72,7 @@ export function picksFor(totalMemoryBytes: number): ModelPick[] {
 }
 
 // The files to download: the ones that the pick names. When the repository replaced them, the best file of the same repository.
-export function pickFiles(pick: ModelPick, catalog: Catalog, totalMemoryBytes: number): { model: CatalogFile | undefined; projector: Catalog['projectors'][number] | undefined } {
+export function pickFiles(pick: OfferedModel, catalog: Catalog, totalMemoryBytes: number): { model: CatalogFile | undefined; projector: Catalog['projectors'][number] | undefined } {
 	return {
 		model: catalog.files.find((file) => file.name === pick.file) ?? recommendedFile(catalog.files, Boolean(pick.experts), totalMemoryBytes),
 		projector: pick.projector ? (catalog.projectors.find((file) => file.name === pick.projector?.file) ?? catalog.projectors.find((file) => /f16/i.test(file.name)) ?? catalog.projectors[0]) : undefined
@@ -76,13 +80,13 @@ export function pickFiles(pick: ModelPick, catalog: Catalog, totalMemoryBytes: n
 }
 
 // Everything that downloads: the model and the part that reads images.
-export function downloadBytes(pick: ModelPick, catalog: Catalog | null | undefined, totalMemoryBytes: number): number {
+export function downloadBytes(pick: OfferedModel, catalog: Catalog | null | undefined, totalMemoryBytes: number): number {
 	const files = catalog ? pickFiles(pick, catalog, totalMemoryBytes) : undefined;
 	return (files?.model?.size_bytes ?? pick.bytes) + (files?.projector?.size_bytes ?? pick.projector?.bytes ?? 0);
 }
 
 // The fit in memory, without the table that stays on the drive.
-export function pickFit(pick: ModelPick, totalMemoryBytes: number): Fit {
+export function pickFit(pick: OfferedModel, totalMemoryBytes: number): Fit {
 	return sizeFit(pick.bytes + (pick.projector?.bytes ?? 0) - (pick.streamed ?? 0), Boolean(pick.experts), totalMemoryBytes);
 }
 
@@ -99,7 +103,7 @@ export function driveRead(hardware: Hardware | null): number {
 
 // A cautious estimate of the writing speed (tokens per second), before the model is downloaded. Each token reads the shared
 // weights and only the experts that work on it: from memory, and the experts that are not in the cache from the drive.
-export function pickSpeed(pick: ModelPick, totalMemoryBytes: number, driveBytesPerSecond: number): number {
+export function pickSpeed(pick: OfferedModel, totalMemoryBytes: number, driveBytesPerSecond: number): number {
 	const experts = pick.experts;
 	const active = experts ? (experts.bytes * experts.used) / experts.count : 0;
 	let fromDrive = Math.max(0, pick.shared - usableMemory(totalMemoryBytes));

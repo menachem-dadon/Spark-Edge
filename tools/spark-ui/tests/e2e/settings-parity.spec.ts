@@ -97,7 +97,9 @@ const pickCases: FrameCase[] = [
 	{ name: 'recommended', theirs: `${W} .pick .rec`, ours: '.pick .rec', props: ['font-size', 'color', 'background-color', 'padding-inline-start', 'border-top-left-radius'] },
 	{ name: 'name', theirs: `${W} .pick .pn`, ours: '.pick .pn', props: ['font-size', 'font-weight'] },
 	{ name: 'about', theirs: `${W} .pick .pd`, ours: '.pick .pd', props: ['font-size', 'color', 'line-height'] },
-	{ name: 'folder', theirs: `${W} [data-ob="3"] > .btn`, ours: '.ob-body .have', props: ['height', 'margin-top', ...box, ...paint, ...text] }
+	{ name: 'folder', theirs: `${W} [data-ob="3"] > .btn`, ours: '.ob-body .have .btn', props: ['height', ...box, ...paint, ...text] },
+	{ name: 'room above the folder', theirs: `${W} [data-ob="3"] > .btn`, ours: '.ob-body .have', props: ['margin-top'] },
+	{ name: 'later', theirs: `${W} #obLater`, ours: '.ob-foot .btn-ghost', props: ['height', ...box, ...paint, ...text] }
 ];
 
 async function compare(prototype: Page, page: Page, cases: FrameCase[]): Promise<string[]> {
@@ -160,7 +162,7 @@ for (const theme of ['light', 'dark'] as const) {
 		problems.push(...(await compare(prototype, page, scanCases)));
 
 		await prototype.locator('#obNext').click();
-		await page.getByRole('button', { name: 'הבא' }).click();
+		await page.getByRole('button', { name: 'הבא', exact: true }).click();
 		await expect(page.locator('.pick')).toHaveCount(4);
 		problems.push(...(await compare(prototype, page, pickCases)));
 		expect(problems).toEqual([]);

@@ -14,23 +14,29 @@
 
 	interface Props {
 		onRename: (id: string) => void;
+		onToggleList: () => void;
 	}
 
-	let { onRename }: Props = $props();
+	let { onRename, onToggleList }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const toast = useToast();
 	const live = useLive();
 	const actions = useModelActions();
 	const title = $derived(chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new'));
-	// One button ends what this window writes with the model and takes the model out of memory. It keeps its place when no
-	// model is loaded, so the name beside it does not move.
+	// One button ends what this window writes with the model and takes the model out of memory. While a model loads it is an X
+	// that stops the load. It keeps its place when no model is loaded, so the name beside it does not move.
 	const active = $derived(chat.active);
 	const loaded = $derived(active.state === 'loaded');
+	const loading = $derived(active.state === 'loading');
 	const unloading = $derived(chat.unloading !== '' && chat.unloading === active.id);
 	const writing = $derived(Object.values(chat.running).some((run) => run.model === active.id && !run.watching));
 	const model = $derived(live.library?.models.find((entry) => entry.id === active.id)?.display_name ?? active.id);
-	const unloadLabel = $derived(loaded ? i18n.t(unloading ? 'chat.unloading' : writing ? 'chat.stopUnload' : 'chat.unload', { model }) : i18n.t('chat.unloadNone'));
+	const unloadLabel = $derived(
+		loading ? i18n.t(unloading ? 'chat.loadStopping' : 'chat.stopLoad', { model })
+		: loaded ? i18n.t(unloading ? 'chat.unloading' : writing ? 'chat.stopUnload' : 'chat.unload', { model })
+		: i18n.t('chat.unloadNone')
+	);
 
 	async function unload() {
 		if (unloading) return;
@@ -42,13 +48,13 @@
 
 <div class="chat-head">
 	<!-- The buttons of the two side panels stay at the two ends of the row: only their icons change. -->
-	<IconButton icon={chat.listOpen ? 'list-open' : 'list-closed'} flip label={i18n.t('chat.listToggle')} title={i18n.t(chat.listOpen ? 'chat.listClose' : 'chat.listOpen')} data-toggle="list" pressed={chat.listOpen} onclick={() => (chat.listOpen = !chat.listOpen)} />
+	<IconButton icon={chat.listOpen ? 'list-open' : 'list-closed'} flip label={i18n.t('chat.listToggle')} title={i18n.t(chat.listOpen ? 'chat.listClose' : 'chat.listOpen')} data-toggle="list" pressed={chat.listOpen} onclick={onToggleList} />
 	{#if !chat.listOpen}<IconButton icon="compose" label={i18n.t('chat.new')} title="{i18n.t('chat.new')} (Ctrl+N)" data-action="new-chat" onclick={() => openNewChat(chat)} />{/if}
 	<h1 class="chat-title"><bdi>{title}</bdi></h1>
 	<!-- Names of models are English, so this part reads from left to right in every language. -->
 	<div class="model-actions" dir="ltr">
 		<ModelPicker />
-		<button type="button" class={['eject', unloading && 'busy']} data-action="unload" aria-label={unloadLabel} title={unloadLabel} disabled={!loaded} aria-disabled={unloading} onclick={() => void unload()}><Icon name={unloading ? 'refresh' : 'eject'} /></button>
+		<button type="button" class={['eject', unloading && 'busy']} data-action="unload" aria-label={unloadLabel} title={unloadLabel} disabled={!loaded && !loading} aria-disabled={unloading} onclick={() => void unload()}><Icon name={unloading ? 'refresh' : loading ? 'x' : 'eject'} /></button>
 	</div>
 	<IconButton icon="columns" label={i18n.t('chat.compare')} title={i18n.t('chat.compare')} onclick={() => toast.show(i18n.t('cmd.soonToast', { name: i18n.t('chat.compare'), wave: 'UI-11' }))} />
 	{#if chat.current}

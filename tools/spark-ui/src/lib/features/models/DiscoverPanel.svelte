@@ -15,6 +15,7 @@
 	import type { ModelActions } from './actions.svelte';
 	import { readDiscoverInput } from './discover-input';
 	import { formatParams, recommendedFile, sizeFit, type Fit } from './model-info';
+	import Suggestions from './Suggestions.svelte';
 	import { vendorOfRepo } from './vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { contextLabel } from './profile';
@@ -195,7 +196,11 @@
 
 	function tags(catalog: Catalog): string[] {
 		const list: string[] = [];
-		if (catalog.params) list.push(catalog.moe ? i18n.t('model.moe', { total: formatParams(catalog.params) }) : i18n.t('model.dense', { total: formatParams(catalog.params) }));
+		if (catalog.params) {
+			const total = formatParams(catalog.params);
+			if (catalog.moe && catalog.active_params) list.push(i18n.t('model.moeActive', { total, active: formatParams(catalog.active_params) }));
+			else list.push(i18n.t(catalog.moe ? 'model.moe' : 'model.dense', { total }));
+		}
 		if (catalog.context_length) list.push(i18n.t('model.ctxTag', { ctx: contextLabel(catalog.context_length) }));
 		return list;
 	}
@@ -256,6 +261,9 @@
 		<p class="muted">{i18n.t('discover.start')}</p>
 	{/if}
 </div>
+
+<!-- Nothing goes to Hugging Face for these cards, and they are not offered when it is off. -->
+{#if settings && !off && input.kind === 'empty'}<Suggestions {actions} onOpen={(repo) => (query = repo)} />{/if}
 
 {#if results && results.length > 0 && input.kind !== 'file'}
 	<div class="model-list">

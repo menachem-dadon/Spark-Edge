@@ -14,7 +14,7 @@ export interface ModelActions {
 	error(error: unknown): void;
 	load(model: LibraryModel): Promise<boolean>;
 	unload(model: Pick<LibraryModel, 'id'>): Promise<boolean>;
-	// Ends what this window asked of the model, and unloads it.
+	// Ends what this window asked of the model, and unloads it. A model that still loads stops loading.
 	stopAndUnload(id: string): Promise<boolean>;
 	reload(model: LibraryModel): Promise<boolean>;
 	favorite(model: LibraryModel, value: boolean): Promise<void>;
@@ -48,19 +48,18 @@ export function useModelActions(): ModelActions {
 		}
 	}
 
-	// An explicit choice always swaps: when the other model answers now, the user is asked first. False when the user said no.
+	// An explicit choice always swaps: when the other model answers now, the user is asked first. False when the user said no,
+	// or chose another model meanwhile.
 	async function loadChosen(model: LibraryModel): Promise<boolean> {
 		try {
-			await chats.load(model.id);
-			return true;
+			return await chats.load(model.id);
 		} catch (reason) {
 			const question = swapQuestion(reason, model.id);
 			if (!question || !swap) throw reason;
 			if (!(await swap.ask(question))) return false;
 			// the answers of this window on that model stop first, so they keep the text written so far
 			chats.stopModel(question.busyModel);
-			await chats.load(model.id, true);
-			return true;
+			return await chats.load(model.id, true);
 		}
 	}
 
@@ -70,6 +69,7 @@ export function useModelActions(): ModelActions {
 		chats.unloading = id;
 		chats.stopModel(id);
 		try {
+			await chats.dropLoad(id);
 			try {
 				await api.unloadModel(id, { wait: true });
 			} catch (reason) {
@@ -81,6 +81,7 @@ export function useModelActions(): ModelActions {
 			live.markModel(id, 'unloaded');
 			return true;
 		} finally {
+			if (chats.asked === id) chats.asked = '';
 			chats.unloading = '';
 		}
 	}
@@ -105,9 +106,10 @@ export function useModelActions(): ModelActions {
 				toast.show(i18n.t('page.unloaded'));
 			}),
 		stopAndUnload: async (id) => {
+			const loading = chats.asked === id || runtimeStatus(live.models, id) === 'loading';
 			try {
 				if (!(await unloadChosen(id))) return false;
-				toast.show(i18n.t('page.unloaded'));
+				toast.show(i18n.t(loading ? 'page.loadStopped' : 'page.unloaded'));
 				return true;
 			} catch (reason) {
 				error(reason);

@@ -6,6 +6,7 @@
 	import type { Attachment } from './types';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import { goto } from '$app/navigation';
+	import { forChat } from '$lib/features/models/model-info';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
@@ -21,7 +22,7 @@
 	const live = useLive();
 	const i18n = useI18n();
 	// A computer without any model needs one before the first message.
-	const none = $derived(live.library !== null && !live.library.models.some((model) => model.available && !model.draft_only));
+	const none = $derived(live.library !== null && !live.library.models.some((model) => model.available && forChat(model)));
 	let suggestions = $state.raw<ReturnType<typeof chat.starters.visible>>([]);
 	$effect(() => {
 		void chat.starterRevision;

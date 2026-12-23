@@ -12,7 +12,7 @@
 	import Steps from '$lib/design-system/components/Steps.svelte';
 	import type { IconName } from '$lib/design-system/icons';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import type { Fit } from '$lib/features/models/model-info';
+	import { forChat, type Fit } from '$lib/features/models/model-info';
 	import { bestIsa, driveGrade, driveKind, driveSpeed } from '$lib/features/settings/hardware';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { formatBytes, formatRate } from '$lib/format';
@@ -40,7 +40,10 @@
 	let jobId = $state('');
 	let starting = $state(false);
 	let downloadError = $state('');
-	let ready = $state<{ kind: 'download'; name: string } | { kind: 'folder'; count: number }>({ kind: 'folder', count: 0 });
+	// "listed": the folder was scanned already. "later": the user went on without a model.
+	let ready = $state<{ kind: 'download'; name: string } | { kind: 'folder' | 'listed' | 'later'; count: number }>({ kind: 'later', count: 0 });
+	let folderBusy = $state<'' | 'choosing' | 'scanning'>('');
+	let folderNote = $state('');
 	let nextButton = $state<HTMLButtonElement | null>(null);
 
 	const stepNames = $derived([i18n.t('ob.step1'), i18n.t('ob.step2'), i18n.t('ob.step3'), i18n.t('ob.step4'), i18n.t('ob.step5')]);
@@ -63,6 +66,7 @@
 			step = 0;
 			jobId = '';
 			downloadError = '';
+			folderNote = '';
 		});
 	});
 
@@ -190,22 +194,46 @@
 		}
 	}
 
+	// What happens to the folder shows here, in the wizard: it is chosen, scanned, and then it ends the wizard or says why not.
 	async function addFolder() {
+		if (folderBusy) return;
+		folderBusy = 'choosing';
+		folderNote = '';
 		try {
 			const folder = await api.browseFolder();
 			if (folder.cancelled || !folder.path) return;
+			folderBusy = 'scanning';
 			const result = await api.addModelFolder(folder.path);
 			live.apply('library', await api.getLibrary());
+			// The wizard was closed or moved on while the folder was read.
+			if (!shell.onboardingOpen || step !== 2) return;
 			if (result.models === 0) {
-				toast.show(i18n.t('ob.folderEmpty'), { tone: 'error' });
+				folderNote = i18n.t('ob.folderEmpty');
 				return;
 			}
-			ready = { kind: 'folder', count: result.models };
+			ready = { kind: result.listed ? 'listed' : 'folder', count: result.models };
 			step = 4;
 		} catch (reason) {
-			toast.show(failure(reason), { tone: 'error' });
+			folderNote = i18n.t('ob.folderFailed', { error: failure(reason) });
+		} finally {
+			folderBusy = '';
 		}
 	}
+
+	// On to the end of the wizard without choosing a model.
+	function later() {
+		ready = { kind: 'later', count: (live.library?.models ?? []).filter((model) => forChat(model) && model.available).length };
+		step = 4;
+	}
+
+	const readyText = $derived(
+		ready.kind === 'download' ? i18n.t('ob.readyDownload', { name: ready.name })
+		: ready.kind === 'folder' ? i18n.t('ob.readyFolder', { count: ready.count })
+		: ready.kind === 'listed' ? i18n.t('ob.readyListed', { count: ready.count })
+		: ready.count > 0 ? i18n.t('ob.readyModels', { count: ready.count })
+		: i18n.t('ob.readyLater')
+	);
+	const noModel = $derived(ready.kind === 'later' && ready.count === 0);
 
 	const nextLabel = $derived(step === 0 ? i18n.t('ob.start') : step === 2 ? i18n.t('ob.download') : step === 3 ? i18n.t('ob.continueBackground') : i18n.t('common.next'));
 	const memoryText = $derived.by(() => {
@@ -320,7 +348,10 @@
 											</button>
 										{/each}
 									</div>
-									<Button variant="ghost" size="sm" icon="folder" class="have" onclick={() => void addFolder()}>{i18n.t('ob.haveModels')}</Button>
+									<div class="have">
+										<Button variant="ghost" size="sm" icon="folder" aria-disabled={folderBusy !== ''} onclick={() => void addFolder()}>{i18n.t(folderBusy === 'choosing' ? 'ob.folderChoosing' : folderBusy === 'scanning' ? 'ob.folderScanning' : 'ob.haveModels')}</Button>
+									</div>
+									<div role="status">{#if folderNote}<div class="callout err folder-note"><Icon name="alert" /><div class="grow">{folderNote}</div></div>{/if}</div>
 								</div>
 							{:else if step === 3}
 								<div class="ob-hero">
@@ -342,11 +373,16 @@
 							{:else}
 								<div class="ob-hero">
 									<BrandMark size={168} motion="ambient" />
-									<h2>{i18n.t('ob.readyTitle')}</h2>
-									<p class="lead">{ready.kind === 'download' ? i18n.t('ob.readyDownload', { name: ready.name }) : i18n.t('ob.readyFolder', { count: ready.count })}</p>
+									<h2>{i18n.t(noModel ? 'ob.laterTitle' : 'ob.readyTitle')}</h2>
+									<p class="lead">{readyText}</p>
 									<div class="inline-actions">
-										<Button variant="primary" icon="chat" onclick={() => void close('done', '#/chat')}>{i18n.t('ob.firstChat')}</Button>
-										<Button icon="agents" onclick={() => void close('done', '#/agents')}>{i18n.t('ob.connectAgent')}</Button>
+										{#if noModel}
+											<Button variant="primary" icon="models" onclick={() => void close('done', '#/models')}>{i18n.t('ob.toModels')}</Button>
+											<Button icon="chat" onclick={() => void close('done', '#/chat')}>{i18n.t('ob.toChat')}</Button>
+										{:else}
+											<Button variant="primary" icon="chat" onclick={() => void close('done', '#/chat')}>{i18n.t('ob.firstChat')}</Button>
+											<Button icon="agents" onclick={() => void close('done', '#/agents')}>{i18n.t('ob.connectAgent')}</Button>
+										{/if}
 									</div>
 								</div>
 							{/if}
@@ -355,6 +391,7 @@
 							<div class="ob-foot">
 								{#if step === 1 || step === 2}<Button onclick={() => (step -= 1)}>{i18n.t('common.back')}</Button>{/if}
 								<span class="grow"></span>
+								{#if step === 2}<Button variant="ghost" onclick={later}>{i18n.t('ob.later')}</Button>{/if}
 								<Button bind:ref={nextButton} variant="primary" disabled={(step === 1 && (!hardware || measuring)) || (step === 3 && !!downloadError && !job)} onclick={next}>{nextLabel}</Button>
 							</div>
 						{/if}
@@ -402,7 +439,8 @@
 	.pn { font-weight: 600; font-size: 15px; }
 	.pd { font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
 	.fits { display: flex; flex-wrap: wrap; gap: 2px 14px; }
-	.ob-body :global(.have) { margin-top: 14px; }
+	.have { margin-top: 14px; }
+	.folder-note { margin-top: 8px; }
 	.dl { max-width: 460px; margin: 0 auto; width: 100%; }
 	.dl-error { max-width: 560px; margin-block: 8px 0; margin-inline: auto; text-align: start; }
 </style>

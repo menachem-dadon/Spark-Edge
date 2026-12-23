@@ -64,10 +64,13 @@ export interface ModelMetadata {
 	expert_bytes?: number;
 	resident_bytes?: number;
 	streamed_bytes?: number;
-	// Weights counted from the tensors: all of them, the experts, and the ones each token uses.
+	// Weights counted from the tensors: the model itself, its experts, and the ones each token uses.
 	params?: number;
 	expert_params?: number;
 	active_params?: number;
+	// Not part of the counts above: the per-layer embedding table (PLE) and the MTP layers.
+	ple_params?: number;
+	mtp_params?: number;
 	has_chat_template?: boolean;
 	supports_tools?: boolean | null;
 	supports_reasoning?: boolean | null;
@@ -109,6 +112,8 @@ export interface LibraryModel {
 	// The folder or the drive of the file is not there; the model waits for it instead of leaving the library.
 	folder_missing?: boolean;
 	draft_only: boolean;
+	// A model that compares texts and cannot chat. Empty for every other model.
+	purpose?: '' | 'embedding' | 'rerank';
 	// The vision projector next to the model, when there is one.
 	mmproj?: string;
 	mtp_model?: string;

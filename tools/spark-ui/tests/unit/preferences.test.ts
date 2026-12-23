@@ -25,6 +25,16 @@ describe('preferences', () => {
 		expect(second.level).toBe('developer');
 	});
 
+	it('remembers that the list of conversations is closed, here and in the manager', async () => {
+		const set = vi.spyOn(api, 'setUiPreferences').mockResolvedValue(ui(2, { listOpen: false }));
+		const first = new Preferences(localStorage);
+		expect(first.listOpen).toBe(true);
+		first.applyUi(ui(1));
+		await first.setListOpen(false);
+		expect(set).toHaveBeenCalledWith({ listOpen: false });
+		expect(new Preferences(localStorage).listOpen).toBe(false);
+	});
+
 	it('ignores stored values it does not know', () => {
 		localStorage.setItem(STORAGE_KEY, JSON.stringify({ theme: 'blue', level: 'expert', locale: 'fr' }));
 		const prefs = new Preferences(localStorage);

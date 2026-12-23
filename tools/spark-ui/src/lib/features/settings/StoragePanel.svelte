@@ -80,7 +80,7 @@
 			const result = await api.addModelFolder(chosen.path);
 			live.apply('library', await api.getLibrary());
 			await refresh();
-			toast.show(i18n.t('add.folderAdded', { count: result.models }));
+			toast.show(i18n.t(result.listed ? 'add.folderListed' : 'add.folderAdded', { count: result.models }));
 		});
 
 	const removeFolder = (folder: ModelFolder) =>

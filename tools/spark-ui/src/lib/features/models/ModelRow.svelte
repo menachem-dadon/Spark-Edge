@@ -17,6 +17,7 @@
 	import { makerImage, userImage, makerName, vendorOf } from './vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import MemoryBar from './MemoryBar.svelte';
+	import ParamTags from './ParamTags.svelte';
 	import { fileNameOf, nameTags } from './model-names';
 	import { contextLabel } from './profile';
 
@@ -86,7 +87,8 @@
 			{#if helper}<LevelGate min="advanced"><span class="pill pill-helper">{i18n.t('model.helper')}</span></LevelGate>{/if}
 		</div>
 		<div class="mtags">
-			{#if params.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}
+			{#if model.purpose}<span class="tag purpose" title={i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint')}>{i18n.t(model.purpose === 'rerank' ? 'model.rerank' : 'model.embedding')}</span>{/if}
+			<ParamTags {params} />
 			{#if names.quant && tags.quant}<span class="tag ltr">{tags.quant}</span>{/if}
 			{#if context}<span class="tag">{i18n.t('model.ctxTag', { ctx: contextLabel(context) })}</span>{/if}
 			{#if names.org && tags.org}<span class="tag ltr" title={i18n.t('model.org')}>{tags.org}</span>{/if}
@@ -100,9 +102,11 @@
 		{#if names.capabilities && caps.reasoning}<span class="cap" title={i18n.t('model.capReasoning')}><Icon name="brain" /><span class="sr-only">{i18n.t('model.capReasoning')}</span></span>{/if}
 		{#if names.capabilities && caps.mtp}<LevelGate min="advanced"><span class="cap" title={i18n.t('model.capMtp')}><Icon name="bolt" /><span class="sr-only">{i18n.t('model.capMtp')}</span></span></LevelGate>{/if}
 	</div>
-	<div class="fit">
-		{#if model.missing}
-			<span class="muted note">{i18n.t('model.fileMissing')}</span>
+	<div class={['fit', model.missing && 'gone']}>
+		{#if model.folder_missing}
+			<span class="muted note" title={i18n.t('model.folderMissingHint')}><Icon name="drive" />{i18n.t('model.folderMissing')}</span>
+		{:else if model.missing}
+			<span class="muted note" title={i18n.t('model.fileMissingHint')}><Icon name="alert" />{i18n.t('model.fileMissing')}</span>
 		{:else if !model.available && model.error}
 			<span class="muted note">{i18n.t('model.fileBroken', { error: model.error })}</span>
 		{:else}
@@ -110,29 +114,27 @@
 			<span class={['fit-label', fitClass[fit.fit]]} title={speedTitle}><Icon name={fitIcon[fit.fit]} />{label}</span>
 		{/if}
 	</div>
-	<span class="state">
-		{#if model.folder_missing}
-			<span class="pill pill-off" title={i18n.t('model.folderMissingHint')}><Icon name="drive" />{i18n.t('model.statusFolderMissing')}</span>
-		{:else if model.missing}
-			<span class="pill pill-miss"><Icon name="alert" />{i18n.t('model.statusMissing')}</span>
-		{:else if loaded}
+	<!-- A missing file has one message, in the wide column before this one. -->
+	{#if !model.missing}<span class="state">
+		{#if loaded}
 			<span class="pill pill-live"><span class="d"></span>{i18n.t('model.statusLoaded')}</span>
 		{:else if status === 'loading'}
 			<span class="pill pill-info"><span class="d"></span>{i18n.t('model.statusLoading')}</span>
 		{:else if status === 'failed'}
 			<span class="pill pill-miss" title={failureTitle}><Icon name="alert" />{i18n.t('model.statusFailed')}</span>
 		{/if}
-	</span>
+	</span>{/if}
 	<div class="mrow-actions">
 		{#if model.missing}
 			<Button size="sm" icon="folder" onclick={() => void actions.locate(model)}>{i18n.t('model.locate')}</Button>
 		{:else}
+			<!-- Only a loaded model can chat at once. The place stays, so the row does not move when a model loads. -->
+			<span class="chat-slot">{#if loaded && !model.purpose}<IconButton size="sm" icon="chat" label={i18n.t('model.chatWith', { model: model.display_name })} title={i18n.t('model.chatWith', { model: model.display_name })} onclick={() => actions.chat(model)} />{/if}</span>
 			<IconButton size="sm" icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
-			<!-- Load and unload share one place and one width, so nothing moves when the state changes. -->
-			<Button size="sm" icon="power" class="swap-btn" disabled={status === 'loading' || (!loaded && !model.available)} onclick={() => void (loaded ? actions.unload(model) : actions.load(model))}>
-				<span class="swap"><span class={[loaded && 'off']}>{i18n.t('model.load')}</span><span class={[!loaded && 'off']}>{i18n.t('side.unload')}</span></span>
+			<!-- Load, stop and unload share one place and one width, so nothing moves when the state changes. -->
+			<Button size="sm" icon={status === 'loading' ? 'x' : 'power'} class="swap-btn" disabled={status !== 'loading' && !loaded && !model.available} onclick={() => void (status === 'loading' ? actions.stopAndUnload(model.id) : loaded ? actions.unload(model) : actions.load(model))}>
+				<span class="swap"><span class={[(loaded || status === 'loading') && 'off']}>{i18n.t('model.load')}</span><span class={[status !== 'loading' && 'off']}>{i18n.t('model.stopLoad')}</span><span class={[!loaded && 'off']}>{i18n.t('side.unload')}</span></span>
 			</Button>
-			<IconButton size="sm" icon="chat" label={i18n.t('model.chatWith', { model: model.display_name })} onclick={() => actions.chat(model)} />
 		{/if}
 		<Menu label={i18n.t('model.moreFor', { model: model.display_name })}>
 			{#snippet trigger({ props })}<IconButton {...props} size="sm" icon="dots" label={i18n.t('model.more')} />{/snippet}
@@ -158,7 +160,12 @@
 	.cap { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--layer); color: var(--text-2); border: 1px solid var(--border); }
 	.cap :global(svg.i) { width: 15px; height: 15px; }
 	.fit { display: grid; gap: 6px; }
-	.note { font-size: 12.5px; }
+	.note { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+	.note :global(svg.i) { width: 15px; height: 15px; flex: none; }
+	/* The message of a missing file also takes the empty place of the status. */
+	@media (min-width: 1100px) { .mrow > .gone { grid-column: span 2; } }
+	.purpose { background: var(--accent-soft); color: var(--accent); }
+	.chat-slot { display: inline-block; width: 30px; height: 30px; flex: none; }
 	.pill-miss :global(svg.i) { width: 13px; height: 13px; }
 	/* Both words take the same cell, so the button is as wide as the longer one. */
 	.swap { display: inline-grid; }

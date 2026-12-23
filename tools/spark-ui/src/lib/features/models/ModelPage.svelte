@@ -16,6 +16,7 @@
 	import ModelImage from './ModelImage.svelte';
 	import ModelSettings from './ModelSettings.svelte';
 	import ModelSide from './ModelSide.svelte';
+	import ParamTags from './ParamTags.svelte';
 	import { capabilitiesOf, isLoaded, libraryFit, measuredSpeed, paramsOf, quantOf, runtimeStatus } from './model-info';
 	import { vendorOf } from './vendors';
 	import { contextLabel, profileChanges } from './profile';
@@ -190,7 +191,8 @@
 						{/if}
 						<div class="mtags">
 							{#if loaded}<span class="pill pill-live"><span class="d"></span>{i18n.t('artwork.loaded')}</span>{/if}
-							{#if params?.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}
+							{#if model.purpose}<span class="tag purpose" title={i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint')}>{i18n.t(model.purpose === 'rerank' ? 'model.rerank' : 'model.embedding')}</span>{/if}
+							{#if params}<ParamTags {params} />{/if}
 							{#if quant}<span class="tag ltr">{quant}</span>{/if}
 							{#if context}<span class="tag">{i18n.t('model.ctxTag', { ctx: contextLabel(context) })}</span>{/if}
 							<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
@@ -207,13 +209,15 @@
 						{/if}
 					</div>
 					<div class="head-actions">
-						<!-- "Reload" only for a loaded model; a model that is not loaded gets "Load" in the same place. -->
-						{#if loaded}
+						<!-- "Reload" only for a loaded model; a model that is not loaded gets "Load" in the same place, and "Stop" while it loads. -->
+						{#if status === 'loading'}
+							<Button icon="x" onclick={() => void actions.stopAndUnload(model.id)}>{i18n.t('model.stopLoad')}</Button>
+						{:else if loaded}
 							<Button icon="refresh" disabled={!model.available} onclick={() => void actions.reload(model)}>{i18n.t('page.reload')}</Button>
 						{:else}
-							<Button icon="power" disabled={status === 'loading' || !model.available} onclick={() => void actions.load(model)}>{i18n.t('model.load')}</Button>
+							<Button icon="power" disabled={!model.available} onclick={() => void actions.load(model)}>{i18n.t('model.load')}</Button>
 						{/if}
-						<Button variant="primary" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('page.newChat')}</Button>
+						{#if !model.purpose}<Button variant="primary" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('page.newChat')}</Button>{/if}
 					</div>
 				{:else}
 					<h1 class="page-title grow">{i18n.t('screen.models')}</h1>

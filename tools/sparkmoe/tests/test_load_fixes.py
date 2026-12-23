@@ -278,6 +278,26 @@ def test_unload_waits_for_an_answer_that_its_window_stopped(own):
     assert own.model_status(DENSE) == "unloaded"
 
 
+def test_a_load_stops_when_the_user_asks_and_another_model_takes_its_place(own):
+    """The X of the window during a load, and the choice of another model: the first one stops and the second one loads."""
+    unload_all(own)
+    for _ in range(3):
+        assert own.call("POST", "/models/load", {"model": DENSE}, timeout=60).status_code == 200
+        stopped = own.call("POST", "/models/unload", {"model": DENSE, "wait": True}, timeout=60)
+        assert stopped.status_code == 200, stopped.text
+        assert own.model_status(DENSE) == "unloaded"
+    time.sleep(1)
+    assert own.model_status(DENSE) == "unloaded", "a load that was stopped does not come back"
+    assert failed_rows(own) == []
+    # stopping a model that ended a moment earlier is not an error for the window
+    assert own.call("POST", "/models/unload", {"model": DENSE, "wait": True}, timeout=60).status_code == 200
+
+    assert own.call("POST", "/models/load", {"model": DENSE}, timeout=60).status_code == 200
+    assert own.call("POST", "/models/unload", {"model": DENSE, "wait": True}, timeout=60).status_code == 200
+    own.load(SHARDED)
+    assert own.model_status(SHARDED) == "loaded" and own.model_status(DENSE) == "unloaded"
+
+
 @pytest.mark.parametrize("headers, kind, quick", [({"User-Agent": "claude-cli/2.0"}, "agent", True), ({"User-Agent": BROWSER}, "chat", False)])
 def test_unload_asks_before_it_stops_the_answer_of_another(own, headers, kind, quick):
     """An agent, a program or another window keeps its answer until the user agrees to stop it."""

@@ -1741,7 +1741,7 @@ json speculation_options_locked(const app_state & state, const std::string & id,
         else add_draft_model(path, draft);
     }
     for (const auto & model : state.library) {
-        if (model["id"] == id || model.contains("error") || sparkmoe::is_draft_model(model) || !model_files_present(model)) continue;
+        if (model["id"] == id || model.contains("error") || sparkmoe::is_draft_model(model) || !sparkmoe::model_purpose(model).empty() || !model_files_present(model)) continue;
         const auto size = model.value("size_bytes", json(0));
         if (!size.is_number() || !target_size.is_number() || size.get<double>() * 2 > target_size.get<double>()) continue;
         add_draft_model(model.value("path", std::string()), model.value("metadata", json::object()));
@@ -1912,6 +1912,7 @@ json library_response_locked(app_state & state) {
         std::error_code artwork_error;
         if (!image.empty() && std::filesystem::is_regular_file(image, artwork_error)) model["user_image"] = token;
         model["draft_only"] = sparkmoe::is_draft_model(model);
+        model["purpose"] = sparkmoe::model_purpose(model);
         // When a request last used the model in this session, in Unix milliseconds; 0 = not yet.
         const auto used = state.model_last_used.find(model["id"].get<std::string>());
         model["last_used"] = used == state.model_last_used.end() ? 0 : used->second;
@@ -3340,6 +3341,8 @@ void unload_model(app_state & state, const std::string & requested, bool wait, b
                 ready = late;
             }
             if (ready) {
+                // the window stops a load that failed or ended a moment earlier: nothing is left to unload
+                if (wait && !model_running(model_status(router_models(port), id))) return;
                 httplib::Client client("127.0.0.1", port);
                 client.set_connection_timeout(1);
                 client.set_read_timeout(30);
@@ -3623,7 +3626,9 @@ std::string background_target(app_state & state, const std::string & requested, 
     std::vector<std::pair<int64_t, std::string>> recent;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
-        for (const auto & [id, time] : state.model_last_used) if (id != helper) recent.emplace_back(time, id);
+        std::unordered_set<std::string> no_chat;
+        for (const auto & row : state.library) if (!sparkmoe::model_purpose(row).empty()) no_chat.insert(row["id"].get<std::string>());
+        for (const auto & [id, time] : state.model_last_used) if (id != helper && !no_chat.count(id)) recent.emplace_back(time, id);
     }
     std::sort(recent.rbegin(), recent.rend());
     for (const auto & entry : recent) if (model_running(model_status(runtime, entry.second))) return entry.second;
@@ -3694,6 +3699,9 @@ json public_models(app_state & state, bool detailed) {
         track_loads(state, state.last_model_status);
     }
     const auto library = library_response_locked(state).at("models");
+    // a model that only compares texts is never the one that the chat goes back to
+    std::unordered_set<std::string> no_chat;
+    for (const auto & entry : library) if (!entry.value("purpose", "").empty()) no_chat.insert(entry["id"].get<std::string>());
     std::unordered_set<std::string> loaded;
     auto latest = state.application.value("last_loaded_model", std::string{});
     for (const auto & row : runtime) {
@@ -3701,7 +3709,7 @@ json public_models(app_state & state, bool detailed) {
         const auto status = model_status(runtime, id);
         if (!id.empty() && (status == "loaded" || status == "sleeping")) {
             loaded.insert(id);
-            if (!state.loaded_models.count(id)) latest = id;
+            if (!state.loaded_models.count(id) && !no_chat.count(id)) latest = id;
         }
     }
     state.loaded_models = std::move(loaded);
@@ -5202,22 +5210,32 @@ int run_manager() {
             std::error_code error;
             if (requested.empty() || !std::filesystem::is_directory(native_path(requested), error) || error) throw std::runtime_error("Choose a folder that exists.");
             const auto folder = utf8_path(std::filesystem::weakly_canonical(native_path(requested)));
-            const auto discovered = scan_model_directory(folder);
+            // a folder that is scanned already, by itself or inside another one, is scanned again and not listed twice
+            std::string listed;
             {
                 std::lock_guard<std::mutex> lock(state.mutex);
-                const router_config previous = state.router;
-                router_config next = previous;
-                for (const auto & existing : model_folders(next)) {
-                    if (path_key(existing) == path_key(folder)) throw std::runtime_error("This folder is already in the list.");
+                for (const auto & existing : model_folders(state.router)) {
+                    if (path_key(existing) == path_key(folder) || path_inside(folder, existing)) { listed = existing; break; }
                 }
-                if (next.model_directory.empty()) next.model_directory = folder;
-                else next.extra_model_directories.push_back(folder);
-                validate_router_config(next);
-                state.router = next;
-                ++state.revision;
-                try { save_config_locked(state); }
-                catch (...) { state.router = previous; --state.revision; throw; }
+            }
+            const auto discovered = scan_model_directory(listed.empty() ? folder : listed);
+            size_t models = 0;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                if (listed.empty()) {
+                    const router_config previous = state.router;
+                    router_config next = previous;
+                    if (next.model_directory.empty()) next.model_directory = folder;
+                    else next.extra_model_directories.push_back(folder);
+                    validate_router_config(next);
+                    state.router = next;
+                    ++state.revision;
+                    try { save_config_locked(state); }
+                    catch (...) { state.router = previous; --state.revision; throw; }
+                }
                 merge_library_locked(state, discovered);
+                // as many as the library shows: a draft file only speeds up another model
+                for (const auto & model : state.library) if (path_inside(model.value("path", std::string()), folder) && model_files_present(model) && !sparkmoe::is_draft_model(model)) ++models;
                 write_preset_locked(state);
                 state.applied_router.model_directory = state.router.model_directory;
                 state.applied_router.extra_model_directories = state.router.extra_model_directories;
@@ -5225,7 +5243,7 @@ int run_manager() {
                 state.catalog_reload_pending = true;
             }
             publish_model_directory(state);
-            json_response(response, {{"ok", true}, {"path", folder}, {"models", discovered.size()}});
+            json_response(response, {{"ok", true}, {"path", folder}, {"models", models}, {"listed", !listed.empty()}});
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
     // Stops scanning a folder and takes its models out of the library; the files stay on the drive.

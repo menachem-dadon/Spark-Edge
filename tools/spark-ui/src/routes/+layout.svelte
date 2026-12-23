@@ -19,6 +19,7 @@
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
 	import CommandTrigger from '$lib/features/shell/CommandTrigger.svelte';
+	import { forChat } from '$lib/features/models/model-info';
 	import Onboarding from '$lib/features/onboarding/Onboarding.svelte';
 	import { buildCommands } from '$lib/features/shell/commands';
 	import ConnectionNotice from '$lib/features/shell/ConnectionNotice.svelte';
@@ -290,7 +291,7 @@
 	$effect(() => {
 		if (onboardingChecked || !live.ui || !live.library) return;
 		onboardingChecked = true;
-		const models = live.library.models.filter((model) => !model.draft_only);
+		const models = live.library.models.filter(forChat);
 		if (!live.ui.values.onboarding && models.length === 0) shell.onboardingOpen = true;
 	});
 

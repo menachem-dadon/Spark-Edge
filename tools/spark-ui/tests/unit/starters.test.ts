@@ -9,20 +9,33 @@ const rng = (seed: number) => () => {
 
 describe('chat starter catalog', () => {
 	it('has distinct bilingual requests with matching previews and valid icons', () => {
+		expect(starters.filter((task) => task.needs === 'none').length).toBeGreaterThanOrEqual(40);
 		expect(new Set(starters.map((task) => task.id)).size).toBe(starters.length);
 		for (const task of starters) {
 			expect(icons[task.icon]).toBeTruthy();
 			for (const locale of ['he', 'en'] as const) {
 				const { preview, prompt } = task[locale];
-				expect(preview).toMatch(/\S+[.!?]$/);
+				// A box holds a short title, so it has no full stop. After a ":" the user goes on writing.
+				expect(preview).toMatch(/[^\s.!?]$/);
+				expect(preview.length).toBeLessThanOrEqual(64);
 				expect(prompt).not.toMatch(/\{\{|\[.*\]|\.\.\./);
-				expect(prompt.startsWith(`${preview} `)).toBe(true);
-				expect(prompt.slice(preview.length).trim()).not.toBe('');
+				if (preview.endsWith(':')) expect([`${preview} `, `${preview}\n`]).toContain(prompt);
+				else expect(prompt).toMatch(/^.+\. \S.+\.$/);
+				expect(prompt.startsWith(preview)).toBe(true);
 			}
 			expect(task.he.prompt).toMatch(/[א-ת]/);
 			expect(task.en.prompt).toMatch(/[A-Za-z]/);
 		}
 		for (const locale of ['he', 'en'] as const) expect(new Set(starters.map((task) => task[locale].preview)).size).toBe(starters.length);
+	});
+
+	it('does not ask the model to ask for what the user can write at once', () => {
+		for (const task of starters) {
+			expect(task.he.prompt).not.toMatch(/שאל אותי|בקש ממני|שאל מה|שאל מי|להדביק/);
+			expect(task.en.prompt).not.toMatch(/ask me to paste|ask for the/i);
+			// Both languages wait for the same thing.
+			expect(task.he.preview.endsWith(':')).toBe(task.en.preview.endsWith(':'));
+		}
 	});
 
 	it('keeps a draft stable, avoids immediate repetition across sessions, and limits choices to one per domain', () => {

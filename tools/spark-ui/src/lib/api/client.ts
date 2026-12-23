@@ -211,7 +211,8 @@ export const api = {
 
 	// Folders that are scanned for models, and drive usage.
 	getModelFolders: () => request<{ folders: ModelFolder[] }>('/api/model-folders'),
-	addModelFolder: (path: string) => post<{ ok: boolean; path: string; models: number }>('/api/model-folders', { path }),
+	// listed: the folder was scanned already, by itself or inside another folder of the list.
+	addModelFolder: (path: string) => post<{ ok: boolean; path: string; models: number; listed: boolean }>('/api/model-folders', { path }),
 	removeModelFolder: (path: string) => remove<{ ok: boolean }>('/api/model-folders?' + query({ path })),
 	getStorage: () => request<StorageUsage>('/api/storage'),
 	getConfig: () => request<RouterConfig>('/api/config'),

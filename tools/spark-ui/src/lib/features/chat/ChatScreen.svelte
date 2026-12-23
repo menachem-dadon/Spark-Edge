@@ -15,8 +15,8 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { runtimeStatus } from '$lib/features/models/model-info';
 	import { useShell } from '$lib/features/shell/shell.svelte';
-	import { readAppearance } from '$lib/state/appearance';
 	import { useLive } from '$lib/state/live.svelte';
+	import { usePreferences } from '$lib/state/preferences.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import ChatErrorDialog from './ChatErrorDialog.svelte';
 	import ChatHead from './ChatHead.svelte';
@@ -41,6 +41,7 @@
 	let { id = '' }: Props = $props();
 	const chat = useChat();
 	const live = useLive();
+	const prefs = usePreferences();
 	const shell = useShell();
 	const i18n = useI18n();
 	const toast = useToast();
@@ -59,19 +60,24 @@
 	// Without a model the picture waits in the message box, and the model that is chosen next says what it can take.
 	const can = $derived({ vision: info?.vision ?? (!model || Boolean(entry?.mmproj)), audio: info?.audio ?? false, video: info?.vision ?? false });
 
-	// "Always open" opens the list again each time the chat screen opens. Otherwise it waits for its button.
+	// The list opens as the user left it, also after another screen or a new start.
 	// In a narrow window (200% zoom) the list and the settings cover the conversation, so they start closed.
-	const pinned = $derived(readAppearance(live.ui?.values.appearance).sidebarPinned);
 	const narrow = new MediaQuery('max-width: 999px');
 	// Up to this width the settings of the conversation lie over it, as in the prototype.
 	const covering = new MediaQuery('max-width: 1180px');
 	$effect(() => {
-		const open = pinned && !narrow.current;
+		const open = prefs.listOpen && !narrow.current;
 		untrack(() => (chat.listOpen = open));
 	});
 	$effect(() => {
 		if (narrow.current) untrack(() => (chat.inspectorOpen = false));
 	});
+
+	// Only a choice in a wide window is kept: over the conversation the list opens for a moment.
+	function toggleList() {
+		chat.listOpen = !chat.listOpen;
+		if (!narrow.current) void prefs.setListOpen(chat.listOpen);
+	}
 
 	// The list, answers to resume and the import from the old UI, once the preferences (with the import flag) arrived.
 	$effect(() => {
@@ -297,7 +303,7 @@
 <svelte:window onkeydown={keydown} />
 <div class={['chat', !chat.inspectorOpen && 'insp-closed', !chat.listOpen && 'list-closed']} data-chat>
 	<!-- One head over the list, the conversation and its settings, so its buttons keep their place when a side opens. -->
-	<ChatHead onRename={(target) => (renaming = target)} />
+	<ChatHead onRename={(target) => (renaming = target)} onToggleList={toggleList} />
 	<ConversationList {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
 	<!-- The drop target is the whole conversation; the message box has its own button to choose files. -->
 	<!-- A press on an empty part is a mouse shortcut: the keyboard reaches the message box with Ctrl+L or by typing. -->

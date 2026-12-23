@@ -118,17 +118,9 @@ test.describe('appearance', () => {
 		await expect.poll(async () => (await uiValues(page)).appearance).toBeUndefined();
 	});
 
-	test('the conversation list stays closed when the setting is off', async ({ page }) => {
-		await openApp(page, 'chat', { level: 'advanced' });
-		await expect(page.locator('.conv-list')).toBeVisible();
-		await page.getByRole('button', { name: 'רשימת השיחות' }).click();
-		await expect(page.locator('.conv-list')).toBeHidden();
-		await page.getByRole('button', { name: 'רשימת השיחות' }).click();
-		await expect(page.locator('.conv-list')).toBeVisible();
-		await page.goto('/#/settings/appearance');
-		await page.getByRole('switch', { name: 'סרגל השיחות תמיד פתוח' }).uncheck();
-		await page.goto('/#/chat');
-		await expect(page.locator('.conv-list')).toBeHidden();
+	test('has no switch for the conversation list, because its button is remembered', async ({ page }) => {
+		await openApp(page, 'settings/appearance', { level: 'developer' });
+		await expect(page.getByRole('switch', { name: 'סרגל השיחות תמיד פתוח' })).toHaveCount(0);
 	});
 });
 
@@ -397,7 +389,7 @@ test.describe('first-run wizard', () => {
 		await expect(list.nth(2)).toContainText('כונן: NVMe · 2,150MB/s');
 		await expect(list.nth(2)).toContainText('מצוין');
 		await expect(list.nth(3)).toContainText('לא יעזור כאן');
-		await page.getByRole('button', { name: 'הבא' }).click();
+		await page.getByRole('button', { name: 'הבא', exact: true }).click();
 		await expect(wizard(page)).toHaveAttribute('data-step', '3');
 		await expect(page.locator('[data-pick]')).toHaveCount(4);
 		// 16GB: two recommendations, one for expert streaming and one for a regular run.
@@ -447,7 +439,7 @@ test.describe('first-run wizard', () => {
 			await page.request.post('/api/test/settings', { data: { hardware: { memory: { total_mib: Math.round(gb * 1024), available_mib: 1024 }, drive } } });
 			await page.reload();
 			await page.getByRole('button', { name: 'בואו נתחיל' }).click();
-			await page.getByRole('button', { name: 'הבא' }).click();
+			await page.getByRole('button', { name: 'הבא', exact: true }).click();
 			await expect(page.locator('.rec')).toHaveCount(Object.keys(badges).length);
 			for (const [id, text] of Object.entries(badges)) await expect(page.locator(`[data-pick="${id}"] .rec`)).toHaveText(text);
 			await expect(page.locator(`[data-pick="${chosen}"]`)).toHaveAttribute('aria-pressed', 'true');
@@ -459,7 +451,7 @@ test.describe('first-run wizard', () => {
 
 	test('skipping it keeps it closed, and it does not open when models exist', async ({ page }) => {
 		await openApp(page, 'chat', { onboarding: 'new', live: empty });
-		await page.getByRole('button', { name: 'דילוג' }).click();
+		await page.getByRole('button', { name: 'דילוג על האשף' }).click();
 		await expect(wizard(page)).toBeHidden();
 		await expect.poll(async () => (await uiValues(page)).onboarding).toBe('skipped');
 		await openApp(page, 'chat', { onboarding: 'new' });
@@ -470,7 +462,7 @@ test.describe('first-run wizard', () => {
 	test('a folder of models ends the wizard at once', async ({ page }) => {
 		await openApp(page, 'chat', { onboarding: 'new', live: empty });
 		await page.getByRole('button', { name: 'בואו נתחיל' }).click();
-		await page.getByRole('button', { name: 'הבא' }).click();
+		await page.getByRole('button', { name: 'הבא', exact: true }).click();
 		await page.request.post('/api/test/browse', { data: { path: 'E:/Models' } });
 		await page.getByRole('button', { name: 'יש לי כבר מודלים: הוספת תיקייה' }).click();
 		await expect(wizard(page)).toHaveAttribute('data-step', '5');

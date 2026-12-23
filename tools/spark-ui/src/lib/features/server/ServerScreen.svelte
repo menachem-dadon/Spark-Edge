@@ -12,9 +12,10 @@
 	import Switch from '$lib/design-system/components/Switch.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
-	import { isLoaded, runtimeStatus } from '$lib/features/models/model-info';
+	import { forChat, isLoaded, runtimeStatus } from '$lib/features/models/model-info';
 	import NumberInput from '$lib/features/models/NumberInput.svelte';
 	import { copyText } from '$lib/files';
+	import CopyAddress from './CopyAddress.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import NetworkGroup from './NetworkGroup.svelte';
@@ -94,15 +95,17 @@
 		{ value: 'python' as const, label: 'Python' },
 		{ value: 'javascript' as const, label: 'JavaScript' }
 	];
-	// The sample has the model that is loaded now, as that one answers at once.
-	const sampleModel = $derived(loadedIds.find((id) => id !== config?.background_model) ?? loadedIds[0] ?? live.library?.models.find((model) => model.available && !model.draft_only)?.id ?? 'model');
+	// The sample has the model that is loaded now, as that one answers at once. It is a chat request, so it needs a chat model.
+	const chatModels = $derived((live.library?.models ?? []).filter((model) => model.available && forChat(model)).map((model) => model.id));
+	const chatLoaded = $derived(loadedIds.filter((id) => chatModels.includes(id)));
+	const sampleModel = $derived(chatLoaded.find((id) => id !== config?.background_model) ?? chatLoaded[0] ?? chatModels[0] ?? 'model');
 	const needsKey = $derived((live.access?.keys.length ?? 0) > 0);
 	const sampleKey = $derived(needsKey ? i18n.t('server.sampleKey') : '');
 	const sample = $derived(codeSample(language, `http://127.0.0.1:${port}/v1`, sampleModel, i18n.t('server.sampleHello'), sampleKey));
 
-	async function copy(text: string, done: string) {
+	async function copySample(text: string) {
 		const ok = await copyText(text);
-		toast.show(ok ? done : i18n.t('server.copyFailed'), ok ? {} : { tone: 'error' });
+		toast.show(i18n.t(ok ? 'server.sampleCopied' : 'server.copyFailed'), ok ? {} : { tone: 'error' });
 	}
 
 	async function run(task: () => Promise<void>) {
@@ -204,7 +207,7 @@
 			<div class="ep">
 				<div><div class="epn">{names[address.id]}</div><div class="epd">{i18n.t(about[address.id])}</div></div>
 				<div class="url">{address.url}</div>
-				<Button size="sm" icon="copy" aria-label={i18n.t('server.copyFor', { name: names[address.id] })} onclick={() => void copy(address.url, i18n.t('server.copied', { name: names[address.id] }))}>{i18n.t('server.copy')}</Button>
+				<CopyAddress url={address.url} name={names[address.id]} />
 			</div>
 		{/each}
 	</SettingGroup>
@@ -212,7 +215,7 @@
 	<h3 class="sgroup-title">{i18n.t('server.samples')}</h3>
 	<div class="card samples">
 		<Segmented options={languages} bind:value={language} label={i18n.t('server.sampleLanguage')} />
-		<CodeBlock title={language} text={sample.map(([, text]) => text).join('')} copyLabel={i18n.t('server.copy')} onCopy={(text) => void copy(text, i18n.t('server.sampleCopied'))}>
+		<CodeBlock title={language} text={sample.map(([, text]) => text).join('')} copyLabel={i18n.t('server.copy')} onCopy={(text) => void copySample(text)}>
 			{#each sample as [kind, text], index (index)}{#if kind}<span class="tok-{kind}">{text}</span>{:else}{text}{/if}{/each}
 		</CodeBlock>
 		{#if needsKey}<p class="muted key-hint">{i18n.t('server.sampleKeyHint', { key: sampleKey })}</p>{/if}
@@ -238,7 +241,7 @@
 		{/key}
 	</SettingGroup>
 
-	{#key settingKey}<NetworkGroup {config} disabled={busy} onConfig={(patch) => void save(patch)} onCopy={(url, name) => void copy(url, i18n.t('server.copied', { name }))} />{/key}
+	{#key settingKey}<NetworkGroup {config} disabled={busy} onConfig={(patch) => void save(patch)} />{/key}
 </Page>
 
 <style>

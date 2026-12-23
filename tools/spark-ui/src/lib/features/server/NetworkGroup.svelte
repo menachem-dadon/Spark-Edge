@@ -3,7 +3,7 @@
 	import type { AccessKey, RouterConfig } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import ConfirmDialog from '$lib/design-system/components/ConfirmDialog.svelte';
-	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import CopyAddress from './CopyAddress.svelte';
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import Switch from '$lib/design-system/components/Switch.svelte';
@@ -20,10 +20,9 @@
 		config: RouterConfig | undefined;
 		disabled: boolean;
 		onConfig: (patch: Partial<RouterConfig>) => void;
-		onCopy: (url: string, name: string) => void;
 	}
 
-	let { config, disabled, onConfig, onCopy }: Props = $props();
+	let { config, disabled, onConfig }: Props = $props();
 	const i18n = useI18n();
 	const live = useLive();
 	const toast = useToast();
@@ -125,7 +124,7 @@
 			{:else}
 				<span class="muted">{i18n.t('server.lanAddress')}</span>
 				{#each network.urls as url (url)}
-					<span class="lan-url"><code class="url">{url}</code><IconButton size="sm" icon="copy" label={i18n.t('server.copyFor', { name: url })} onclick={() => onCopy(url, url)} /></span>
+					<span class="lan-url"><code class="url">{url}</code><CopyAddress {url} name={url} /></span>
 				{/each}
 			{/if}
 		</div>

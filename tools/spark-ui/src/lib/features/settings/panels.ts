@@ -19,7 +19,7 @@ export const settingPanels: readonly SettingsTopic[] = [
 	{
 		id: 'appearance',
 		label: 'settings.appearance',
-		keywords: ['cmd.appearanceHint', 'ap.themeRow', 'ap.mica', 'ap.scale', 'ap.width', 'ap.motion', 'ap.sidebar', 'ap.tabs', 'ap.names', 'ap.css']
+		keywords: ['cmd.appearanceHint', 'ap.themeRow', 'ap.mica', 'ap.scale', 'ap.width', 'ap.motion', 'ap.tabs', 'ap.names', 'ap.css']
 	},
 	{ id: 'chat', label: 'settings.chat', keywords: ['cmd.chatSettingsHint'] },
 	{ id: 'voice', label: 'settings.voice', keywords: ['cmd.voiceHint', 'voice.microphone', 'voice.model'] },

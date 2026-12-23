@@ -11,7 +11,7 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
-	import { quantOf } from './model-info';
+	import { forChat, quantOf } from './model-info';
 	import { vendorOf } from './vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { downloadName, modelPageOf, timeLeft } from './downloads';
@@ -116,7 +116,7 @@
 				<div class="mrow-actions">
 					{#if job.status === 'completed'}
 						{@const model = libraryModel(job)}
-						{#if model}<Button size="sm" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('model.chat')}</Button>{/if}
+						{#if model && forChat(model)}<Button size="sm" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('model.chat')}</Button>{/if}
 						<IconButton size="sm" icon="x" label={i18n.t('downloads.removeFor', { name })} onclick={() => void act(() => api.removeDownload(job.id), i18n.t('downloads.removed'))} />
 					{:else}
 						{#if job.status === 'paused' || job.status === 'failed'}

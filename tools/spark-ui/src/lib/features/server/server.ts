@@ -1,5 +1,6 @@
 // What the Server screen shows, worked out from the live state. Plain functions, so the tests can check every case.
 import type { LibraryModel, ManagerStatus, RequestRow, RequestSource, RequestState } from '$lib/api/types';
+import { forChat } from '$lib/features/models/model-info';
 import type { MessageKey, Params } from '$lib/i18n';
 
 type Translate = (key: MessageKey, params?: Params) => string;
@@ -118,7 +119,7 @@ export function codeSample(language: SampleLanguage, base: string, model: string
 
 // Models that can do the background work: the small ones first, as they answer fast.
 export function helperModels(models: readonly LibraryModel[]): LibraryModel[] {
-	return models.filter((model) => model.available && !model.missing && !model.draft_only).sort((a, b) => a.size_bytes - b.size_bytes);
+	return models.filter((model) => model.available && !model.missing && forChat(model)).sort((a, b) => a.size_bytes - b.size_bytes);
 }
 
 const kinds: Record<RequestSource['kind'], MessageKey | ''> = { chat: 'requests.fromChat', helper: 'requests.fromHelper', agent: '', api: 'requests.fromOther' };

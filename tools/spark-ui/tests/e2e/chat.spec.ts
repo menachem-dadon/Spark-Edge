@@ -104,7 +104,7 @@ test.describe('writing and answers', () => {
 		expect(suggestion[2]).toBe('none');
 		await expect(choices.first()).toHaveAccessibleName(suggestion[4]!);
 		await choices.first().click();
-		await expect(composer(page)).toHaveValue(`${suggestion[4]} ${suggestion[5]}`);
+		await expect(composer(page)).toHaveValue(suggestion[4]!.endsWith(':') ? `${suggestion[4]}${suggestion[5]}` : `${suggestion[4]}. ${suggestion[5]}`);
 		expect((await state(page)).requests).toHaveLength(0);
 		await send(page, 'מה שלומך היום?');
 		await expect(page).toHaveURL(/#\/chat\/[0-9a-f]+$/);

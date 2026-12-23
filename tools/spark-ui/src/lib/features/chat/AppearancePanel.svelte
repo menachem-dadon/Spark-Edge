@@ -117,14 +117,9 @@
 		{/key}
 	</SettingGroup>
 
-	<SettingGroup title={i18n.t('ap.layout')}>
+	<SettingGroup title={i18n.t('ap.layout')} min="advanced">
 		{#key switchKey}
-			<SettingRow icon="sidebar" title={i18n.t('ap.sidebar')} description={i18n.t('ap.sidebarDesc')}>
-				{#snippet control(ids)}
-					<Switch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={appearance.sidebarPinned} onchange={(event) => void save({ sidebarPinned: event.currentTarget.checked })} />
-				{/snippet}
-			</SettingRow>
-			<SettingRow icon="columns" min="advanced" title={i18n.t('ap.tabs')} description={i18n.t('ap.tabsDesc')}>
+			<SettingRow icon="columns" title={i18n.t('ap.tabs')} description={i18n.t('ap.tabsDesc')}>
 				{#snippet control(ids)}
 					<Switch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={chat.defaults.tabs} onchange={(event) => void tabs(event.currentTarget.checked)} />
 				{/snippet}

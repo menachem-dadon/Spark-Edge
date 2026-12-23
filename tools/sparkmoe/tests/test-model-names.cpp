@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
-// Model names from GGUF metadata and file names, quantization labels, repository folders and the draft vocabulary check.
+// Model names from GGUF metadata and file names, quantization labels, repository folders, the draft vocabulary check, the
+// parameter counts and what a model is for.
 #include "model-library.h"
+#include "ggml.h"
 #include "gguf.h"
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -34,6 +37,43 @@ static void write_vocab(const std::filesystem::path & path, const std::vector<st
     gguf_set_val_bool(file.get(), "tokenizer.ggml.add_bos_token", add_bos);
     CHECK(gguf_write_to_file(file.get(), path.u8string().c_str(), false));
 }
+
+// A model with a per-layer embedding table, experts in its second and third layers, and an MTP layer after them.
+static void write_weights(const std::filesystem::path & path, const char * purpose_key, int purpose, const std::vector<uint32_t> & used, bool with_keys, int part) {
+    std::unique_ptr<gguf_context, decltype(&gguf_free)> file(gguf_init_empty(), gguf_free);
+    if (with_keys) {
+        gguf_set_val_str(file.get(), "general.architecture", "test");
+        gguf_set_val_u32(file.get(), "test.block_count", 4);
+        gguf_set_val_u32(file.get(), "test.nextn_predict_layers", 1);
+        gguf_set_val_u32(file.get(), "test.expert_count", 8);
+        if (used.size() == 1) gguf_set_val_u32(file.get(), "test.expert_used_count", used[0]);
+        else gguf_set_arr_data(file.get(), "test.expert_used_count", GGUF_TYPE_UINT32, used.data(), used.size());
+        if (purpose_key) gguf_set_val_u32(file.get(), purpose_key, static_cast<uint32_t>(purpose));
+        if (part) gguf_set_val_u16(file.get(), "split.count", 2);
+    }
+    std::unique_ptr<ggml_context, decltype(&ggml_free)> weights(ggml_init({1024 * 1024, nullptr, false}), ggml_free);
+    auto add = [&](const char * name, int64_t count) {
+        ggml_tensor * tensor = ggml_new_tensor_1d(weights.get(), GGML_TYPE_F32, count);
+        std::memset(tensor->data, 0, ggml_nbytes(tensor));
+        ggml_set_name(tensor, name);
+        gguf_add_tensor(file.get(), tensor);
+    };
+    if (part != 2) {
+        add("token_embd.weight", 100);
+        add("per_layer_token_embd.weight", 5000);
+        add("blk.0.ffn_up.weight", 60);
+        add("blk.1.ffn_up_exps.weight", 800);
+    }
+    if (part != 1) {
+        add("blk.1.attn_q.weight", 40);
+        add("blk.2.ffn_up_exps.weight", 1600);
+        add("blk.3.ffn_up_exps.weight", 2400);
+        add("blk.3.nextn.eh_proj.weight", 70);
+    }
+    CHECK(gguf_write_to_file(file.get(), path.u8string().c_str(), false));
+}
+
+static uint64_t count_of(const library_json & metadata, const char * key) { return metadata.at(key).get<uint64_t>(); }
 
 int main() {
     const library_json none = library_json::object();
@@ -119,6 +159,42 @@ int main() {
     CHECK(!sparkmoe::draft_vocab_mismatch(folder / "main.gguf", folder / "kind.gguf").empty());
     CHECK(!sparkmoe::draft_vocab_mismatch(folder / "main.gguf", folder / "bos.gguf").empty());
     CHECK(!sparkmoe::draft_vocab_mismatch(folder / "main.gguf", folder / "much-longer.gguf").empty());
+    // The parameter counts: the per-layer table and the MTP layer are not part of the size, and only the used experts are active.
+    write_weights(folder / "moe.gguf", nullptr, 0, {2}, true, 0);
+    const auto moe = sparkmoe::inspect_model(folder / "moe.gguf");
+    CHECK(count_of(moe, "params") == 2600);
+    CHECK(count_of(moe, "expert_params") == 2400);
+    CHECK(count_of(moe, "active_params") == 200 + 600);
+    CHECK(count_of(moe, "ple_params") == 5000);
+    CHECK(count_of(moe, "mtp_params") == 2470);
+    CHECK(moe["supports_mtp"] == true);
+    // The memory plan still counts every weight.
+    CHECK(count_of(moe, "expert_bytes") == 4 * 4800);
+    CHECK(count_of(moe, "streamed_bytes") == 4 * 5000);
+    CHECK(count_of(moe, "resident_bytes") == 4 * 270);
+    // One number of used experts for each layer.
+    write_weights(folder / "layers.gguf", nullptr, 0, {0, 2, 4, 8}, true, 0);
+    CHECK(count_of(sparkmoe::inspect_model(folder / "layers.gguf"), "active_params") == 200 + 200 + 800);
+    // The second part of a split model has no keys: it follows the first one.
+    std::filesystem::create_directories(folder / "split");
+    write_weights(folder / "split" / "split-00001-of-00002.gguf", nullptr, 0, {2}, true, 1);
+    write_weights(folder / "split" / "split-00002-of-00002.gguf", nullptr, 0, {2}, false, 2);
+    const auto split = sparkmoe::discover_models(folder / "split");
+    CHECK(split.size() == 1);
+    if (split.size() == 1) {
+        CHECK(!split[0].contains("error"));
+        for (const char * key : {"params", "expert_params", "active_params", "ple_params", "mtp_params", "expert_bytes"}) CHECK(split[0]["metadata"][key] == moe[key]);
+    }
+
+    // Models that compare texts and cannot chat: by the pooling type, or by the kind of model.
+    write_weights(folder / "embedding.gguf", "test.pooling_type", 3, {2}, true, 0);
+    write_weights(folder / "rerank.gguf", "test.pooling_type", 4, {2}, true, 0);
+    CHECK(sparkmoe::model_purpose({{"metadata", moe}}).empty());
+    CHECK(sparkmoe::model_purpose({{"metadata", sparkmoe::inspect_model(folder / "embedding.gguf")}}) == "embedding");
+    CHECK(sparkmoe::model_purpose({{"metadata", sparkmoe::inspect_model(folder / "rerank.gguf")}}) == "rerank");
+    for (const char * kind : {"bert", "nomic-bert", "jina-bert-v3", "gemma-embedding", "gemma-embedding2", "t5encoder"}) CHECK(sparkmoe::model_purpose({{"metadata", {{"architecture", kind}}}}) == "embedding");
+    for (const char * kind : {"llama", "qwen35", "gemma4", "pangu-embedded", "dream", "llada"}) CHECK(sparkmoe::model_purpose({{"metadata", {{"architecture", kind}, {"pooling_type", nullptr}}}}).empty());
+    CHECK(sparkmoe::model_purpose(library_json::object()).empty());
     std::filesystem::remove_all(folder);
 
     if (failures) std::fprintf(stderr, "%d checks failed\n", failures);

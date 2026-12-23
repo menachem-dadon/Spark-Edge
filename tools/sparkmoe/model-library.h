@@ -12,6 +12,8 @@ using library_json = nlohmann::ordered_json;
 using model_files = std::map<std::filesystem::path, std::pair<std::filesystem::file_time_type, uintmax_t>>;
 model_files model_directory_snapshot(const std::filesystem::path & path);
 bool is_draft_model(const library_json & model);
+// "embedding" or "rerank" for a model that compares texts and cannot chat, else an empty string.
+std::string model_purpose(const library_json & model);
 library_json discover_models(const std::filesystem::path & path);
 library_json inspect_model(const std::filesystem::path & path);
 // The chat template stored in a GGUF file, or an empty string.
