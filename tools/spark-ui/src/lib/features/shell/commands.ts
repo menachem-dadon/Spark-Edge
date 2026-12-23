@@ -39,6 +39,7 @@ export interface FoundConversation {
 	match?: 'name' | 'message' | 'file';
 	matches?: number;
 	message?: string;
+	project?: string;
 }
 
 export interface CommandContext {
@@ -48,6 +49,7 @@ export interface CommandContext {
 	runtime: readonly RuntimeModel[];
 	// The conversations, newest first (pinned ones lead the list of the chat too).
 	conversations?: readonly FoundConversation[];
+	projects?: readonly { id: string; name: string }[];
 	// The OpenAI-compatible address of the local API.
 	apiUrl: string;
 	go(href: string): void;
@@ -61,6 +63,9 @@ export interface CommandContext {
 	openOnboarding(): void;
 	openPrompts(): void;
 	openBin(): void;
+	newProject(): void;
+	// An empty conversation, outside of any project.
+	newChat(): void;
 	soon(label: string, wave: string): void;
 }
 
@@ -108,7 +113,7 @@ export function buildCommands(ctx: CommandContext): Command[] {
 		run: () => ctx.go(`#/settings/${panel}`)
 	});
 	const commands: Command[] = [
-		{ id: 'new-chat', group: 'actions', icon: 'compose', label: t('cmd.newChat'), keys: 'Ctrl N', run: () => ctx.go('#/chat') },
+		{ id: 'new-chat', group: 'actions', icon: 'compose', label: t('cmd.newChat'), keys: 'Ctrl N', run: () => ctx.newChat() },
 		{ id: 'connect-agent', group: 'actions', icon: 'link', label: t('cmd.connectAgent'), hint: t('cmd.connectAgentHint'), run: () => ctx.go('#/agents') },
 		{ id: 'add-mcp', group: 'actions', icon: 'plug', label: t('cmd.addMcp'), run: () => ctx.go('#/tools/servers') },
 		{ id: 'copy-api', group: 'actions', icon: 'copy', label: t('cmd.copyApi'), hint: ctx.apiUrl, run: () => ctx.copyApiUrl() },
@@ -118,9 +123,13 @@ export function buildCommands(ctx: CommandContext): Command[] {
 		later('compare', 'actions', 'columns', 'cmd.compare', 'UI-11', 'cmd.compareHint'),
 		{ id: 'prompts', group: 'actions', icon: 'book', label: t('cmd.prompts'), hint: t('cmd.promptsHint'), run: () => ctx.openPrompts() },
 		later('export', 'actions', 'download', 'cmd.export', 'UI-11', 'cmd.exportHint'),
-		later('new-project', 'actions', 'folder', 'cmd.newProject', 'UI-11'),
+		{ id: 'new-project', group: 'actions', icon: 'folder', label: t('cmd.newProject'), run: () => ctx.newProject() },
 		{ id: 'bin', group: 'actions', icon: 'trash', label: t('cmd.bin'), run: () => ctx.openBin() }
 	];
+	for (const project of ctx.projects ?? []) {
+		const count = (ctx.conversations ?? []).filter((item) => item.project === project.id).length;
+		commands.push({ id: `project.${project.id}`, group: 'projects', icon: 'folder', label: project.name, hint: t('project.conversationCount', { count }), run: () => ctx.go(`#/chat/project/${project.id}`) });
+	}
 	// Before a search the palette offers the pinned conversations and the most recent ones. A search looks in all of them.
 	const recent = [...(ctx.conversations ?? [])].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))).slice(0, 8);
 	for (const conversation of recent) commands.push(conversationCommand(ctx, conversation));

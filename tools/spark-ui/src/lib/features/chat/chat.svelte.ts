@@ -13,6 +13,9 @@ import type { ToolEntry } from '$lib/features/tools/types';
 import type { ToolsStore } from '$lib/features/tools/tools.svelte';
 import type { LiveState } from '$lib/state/live.svelte';
 import * as engine from './engine';
+import type { ProjectStore } from '$lib/features/projects/projects.svelte';
+import { activityOf, endsAtContext, viewOf } from './compaction';
+import { byReason, checkFits, CONTEXT_CODE, ContextError, reasonOf, sizeAfter, summarize, SummaryError, whenFull, type CompactWork, type ContextReason, type Summarized } from './compactor';
 import { branchOf, copyOf, type NewConversation } from './copies';
 import { FindState } from './find.svelte';
 import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles, readOldDatabase, type OldData, type PendingFile } from './import';
@@ -24,10 +27,11 @@ import { mergeToolCalls, readChat, readSse, textChunks, type StreamEvent } from 
 import { argumentsOf, infoOf, isOpen, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from './tool-run';
 import { helperTitleBody, ownTitleBody, titlePrompt, writeTitle } from './title';
 import { appendMessage, leafOf, newId, pathTo, switchVersion, titleFrom } from './tree';
-import type { Attachment, CallState, ChatMessage, Conversation, ConversationSummary } from './types';
+import type { Attachment, CallState, ChatMessage, Compaction, Conversation, ConversationSummary } from './types';
 
 // "tools": a tool runs. "approval": a tool waits for the user. "limit": the answer used tools as many times as the setting allows.
-export type Phase = 'waiting' | 'reading' | 'thinking' | 'writing' | 'tools' | 'approval' | 'limit';
+// "compacting": the model summarizes the old part of the conversation.
+export type Phase = 'waiting' | 'reading' | 'thinking' | 'writing' | 'tools' | 'approval' | 'limit' | 'compacting';
 
 export type Decision = 'yes' | 'always' | 'no';
 
@@ -55,20 +59,37 @@ export interface Running {
 	rounds: number;
 	// Another window writes this answer, and this one only shows it.
 	watching: boolean;
+	// Stops only the summary, and the answer goes on without it.
+	compacting?: AbortController;
+	// A conversation larger than the context is summarized in parts.
+	part: number;
+	parts: number;
+	// The engine refused the question because it does not fit in the context.
+	overflow: boolean;
+	// A summary failed or was stopped, so this answer does not ask for one again.
+	noSummary: boolean;
 }
 
 // What an answer does next: ask the model, read again an answer the engine already writes, or go on with its tools.
 type Step = { kind: 'write'; message: string; continueLast: boolean } | { kind: 'replay'; message: string; stream: string; kept: number; started: number } | { kind: 'tools'; message: string };
 
 // Something to tell the user that does not stop the work.
-export type Notice = { kind: 'otherWindow' } | { kind: 'approval'; conversation: string; name: string } | { kind: 'alwaysFailed'; error: string };
+export type Notice = { kind: 'otherWindow' } | { kind: 'approval'; conversation: string; name: string } | { kind: 'alwaysFailed'; error: string } | { kind: 'compactFailed'; reason?: SummaryError['reason']; error: string };
+
+// What came out of a summary that the user asked for. short: nothing to summarize yet. model: no model is loaded.
+export type CompactResult = { kind: 'done'; before: number; after: number } | { kind: 'busy' | 'short' | 'model' | 'stopped' } | { kind: 'failed'; reason?: SummaryError['reason']; error: string };
 
 export interface ChatError {
-	kind: 'engine' | 'unavailable' | 'save' | 'import';
+	kind: 'engine' | 'unavailable' | 'save' | 'import' | 'context';
 	message: string;
 	code?: string;
 	model?: string;
+	// What fills the context (kind: context).
+	reason?: ContextReason;
 }
+
+// The error of a message that did not fit in the context. The dialog explains it in the language of the user.
+export const CONTEXT_FULL = 'The request does not fit in the context of the model.';
 
 export interface ImportResult {
 	conversations: number;
@@ -93,6 +114,8 @@ export type Viewer = { kind: 'html'; code: string; online?: boolean } | { kind: 
 
 export interface Draft {
 	settings: Record<string, unknown>;
+	// The project that the new conversation starts in.
+	project?: string;
 }
 
 // The model of the next answer. load: it is the default model of the settings, which loads now because nothing else is loaded.
@@ -115,7 +138,12 @@ function payload(conversation: Conversation): Omit<Conversation, 'revision'> {
 	const result: Record<string, unknown> = { id: conversation.id };
 	for (const key of SAVE_KEYS) result[key] = $state.snapshot(conversation[key]);
 	if (conversation.forked_from) result.forked_from = conversation.forked_from;
+	if (conversation.project) result.project = conversation.project;
 	return result as unknown as Omit<Conversation, 'revision'>;
+}
+
+function summaryProblem(reason: unknown): { reason?: SummaryError['reason']; error: string } {
+	return { ...(reason instanceof SummaryError ? { reason: reason.reason } : {}), error: reason instanceof Error ? reason.message : String(reason) };
 }
 
 function reactive<T>(value: T): T {
@@ -145,7 +173,7 @@ export class ChatStore {
 	// The model picker at the top of the chat is open (a dialog can open it to choose another model).
 	pickerOpen = $state(false);
 	// A message waits for a model, so the picker says what to do when it opens.
-	needsModel = $state(false);
+	needsModel = $state<false | 'message' | 'compact'>(false);
 	// Conversations open as tabs above the chat (2.5), newest last.
 	tabs = $state<string[]>([]);
 	// The recycle bin, the last deleted first.
@@ -188,7 +216,8 @@ export class ChatStore {
 	constructor(
 		readonly live: LiveState,
 		readonly tools: ToolsStore,
-		readonly storage: Storage | undefined = globalThis.localStorage
+		readonly storage: Storage | undefined = globalThis.localStorage,
+		readonly projects?: ProjectStore
 	) {
 		this.starters = new StarterDeck(storage);
 		globalThis.addEventListener?.('beforeunload', () => (this.#leaving = true));
@@ -304,24 +333,24 @@ export class ChatStore {
 
 	// Ends everything that this window asks of a model. The answers keep the text written so far.
 	stopModel(model: string): void {
-		for (const [id, running] of Object.entries(this.running)) if (running.model === model && !running.watching) this.stop(id);
+		for (const [id, running] of Object.entries(this.running)) if (running.model === model && !running.watching) this.stop(id, true);
 		for (const [controller, used] of this.#background) if (used === model) controller.abort();
 	}
 
 	// Opens the picker for a message that has no model to go to.
-	askForModel(): void {
-		this.needsModel = true;
+	askForModel(why: 'message' | 'compact' = 'message'): void {
+		this.needsModel = why;
 		this.pickerOpen = true;
 	}
 
 	// Where the next answer goes. Nothing loads behind the back of the user: without a loaded model, only the default model of
 	// the settings loads, and without one the picker opens. null: nothing is sent.
-	#target(): Target | null {
+	#target(why: 'message' | 'compact' = 'message'): Target | null {
 		const { id, state } = this.active;
 		if (state === 'unknown' || (id && id === this.unloading)) return null;
 		if (id) return { model: id, load: false };
 		if (this.standby) return { model: this.standby, load: true };
-		this.askForModel();
+		this.askForModel(why);
 		return null;
 	}
 
@@ -443,6 +472,16 @@ export class ChatStore {
 		this.draft = { settings: {} };
 	}
 
+	// A new conversation in a project. The model of the project answers when it runs already; it never loads by itself.
+	startIn(project: string): void {
+		this.startNew();
+		this.draft.project = project;
+		void this.projects?.load().then(() => {
+			const model = this.projects?.find(project)?.model ?? '';
+			if (this.draft.project === project && !this.current && model && isLoaded(runtimeStatus(this.live.models, model))) this.choose(model);
+		});
+	}
+
 	// The current conversation stays in memory when the screen shows the new chat, so its answer keeps writing.
 	close(): void {
 		this.current = null;
@@ -463,7 +502,7 @@ export class ChatStore {
 		}
 		if (!conversation) {
 			try {
-				const created = await api.createConversation({ name: titleFrom(content || extra[0]?.name || ''), model, settings: { reasoning: this.defaults.reasoning, ...$state.snapshot(this.draft.settings) }, messages: [], current: null });
+				const created = await api.createConversation({ name: titleFrom(content || extra[0]?.name || ''), model, settings: { reasoning: this.defaults.reasoning, ...$state.snapshot(this.draft.settings) }, messages: [], current: null, ...(this.draft.project ? { project: this.draft.project } : {}) });
 				conversation = reactive(created);
 				this.#cache.set(created.id, conversation);
 				this.current = conversation;
@@ -627,10 +666,15 @@ export class ChatStore {
 		return true;
 	}
 
-	stop(id = this.current?.id): void {
+	// Stops the answer. A summary before it stops first: the message then goes out without it. all: everything ends.
+	stop(id = this.current?.id, all = false): void {
 		if (!id) return;
 		const running = this.running[id];
 		if (!running) return;
+		if (running.compacting && !all) {
+			running.compacting.abort();
+			return;
+		}
 		running.controller.abort();
 		void engine.stopStream(id);
 	}
@@ -672,7 +716,12 @@ export class ChatStore {
 		await this.#patch(id, { pinned });
 	}
 
-	async #patch(id: string, changes: { name?: string; pinned?: boolean }): Promise<void> {
+	// To a project, or out of one with an empty id. The next message has the instructions and the files of its new project.
+	async move(id: string, project: string): Promise<void> {
+		await this.#patch(id, { project });
+	}
+
+	async #patch(id: string, changes: { name?: string; pinned?: boolean; project?: string }): Promise<void> {
 		await this.#saving.get(id);
 		const revision = this.#cache.get(id)?.revision ?? this.list.find((item) => item.id === id)?.revision ?? 1;
 		let summary: ConversationSummary;
@@ -687,15 +736,16 @@ export class ChatStore {
 		if (open) {
 			if (changes.name !== undefined) open.name = summary.name;
 			if (changes.pinned !== undefined) open.pinned = summary.pinned;
+			if (changes.project !== undefined) open.project = summary.project;
 			open.revision = summary.revision;
 		}
-		this.list = this.list.map((item) => (item.id === id ? { ...item, ...summary } : item));
+		this.list = this.list.map((item) => (item.id === id ? { ...item, project: undefined, ...summary } : item));
 	}
 
 	// To the recycle bin. The toast that follows can bring it back with restore.
 	async remove(id: string): Promise<void> {
 		this.#removed.add(id);
-		this.stop(id);
+		this.stop(id, true);
 		await this.#saving.get(id);
 		try {
 			await api.deleteConversation(id);
@@ -783,6 +833,7 @@ export class ChatStore {
 			conversation.messages = merged;
 			conversation.name = theirs.name;
 			conversation.pinned = theirs.pinned;
+			conversation.project = theirs.project;
 			if (theirs.settings[FOLLOW_GLOBAL_KEY] === true) conversation.settings = { ...conversation.settings, [FOLLOW_GLOBAL_KEY]: true };
 			const saved = await api.saveConversation(conversation.id, payload(conversation), theirs.revision);
 			conversation.revision = saved.revision;
@@ -870,7 +921,7 @@ export class ChatStore {
 	}
 
 	#begin(id: string, values: Pick<Running, 'message' | 'model'> & Partial<Running>): Running {
-		const running: Running = { phase: 'waiting', progress: 0, done: 0, total: 0, prompt: 0, tokens: 0, started: Date.now(), controller: new AbortController(), driveStart: null, resumed: false, tool: '', rounds: 0, watching: false, ...values };
+		const running: Running = { phase: 'waiting', progress: 0, done: 0, total: 0, prompt: 0, tokens: 0, started: Date.now(), controller: new AbortController(), driveStart: null, resumed: false, tool: '', rounds: 0, watching: false, part: 1, parts: 1, overflow: false, noSummary: false, ...values };
 		this.running = { ...this.running, [id]: running };
 		// The kept object, so every change to it shows.
 		return this.running[id] ?? running;
@@ -958,8 +1009,8 @@ export class ChatStore {
 
 	// What the model may use in this answer. Without tools in its template it gets none.
 	async #kit(conversation: Conversation, model: string, signal: AbortSignal): Promise<ToolKit> {
-		const [props, profile] = await Promise.all([engine.modelProps(model), api.getModelProfile(model).catch(() => null)]);
-		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), math: false, vision: this.#vision(model, props), audio: props?.audio ?? false, maxText: longestResult(props?.contextSize ?? 0), reasoning: profile?.profile.chat_reasoning, knowledgeCutoff: profile?.profile.knowledge_cutoff, context: this.#addsContext(model, profile?.profile.chat_context) };
+		const [props, profile, project] = await Promise.all([engine.modelProps(model), api.getModelProfile(model).catch(() => null), conversation.project ? this.projects?.context(conversation.project) : undefined]);
+		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), math: false, vision: this.#vision(model, props), audio: props?.audio ?? false, maxText: longestResult(props?.contextSize ?? 0), reasoning: profile?.profile.chat_reasoning, knowledgeCutoff: profile?.profile.knowledge_cutoff, context: this.#addsContext(model, profile?.profile.chat_context), project };
 		const supported = this.supportsTools(model);
 		if (supported !== true) return kit;
 		const prefs = await api.getUiPreferences().catch(() => null);
@@ -994,6 +1045,7 @@ export class ChatStore {
 		// 0: no limit on tool rounds
 		let allowed = this.tools.settings.behavior.max_rounds || Infinity;
 		let answerNow = false;
+		let recovered = false;
 		let step = first;
 		try {
 			for (;;) {
@@ -1004,6 +1056,12 @@ export class ChatStore {
 					this.#activeKits.set(conversation.id, kit);
 					await this.#request(conversation, running, step, settings, kit, answerNow, load);
 					load = false;
+					const again = await this.#recover(conversation, running, step, settings, kit, recovered);
+					if (again) {
+						recovered = true;
+						step = again;
+						continue;
+					}
 				}
 				const message = find(step.message);
 				if (!message || (step.kind !== 'tools' && (message.finish !== 'tool_calls' || !message.tool_calls?.length))) break;
@@ -1030,7 +1088,14 @@ export class ChatStore {
 				void this.save(conversation);
 				step = { kind: 'write', message: next.id, continueLast: false };
 			}
-			if (settings.preEncode && find(running.message)?.finish === 'stop') void this.#readAhead(conversation, model, kit ?? (await this.#kit(conversation, model, signal)));
+			if (find(step.message)?.finish === 'stop') {
+				kit ??= await this.#kit(conversation, model, signal);
+				await this.#afterAnswer(conversation, running, settings, kit);
+				if (settings.preEncode && !signal.aborted) void this.#readAhead(conversation, model, kit);
+			}
+		} catch (reason) {
+			const message = find(running.message);
+			if (message) this.#failed(message, reason, signal.aborted);
 		} finally {
 			this.#activeKits.delete(conversation.id);
 			this.#finish(conversation);
@@ -1060,10 +1125,7 @@ export class ChatStore {
 			if (!helper) {
 				const tools = kit ?? (await this.#kit(conversation, model, controller.signal));
 				const settings = effectiveSettings(this.defaults, conversation.settings);
-				const sparkContext = this.#sparkContext(conversation, path, model, tools, settings);
-				const reasoning = { template: this.#lastTemplateReasoning(conversation, model) ?? {}, budget: 0, seconds: undefined, message: undefined };
-				const next = await buildRequest(path, settings, { model, vision: tools.vision, tools: tools.definitions, sparkContext, reasoning }, this.readFile);
-				body = ownTitleBody(next, titleTemplate, first.content, answer.content);
+				body = ownTitleBody(await this.#quietBody(conversation, path, model, settings, tools), titleTemplate, first.content, answer.content);
 			}
 			const title = await writeTitle(body, conversation.id, controller.signal);
 			if (title && conversation.name === before && !this.#removed.has(conversation.id)) await this.rename(conversation.id, title);
@@ -1080,7 +1142,8 @@ export class ChatStore {
 		if (!message) return;
 		const { model } = running;
 		const { signal } = running.controller;
-		Object.assign(running, { phase: 'waiting', progress: 0, done: 0, total: 0, prompt: 0, tokens: 0, started: Date.now(), thinkingSince: undefined, driveStart: this.#driveBytes(model), resumed: false });
+		const fresh = () => Object.assign(running, { phase: 'waiting', progress: 0, done: 0, total: 0, prompt: 0, tokens: 0, started: Date.now(), thinkingSince: undefined, driveStart: this.#driveBytes(model), resumed: false, overflow: false });
+		fresh();
 		message.finish = null;
 		delete message.error;
 		// Calls that were cut in the middle: the model writes them again.
@@ -1098,12 +1161,14 @@ export class ChatStore {
 			if (load) await this.load(model);
 			else await this.#asking?.catch(() => undefined);
 			signal.throwIfAborted();
+			if (await this.#makeRoom(conversation, running, step, settings, kit)) fresh();
+			signal.throwIfAborted();
 			const path = pathTo(conversation.messages, step.continueLast ? message.id : message.parent);
 			const props = await engine.modelProps(model);
 			const previous = this.#lastTemplateReasoning(conversation, model);
 			const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous);
 			const sparkContext = this.#sparkContext(conversation, path, model, kit, settings);
-			const body = await buildRequest(path, settings, { model, vision: this.#vision(model, props), continueLast: step.continueLast, tools: kit.definitions, answerNow, sparkContext, reasoning }, this.readFile);
+			const body = await buildRequest(path, settings, { model, vision: this.#vision(model, props), continueLast: step.continueLast, tools: kit.definitions, answerNow, sparkContext, project: kit.project, reasoning }, this.readFile);
 			const template = body.chat_template_kwargs as { enable_thinking?: unknown } | undefined;
 			message.spark_reasoning = {
 				...(typeof body.reasoning_effort === 'string' ? { reasoning_effort: body.reasoning_effort } : {}),
@@ -1119,6 +1184,185 @@ export class ChatStore {
 			this.#failed(message, reason, signal.aborted);
 		}
 		this.#measure(message, running);
+	}
+
+	// The request of the conversation for work of the program, such as a title or a summary: the messages and the tools as in the
+	// next answer, so the engine has read most of it already, and without thinking.
+	#quietBody(conversation: Conversation, path: readonly ChatMessage[], model: string, settings: ChatSettings, kit: ToolKit): Promise<Record<string, unknown>> {
+		const reasoning = { template: this.#lastTemplateReasoning(conversation, model) ?? {}, budget: 0, seconds: undefined, message: undefined };
+		return buildRequest(path, settings, { model, vision: kit.vision, tools: kit.definitions, sparkContext: this.#sparkContext(conversation, path, model, kit, settings), project: kit.project, reasoning }, this.readFile);
+	}
+
+	async #compactWork(conversation: Conversation, running: Running, path: readonly ChatMessage[], pending: number, settings: ChatSettings, kit: ToolKit): Promise<CompactWork> {
+		const { model } = running;
+		const props = await engine.modelProps(model);
+		const controller = new AbortController();
+		const { signal } = running.controller;
+		if (signal.aborted) controller.abort();
+		else signal.addEventListener('abort', () => controller.abort(), { once: true });
+		// The same messages are counted, summarized and checked, so their request is built once.
+		let built: { key: string; body: Promise<Record<string, unknown>> } | null = null;
+		return {
+			model, settings, path, pending, contextSize: props?.contextSize ?? 0, signal: controller.signal,
+			body: (messages) => {
+				const key = messages.map((message) => `${message.id}${message.compact?.created_at ?? ''}`).join();
+				if (built?.key !== key) built = { key, body: this.#quietBody(conversation, messages, model, settings, kit) };
+				return built.body;
+			},
+			onStart: () => {
+				Object.assign(running, { phase: 'compacting', progress: 0, done: 0, total: 0, prompt: 0, tokens: 0, part: 1, parts: 1 });
+				running.compacting = controller;
+			},
+			onEvent: (event, part, parts) => {
+				if (part !== running.part) Object.assign(running, { progress: 0, done: 0, total: 0, tokens: 0 });
+				Object.assign(running, { part, parts });
+				if (event.type === 'progress') {
+					running.done = Math.max(0, event.processed - event.cache);
+					running.total = Math.max(0, event.total - event.cache);
+					running.progress = running.total > 0 ? Math.min(1, running.done / running.total) : 1;
+				} else if (event.type === 'delta') running.tokens += 1;
+			}
+		};
+	}
+
+	// Runs a summary and puts it on its message. One that failed or that the user stopped changes nothing.
+	async #compact(conversation: Conversation, running: Running, work: CompactWork, make: (work: CompactWork) => Promise<Summarized | null>): Promise<Compaction | null> {
+		try {
+			const result = await make(work);
+			const message = conversation.messages.find((item) => item.id === result?.message);
+			if (!result || !message) return null;
+			message.compact = result.compact;
+			// The new size is only for the numbers on the screen, so it never holds the message back for long.
+			message.compact.after = await sizeAfter(work, pathTo(conversation.messages, work.path.at(-1)?.id ?? null));
+			void this.save(conversation);
+			return message.compact;
+		} finally {
+			delete running.compacting;
+		}
+	}
+
+	#compactFailed(running: Running, work: CompactWork, reason: unknown): void {
+		running.noSummary = true;
+		if (!work.signal.aborted) this.notice = { kind: 'compactFailed', ...summaryProblem(reason) };
+	}
+
+	// Before each question to the model: a conversation that almost fills the context is summarized first, up to the new message.
+	// A summary that failed or was stopped does not stop the message. true: there is a new summary.
+	async #makeRoom(conversation: Conversation, running: Running, step: Extract<Step, { kind: 'write' }>, settings: ChatSettings, kit: ToolKit): Promise<boolean> {
+		const message = conversation.messages.find((item) => item.id === step.message);
+		const path = pathTo(conversation.messages, step.continueLast ? step.message : (message?.parent ?? null));
+		const work = await this.#compactWork(conversation, running, path, 1, settings, kit);
+		// The numbers of an answer that goes on are measured again.
+		if (step.continueLast && message) delete message.timings;
+		let done = false;
+		try {
+			if (!running.noSummary) done = (await this.#compact(conversation, running, work, whenFull)) !== null;
+		} catch (reason) {
+			this.#compactFailed(running, work, reason);
+			done = true;
+		}
+		if (!running.controller.signal.aborted) await checkFits({ ...work, signal: running.controller.signal, path: pathTo(conversation.messages, path.at(-1)?.id ?? null) }, kit.project !== undefined);
+		return done;
+	}
+
+	// The context was full: the engine refused the question, or the answer ran into the end of the context. The conversation is
+	// summarized and the model tries once more; an answer that was cut goes on from its last word. null: the answer ends here.
+	async #recover(conversation: Conversation, running: Running, step: Extract<Step, { kind: 'write' }>, settings: ChatSettings, kit: ToolKit, again: boolean): Promise<Step | null> {
+		const message = conversation.messages.find((item) => item.id === step.message);
+		const { signal } = running.controller;
+		if (!message || signal.aborted) return null;
+		const { overflow } = running;
+		const contextSize = (await engine.modelProps(running.model))?.contextSize ?? 0;
+		if (!overflow && (again || !endsAtContext(message, contextSize, settings.max_tokens))) return null;
+		const project = kit.project !== undefined;
+		const work = await this.#compactWork(conversation, running, pathTo(conversation.messages, overflow && !step.continueLast ? message.parent : message.id), 1, settings, kit);
+		try {
+			if (settings.autoCompact && !again && (await this.#compact(conversation, running, work, (value) => byReason(value, 'overflow')))) return { kind: 'write', message: message.id, continueLast: overflow ? step.continueLast : true };
+		} catch (reason) {
+			this.#compactFailed(running, work, reason);
+		}
+		if (overflow && !signal.aborted) this.error = { kind: 'context', message: '', model: running.model, reason: await reasonOf(work, project) };
+		return null;
+	}
+
+	// At the end of an answer, so the next message does not wait for the summary.
+	async #afterAnswer(conversation: Conversation, running: Running, settings: ChatSettings, kit: ToolKit): Promise<void> {
+		if (running.noSummary) return;
+		const work = await this.#compactWork(conversation, running, pathTo(conversation.messages, conversation.current), 0, settings, kit);
+		try {
+			// The answer is complete, so it shows its buttons while the summary is written.
+			const { onStart } = work;
+			work.onStart = () => {
+				running.message = '';
+				onStart();
+			};
+			await this.#compact(conversation, running, work, whenFull);
+		} catch (reason) {
+			this.#compactFailed(running, work, reason);
+		}
+	}
+
+	// Work on the summaries of a conversation that the user asked for. It may be another one than the open one.
+	async #byHand(id: string, run: (conversation: Conversation, running: Running, kit: ToolKit, settings: ChatSettings) => Promise<Compaction | null>): Promise<CompactResult> {
+		if (this.isWriting(id)) return { kind: 'busy' };
+		const target = this.#target('compact');
+		if (!target) return { kind: 'model' };
+		const { model } = target;
+		const conversation = this.#cache.get(id) ?? (await this.#reload(id));
+		const release = await this.#lock(id);
+		if (!release) return { kind: 'busy' };
+		this.#preEncode?.abort();
+		const running = this.#begin(id, { message: '', model, phase: 'compacting' });
+		const { signal } = running.controller;
+		try {
+			if (target.load) await this.load(model);
+			else await this.#asking?.catch(() => undefined);
+			// A model that loads now tells the size of its context only at the end.
+			while (!(await engine.modelProps(model)) && this.#runs(model) && !signal.aborted) await new Promise((resolve) => setTimeout(resolve, 500));
+			signal.throwIfAborted();
+			const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
+			const done = await run(conversation, running, await this.#kit(conversation, model, signal), settings);
+			return done ? { kind: 'done', before: done.before ?? 0, after: done.after ?? 0 } : { kind: 'short' };
+		} catch (reason) {
+			return signal.aborted || (reason instanceof DOMException && reason.name === 'AbortError') ? { kind: 'stopped' } : { kind: 'failed', ...summaryProblem(reason) };
+		} finally {
+			this.#finish(conversation);
+			release();
+		}
+	}
+
+	compactNow(id: string): Promise<CompactResult> {
+		return this.#byHand(id, async (conversation, running, kit, settings) => {
+			const work = await this.#compactWork(conversation, running, pathTo(conversation.messages, conversation.current), 0, settings, kit);
+			return this.#compact(conversation, running, work, (value) => byReason(value, 'hand'));
+		});
+	}
+
+	// Writes the summary of the same messages again.
+	async compactAgain(messageId: string): Promise<CompactResult> {
+		const id = this.current?.id;
+		if (!id) return { kind: 'short' };
+		return this.#byHand(id, async (conversation, running, kit, settings) => {
+			const old = conversation.messages.find((item) => item.id === messageId)?.compact;
+			if (!old) return null;
+			const covered = pathTo(conversation.messages, messageId).map((message) => (message.id === messageId ? { ...message, compact: undefined } : message));
+			const work = await this.#compactWork(conversation, running, pathTo(conversation.messages, conversation.current), 0, settings, kit);
+			return this.#compact(conversation, running, work, async (value) => {
+				value.onStart();
+				const view = viewOf(covered);
+				const tools = activityOf(view.messages, view.compact?.tools);
+				return { message: messageId, compact: { ...old, summary: await summarize(covered, value), ...(tools.length ? { tools } : {}), model: value.model } };
+			});
+		});
+	}
+
+	// The model reads the messages themselves again.
+	undoCompact(messageId: string): void {
+		const conversation = this.current;
+		const message = conversation?.messages.find((item) => item.id === messageId);
+		if (!conversation || !message?.compact || this.#busy(conversation.id)) return;
+		delete message.compact;
+		void this.save(conversation);
 	}
 
 	// Reads again an answer that the engine still has, after the window reloaded.
@@ -1370,9 +1614,7 @@ export class ChatStore {
 				message.finish = event.finishReason === 'length' ? 'length' : event.finishReason === 'tool_calls' ? 'tool_calls' : 'stop';
 				break;
 			case 'error':
-				message.finish = 'error';
-				message.error = event.message;
-				this.error = this.#problem(event.message, event.code, running?.model);
+				this.#failed(message, new ApiError(0, event.message, event.code), false);
 				break;
 		}
 	}
@@ -1385,6 +1627,14 @@ export class ChatStore {
 		message.finish = 'error';
 		message.error = reason instanceof Error ? reason.message : String(reason);
 		const code = reason instanceof ApiError ? reason.code : undefined;
+		if (reason instanceof ContextError || code === CONTEXT_CODE) {
+			message.error = CONTEXT_FULL;
+			// What the engine refused may still fit after a summary (recover). What was not sent at all may not.
+			const running = Object.values(this.running).find((item) => item.message === message.id);
+			if (reason instanceof ContextError || !running) this.error = { kind: 'context', message: '', model: message.model, reason: reason instanceof ContextError ? reason.reason : 'conversation' };
+			else running.overflow = true;
+			return;
+		}
 		const unavailable = reason instanceof ApiError && (reason.status === 404 || code === 'SE-MODEL-UNAVAILABLE' || code === 'SE-MODEL-NOT-FOUND');
 		this.error = unavailable ? { kind: 'unavailable', message: message.error, code, model: message.model } : this.#problem(message.error, code, message.model);
 	}
@@ -1445,7 +1695,7 @@ export class ChatStore {
 			const previous = this.#lastTemplateReasoning(conversation, model);
 			const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous);
 			const sparkContext = this.#sparkContext(conversation, path, model, kit, settings);
-			const body = await buildPreEncode(path, settings, { model, vision: kit.vision, tools: kit.definitions, sparkContext, reasoning }, this.readFile);
+			const body = await buildPreEncode(path, settings, { model, vision: kit.vision, tools: kit.definitions, sparkContext, project: kit.project, reasoning }, this.readFile);
 			await engine.preEncode(body, controller.signal);
 		} finally {
 			this.#background.delete(controller);

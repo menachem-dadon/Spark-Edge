@@ -30,6 +30,7 @@ import type {
 } from './types';
 import type { AgentList, ConnectionInput, ConnectionPreview, ConnectionTest, SavedConnection } from '$lib/features/agents/types';
 import type { Conversation, ConversationList, ConversationSummary, StoredAttachment } from '$lib/features/chat/types';
+import type { Project, ProjectContent, ProjectFields, ProjectFileInput, ProjectList } from '$lib/features/projects/types';
 import type { Prompt, PromptInput, PromptList } from '$lib/features/prompts/types';
 import type {
 	McpContent,
@@ -98,6 +99,7 @@ const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method:
 const remove = <T>(path: string) => request<T>(path, { method: 'DELETE' });
 const query = (values: Record<string, string | number>) => new URLSearchParams(Object.entries(values).map(([key, value]) => [key, String(value)])).toString();
 
+const project = (id: string) => '/api/projects/' + encodeURIComponent(id);
 const mcp = (id: string) => '/api/mcp/servers/' + encodeURIComponent(id);
 
 export type LibraryPatch = { id: string } & Partial<Pick<LibraryModel, 'display_name' | 'favorite' | 'path'>>;
@@ -230,7 +232,7 @@ export const api = {
 	createConversation: (conversation: Partial<Conversation>) => post<Conversation>('/api/conversations', conversation),
 	saveConversation: (id: string, conversation: Omit<Conversation, 'revision'>, revision: number) =>
 		request<Conversation>('/api/conversations/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ ...conversation, revision }) }),
-	updateConversation: (id: string, changes: Partial<Pick<Conversation, 'name' | 'pinned'>>, revision: number) =>
+	updateConversation: (id: string, changes: Partial<Pick<Conversation, 'name' | 'pinned' | 'project'>>, revision: number) =>
 		request<ConversationSummary>('/api/conversations/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ ...changes, revision }) }),
 	// To the recycle bin. permanent deletes one that is already there.
 	deleteConversation: (id: string, permanent = false) => remove<{ ok: boolean }>('/api/conversations/' + encodeURIComponent(id) + (permanent ? '?permanent=1' : '')),
@@ -244,6 +246,16 @@ export const api = {
 	createPrompt: (prompt: PromptInput & Partial<Prompt>) => post<Prompt>('/api/prompts', prompt),
 	savePrompt: (id: string, prompt: PromptInput, revision: number) => request<Prompt>('/api/prompts/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ ...prompt, revision }) }),
 	deletePrompt: (id: string) => remove<{ ok: boolean }>('/api/prompts/' + encodeURIComponent(id)),
+
+	// Projects. The list has the files without their text; one project comes with it.
+	getProjects: () => request<ProjectList>('/api/projects'),
+	getProject: (id: string) => request<ProjectContent>(project(id)),
+	createProject: (value: Partial<ProjectFields & Omit<ProjectContent, 'files'>> & { files?: ProjectFileInput[] }) => post<Project>('/api/projects', value),
+	updateProject: (id: string, changes: Partial<ProjectFields>, revision: number) => request<Project>(project(id), { method: 'PATCH', body: JSON.stringify({ ...changes, revision }) }),
+	// Its conversations stay, outside of any project.
+	deleteProject: (id: string) => remove<{ ok: boolean; conversations: number }>(project(id)),
+	addProjectFile: (id: string, file: ProjectFileInput) => post<Project>(project(id) + '/files', file),
+	removeProjectFile: (id: string, file: string) => remove<Project>(project(id) + '/files/' + encodeURIComponent(file)),
 
 	// A file attached to a message: sent as it is, with its name in a header.
 	async uploadAttachment(file: Blob, name: string): Promise<StoredAttachment> {

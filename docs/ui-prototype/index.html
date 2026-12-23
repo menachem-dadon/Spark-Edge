@@ -610,8 +610,12 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .compact-note { display: flex; gap: 10px; margin: 20px 0; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px; font-size: 13px; line-height: 1.65; color: var(--text-2); }
 .compact-note > svg.i { flex: none; margin-top: 3px; color: var(--accent); }
 .compact-note b { color: var(--text); font-weight: 600; }
-.compact-note .link-btn { margin-inline-start: 6px; }
-.compact-sum { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--layer); color: var(--text); white-space: pre-wrap; }
+.compact-note .grow { flex: 1; min-width: 0; }
+.compact-note .acts { display: inline-flex; flex-wrap: wrap; gap: 0 12px; margin-inline-start: 6px; }
+.compact-sum { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--layer); color: var(--text); overflow-wrap: anywhere; }
+.compact-sum h4 { font-size: 13.5px; margin: 8px 0 2px; }
+.compact-sum h4:first-child { margin-top: 0; }
+.compact-sum p { margin: 0; }
 /* conversation tabs */
 .conv-tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 12px 0; background: var(--layer); border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; }
 .ctab { display: flex; align-items: center; gap: 2px; max-width: 230px; min-width: 0; height: 34px; padding-inline: 2px 4px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; color: var(--text-2); }
@@ -938,6 +942,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 .pfile .sub { font-size: 12px; color: var(--text-2); }
 .ctx-meter { display: grid; gap: 6px; margin-top: 12px; font-size: 12.5px; color: var(--text-2); }
 .ctx-meter b { color: var(--text); font-weight: 600; }
+.ctx-meter .more { color: var(--warning); }
 .mini-empty { font-size: 13px; color: var(--text-2); padding: 6px 0; line-height: 1.6; }
 .nc-proj { display: flex; width: fit-content; align-items: center; gap: 8px; margin: 2px auto 0; padding: 4px 12px; border-radius: 999px; background: var(--layer); border: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); }
 .nc-proj svg.i { width: 14px; height: 14px; }
@@ -1326,13 +1331,13 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 
           <div class="proj" id="projectView" hidden>
             <div class="proj-inner">
-              <div class="proj-head"><span class="app-tile on"><svg class="i"><use href="#i-folder"/></svg></span><div class="grow"><h2 id="pjName">Spark Edge</h2><div class="page-sub" id="pjDesc"></div></div><button class="btn" id="pjExport"><svg class="i"><use href="#i-download"/></svg>ייצוא</button><button class="btn btn-primary" id="pjNew"><svg class="i"><use href="#i-plus"/></svg>שיחה חדשה בפרויקט</button></div>
+              <div class="proj-head"><span class="app-tile on"><svg class="i"><use href="#i-folder"/></svg></span><div class="grow"><h2 id="pjName">Spark Edge</h2><div class="page-sub" id="pjDesc"></div></div><button class="btn" id="pjExport"><svg class="i"><use href="#i-download"/></svg>ייצוא</button><button class="btn btn-primary" id="pjNew"><svg class="i"><use href="#i-plus"/></svg>שיחה חדשה בפרויקט</button><button class="icon-btn" id="pjMore" aria-label="עוד פעולות על הפרויקט" data-toast="כאן משנים את שם הפרויקט או מוחקים אותו. מחיקת פרויקט לא מוחקת את השיחות שלו."><svg class="i"><use href="#i-dots"/></svg></button></div>
               <div class="proj-grid">
                 <div class="card"><h3>שיחות בפרויקט<span class="end" id="pjCount"></span></h3><div id="pjConvs"></div></div>
                 <div class="stack">
                   <div class="card"><h3><label for="pjInst">הוראות לפרויקט</label></h3><textarea class="field" id="pjInst" rows="4"></textarea><div class="hint" style="font-size:12px;color:var(--text-2);margin-top:6px;line-height:1.55">כל שיחה בפרויקט מקבלת את ההוראות האלה, נוסף להנחיית המערכת.</div></div>
                   <div class="card"><h3>קבצים<span class="end" id="pjFileCount"></span></h3><div id="pjFiles"></div><div class="ctx-meter" id="pjMeter"></div><div class="inline-actions" style="margin-top:12px"><button class="btn btn-sm" data-toast="בממשק האמיתי ייפתח כאן חלון לבחירת קבצים."><svg class="i"><use href="#i-plus"/></svg>הוספת קבצים</button></div></div>
-                  <div class="card"><h3><label for="pjModel">מודל לשיחות בפרויקט</label></h3><select class="field" id="pjModel"><option>Qwen4-35B-A3B</option><option>Qwen3.6-35B-A3B</option><option>Gemma 4 12B</option><option>Phi-5-mini</option></select></div>
+                  <div class="card"><h3><label for="pjModel">מודל לשיחות בפרויקט</label></h3><select class="field" id="pjModel"><option>בלי העדפה</option><option>Qwen4-35B-A3B</option><option>Qwen3.6-35B-A3B</option><option>Gemma 4 12B</option><option>Phi-5-mini</option></select><div class="hint" style="font-size:12px;color:var(--text-2);margin-top:6px;line-height:1.55">המודל לא נטען לבד. שיחה חדשה בפרויקט תציע לטעון אותו.</div></div>
                 </div>
               </div>
             </div>
@@ -1852,7 +1857,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="sgroup">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-layers"/></svg></span><div><div class="srow-title">דחיסה אוטומטית</div><div class="srow-desc">כשהשיחה מתקרבת לסוף ההקשר, המודל מסכם את החלק הישן וממשיך מהסיכום. השיחה המלאה נשארת שמורה ואפשר לקרוא אותה. אפשר גם לדחוס ידנית מתפריט השיחה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="דחיסה אוטומטית"><span class="track"><span class="thumb"></span></span></label></div></div>
               <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-gauge"/></svg></span><div><div class="srow-title">מתי לדחוס</div><div class="srow-desc">כמה מההקשר השיחה יכולה לתפוס לפני שהיא מסוכמת. נשאר תמיד מקום לתשובה.</div></div><div class="srow-ctrl"><input class="field num" value="80" aria-label="מתי לדחוס, באחוזים מההקשר"><span class="muted">%</span></div></div>
-              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-pin"/></svg></span><div><div class="srow-title">צעדים אחרונים שנשארים כמו שהם</div><div class="srow-desc">כמה מההודעות האחרונות לא מסוכמות, כדי שהמודל יראה אותן במדויק.</div></div><div class="srow-ctrl"><input class="field num" value="10" aria-label="צעדים אחרונים שנשארים כמו שהם"></div></div>
+              <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-pin"/></svg></span><div><div class="srow-title">צעדים אחרונים שנשארים כמו שהם</div><div class="srow-desc">כמה מההודעות האחרונות לא מסוכמות, כדי שהמודל יראה אותן במדויק. ביחד הן תופסות לכל היותר 20% מההקשר.</div></div><div class="srow-ctrl"><input class="field num" value="10" aria-label="צעדים אחרונים שנשארים כמו שהם"></div></div>
               <div class="srow stack-row" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-code"/></svg></span><div><div class="srow-title">ההנחיה לסיכום</div><div class="srow-desc">מה המודל מתבקש לעשות כשהוא דוחס שיחה. ריק&nbsp;=&nbsp;ההנחיה המובנית.</div></div><div class="srow-ctrl"><textarea class="field mono" aria-label="ההנחיה לסיכום">Summarize this conversation so it can continue seamlessly in a fresh context. Use these sections: Goal, Constraints and preferences, Progress, Key decisions, Next steps, Critical context. Be brief and concrete. Return ONLY the summary.</textarea></div></div>
             </div>
             <div class="sgroup-title">כותרות לשיחות</div>
@@ -2693,10 +2698,10 @@ api-server/   local API experiments</pre>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="projTitle">
     <div class="sheet-head"><span class="app-tile"><svg class="i"><use href="#i-folder"/></svg></span><h2 id="projTitle">פרויקט חדש</h2><button class="icon-btn sm" data-close aria-label="סגירה"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="sheet-body">
-      <div class="page-sub" style="margin:0">פרויקט מרכז שיחות על נושא אחד. כל שיחה בו מקבלת אוטומטית את אותן הוראות, את אותם קבצים ואת אותו מודל.</div>
+      <div class="page-sub" style="margin:0">פרויקט מרכז שיחות על נושא אחד. כל שיחה בו מקבלת אוטומטית את אותן הוראות ואת אותם קבצים.</div>
       <div class="fld"><label class="lbl" for="projName">שם</label><input class="field" id="projName" placeholder="למשל: עבודה סמינריונית"></div>
       <div class="fld"><label class="lbl" for="projInst">הוראות לכל השיחות בפרויקט</label><textarea class="field" id="projInst" placeholder="למשל: כותבים בעברית אקדמית. מקורות מציינים בסוף כל פסקה."></textarea></div>
-      <div class="fld"><label class="lbl" for="projModel">מודל</label><select class="field" id="projModel"><option>Qwen4-35B-A3B</option><option>Qwen3.6-35B-A3B</option><option>Gemma 4 12B</option><option>Phi-5-mini</option></select></div>
+      <div class="fld"><label class="lbl" for="projModel">מודל</label><select class="field" id="projModel"><option>בלי העדפה</option><option>Qwen4-35B-A3B</option><option>Qwen3.6-35B-A3B</option><option>Gemma 4 12B</option><option>Phi-5-mini</option></select><div class="hint">המודל לא נטען לבד. שיחה חדשה בפרויקט תציע לטעון אותו.</div></div>
       <div class="fld"><span class="lbl">קבצים</span><div class="drop"><svg class="i"><use href="#i-upload"/></svg><div>גוררים לכאן קבצים, או <button class="link-btn" data-toast="בממשק האמיתי ייפתח כאן חלון לבחירת קבצים.">בוחרים מהמחשב</button></div><div class="hint">PDF, Word, טקסט וקוד. הקבצים נשארים במחשב.</div></div></div>
     </div>
     <div class="sheet-foot"><span class="grow"></span><button class="btn btn-ghost" data-close>ביטול</button><button class="btn btn-primary" id="projCreate">יצירת פרויקט</button></div>
@@ -3810,6 +3815,9 @@ api-server/   local API experiments</pre>
       b.innerHTML = '<svg class="i"><use href="#i-folder"/></svg><span></span>' + (id === cur ? '<svg class="i sub"><use href="#i-check"/></svg>' : '');
       b.querySelector('span').textContent = p.name; box.appendChild(b);
     });
+    const fresh = document.createElement('button'); fresh.setAttribute('role', 'menuitem'); fresh.dataset.sheet = 'projSheet';
+    fresh.innerHTML = '<svg class="i"><use href="#i-plus"/></svg>פרויקט חדש'; box.appendChild(fresh);
+    if (!cur) return;
     const none = document.createElement('button'); none.setAttribute('role', 'menuitem'); none.dataset.move = '';
     none.innerHTML = '<svg class="i"><use href="#i-x"/></svg>בלי פרויקט'; box.appendChild(none);
   }
@@ -3923,7 +3931,7 @@ api-server/   local API experiments</pre>
     const c = CONVS[row.dataset.conv];
     if (c) c.proj = pid || undefined;
     updateProjCounts();
-    toast(pid ? 'השיחה הועברה לפרויקט ' + PROJECTS[pid].name + '. ההוראות והקבצים שלו יחולו מההודעה הבאה.' : 'השיחה הוצאה מהפרויקט.');
+    toast(pid ? 'השיחה הועברה לפרויקט ' + PROJECTS[pid].name + '. ההוראות והקבצים שלו יחולו מההודעה הבאה, והיא תתחיל בקריאה אחת ארוכה יותר.' : 'השיחה הוצאה מהפרויקט.');
   }
 
   /* ---------- branch a conversation from an answer ---------- */
@@ -4022,15 +4030,15 @@ api-server/   local API experiments</pre>
   }
   function renderProject(id) {
     const p = PROJECTS[id];
-    $('#pjName').textContent = p.name; $('#pjDesc').textContent = p.desc;
+    $('#pjName').textContent = p.name; $('#pjDesc').textContent = 'כל שיחה בפרויקט מקבלת אוטומטית את ההוראות ואת הקבצים שלו.';
     $('#pjInst').value = p.inst; $('#pjModel').value = p.model;
     const list = $('#pjConvs'); list.textContent = '';
     const convs = Object.entries(CONVS).filter(([, c]) => c.proj === id);
     $('#pjCount').textContent = convs.length === 1 ? 'שיחה אחת' : convs.length + ' שיחות';
-    convs.forEach(([cid, c]) => {
+    convs.forEach(([cid, c], i) => {
       const b = document.createElement('button'); b.className = 'sres'; b.dataset.open = cid;
       b.innerHTML = '<span class="t"><bdi></bdi><span class="when"></span></span><span class="snip"></span>';
-      $('bdi', b).textContent = c.t; $('.when', b).textContent = c.when; $('.snip', b).textContent = (c.text || c.q + ' ' + c.a).slice(0, 120) + '…';
+      $('bdi', b).textContent = c.t; $('.when', b).textContent = c.when; $('.snip', b).textContent = (i * 4 + 4) + ' הודעות';
       list.appendChild(b);
     });
     if (!convs.length) list.innerHTML = '<div class="mini-empty">עוד אין שיחות בפרויקט. שיחה חדשה בפרויקט תופיע כאן.</div>';
@@ -4047,8 +4055,8 @@ api-server/   local API experiments</pre>
     const meter = $('#pjMeter');
     if (!p.files.length) { files.innerHTML = '<div class="mini-empty">עוד אין קבצים. קבצים שמוסיפים כאן זמינים לכל השיחות בפרויקט.</div>'; meter.hidden = true; return; }
     meter.hidden = false;
-    const pct = Math.round(total / 32 * 100), minutes = Math.round(total * 1000 / 15 / 60);
-    meter.innerHTML = '<div>הקבצים תופסים <b>' + total + 'K</b> מתוך 32K טוקנים של ההקשר.</div><div class="meter' + (pct > 75 ? ' warn' : '') + '" aria-hidden="true"><i style="width:' + pct + '%"></i></div><div>הקבצים נקראים פעם אחת (במחשב הזה כ-' + minutes + ' דקות) ונשמרים במטמון בכונן (prompt cache). מאז, כל שיחה חדשה בפרויקט מתחילה תוך כמה שניות.</div>';
+    const pct = Math.round(total / 32 * 100);
+    meter.innerHTML = '<div>הפרויקט תופס <b>' + total + 'K</b> מתוך 32K טוקנים של ההקשר.</div><div class="meter' + (pct > 50 ? ' warn' : '') + '" aria-hidden="true"><i style="width:' + pct + '%"></i></div>' + (pct > 50 ? '<div class="more">זה יותר מחצי מהמקום. שיחות ארוכות יידחסו מוקדם, והתשובות עלולות להיות פחות מדויקות.</div>' : '') + '<div>הקבצים נקראים פעם אחת ונשמרים במטמון בכונן (prompt cache). מאז, כל שיחה חדשה בפרויקט מתחילה מהר יותר.</div>';
   }
   function openProject(id) {
     stopStream(); go('chat'); showView('projectView');
@@ -4595,10 +4603,13 @@ api-server/   local API experiments</pre>
     if (row.getAttribute('aria-current') !== 'true') openConv(row.dataset.conv, null, row);
     compactN += 1;
     const n = document.createElement('div'); n.className = 'compact-note'; n.setAttribute('role', 'note');
-    n.innerHTML = '<svg class="i"><use href="#i-layers"/></svg><div><b>השיחה נדחסה.</b> ההודעות הקודמות סוכמו כדי לפנות מקום בהקשר, והשיחה המלאה נשארת שמורה כאן למעלה.'
-      + '<button class="link-btn" aria-expanded="false" data-toggle="cmpSum' + compactN + '">הצגת הסיכום</button>'
+    n.innerHTML = '<svg class="i"><use href="#i-layers"/></svg><div class="grow"><b>השיחה נדחסה.</b> ההודעות הקודמות סוכמו כדי לפנות מקום בהקשר, והשיחה המלאה נשארת שמורה כאן למעלה. '
+      + '<span class="acts"><button class="link-btn" aria-expanded="false" data-toggle="cmpSum' + compactN + '">הצגת הסיכום</button>'
+      + '<button class="link-btn" data-toast="הסיכום נכתב מחדש. השיחה תופסת עכשיו 1.1K טוקנים.">סיכום מחדש</button>'
+      + '<button class="link-btn" data-undo-compact>ביטול הדחיסה</button></span>'
       + '<div class="compact-sum" id="cmpSum' + compactN + '" hidden></div></div>';
-    $('.compact-sum', n).textContent = 'מטרה: להריץ את Qwen4-35B-A3B עם הקשר של 32K במחשב עם 16GB.\nמה הוחלט: הקשר 32K, מטמון מומחים 2.3GB, ניחוש מראש (MTP) כבוי.\nהצעד הבא: לטעון מחדש ולבדוק את מהירות הכתיבה.';
+    $('.compact-sum', n).innerHTML = '<h4>מטרה</h4><p>להריץ את Qwen4-35B-A3B עם הקשר של 32K במחשב עם 16GB.</p><h4>החלטות</h4><p>הקשר 32K, מטמון מומחים 2.3GB, ניחוש מראש (MTP) כבוי.</p><h4>הצעד הבא</h4><p>לטעון מחדש ולבדוק את מהירות הכתיבה.</p>';
+    $('[data-undo-compact]', n).addEventListener('click', () => { n.remove(); toast('הדחיסה בוטלה. המודל יקרא שוב את ההודעות עצמן.'); });
     $('.link-btn', n).addEventListener('click', () => setTimeout(() => $('.compact-sum', n).scrollIntoView({ block: 'nearest' }), 0));
     $('#msgsInner').appendChild(n);
     n.scrollIntoView({ block: 'center' });

@@ -48,7 +48,12 @@ export class PromptStore {
 	// Reads the library when it is needed, and again after another window changed it.
 	load(again = false): Promise<void> {
 		if (!again && this.loaded && this.#revision === this.live.prompts) return Promise.resolve();
-		this.#reading ??= this.#read().finally(() => (this.#reading = null));
+		if (this.#reading) {
+			// The read that runs now may have started before the last change.
+			const wanted = this.live.prompts;
+			return this.#reading.then(() => (this.#revision < wanted ? this.load() : undefined));
+		}
+		this.#reading = this.#read().finally(() => (this.#reading = null));
 		return this.#reading;
 	}
 

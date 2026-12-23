@@ -25,6 +25,8 @@
 	import Onboarding from '$lib/features/onboarding/Onboarding.svelte';
 	import { examplePrompts } from '$lib/features/prompts/examples';
 	import PromptLibrary from '$lib/features/prompts/PromptLibrary.svelte';
+	import ProjectSheet from '$lib/features/projects/ProjectSheet.svelte';
+	import { ProjectStore, setProjects } from '$lib/features/projects/projects.svelte';
 	import { PromptStore, setPrompts } from '$lib/features/prompts/prompts.svelte';
 	import { buildCommands } from '$lib/features/shell/commands';
 	import ConnectionNotice from '$lib/features/shell/ConnectionNotice.svelte';
@@ -73,7 +75,8 @@
 	const swap = provideSwapAsk();
 	const tools = setTools(new ToolsStore(live));
 	// The conversations live for the whole window, so an answer keeps writing while another screen is open.
-	const chat = setChat(new ChatStore(live, tools, storage()));
+	const projects = setProjects(new ProjectStore(live));
+	const chat = setChat(new ChatStore(live, tools, storage(), projects));
 	$effect(() => {
 		void live.ui?.values.tools;
 		void live.mcp;
@@ -161,6 +164,7 @@
 			library: live.library?.models ?? [],
 			runtime: live.models,
 			conversations: chat.list,
+			projects: projects.list,
 			apiUrl,
 			go: (href) => void goto(href),
 			setTheme: (theme) => void setTheme(theme),
@@ -171,9 +175,16 @@
 			openOnboarding: () => (shell.onboardingOpen = true),
 			openPrompts: () => (shell.promptsOpen = true),
 			openBin: () => (shell.binOpen = true),
+			newProject: () => shell.newProject(),
+			newChat,
 			soon: (label, wave) => toaster.show(t('cmd.soonToast', { name: label, wave }))
 		})
 	);
+
+	function newChat() {
+		chat.draft.project = undefined;
+		void goto('#/chat').then(() => document.querySelector<HTMLElement>('[data-composer]')?.focus());
+	}
 
 	// The English letter of a key. With a Hebrew keyboard layout the key writes a Hebrew letter (Ctrl+K gives Lamed),
 	// so the place of the key on the keyboard (event.code) tells which letter the shortcut means.
@@ -197,7 +208,7 @@
 		if (shell.paletteOpen) return;
 		if (ctrl && !event.shiftKey && !event.altKey && key === 'n') {
 			event.preventDefault();
-			void goto('#/chat').then(() => document.querySelector<HTMLElement>('[data-composer]')?.focus());
+			newChat();
 			return;
 		}
 		// Ctrl+L goes to the message box of the chat, when the screen has one.
@@ -318,6 +329,7 @@
 		chat.notice = null;
 		if (notice.kind === 'otherWindow') toaster.show(t('call.otherWindow'), { tone: 'error' });
 		else if (notice.kind === 'alwaysFailed') toaster.show(t('call.alwaysFailed', { error: notice.error }), { tone: 'error' });
+		else if (notice.kind === 'compactFailed') toaster.show(t('compact.autoFailed', { error: notice.reason ? t(notice.reason === 'cut' ? 'compact.cut' : 'compact.empty') : notice.error }), { tone: 'error' });
 		else if ((current !== 'chat' && !quick) || chat.current?.id !== notice.conversation) {
 			const { conversation, name } = notice;
 			toaster.show(t('call.needsApproval', { name: name || t('chat.untitled') }), { action: { label: t('call.toConversation'), run: () => void goto(`#/chat/${conversation}`) } });
@@ -336,6 +348,10 @@
 	$effect(() => {
 		void live.conversations;
 		void chat.sync();
+	});
+	$effect(() => {
+		void live.projects;
+		if (live.ready) void projects.load();
 	});
 </script>
 
@@ -361,6 +377,7 @@
 	<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} />
 	<PromptLibrary bind:open={shell.promptsOpen} onUse={usePrompt} onCloseFocus={promptsClosed} />
 	<BinSheet />
+	<ProjectSheet />
 	<Onboarding />
 {/if}
 <ToastHost {toaster} />

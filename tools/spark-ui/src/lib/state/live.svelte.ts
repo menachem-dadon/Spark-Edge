@@ -50,6 +50,8 @@ export class LiveState {
 	conversations = $state(0);
 	// Grows when any window changes the prompt library.
 	prompts = $state(0);
+	// Grows when any window changes a project or its files.
+	projects = $state(0);
 	// The MCP servers with their state and their tools. null until the manager sent them.
 	mcp = $state<McpServer[] | null>(null);
 	// Who uses the models now, the last five minutes of the engine, and the size of the running log.
@@ -142,6 +144,11 @@ export class LiveState {
 				if (typeof revision === 'number') this.prompts = revision;
 				break;
 			}
+			case 'projects': {
+				const revision = (value as { revision?: unknown }).revision;
+				if (typeof revision === 'number') this.projects = revision;
+				break;
+			}
 			case 'mcp': {
 				const servers = (value as Partial<McpState>).servers;
 				if (Array.isArray(servers)) {
@@ -200,7 +207,7 @@ export class LiveState {
 				}, delay);
 			}
 		};
-		for (const topic of ['status', 'models', 'library', 'downloads', 'metrics', 'application', 'ui', 'conversations', 'prompts', 'mcp', 'requests', 'activity', 'log', 'access']) {
+		for (const topic of ['status', 'models', 'library', 'downloads', 'metrics', 'application', 'ui', 'conversations', 'prompts', 'projects', 'mcp', 'requests', 'activity', 'log', 'access']) {
 			stream.addEventListener(topic, (event) => {
 				if (this.#stream !== stream) return;
 				try {

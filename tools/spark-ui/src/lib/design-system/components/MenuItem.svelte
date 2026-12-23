@@ -7,6 +7,12 @@
 	// One action in a Menu or a ContextMenu (both use the same item part).
 	interface Props {
 		icon: IconName;
+		// The icon points along the line, so it turns with the direction of the text.
+		flip?: boolean;
+		// An icon at the end of the item: "next" for an item that shows more items, "check" for the chosen one.
+		end?: 'next' | 'check';
+		// The menu stays open after the choice.
+		stay?: boolean;
 		// Red, for an action that deletes or removes.
 		danger?: boolean;
 		// A short hint at the end of the item, for example a key.
@@ -16,13 +22,13 @@
 		children: Snippet;
 	}
 
-	let { icon, danger = false, hint, disabled = false, onSelect, children }: Props = $props();
+	let { icon, flip = false, end, stay = false, danger = false, hint, disabled = false, onSelect, children }: Props = $props();
 </script>
 
-<DropdownMenu.Item {disabled} onSelect={() => onSelect?.()}>
+<DropdownMenu.Item {disabled} closeOnSelect={!stay} onSelect={() => onSelect?.()}>
 	{#snippet child({ props })}
 		<div {...props} class={['mi', danger && 'danger']}>
-			<Icon name={icon} />{@render children()}{#if hint}<span class="n">{hint}</span>{/if}
+			<Icon name={icon} {flip} />{@render children()}{#if hint}<span class="n">{hint}</span>{/if}{#if end}<Icon name={end} flip={end === 'next'} class="end" />{/if}
 		</div>
 	{/snippet}
 </DropdownMenu.Item>
@@ -35,5 +41,6 @@
 	.mi[data-disabled] { opacity: .5; }
 	.mi :global(svg.i) { width: 16px; height: 16px; color: var(--text-2); flex: none; }
 	.mi .n { margin-inline-start: auto; font-size: 11.5px; color: var(--text-2); }
+	.mi :global(svg.i.end) { margin-inline-start: auto; }
 	.mi.danger, .mi.danger :global(svg.i) { color: var(--danger); }
 </style>

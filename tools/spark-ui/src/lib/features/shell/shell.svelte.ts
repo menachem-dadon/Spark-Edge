@@ -15,8 +15,16 @@ export class ShellState {
 	// The prompt library and the recycle bin open over every screen.
 	promptsOpen = $state(false);
 	binOpen = $state(false);
+	// The sheet of a new project. With a conversation, the conversation moves into the new project.
+	projectOpen = $state(false);
+	projectFor = $state('');
 	// A model file that the user opened from Windows, until its sheet closes.
 	openedFile = $state.raw<OpenedFile | undefined>(undefined);
+
+	newProject(conversation = ''): void {
+		this.projectFor = conversation;
+		this.projectOpen = true;
+	}
 
 	togglePalette(): void {
 		this.searchIn = 'all';

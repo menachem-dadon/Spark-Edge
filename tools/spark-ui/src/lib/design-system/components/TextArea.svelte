@@ -6,10 +6,12 @@
 		mono?: boolean;
 	}
 
-	let { value = $bindable(''), mono = false, class: className, ...rest }: Props = $props();
+	let { value = $bindable(''), mono = false, dir, class: className, ...rest }: Props = $props();
+	// As in TextField: an empty field has the direction of the screen.
+	const direction = $derived(dir === 'auto' && !value ? undefined : dir);
 </script>
 
-<textarea bind:value class={['field', mono && 'mono', className]} {...rest}></textarea>
+<textarea bind:value class={['field', mono && 'mono', className]} dir={direction} {...rest}></textarea>
 
 <style>
 	.field { width: 100%; height: auto; min-height: 88px; padding: 10px 12px; line-height: 1.6; resize: vertical; border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); transition: border-color var(--m-fast), box-shadow var(--m-fast); }

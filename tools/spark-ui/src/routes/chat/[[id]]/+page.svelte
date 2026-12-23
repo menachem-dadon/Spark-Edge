@@ -1,6 +1,1 @@
-<script lang="ts">
-	import { page } from '$app/state';
-	import ChatScreen from '$lib/features/chat/ChatScreen.svelte';
-</script>
-
-<ChatScreen id={page.params.id ?? ''} />
+<!-- The layout of the chat draws the conversation of the address. -->

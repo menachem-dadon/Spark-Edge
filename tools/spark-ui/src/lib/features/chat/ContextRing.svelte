@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatNumber } from '$lib/format';
+	import { formatTokens } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
 
 	// How much of the context of the model the conversation takes: a ring that fills, always in the same place of the message
@@ -13,10 +13,9 @@
 	const i18n = useI18n();
 	const share = $derived(total > 0 ? Math.min(1, used / total) : 0);
 	const full = $derived(share > 0.85);
-	const format = (value: number) => (value >= 1000 ? `${formatNumber(i18n.locale, value / 1000)}K` : String(value));
 	const text = $derived(
 		total > 0
-			? i18n.t(full ? 'chat.contextFull' : 'chat.contextUsed', { used: format(used), total: format(total), percent: Math.round(share * 100) })
+			? i18n.t(full ? 'chat.contextFull' : 'chat.contextUsed', { used: formatTokens(i18n.locale, used), total: formatTokens(i18n.locale, total), percent: Math.round(share * 100) })
 			: i18n.t('chat.contextUnknown')
 	);
 </script>

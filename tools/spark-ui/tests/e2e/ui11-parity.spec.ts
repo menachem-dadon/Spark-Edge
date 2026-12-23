@@ -1,8 +1,9 @@
 // The new parts of wave UI-11 next to the approved prototype: the note of a branch, the bar of the search inside a
-// conversation, the recycle bin and the prompt library.
+// conversation, the recycle bin and the prompt library. Then projects and the summary of a long conversation.
 import { expect, test, type Page } from '@playwright/test';
 import { compareFrame, openPrototype, readFrame, type FrameCase } from './compare';
 import { openApp } from './helpers';
+import { loaded, menuOf, openProject, script, store as storeIn } from './ui11-helpers';
 
 const box = ['padding-top', 'padding-bottom', 'padding-inline-start', 'padding-inline-end', 'border-top-left-radius', 'border-top-width', 'border-top-style', 'border-top-color'];
 const paint = ['background-color', 'color'];
@@ -46,6 +47,51 @@ const promptCases: FrameCase[] = [
 	{ name: 'use', theirs: `${P} [data-use]`, ours: '.sheet [data-prompt] .btn-primary', props: ['height', ...box, ...paint, ...text] },
 	{ name: 'kinds', theirs: '#prCats', ours: '.sheet .seg', props: ['display', 'column-gap', ...box, 'background-color'] },
 	{ name: 'new prompt', theirs: '#prNewBtn', ours: '.sheet [data-new-prompt]', props: [...flex, 'height', ...box, ...paint, ...text] }
+];
+
+const V = '#projectView';
+const O = '[data-project-view]';
+const projectCases: FrameCase[] = [
+	{ name: 'project in the list', theirs: '#projList .conv-proj[aria-current="true"]', ours: '.conv-proj[aria-current="true"]', props: [...flex, 'height', ...box, ...paint, ...text] },
+	{ name: 'project count', theirs: '#projList .conv-proj .n', ours: '.conv-proj .n', props: [...text, 'color'] },
+	{ name: 'project name', theirs: '#pjName', ours: `${O} h2`, props: [...text, 'color', 'line-height'] },
+	{ name: 'project text', theirs: '#pjDesc', ours: `${O} .page-sub`, props: ['font-size', 'color'] },
+	{ name: 'project tile', theirs: `${V} .app-tile`, ours: `${O} .app-tile`, props: ['width', 'height', 'color', 'border-top-left-radius'] },
+	{ name: 'project head', theirs: `${V} .proj-head`, ours: `${O} .proj-head`, props: flex },
+	{ name: 'new chat in it', theirs: '#pjNew', ours: '[data-project-chat]', props: [...flex, 'height', ...box, ...paint, ...text] },
+	{ name: 'project grid', theirs: `${V} .proj-grid`, ours: `${O} .proj-grid`, props: ['display', 'column-gap', 'align-items'] },
+	{ name: 'card', theirs: `${V} .card`, ours: `${O} .card`, props: [...box, ...paint] },
+	{ name: 'card title', theirs: `${V} .card h3`, ours: `${O} .card h3`, props: ['font-size', 'color', 'margin-bottom'] },
+	{ name: 'card count', theirs: '#pjCount', ours: `${O} .card h3 .end`, props: [...text, 'color'] },
+	{ name: 'conversation', theirs: '#pjConvs .sres', ours: `${O} .sres`, props: ['display', 'row-gap', ...box] },
+	{ name: 'conversation name', theirs: '#pjConvs .sres .t', ours: `${O} .sres .t`, props: [...text, 'color'] },
+	{ name: 'conversation details', theirs: '#pjConvs .sres .snip', ours: `${O} .sres .snip`, props: ['font-size', 'color', 'line-height'] },
+	{ name: 'instructions', theirs: '#pjInst', ours: `${O} textarea`, props: [...box, ...paint, 'font-size'] },
+	{ name: 'file', theirs: '#pjFiles .pfile:nth-child(2)', ours: `${O} .pfile:nth-of-type(2)`, props: ['display', 'column-gap', 'align-items', ...box, 'font-size'] },
+	{ name: 'file icon', theirs: '#pjFiles .fi', ours: `${O} .pfile .fi`, props: ['width', 'height', ...box, ...paint] },
+	{ name: 'file details', theirs: '#pjFiles .sub', ours: `${O} .pfile .sub`, props: ['font-size', 'color'] },
+	{ name: 'meter text', theirs: '#pjMeter', ours: `${O} .ctx-meter`, props: ['display', 'row-gap', 'margin-top', 'font-size', 'color'] },
+	{ name: 'meter number', theirs: '#pjMeter b', ours: `${O} .ctx-meter b`, props: ['color', 'font-weight'] },
+	{ name: 'meter line', theirs: '#pjMeter .meter', ours: `${O} .ctx-meter .meter`, props: ['height', 'background-color', 'border-top-left-radius'] },
+	{ name: 'model', theirs: '#pjModel', ours: `${O} select`, props: ['height', ...box, ...paint, 'font-size'] }
+];
+
+const S = '#projSheet';
+const sheetCases: FrameCase[] = [
+	{ name: 'sheet text', theirs: `${S} .page-sub`, ours: '.sheet .about', props: ['font-size', 'color'] },
+	{ name: 'sheet label', theirs: `${S} .fld .lbl`, ours: '.sheet label.lbl', props: [...text, 'color'] },
+	{ name: 'sheet name', theirs: '#projName', ours: '.sheet input.field', props: ['height', 'border-top-left-radius', 'background-color', 'font-size'] },
+	{ name: 'drop area', theirs: `${S} .drop`, ours: '.sheet .drop', props: ['display', 'row-gap', ...box, ...paint, 'font-size'] },
+	{ name: 'drop icon', theirs: `${S} .drop > svg`, ours: '.sheet .drop > svg', props: ['width', 'height', 'color'] },
+	{ name: 'create', theirs: '#projCreate', ours: '.sheet [data-create-project]', props: ['height', ...box, ...paint, ...text] }
+];
+
+const summaryCases: FrameCase[] = [
+	{ name: 'note', theirs: '.compact-note', ours: '.compact-note', props: ['display', 'column-gap', ...box, ...paint, 'font-size', 'line-height'] },
+	{ name: 'note icon', theirs: '.compact-note > svg', ours: '.compact-note > svg', props: ['width', 'height', 'color', 'margin-top'] },
+	{ name: 'note title', theirs: '.compact-note b', ours: '.compact-note b', props: ['color', 'font-weight'] },
+	{ name: 'note button', theirs: '.compact-note .link-btn', ours: '.compact-note .link-btn', props: [...text, 'color'] },
+	{ name: 'summary', theirs: '.compact-sum', ours: '.compact-sum', props: [...box, ...paint, 'margin-top'] }
 ];
 
 async function compare(prototype: Page, page: Page, all: FrameCase[]): Promise<string[]> {
@@ -107,5 +153,39 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(page.locator('.sheet [data-prompt]')).toHaveCount(6);
 		await prototype.locator('.conv-foot [data-sheet="promptSheet"]').click();
 		expect(await compare(prototype, page, promptCases)).toEqual([]);
+	});
+}
+
+for (const theme of ['light', 'dark'] as const) {
+	test(`projects and the summary have the styles of the prototype, ${theme}`, async ({ page, context }) => {
+		await openApp(page, 'chat', { theme, level: 'advanced', live: loaded });
+		const prototype = await openPrototype(context, theme);
+		// The files take more than half of the context, as in the prototype.
+		const id = await openProject(page, 'Spark Edge', { instructions: 'קצר.', files: [{ name: 'a.md', size: 1, text: 'word '.repeat(8000) }, { name: 'b.cpp', size: 1, text: 'word '.repeat(8000) }] });
+		await storeIn(page, 'שיחה', ['word '.repeat(300), 'word '.repeat(300), 'q', 'a'], { project: id });
+		await expect(page.locator('.ctx-meter')).toBeVisible();
+		await expect(page.locator(`${O} .sres`)).toBeVisible();
+		await prototype.locator('#projList [data-project]').first().click();
+		expect(await compare(prototype, page, projectCases)).toEqual([]);
+
+		await page.locator('[data-project-chat]').click();
+		await prototype.locator('#pjNew').click();
+		expect(await compare(prototype, page, [{ name: 'project of a new chat', theirs: '#ncProj', ours: '.nc-proj', props: [...flex, ...box, ...paint, 'font-size'] }, { name: 'its icon', theirs: '#ncProj svg', ours: '.nc-proj svg', props: ['width', 'height'] }])).toEqual([]);
+
+		await page.locator('.conv-proj.add').click();
+		await prototype.locator('.conv-proj.add').click();
+		await expect(page.locator('.sheet .drop')).toBeVisible();
+		expect(await compare(prototype, page, sheetCases)).toEqual([]);
+		await page.keyboard.press('Escape');
+		await prototype.keyboard.press('Escape');
+
+		await script(page, { summary: '## Goal' });
+		await menuOf(page, 'שיחה');
+		await page.getByRole('menuitem', { name: 'דחיסת השיחה' }).click();
+		await page.locator('.compact-note button').first().click();
+		await prototype.locator('#convLists .conv').first().click({ button: 'right' });
+		await prototype.locator('[data-ctx="compact"]').click();
+		await prototype.locator('.compact-note button').first().click();
+		expect(await compare(prototype, page, summaryCases)).toEqual([]);
 	});
 }

@@ -26,9 +26,12 @@ describe('Wave C request metadata', () => {
 			{ role: 'user', content: later.spark_meta + later.content }
 		], chat_template_kwargs: { spark_message_metadata: true } });
 		// The read-ahead ends with an empty message, so the templates that drop the thinking of an answer drop it here too.
-		const ahead = await buildPreEncode([imported, original, later], chatDefaults, options, read);
+		const answer: ChatMessage = { ...user('a2', 'Answer'), role: 'assistant' };
+		const ahead = await buildPreEncode([imported, original, later, answer], chatDefaults, options, read);
 		expect(ahead).toMatchObject({ n_predict: 0, chat_template_kwargs: after.chat_template_kwargs });
-		expect(ahead.messages).toEqual([...(after.messages as unknown[]), { role: 'user', content: '' }]);
+		expect(ahead.messages).toEqual([...(after.messages as unknown[]), { role: 'assistant', content: 'Answer' }, { role: 'user', content: '' }]);
+		// A summary is a message of the user at the end, and two of them in a row break the template of some models.
+		expect((await buildPreEncode([imported, original, later], chatDefaults, options, read)).messages).toEqual(after.messages);
 		expect(original.content).toBe('First');
 		const helper = await buildRequest([original], chatDefaults, { model: 'm', vision: false }, read);
 		expect(helper.messages).toEqual([{ role: 'user', content: 'First' }]);

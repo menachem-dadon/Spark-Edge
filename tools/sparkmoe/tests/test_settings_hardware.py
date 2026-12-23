@@ -177,6 +177,7 @@ def test_backup_writes_a_conversation_file_and_keeps_seven(settings):
     created = settings.api("POST", "/api/conversations", {"name": "גיבוי", "messages": [
         {"id": "m1", "role": "user", "content": "hello", "parent": None, "children": []}], "current": "m1"})
     settings.api("POST", "/api/prompts", {"name": "הנחיה", "shortcut": "הנחיה", "kind": "writing", "text": "סכם את הטקסט"})
+    project = settings.api("POST", "/api/projects", {"name": "גינה", "instructions": "", "model": "", "files": [{"name": "א.txt", "text": "שרך"}]})
     try:
         save_application(settings, backup_directory=str(folder), backup_enabled=True)
         wait_until(lambda: application(settings)["backup_status"]["file"], 30, "backup")
@@ -190,6 +191,7 @@ def test_backup_writes_a_conversation_file_and_keeps_seven(settings):
         names = [line["conversation"]["name"] for line in lines if line["type"] == "conversation"]
         assert "גיבוי" in names
         assert [line["prompt"]["name"] for line in lines if line["type"] == "prompt"] == ["הנחיה"]
+        assert [(line["project"]["name"], line["project"]["files"][0]["text"]) for line in lines if line["type"] == "project"] == [("גינה", "שרך")]
         assert all("revision" not in line.get("conversation", {}) for line in lines)
         kept = sorted(entry.name for entry in folder.glob("spark-edge-backup-*.jsonl"))
         assert len(kept) == 7
@@ -204,6 +206,7 @@ def test_backup_writes_a_conversation_file_and_keeps_seven(settings):
     finally:
         save_application(settings, backup_enabled=False, backup_directory="")
         settings.call("DELETE", "/api/conversations/" + created["id"])
+        settings.call("DELETE", "/api/projects/" + project["id"])
 
 
 def test_old_logs_are_deleted(settings):

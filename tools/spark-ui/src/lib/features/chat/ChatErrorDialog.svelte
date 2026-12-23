@@ -8,6 +8,7 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
+	import { useCompact } from './compact-actions';
 
 	// What stopped an answer (3.28), and a model that cannot answer (3.35). Problems with saving or the import
 	// from the old UI show as messages at the bottom instead, as they do not stop the work.
@@ -15,10 +16,11 @@
 	const live = useLive();
 	const i18n = useI18n();
 	const toast = useToast();
+	const compact = useCompact();
 
-	const error = $derived(chat.error?.kind === 'engine' || chat.error?.kind === 'unavailable' ? chat.error : null);
+	const error = $derived(chat.error && ['engine', 'unavailable', 'context'].includes(chat.error.kind) ? chat.error : null);
 	const name = $derived(error?.model ? (live.library?.models.find((entry) => entry.id === error.model)?.display_name ?? error.model) : '');
-	const title = $derived(!error ? '' : error.kind === 'engine' ? i18n.t('chat.errorTitle') : error.model ? i18n.t('chat.unavailableTitle') : i18n.t('chat.noModelTitle'));
+	const title = $derived(!error ? '' : error.kind === 'context' ? i18n.t('full.title') : error.kind === 'engine' ? i18n.t('chat.errorTitle') : error.model ? i18n.t('chat.unavailableTitle') : i18n.t('chat.noModelTitle'));
 	const last = $derived(chat.path.findLast((message) => message.role === 'assistant'));
 
 	function close() {
@@ -47,6 +49,21 @@
 		chat.askForModel();
 	}
 
+	const reason = $derived(error?.reason ?? 'conversation');
+	const project = $derived(reason === 'project' ? chat.current?.project : undefined);
+
+	function toProject() {
+		const id = project;
+		close();
+		if (id) void goto(`#/chat/project/${id}`);
+	}
+
+	function compactIt() {
+		const id = chat.current?.id;
+		close();
+		if (id) void compact.now(id);
+	}
+
 	function toModels() {
 		close();
 		void goto(error?.model ? `#/models/${encodeURIComponent(error.model)}` : '#/models');
@@ -54,7 +71,9 @@
 </script>
 
 <Sheet open={error !== null} {title} onOpenChange={(open) => !open && close()}>
-	{#if error?.kind === 'engine'}
+	{#if error?.kind === 'context'}
+		<p>{i18n.t(reason === 'message' ? 'full.message' : reason === 'project' ? 'full.project' : 'full.conversation', { model: name })}</p>
+	{:else if error?.kind === 'engine'}
 		<p>{i18n.t('chat.errorIntro')}</p>
 		<div class="detail">
 			<div class="k">{i18n.t('chat.errorMessage')}</div>
@@ -67,7 +86,12 @@
 		{#if error.message}<pre class="v">{error.message}</pre>{/if}
 	{/if}
 	{#snippet footer()}
-		{#if error?.kind === 'engine'}
+		{#if error?.kind === 'context'}
+			{#if project}<Button variant="primary" icon="folder" onclick={toProject}>{i18n.t('full.toProject')}</Button>
+			{:else if reason === 'conversation'}<Button variant="primary" icon="layers" onclick={compactIt}>{i18n.t('chat.compact')}</Button>{/if}
+			<Button onclick={toModels}>{i18n.t('full.toModel')}</Button>
+			<Button onclick={() => void choose()}>{i18n.t('chat.chooseModel')}</Button>
+		{:else if error?.kind === 'engine'}
 			{#if last}<Button variant="primary" icon="refresh" onclick={retry}>{i18n.t('chat.retry')}</Button>{/if}
 			<Button icon="copy" onclick={() => void copy()}>{i18n.t('chat.copyDetails')}</Button>
 		{:else}

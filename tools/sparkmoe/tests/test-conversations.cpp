@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
-// The conversation store of the new UI: saving with revisions, search, the recycle bin and attached files. The prompt library too.
+// The conversation store of the new UI: saving with revisions, search, the recycle bin and attached files. The prompt library and the projects too.
 #include "conversations.h"
+#include "projects.h"
 #include "prompts.h"
 #include <cstdio>
 #include <filesystem>
@@ -189,6 +190,74 @@ static void test_prompts(const std::filesystem::path & folder) {
     }
 }
 
+static void test_projects(const std::filesystem::path & folder) {
+    std::filesystem::create_directories(folder);
+    const json file = {{"name", "notes.txt"}, {"size", 4000}, {"text", "\xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d"}};
+    std::string id, chat_id, binned_id;
+    json kept;
+    {
+        sparkmoe::project_store store(folder);
+        CHECK(store.list()["projects"].empty());
+        const auto made = store.create({{"name", "Garden"}, {"instructions", "Answer short."}, {"model", "small"}});
+        id = made["id"];
+        CHECK(made["revision"] == 1 && made["files"].empty() && store.has(id) && !store.has("missing"));
+        // The list tells the length of a file in characters, and only get() has its text.
+        const auto with_file = store.add_file(id, file);
+        CHECK(with_file["files"].size() == 1 && with_file["files"][0]["chars"] == 4 && with_file["files"][0]["size"] == 4000 && !with_file["files"][0].contains("text"));
+        CHECK(store.get(id)["files"][0]["text"] == file["text"] && store.get(id)["revision"] == 2);
+        // The same name is a newer version of the file, in the same place and with the same id.
+        const auto file_id = with_file["files"][0]["id"];
+        store.add_file(id, {{"name", "b.txt"}, {"text", "b"}});
+        const auto newer = store.add_file(id, {{"name", "notes.txt"}, {"text", "new text"}});
+        CHECK(newer["files"].size() == 2 && newer["files"][0]["id"] == file_id && newer["files"][0]["chars"] == 8);
+        CHECK(store.remove_file(id, file_id)["files"].size() == 1);
+
+        CHECK(status_of([&] { store.update(id, {{"name", "Old"}}, 1); }) == 409);
+        const auto revision = store.list()["projects"][0]["revision"].get<int64_t>();
+        const auto changed = store.update(id, {{"instructions", ""}, {"model", "other"}, {"files", json::array()}}, revision);
+        CHECK(changed["name"] == "Garden" && changed["instructions"] == "" && changed["model"] == "other" && changed["files"].size() == 1);
+        CHECK(status_of([&] { store.update(id, {{"name", "  "}}, revision + 1); }) == 400);
+        CHECK(status_of([&] { store.update("missing", {{"name", "x"}}, 1); }) == 404);
+        for (const auto & bad : {json{{"name", ""}}, json{{"instructions", "x"}}, json{{"name", 1}}, json::array(), json{{"name", "x"}, {"files", 1}}, json{{"name", "x"}, {"id", "../x"}},
+                 json{{"name", "x"}, {"files", json::array({json{{"name", "empty.txt"}, {"text", " "}}})}}}) {
+            CHECK(status_of([&] { store.create(bad); }) == 400);
+        }
+        CHECK(status_of([&] { store.add_file(id, {{"name", "x"}}); }) == 400);
+        kept = store.all()[0];
+        CHECK(kept["files"][0]["text"] == "b");
+
+        // The conversations of a deleted project stay, also those in the recycle bin.
+        sparkmoe::conversation_store conversations(folder);
+        auto inside = chat("Fern", "How much water?");
+        inside["project"] = id;
+        chat_id = conversations.create(inside)["id"];
+        binned_id = conversations.create(inside)["id"];
+        const auto other_id = conversations.create(chat("Other", "x"))["id"].get<std::string>();
+        conversations.remove(binned_id, false);
+        CHECK(conversations.list("", true)["conversations"][0]["project"] == id);
+        CHECK(conversations.update(other_id, {{"project", id}}, 1)["project"] == id);
+        CHECK(!conversations.update(other_id, {{"project", ""}}, 2).contains("project"));
+        CHECK(status_of([&] { conversations.update(other_id, {{"project", "../x"}}, 3); }) == 400);
+        // Saving the messages keeps the project that the window sends.
+        CHECK(conversations.save(chat_id, inside, 1)["project"] == id);
+        store.remove(id);
+        CHECK(status_of([&] { store.remove(id); }) == 404);
+        CHECK(conversations.leave_project(id) == 2);
+        CHECK(!conversations.get(chat_id).contains("project") && conversations.get(chat_id)["messages"].size() == 2);
+        CHECK(!conversations.restore(binned_id).contains("project"));
+        // From a backup, with its id, its times and its files.
+        CHECK(store.create(kept)["id"] == id && store.get(id)["files"] == kept["files"] && store.get(id)["created_at"] == kept["created_at"]);
+        CHECK(status_of([&] { store.create(kept); }) == 409);
+    }
+    std::ofstream(folder / "projects" / "broken.json") << "{broken";
+    {
+        sparkmoe::project_store store(folder);
+        const auto listed = store.list()["projects"];
+        CHECK(listed.size() == 1 && listed[0]["id"] == id && listed[0]["files"][0]["chars"] == 1 && !listed[0]["files"][0].contains("text"));
+        CHECK(std::filesystem::exists(folder / "projects" / "broken.json"));
+    }
+}
+
 int main() {
     const auto folder = std::filesystem::temp_directory_path() / "spark-edge-test-conversations";
     std::filesystem::remove_all(folder);
@@ -197,6 +266,7 @@ int main() {
     test_search_results(folder / "search");
     test_recycle_bin(folder / "bin");
     test_prompts(folder / "prompts");
+    test_projects(folder / "projects");
     {
         sparkmoe::conversation_store store(folder);
         CHECK(store.list()["conversations"].empty());

@@ -15,6 +15,11 @@ export function formatBytes(locale: Locale, bytes: number): string {
 	return formatNumber(locale, Math.max(0, bytes) / 1024, 0) + 'KB';
 }
 
+// 850, 6.1K
+export function formatTokens(locale: Locale, tokens: number): string {
+	return tokens >= 1000 ? formatNumber(locale, tokens / 1000) + 'K' : String(tokens);
+}
+
 // Gigabytes without the unit, for "11.2 of 16GB".
 export function formatGigabytes(locale: Locale, bytes: number): string {
 	return formatNumber(locale, bytes / GB, bytes >= 100 * GB ? 0 : 1);

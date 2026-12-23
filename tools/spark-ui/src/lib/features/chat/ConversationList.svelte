@@ -7,6 +7,7 @@
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import type { MessageKey } from '$lib/i18n';
+	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
@@ -16,16 +17,19 @@
 	import { openNewChat } from './new-chat';
 
 	interface Props {
+		// The project whose screen is open.
+		project: string;
 		onRename: (id: string) => void;
 		renaming: string | null;
 		onRenamed: () => void;
 	}
 
-	let { onRename, renaming, onRenamed }: Props = $props();
+	let { project, onRename, renaming, onRenamed }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const toast = useToast();
 	const shell = useShell();
+	const projects = useProjects();
 
 	let renameText = $state('');
 	let renameField = $state<HTMLInputElement | null>(null);
@@ -71,7 +75,7 @@
 		}
 	}
 
-	const soon = (key: MessageKey, wave: string) => toast.show(i18n.t('cmd.soonToast', { name: i18n.t(key), wave }));
+	const countOf = (id: string) => chat.list.filter((item) => item.project === id).length;
 
 	// The list closes, and the focus goes back to the button that opens it.
 	function closeList() {
@@ -91,7 +95,13 @@
 	</div>
 	<div class="conv-scroll">
 		<div class="conv-group">{i18n.t('chat.projects')}</div>
-		<button class="conv-proj add" onclick={() => soon('chat.newProject', 'UI-11')}><Icon name="plus" /><span class="t">{i18n.t('chat.newProject')}</span><span class="soon">{i18n.t('chat.soon')}</span></button>
+		{#each projects.list as item (item.id)}
+			{@const count = countOf(item.id)}
+			<a class="conv-proj" href="#/chat/project/{item.id}" data-project={item.id} aria-current={project === item.id ? 'true' : undefined}
+				><Icon name="folder" /><span class="t"><bdi>{item.name}</bdi></span><span class="n" aria-hidden="true">{count}</span><span class="sr-only">{i18n.t('project.conversationCount', { count })}</span></a
+			>
+		{/each}
+		<button class="conv-proj add" aria-haspopup="dialog" onclick={() => shell.newProject()}><Icon name="plus" /><span class="t">{i18n.t('chat.newProject')}</span></button>
 		{#if !chat.listLoaded}
 			<p class="list-note">{chat.listError ? i18n.t('chat.listFailed', { error: chat.listError }) : i18n.t('chat.listLoading')}</p>
 		{:else if chat.list.length === 0}
@@ -154,16 +164,17 @@
 	.conv .run { width: 7px; height: 7px; }
 	.conv-row :global(.more) { position: absolute; inset-inline-end: 3px; top: 3px; opacity: 0; background: var(--fill-hover); }
 	.conv-row:hover :global(.more), .conv-row:focus-within :global(.more), .conv-row :global(.more[aria-expanded="true"]) { opacity: 1; }
-	.conv-row:hover .when, .conv-row:focus-within .when { visibility: hidden; }
+	.conv-row:is(:hover, :focus-within) :is(.when, .run), .conv-row:has(:global(.more[aria-expanded='true'])) :is(.when, .run) { visibility: hidden; }
 	.conv-row :global(.conv[aria-current="true"] ~ .more) { background: var(--fill); }
 	:global(.conv-rename) { height: 34px; margin: 1px 0; font-size: 13.5px; }
-	.conv-proj { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding-inline: 10px 8px; border-radius: 8px; font-size: 13.5px; text-align: start; color: var(--text); }
+	.conv-proj { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding-inline: 10px 8px; border-radius: 8px; font-size: 13.5px; text-align: start; color: var(--text); text-decoration: none; }
+	.conv-proj[aria-current="true"] { background: var(--fill); font-weight: 600; }
 	.conv-proj:hover { background: var(--fill-hover); }
 	.conv-proj :global(svg.i) { width: 16px; height: 16px; color: var(--text-2); flex: none; }
 	.conv-proj .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.conv-proj .n { font-size: 11.5px; color: var(--text-2); font-weight: 400; }
 	.conv-proj.add { color: var(--text-2); }
 	.conv-proj.add:hover { color: var(--text); }
-	.soon { margin-inline-start: auto; font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border-radius: 999px; padding: 1px 8px; }
 	.list-note { margin: 8px 10px; font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
 	.conv-foot { flex: none; border-top: 1px solid var(--border); padding: 6px 8px 8px; display: grid; gap: 2px; }
 	.conv-foot button { display: flex; align-items: center; gap: 8px; height: 32px; padding-inline: 10px 8px; border-radius: 8px; font-size: 13px; color: var(--text-2); }

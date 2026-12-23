@@ -19,6 +19,7 @@
 	import OptionalNumber from './OptionalNumber.svelte';
 	import { parseCustom } from './request';
 	import { chatDefaults, defaultSamplers, engineDefaults, type ChatSettings, type ReasoningChoice, type StatsMode } from './settings';
+	import { SUMMARY_PROMPT } from './compaction';
 	import { TITLE_TEMPLATE } from './title';
 	import { budgetLevels, timeKeys, tokenKeys } from './reasoning';
 
@@ -36,6 +37,7 @@
 	let custom = $state('');
 	let customBad = $state(false);
 	let template = $state('');
+	let summary = $state('');
 	let temperature = $state(0.8);
 	let topP = $state(0.95);
 	let stop = $state('');
@@ -46,6 +48,7 @@
 		samplers = s.samplers;
 		custom = s.customJson;
 		template = s.titleTemplate;
+		summary = s.compactPrompt;
 		temperature = s.temperature ?? engineDefaults.temperature;
 		topP = s.top_p ?? engineDefaults.top_p;
 	});
@@ -96,7 +99,7 @@
 	const engine = (key: keyof typeof engineDefaults) => String(engineDefaults[key]);
 </script>
 
-{#snippet toggle(key: 'backend_sampling' | 'pdfAsImage' | 'liveMarkdown' | 'copyTextAsPlain' | 'showThinking' | 'statsOnAll' | 'autoScroll' | 'fullHeight' | 'userMarkdown' | 'continueButton' | 'thinkingMarkdown' | 'showSystem' | 'rawOutput' | 'preEncode' | 'excludeReasoning' | 'rawSwitch', ids: { controlId: string; titleId: string; descId: string | undefined })}
+{#snippet toggle(key: 'autoCompact' | 'backend_sampling' | 'pdfAsImage' | 'liveMarkdown' | 'copyTextAsPlain' | 'showThinking' | 'statsOnAll' | 'autoScroll' | 'fullHeight' | 'userMarkdown' | 'continueButton' | 'thinkingMarkdown' | 'showSystem' | 'rawOutput' | 'preEncode' | 'excludeReasoning' | 'rawSwitch', ids: { controlId: string; titleId: string; descId: string | undefined })}
 	<Switch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={s[key]} onchange={(event) => void save({ [key]: event.currentTarget.checked })} />
 {/snippet}
 
@@ -293,20 +296,18 @@
 		</SettingRow>
 	</SettingGroup>
 
-	<!-- Compaction comes in wave UI-11: the rows show the approved layout, and stay off until then. -->
 	<SettingGroup title={i18n.t('cs.long')}>
-		<div class="callout info soon-note" data-soon="UI-11"><Icon name="clock" /><div class="grow">{i18n.t('cs.longSoon')}</div></div>
 		<SettingRow icon="layers" title={i18n.t('cs.compact')} description={i18n.t('cs.compactDesc')}>
-			{#snippet control(ids)}<Switch disabled checked aria-labelledby={ids.titleId} aria-describedby={ids.descId} />{/snippet}
+			{#snippet control(ids)}{@render toggle('autoCompact', ids)}{/snippet}
 		</SettingRow>
 		<SettingRow icon="gauge" min="advanced" title={i18n.t('cs.compactAt')} description={i18n.t('cs.compactAtDesc')}>
-			{#snippet control(ids)}<TextField variant="num" disabled value="80" aria-labelledby={ids.titleId} aria-describedby={ids.descId} /><span class="muted">%</span>{/snippet}
+			{#snippet control(ids)}<NumberInput labelledby={ids.titleId} describedby={ids.descId} disabled={!s.autoCompact} value={s.compactPercent} min={10} max={100} onCommit={(value) => void save({ compactPercent: value })} /><span class="muted">%</span>{/snippet}
 		</SettingRow>
 		<SettingRow icon="pin" min="developer" title={i18n.t('cs.compactKeep')} description={i18n.t('cs.compactKeepDesc')}>
-			{#snippet control(ids)}<TextField variant="num" disabled value="10" aria-labelledby={ids.titleId} aria-describedby={ids.descId} />{/snippet}
+			{#snippet control(ids)}<NumberInput labelledby={ids.titleId} describedby={ids.descId} value={s.compactKeep} min={0} max={100} onCommit={(value) => void save({ compactKeep: value })} />{/snippet}
 		</SettingRow>
 		<SettingRow icon="code" min="developer" layout="stack" title={i18n.t('cs.compactPrompt')} description={i18n.t('cs.compactPromptDesc')}>
-			{#snippet control(ids)}<TextArea mono disabled aria-labelledby={ids.titleId} aria-describedby={ids.descId} placeholder={i18n.t('cs.compactPromptBuiltIn')} />{/snippet}
+			{#snippet control(ids)}<TextArea mono id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} spellcheck={false} placeholder={SUMMARY_PROMPT} bind:value={summary} onchange={() => void save({ compactPrompt: summary.trim() })} />{/snippet}
 		</SettingRow>
 	</SettingGroup>
 
@@ -361,6 +362,5 @@
 	.bad-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12.5px; color: var(--danger); }
 	.bad-note :global(svg.i) { width: 14px; height: 14px; }
 	.note-text { color: var(--text-2); }
-	.soon-note { margin: 12px 16px; }
 	.spanel-inner :global(.range-wrap) { min-width: 220px; }
 </style>

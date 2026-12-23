@@ -13,17 +13,19 @@
 	import { openNewChat } from './new-chat';
 
 	interface Props {
+		// The name of the project, when its screen is open.
+		project?: string;
 		onRename: (id: string) => void;
 		onToggleList: () => void;
 	}
 
-	let { onRename, onToggleList }: Props = $props();
+	let { project, onRename, onToggleList }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const toast = useToast();
 	const live = useLive();
 	const actions = useModelActions();
-	const title = $derived(chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new'));
+	const title = $derived(project ? project : chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new'));
 	// One button ends what this window writes with the model and takes the model out of memory. While a model loads it is an X
 	// that stops the load. It keeps its place when no model is loaded, so the name beside it does not move.
 	const active = $derived(chat.active);

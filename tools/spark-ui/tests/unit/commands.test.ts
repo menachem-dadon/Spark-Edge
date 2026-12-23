@@ -25,6 +25,8 @@ function context(level: Level, extra: Partial<CommandContext> = {}): CommandCont
 		openOnboarding: vi.fn(),
 		openPrompts: vi.fn(),
 		openBin: vi.fn(),
+		newProject: vi.fn(),
+		newChat: vi.fn(),
 		soon: vi.fn(),
 		...extra
 	};

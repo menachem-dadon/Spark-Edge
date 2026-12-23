@@ -7,11 +7,12 @@
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import Range from '$lib/design-system/components/Range.svelte';
 	import { isMoe, speedOf } from '$lib/features/models/model-info';
-	import { formatNumber } from '$lib/format';
+	import { formatNumber, formatTokens } from '$lib/format';
 	import type { MessageKey } from '$lib/i18n';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
+	import { usedTokens } from './compaction';
 	import type { ModelDefaults } from './engine';
 	import OptionalNumber from './OptionalNumber.svelte';
 	import { parseCustom } from './request';
@@ -106,12 +107,8 @@
 	// The experts and the drive show only for a model made of experts (MoE) (8.3.14).
 	const moe = $derived(entry !== undefined && isMoe(entry));
 	const speed = $derived(speedOf(metrics));
-	const last = $derived(chat.path.findLast((message) => message.role === 'assistant' && message.timings !== undefined)?.timings);
-	const used = $derived(last ? (last.prompt_n ?? 0) + (last.cache_n ?? 0) + (last.predicted_n ?? 0) : 0);
-
-	function tokens(value: number): string {
-		return value >= 1000 ? `${formatNumber(i18n.locale, value / 1000)}K` : String(value);
-	}
+	const used = $derived(usedTokens(chat.path) ?? 0);
+	const tokens = (value: number) => formatTokens(i18n.locale, value);
 
 	function askReset() {
 		resetTarget = chat.current?.id;
@@ -139,7 +136,7 @@
 			{:else}
 				<bdi class="model-link">{model || i18n.t('chat.noModel')}</bdi>
 			{/if}
-			<div class="ctx-row"><span>{i18n.t('chat.statContext')}</span><bdi>{last ? tokens(used) : i18n.t('chat.statNone')} / {contextSize ? tokens(contextSize) : i18n.t('chat.statNone')}</bdi></div>
+			<div class="ctx-row"><span>{i18n.t('chat.statContext')}</span><bdi>{used ? tokens(used) : i18n.t('chat.statNone')} / {contextSize ? tokens(contextSize) : i18n.t('chat.statNone')}</bdi></div>
 			<div class="ctx-row">
 				<span>{changed.length ? i18n.t('chat.inspChanges', { count: changed.length }) : i18n.t('chat.inspNoChanges')}</span>
 				{#if changed.length}<LinkButton onclick={askReset}>{i18n.t('chat.inspDefault')}</LinkButton>{/if}

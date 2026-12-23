@@ -5,6 +5,7 @@ import type { StoredFile, ToolDefinition, ToolEntry } from '$lib/features/tools/
 import { runWindowTool } from '$lib/features/tools/window-tools';
 import type { ToolCallDelta } from './stream';
 import type { ReasoningProfile } from './reasoning';
+import type { ProjectContext } from './request';
 import type { Attachment, CallState, ChatMessage, ToolCallInfo } from './types';
 
 // The tools of one answer. They stay the same until it ends, so the engine does not read the start of the conversation again.
@@ -21,6 +22,8 @@ export interface ToolKit {
 	knowledgeCutoff?: string;
 	// The app adds the time and its short instructions.
 	context: boolean;
+	// The instructions and the files of the project of the conversation.
+	project?: ProjectContext;
 }
 
 export interface CallOutcome {

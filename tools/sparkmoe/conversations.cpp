@@ -73,6 +73,7 @@ json clean(const json & input) {
     result["model"] = input.contains("model") && input["model"].is_string() ? input["model"].get<std::string>() : std::string();
     result["settings"] = input.contains("settings") && input["settings"].is_object() ? input["settings"] : json::object();
     if (input.contains("forked_from") && input["forked_from"].is_string()) result["forked_from"] = input["forked_from"];
+    if (input.contains("project") && input["project"].is_string() && valid_record_id(input["project"].get<std::string>())) result["project"] = input["project"];
 
     const json messages = input.contains("messages") ? input["messages"] : json::array();
     if (!messages.is_array()) throw conversation_error(400, "messages must be a list.");
@@ -229,6 +230,7 @@ struct conversation_store::impl {
             {"revision", conversation.value("revision", int64_t{1})},
         };
         if (conversation.contains("forked_from")) result["forked_from"] = conversation["forked_from"];
+        if (conversation.contains("project")) result["project"] = conversation["project"];
         if (conversation.contains("deleted_at")) result["deleted_at"] = conversation["deleted_at"];
         return result;
     }
@@ -436,9 +438,36 @@ json conversation_store::update(const std::string & id, const json & changes, in
         if (!changes["pinned"].is_boolean()) throw conversation_error(400, "pinned must be true or false.");
         stored["pinned"] = changes["pinned"];
     }
+    if (changes.contains("project")) {
+        const auto project = changes["project"].is_string() ? changes["project"].get<std::string>() : std::string();
+        if (project.empty()) stored.erase("project");
+        else if (valid_record_id(project)) stored["project"] = project;
+        else throw conversation_error(400, "Bad project id.");
+    }
     stored["revision"] = revision + 1;
     state->write(id, stored, false);
     return impl::summary(id, stored);
+}
+
+size_t conversation_store::leave_project(const std::string & project) {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    size_t count = 0;
+    for (const bool in_trash : {false, true}) {
+        std::vector<std::string> ids;
+        for (const auto & [id, summary] : in_trash ? state->trashed : state->summaries) if (summary.value("project", std::string()) == project) ids.push_back(id);
+        for (const auto & id : ids) {
+            try {
+                auto stored = state->load(id, in_trash);
+                stored.erase("project");
+                stored["revision"] = stored.value("revision", int64_t{1}) + 1;
+                state->write(id, stored, in_trash);
+                ++count;
+            } catch (const std::exception &) {
+                // One file that cannot be written does not keep the others in the project. A project that is not there counts as none.
+            }
+        }
+    }
+    return count;
 }
 
 void conversation_store::remove(const std::string & id, bool permanent) {

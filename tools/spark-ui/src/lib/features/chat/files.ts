@@ -2,6 +2,7 @@
 // Images can be made smaller, PDF files are read as text or turned into page images, text files are read as
 // text. Every file the model needs as bytes is stored on the manager first, so the conversation keeps it.
 import type { MessageKey, Params } from '$lib/i18n';
+import { readDocx } from './docx';
 import type { ChatSettings } from './settings';
 import type { Attachment, AttachmentKind } from './types';
 
@@ -26,6 +27,10 @@ function extension(name: string): string {
 	return dot < 0 ? name.toLowerCase() : name.slice(dot + 1).toLowerCase();
 }
 
+export function isDocx(file: { name: string }): boolean {
+	return extension(file.name) === 'docx';
+}
+
 // The kind of a file by its type and name. Text is also recognized by its contents later (no zero bytes).
 export function kindOf(file: { name: string; type: string }): AttachmentKind | 'unknown' {
 	const type = file.type.toLowerCase();
@@ -33,6 +38,9 @@ export function kindOf(file: { name: string; type: string }): AttachmentKind | '
 	if (type.startsWith('audio/')) return 'audio';
 	if (type.startsWith('video/')) return 'video';
 	if (type === 'application/pdf' || extension(file.name) === 'pdf') return 'pdf';
+	if (isDocx(file)) return 'text';
+	// The other files of Office have "xml" in their type, but they are zip files.
+	if (type.includes('openxmlformats')) return 'unknown';
 	if (type.startsWith('text/') || type === 'image/svg+xml' || /json|xml|yaml|javascript|typescript|x-sh|sql/.test(type)) return 'text';
 	if (TEXT_EXTENSIONS.has(extension(file.name))) return 'text';
 	return 'unknown';
@@ -121,6 +129,16 @@ export async function readPdf(file: Blob, asImages: boolean, dpi: number): Promi
 	return { text: texts.join('\n\n').trim(), pages };
 }
 
+// The text of a text file or of a Word file. A Word file that cannot be read gives null.
+async function textOf(file: File): Promise<string | null> {
+	if (!isDocx(file)) return file.text();
+	try {
+		return await readDocx(file);
+	} catch {
+		return null;
+	}
+}
+
 export type Upload = (file: Blob, name: string) => Promise<{ id: string }>;
 
 export type Prepared = { attachment: Attachment } | { problem: FileProblem; name: string };
@@ -134,7 +152,8 @@ export async function prepareFile(file: File, settings: Pick<ChatSettings, 'maxI
 	if (problem) return { problem, name: file.name };
 	const base = { name: file.name, size: file.size, mime: file.type || undefined };
 	if (kind === 'text') {
-		const text = await file.text();
+		const text = await textOf(file);
+		if (text === null) return { problem: 'unreadable', name: file.name };
 		if (!text.trim()) return { problem: 'empty', name: file.name };
 		return { attachment: { type: 'text', ...base, text } };
 	}
@@ -154,6 +173,23 @@ export async function prepareFile(file: File, settings: Pick<ChatSettings, 'maxI
 	}
 	const stored = await upload(file, file.name);
 	return { attachment: { type: kind, ...base, attachment: stored.id } };
+}
+
+// A file for a project, which keeps only its text: PDF, Word, text and code.
+export async function readProjectFile(file: File): Promise<{ text: string } | { problem: FileProblem }> {
+	let kind = kindOf(file);
+	if (kind === 'unknown' && file.size > 0 && (await looksLikeText(file))) kind = 'text';
+	const problem = problemOf(file, kind, { vision: true, audio: true, video: true });
+	if (problem) return { problem };
+	if (kind !== 'text' && kind !== 'pdf') return { problem: 'unreadable' };
+	let text: string | null;
+	try {
+		text = kind === 'pdf' ? (await readPdf(file, false, 0)).text : await textOf(file);
+	} catch {
+		text = null;
+	}
+	if (text === null) return { problem: 'unreadable' };
+	return text.trim() ? { text } : { problem: 'empty' };
 }
 
 // The model reads the names of files, so the names that the app gives are English in every language of the screen.

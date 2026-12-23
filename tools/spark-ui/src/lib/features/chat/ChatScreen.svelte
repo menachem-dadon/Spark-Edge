@@ -6,6 +6,8 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import ProjectScreen from '$lib/features/projects/ProjectScreen.svelte';
+	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { usePreferences } from '$lib/state/preferences.svelte';
@@ -29,10 +31,15 @@
 	// The chat screen (3.x): the list of conversations, the open conversation or a new one, and its settings.
 	interface Props {
 		id?: string;
+		// The project whose screen is open instead of a conversation.
+		project?: string;
 	}
 
-	let { id = '' }: Props = $props();
+	let { id = '', project = '' }: Props = $props();
 	const chat = useChat();
+	const projects = useProjects();
+	const opened = $derived(projects.find(project));
+	let projectScreen = $state<ReturnType<typeof ProjectScreen> | null>(null);
 	const live = useLive();
 	const prefs = usePreferences();
 	const shell = useShell();
@@ -76,13 +83,28 @@
 	// address after its first message is sent.
 	$effect(() => {
 		const wanted = id;
+		const inside = project;
 		untrack(() => {
 			if (narrow.current) chat.listOpen = false;
+			if (inside) {
+				chat.startIn(inside);
+				return;
+			}
 			if (!wanted) {
 				chat.close();
 				return;
 			}
 			if (chat.current?.id !== wanted) openAddress(wanted);
+		});
+	});
+
+	// The project of the address was deleted, here or in another window.
+	$effect(() => {
+		if (!project || opened || !projects.loaded) return;
+		untrack(() => {
+			toast.show(i18n.t('project.notFound'), { tone: 'error' });
+			chat.startNew();
+			void goto('#/chat', { replaceState: true });
 		});
 	});
 
@@ -141,7 +163,7 @@
 
 	// The name of the conversation in the title bar, after the area.
 	$effect(() => {
-		shell.detail = chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new');
+		shell.detail = opened ? opened.name : chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new');
 		return () => (shell.detail = undefined);
 	});
 
@@ -253,15 +275,15 @@
 		event.preventDefault();
 		dragging = 0;
 		const files = [...(event.dataTransfer?.files ?? [])];
-		if (files.length) void composer?.addFiles(files);
+		if (files.length) void (opened ? projectScreen : composer)?.addFiles(files);
 	}
 </script>
 
 <svelte:window onkeydown={keydown} />
 <div class={['chat', !chat.inspectorOpen && 'insp-closed', !chat.listOpen && 'list-closed']} data-chat>
 	<!-- One head over the list, the conversation and its settings, so its buttons keep their place when a side opens. -->
-	<ChatHead onRename={(target) => (renaming = target)} onToggleList={toggleList} />
-	<ConversationList {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
+	<ChatHead project={opened?.name} onRename={(target) => (renaming = target)} onToggleList={toggleList} />
+	<ConversationList {project} {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
 	<!-- The drop target is the whole conversation; the message box has its own button to choose files. -->
 	<!-- A press on an empty part is a mouse shortcut: the keyboard reaches the message box with Ctrl+L or by typing. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -270,6 +292,12 @@
 		{#if finding && chat.current?.id === id}<FindBar />{/if}
 		{#if chat.current}
 			<MessageList {settings} />
+		{:else if project}
+			{#if opened}
+				{#key project}<ProjectScreen bind:this={projectScreen} project={opened} contextSize={info?.contextSize ?? 0} />{/key}
+			{:else}
+				<p class="loading" role="status">{projects.error ? i18n.t('chat.actionFailed', { error: projects.error }) : i18n.t('project.loading')}</p>
+			{/if}
 		{:else}
 			<NewChat {attachments} onSuggest={(text) => composer?.fill(text)} />
 		{/if}
@@ -282,7 +310,7 @@
 		<Composer bind:this={composer} {settings} can={abilities.can} reasoning={info?.reasoning} reasoningProfile={abilities.reasoningProfile} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
 		{#if dragging > 0}
 			<div class="drop-overlay" aria-hidden="true">
-				<div class="drop-card"><Icon name="upload" /><b>{i18n.t('chat.dropTitle')}</b><span>{i18n.t('chat.dropText')}</span></div>
+				<div class="drop-card"><Icon name="upload" /><b>{i18n.t(opened ? 'project.dropTitle' : 'chat.dropTitle')}</b><span>{i18n.t(opened ? 'project.dropText' : 'chat.dropText')}</span></div>
 			</div>
 		{/if}
 	</div>
@@ -308,6 +336,7 @@
 	.tools-transition { margin: 0 16px 8px; align-items: center; }
 	.tools-transition p { flex: 1; margin: 0; }
 	.chat-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
+	.loading { flex: 1; margin: 0; padding: 26px 24px; font-size: 13px; color: var(--text-2); }
 	.drop-overlay { position: absolute; inset: 8px; z-index: 6; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, transparent); pointer-events: none; }
 	.drop-card { display: grid; justify-items: center; gap: 6px; text-align: center; font-size: 13px; color: var(--text-2); }
 	.drop-card b { font-size: 16px; color: var(--text); }

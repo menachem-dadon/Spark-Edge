@@ -2,6 +2,8 @@
 // routes of the engine (/v1/chat/completions with streaming, resume through /v1/stream and /v1/streams/lookup,
 // stop with DELETE /v1/stream, and /props). POST /api/test/chat sets how the next answers behave. With holdAt, an answer
 // waits before that piece until a test sets holdAt to null, so a test can read the screen at a known point.
+// A request for the summary of a conversation gets the text of "summary". "overflow" is how many of the next answers do not fit
+// in the context, and "tokens" is what the engine counts for every request (else a quarter of its letters).
 // A request to a model that is off loads it first, as the manager does for programs, unless X-Spark-Autoload: never refuses that.
 import { randomBytes } from 'node:crypto';
 
@@ -33,7 +35,7 @@ export function createChat({ publish, status, load, helper }) {
 		revision = 1;
 		sessions = new Map();
 		requests = [];
-		script = { reply: 'שלום! זו תשובה לדוגמה.', reasoning: '', delayMs: 15, chunk: 4, error: null, status: 200, firstDelayMs: 0, nCtx: 32768, turns: [], title: '', holdAt: null };
+		script = { reply: 'שלום! זו תשובה לדוגמה.', reasoning: '', delayMs: 15, chunk: 4, error: null, status: 200, firstDelayMs: 0, nCtx: 32768, turns: [], title: '', holdAt: null, summary: '## Goal\nThe summary of the test.', summaryFinish: 'stop', overflow: 0, tokens: null };
 	}
 
 	function changed() {
@@ -53,6 +55,7 @@ export function createChat({ publish, status, load, helper }) {
 			revision: conversation.revision
 		};
 		if (conversation.forked_from) result.forked_from = conversation.forked_from;
+		if (conversation.project) result.project = conversation.project;
 		if (conversation.deleted_at) result.deleted_at = conversation.deleted_at;
 		return result;
 	}
@@ -82,7 +85,8 @@ export function createChat({ publish, status, load, helper }) {
 				settings: input.settings && typeof input.settings === 'object' ? input.settings : {},
 				current: input.current ?? null,
 				messages,
-				...(typeof input.forked_from === 'string' ? { forked_from: input.forked_from } : {})
+				...(typeof input.forked_from === 'string' ? { forked_from: input.forked_from } : {}),
+				...(input.project ? { project: input.project } : {})
 			}
 		];
 	}
@@ -159,8 +163,10 @@ export function createChat({ publish, status, load, helper }) {
 		const completion = 'chatcmpl-' + id();
 		const model = body.model || 'qwen3-30b-a3b';
 		// The next answer of a script with several turns: its own text, thinking and tool calls ([{name, arguments}]).
-		const turn = script.turns[0] ?? {};
-		script.turns = script.turns.slice(1);
+		const asked = body.messages?.at(-1)?.content;
+		const summary = body.max_tokens > 0 && (typeof asked === 'string' ? asked : JSON.stringify(asked ?? '')).includes('Return ONLY the summary');
+		const turn = summary ? { reply: script.summary, reasoning: '' } : (script.turns[0] ?? {});
+		if (!summary) script.turns = script.turns.slice(1);
 		const pieces = [];
 		const reasoning = body.chat_template_kwargs?.enable_thinking === false ? '' : (turn.reasoning ?? script.reasoning);
 		for (let at = 0; at < reasoning.length; at += script.chunk) pieces.push({ reasoning_content: reasoning.slice(at, at + script.chunk) });
@@ -197,7 +203,7 @@ export function createChat({ publish, status, load, helper }) {
 				return setTimeout(step, script.delayMs);
 			}
 			const predicted = Math.ceil(reply.length / 4);
-			write(sse({ id: completion, model, choices: [{ index: 0, delta: {}, finish_reason: turn.calls ? 'tool_calls' : 'stop' }], timings: { cache_n: 12, prompt_n: Math.ceil(prompt / 4), prompt_ms: 120, prompt_per_second: 120, predicted_n: predicted, predicted_ms: predicted * 80, predicted_per_second: 12.5 } }));
+			write(sse({ id: completion, model, choices: [{ index: 0, delta: {}, finish_reason: turn.calls ? 'tool_calls' : summary ? script.summaryFinish : (turn.finish ?? 'stop') }], timings: { cache_n: 12, prompt_n: Math.ceil(prompt / 4), prompt_ms: 120, prompt_per_second: 120, predicted_n: predicted, predicted_ms: predicted * 80, predicted_per_second: 12.5 } }));
 			write('data: [DONE]\n\n');
 			finish();
 		};
@@ -293,7 +299,7 @@ export function createChat({ publish, status, load, helper }) {
 				if (status !== 200) return [status, { error: conversation }];
 				// The time moves only with the messages, as in the manager: showing another version of an answer is not activity.
 				const same = JSON.stringify(stored.messages) === JSON.stringify(conversation.messages);
-				const next = { ...stored, ...conversation, id: key, updated_at: same ? stored.updated_at : Date.now(), revision: stored.revision + 1 };
+				const next = { ...stored, project: undefined, ...conversation, id: key, updated_at: same ? stored.updated_at : Date.now(), revision: stored.revision + 1 };
 				conversations.set(key, next);
 				changed();
 				return [200, next];
@@ -302,6 +308,7 @@ export function createChat({ publish, status, load, helper }) {
 				if (body?.revision !== stored.revision) return [409, { error: 'The conversation changed in another window. Reload it before saving.' }];
 				if ('name' in body) stored.name = String(body.name);
 				if ('pinned' in body) stored.pinned = body.pinned === true;
+				if ('project' in body) stored.project = body.project || undefined;
 				stored.revision += 1;
 				changed();
 				return [200, summary(stored)];
@@ -339,8 +346,17 @@ export function createChat({ publish, status, load, helper }) {
 				requests.push({ body, conversation, background: req.headers['x-spark-priority'] === 'background' });
 				return [200, { choices: [{ index: 0, message: { role: 'assistant', content: script.title }, finish_reason: 'stop' }] }];
 			}
+			if (script.overflow > 0 && conversation) {
+				script.overflow -= 1;
+				requests.push({ body, conversation, refused: true });
+				return [400, { error: { message: 'the request exceeds the available context size', type: 'exceed_context_size_error', spark_edge_code: 'SE-CTX-EXCEEDED' } }];
+			}
 			stream(res, body, conversation);
 			return 'sent';
+		}
+		if (route === 'POST /v1/chat/completions/input_tokens') {
+			if (!['loaded', 'sleeping'].includes(status(body.model))) return [409, { error: { message: 'The model is not loaded.' } }];
+			return [200, { input_tokens: script.tokens ?? Math.ceil(JSON.stringify(body.messages ?? []).length / 4) }];
 		}
 		if (route === 'POST /v1/chat/completions/control') return [200, { success: true }];
 		if (route === 'POST /v1/streams/lookup') {
@@ -383,6 +399,14 @@ export function createChat({ publish, status, load, helper }) {
 		handle,
 		busy: (model) => writing(model).length > 0,
 		stop: (model) => writing(model).forEach((session) => (session.cancelled = true)),
-		revision: () => revision, expire: () => trash.forEach((item, key) => item.deleted_at < Date.now() - 30 * DAY && trash.delete(key))
+		revision: () => revision,
+		// The conversations of a project that was deleted stay, outside of any project.
+		leaveProject: (project) => {
+			const left = [...conversations.values(), ...trash.values()].filter((item) => item.project === project);
+			for (const item of left) delete item.project;
+			if (left.length) changed();
+			return left.length;
+		},
+ expire: () => trash.forEach((item, key) => item.deleted_at < Date.now() - 30 * DAY && trash.delete(key))
 	};
 }

@@ -6,6 +6,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import AssistantMessage from './AssistantMessage.svelte';
 	import BranchNote from './BranchNote.svelte';
+	import CompactNote from './CompactNote.svelte';
 	import { useChat } from './chat.svelte';
 	import { bringIntoView, clearMarks, markMatches } from './find-marks';
 	import type { ChatSettings } from './settings';
@@ -35,6 +36,8 @@
 	const running = $derived(conversation ? chat.running[conversation.id] : undefined);
 	const busy = $derived(running !== undefined);
 	const turns = $derived(turnsOf(path));
+	// The summary that the model reads now, if any. The ones before it are part of it.
+	const summarized = $derived(path.findLast((message) => message.compact)?.id);
 	const lastAnswer = $derived(turns.findLast((turn) => turn.kind === 'answer'));
 	const growth = $derived(path.reduce((size, message) => size + message.content.length + (message.reasoning?.length ?? 0), path.length * 1000));
 
@@ -301,8 +304,10 @@
 				{#each shown as turn (keyOf(turn))}
 					{#if turn.kind === 'user'}
 						<UserMessage message={turn.message} versions={siblingsOf(conversation.messages, turn.message.id)} {settings} {busy} />
+						{#if turn.message.compact}<CompactNote compact={turn.message.compact} message={turn.message.id} active={turn.message.id === summarized} {busy} />{/if}
 					{:else}
-						<AssistantMessage answer={turn} versions={siblingsOf(conversation.messages, turn.id)} {settings} {running} last={turn === lastAnswer} {busy} followCode={settings.autoScroll && atEnd} />
+						<AssistantMessage answer={turn} versions={siblingsOf(conversation.messages, turn.id)} {settings} {running} last={turn === lastAnswer} {busy} followCode={settings.autoScroll && atEnd} {summarized} />
+						{#if turn.last.compact}<CompactNote compact={turn.last.compact} message={turn.last.id} active={turn.last.id === summarized} {busy} />{/if}
 					{/if}
 				{/each}
 				{#if space.after > 0}<div class="spacer" style:height="{space.after}px" aria-hidden="true"></div>{/if}

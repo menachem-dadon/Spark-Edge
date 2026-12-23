@@ -63,6 +63,12 @@ export interface ChatSettings {
 	titleMode: 'first-line' | 'helper';
 	// What the helper model is asked for. Empty uses the text of the program.
 	titleTemplate: string;
+	// A conversation that fills this share of the context is summarized by itself (compaction.ts). The last steps stay word for
+	// word, up to this many. An empty prompt uses the text of the program.
+	autoCompact: boolean;
+	compactPercent: number;
+	compactKeep: number;
+	compactPrompt: string;
 	rawOutput: boolean;
 	preEncode: boolean;
 	excludeReasoning: boolean;
@@ -149,6 +155,10 @@ export const chatDefaults: ChatSettings = {
 	showSystem: false,
 	titleMode: 'first-line',
 	titleTemplate: '',
+	autoCompact: true,
+	compactPercent: 80,
+	compactKeep: 10,
+	compactPrompt: '',
 	rawOutput: false,
 	preEncode: true,
 	excludeReasoning: false,
@@ -194,6 +204,8 @@ function valid(key: keyof ChatSettings, value: unknown): boolean {
 	if (key === 'reasoning') return typeof value === 'string' && value.length > 0 && value.length <= 64;
 	if (key === 'reasoningUnit') return value === 'tokens' || value === 'time';
 	if (key.startsWith('reasoning')) return typeof value === 'number' && Number.isSafeInteger(value) && value >= -1 && value <= 2_147_483;
+	if (key === 'compactPercent') return typeof value === 'number' && Number.isInteger(value) && value >= 10 && value <= 100;
+	if (key === 'compactKeep') return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
 	if (key === 'stats') return value === 'hidden' || value === 'short' || value === 'full';
 	if (key === 'sendKey') return value === 'enter' || value === 'ctrl-enter';
 	if (key === 'titleMode') return value === 'first-line' || value === 'helper';

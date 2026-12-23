@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createAgents } from './agents-server.mjs';
 import { createChat } from './chat-server.mjs';
 import { createModels } from './models-server.mjs';
+import { createProjects } from './projects-server.mjs';
 import { createPrompts } from './prompts-server.mjs';
 import { createSettings, freshApplication } from './settings-server.mjs';
 import { createTools } from './tools-server.mjs';
@@ -95,6 +96,7 @@ const settings = createSettings({
 
 // Wave UI-11: the prompt library.
 const prompts = createPrompts({ publish: () => publish('prompts') });
+const projects = createProjects({ publish: () => publish('projects'), conversations: (id) => chat.leaveProject(id) });
 
 // The requests of Windows that wait for the page, by their token.
 const opened = new Map();
@@ -108,6 +110,7 @@ function reset() {
 	models.reset();
 	chat.reset();
 	prompts.reset();
+	projects.reset();
 	tools.reset();
 	agents.reset();
 	mcp = tools.state();
@@ -119,7 +122,7 @@ function reset() {
 }
 
 function topics() {
-	return { ...live, application, ui, conversations, prompts: prompts.state(), mcp, ...agents.topics() };
+	return { ...live, application, ui, conversations, prompts: prompts.state(), projects: projects.state(), mcp, ...agents.topics() };
 }
 
 function event(topic, value) {
@@ -202,6 +205,10 @@ createServer(async (req, res) => {
 	}
 	if (/^\/api\/prompts(\/|$)/.test(url.pathname)) {
 		const answer = prompts.handle(req.method, url, req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req));
+		if (answer) return send(res, answer[0], answer[1]);
+	}
+	if (/^\/api\/projects(\/|$)/.test(url.pathname)) {
+		const answer = projects.handle(req.method, url, req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req));
 		if (answer) return send(res, answer[0], answer[1]);
 	}
 	if (/^\/api\/(mcp|tools|workspace|test\/tools)(\/|$)/.test(url.pathname)) {

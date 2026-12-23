@@ -10,6 +10,7 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import ResourceSheet from '$lib/features/tools/ResourceSheet.svelte';
 	import PromptFill from '$lib/features/prompts/PromptFill.svelte';
+	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { suggestPrompts, usePrompts } from '$lib/features/prompts/prompts.svelte';
 	import type { Prompt } from '$lib/features/prompts/types';
 	import { firstVariable, variablesOf } from '$lib/features/prompts/variables';
@@ -22,6 +23,7 @@
 	import AttachmentChip from './AttachmentChip.svelte';
 	import { useChat } from './chat.svelte';
 	import { listingName, pastedName, pasteAsFile, prepareFile, type Capability, type FileProblem } from './files';
+	import { usedTokens } from './compaction';
 	import { composerField, focusComposer, menuClosed } from './focus';
 	import ContextRing from './ContextRing.svelte';
 	import GenStatus from './GenStatus.svelte';
@@ -52,6 +54,7 @@
 	const chat = useChat();
 	const tools = useTools();
 	const library = usePrompts();
+	const projects = useProjects();
 	const shell = useShell();
 	const i18n = useI18n();
 	const toast = useToast();
@@ -78,8 +81,9 @@
 	// The message being written, or the last one with numbers.
 	const last = $derived(chat.path.findLast((message) => message.role === 'assistant' && (running !== undefined || message.timings !== undefined)));
 	// The tokens of the conversation: what the answer that is written now reads and writes, or what the last one did.
-	const counted = $derived(chat.path.findLast((message) => message.role === 'assistant' && message.timings !== undefined)?.timings);
-	const used = $derived(running && running.prompt > 0 ? running.prompt + running.tokens : (counted?.prompt_n ?? 0) + (counted?.cache_n ?? 0) + (counted?.predicted_n ?? 0));
+	const used = $derived(running && running.prompt > 0 ? running.prompt + running.tokens : (usedTokens(chat.path) ?? 0));
+	// The project that the first message of a new conversation goes into.
+	const project = $derived(chat.current ? undefined : projects.find(chat.draft.project));
 	const reasoningText: Partial<Record<ReasoningChoice, MessageKey>> = { model: 'chat.reasonModel', off: 'chat.reasonOff', low: 'chat.reasonLow', medium: 'chat.reasonMedium', high: 'chat.reasonHigh', max: 'chat.reasonMax' };
 	const menuReasoning = $derived(reasoningMenu(reasoning, reasoningProfile));
 	const chosenReasoning = $derived(menuReasoning.choices.includes(settings.reasoning) ? settings.reasoning : 'model');
@@ -456,7 +460,7 @@
 				</div>
 			{/if}
 			<div class="box">
-				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu && (menu.items.length || menu.footer) ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
+				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={project ? i18n.t('project.placeholder', { name: project.name }) : i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu && (menu.items.length || menu.footer) ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
 				{#if settings.liveMarkdown}<LiveMarkdown {field} text={chat.draftText} />{/if}
 			</div>
 			<div class="composer-row">
@@ -495,7 +499,7 @@
 					<ContextRing {used} total={contextSize} />
 					<IconButton icon="mic" label={i18n.t('chat.mic')} title={i18n.t('chat.mic')} onclick={() => soon('chat.mic', 'UI-11')} />
 				{/if}
-				<button class={['send-btn', running && 'stop']} aria-label={running ? i18n.t('chat.stop') : i18n.t('chat.send')} onclick={() => void send()}><Icon name={running ? 'stop' : 'up'} /></button>
+				<button class={['send-btn', running && 'stop']} aria-label={running ? i18n.t(running.phase === 'compacting' ? 'compact.stop' : 'chat.stop') : i18n.t('chat.send')} onclick={() => void send()}><Icon name={running ? 'stop' : 'up'} /></button>
 			</div>
 		</div>
 		{#if !compact}<div class="composer-hint"><Icon name="lock" />{i18n.t('chat.hint')}</div>{/if}

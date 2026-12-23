@@ -16,7 +16,8 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import AnswerPart from './AnswerPart.svelte';
-	import { useChat, type Running } from './chat.svelte';
+	import { CONTEXT_FULL, useChat, type Running } from './chat.svelte';
+	import CompactNote from './CompactNote.svelte';
 	import type { ChatSettings } from './settings';
 	import { finishOf, roundsOf, textOf, timingsOf, type Answer } from './turns';
 	import VersionNav from './VersionNav.svelte';
@@ -30,9 +31,11 @@
 		last: boolean;
 		busy: boolean;
 		followCode: boolean;
+		// The message with the summary that the model reads now.
+		summarized?: string;
 	}
 
-	let { answer, versions, settings, running, last, busy, followCode }: Props = $props();
+	let { answer, versions, settings, running, last, busy, followCode, summarized }: Props = $props();
 	const chat = useChat();
 	const tools = useTools();
 	const i18n = useI18n();
@@ -93,7 +96,7 @@
 	const seconds = (ms: number) => formatNumber(i18n.locale, ms / 1000);
 
 	function details() {
-		chat.error = { kind: 'engine', message: failed?.error ?? '', model: failed?.model };
+		chat.error = { kind: failed?.error === CONTEXT_FULL ? 'context' : 'engine', message: failed?.error ?? '', model: failed?.model };
 	}
 </script>
 
@@ -107,6 +110,9 @@
 <div {...props} class={['msg-ai', writing && 'streaming']} data-message={answer.id} aria-busy={writing}>
 	{#each answer.parts as part (part.message.id)}
 		<AnswerPart {part} {settings} {running} {raw} {followCode} editing={editing && part.message.id === edited} onEdited={() => (editing = false)} />
+		<!-- A summary in the middle of an answer, between its rounds of tools. One after the whole answer shows under it. -->
+		{@const at = [part.message, ...part.results].find((message) => message.compact && message.id !== answer.last.id)}
+		{#if at?.compact}<div class="mid"><CompactNote compact={at.compact} message={at.id} active={at.id === summarized} {busy} /></div>{/if}
 	{/each}
 	{#if writing && running?.phase === 'limit'}
 		<div class="limit" role="group" aria-label={i18n.t('chat.statusLimit')}>
@@ -173,6 +179,7 @@
 <style>
 	.msg-ai { line-height: 1.8; min-width: 0; }
 	.limit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--layer); font-size: 13px; }
+	.mid { margin: 14px 0; }
 	.rounds { display: grid; gap: 2px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-2); }
 	.rounds li { display: flex; flex-wrap: wrap; gap: 0 12px; }
 	.rounds b { color: var(--text); font-weight: 600; }

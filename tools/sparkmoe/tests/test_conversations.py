@@ -2,7 +2,8 @@
 # Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
 """Conversations of the new UI kept by the manager (/api/conversations, /api/attachments), and resuming an answer
-that is still being written through the manager (/v1/streams/lookup, /v1/stream). The prompt library (/api/prompts) too."""
+that is still being written through the manager (/v1/streams/lookup, /v1/stream). The prompt library (/api/prompts) and
+the projects (/api/projects) too."""
 import ctypes
 import json
 import os
@@ -251,6 +252,39 @@ def test_the_prompt_library(manager):
     assert status(manager, "DELETE", route) == 404
     manager.api("POST", "/api/prompts", before[0])
     assert [item["id"] for item in manager.api("GET", "/api/prompts")["prompts"]] == [item["id"] for item in before]
+
+
+def test_projects(manager):
+    assert manager.api("GET", "/api/projects") == {"projects": [], "revision": 1}
+    project = manager.api("POST", "/api/projects", {"name": "גינה", "instructions": "לענות בקצרה.", "model": ""})
+    route = f"/api/projects/{project['id']}"
+    listed = manager.api("POST", f"{route}/files", {"name": "מדריך.txt", "size": 900, "text": "שרך אוהב צל"})
+    assert [(item["name"], item["chars"], "text" in item) for item in listed["files"]] == [("מדריך.txt", 11, False)]
+    assert manager.api("GET", route)["files"][0]["text"] == "שרך אוהב צל"
+    # Two windows: the one that is behind gets 409 and changes nothing.
+    assert manager.api("PATCH", route, {"instructions": "בקצרה", "revision": 2})["revision"] == 3
+    assert status(manager, "PATCH", route, {"instructions": "באריכות", "revision": 2}) == 409
+    assert status(manager, "PATCH", route, {"instructions": "באריכות"}) == 400
+    assert status(manager, "POST", "/api/projects", {"name": " "}) == 400
+    assert status(manager, "GET", "/api/projects/nothing") == 404
+    assert manager.call("POST", "/api/projects", data=b"{not json").status_code == 400
+    assert manager.call("GET", "/api/projects", headers={"Origin": "http://evil.example"}).status_code == 403
+
+    inside = manager.api("POST", "/api/conversations", {**chat("שרך", "כמה מים?"), "project": project["id"]})
+    outside = manager.api("POST", "/api/conversations", {**chat("אחר", "מה?"), "project": "nothing"})
+    assert inside["project"] == project["id"] and "project" not in outside
+    chat_route = f"/api/conversations/{outside['id']}"
+    assert status(manager, "PATCH", chat_route, {"project": "nothing", "revision": 1}) == 404
+    assert manager.api("PATCH", chat_route, {"project": project["id"], "revision": 1})["project"] == project["id"]
+    assert "project" not in manager.api("PATCH", chat_route, {"project": "", "revision": 2})
+
+    assert manager.api("DELETE", f"{route}/files/{listed['files'][0]['id']}")["files"] == []
+    assert manager.api("DELETE", route) == {"ok": True, "conversations": 1}
+    assert status(manager, "DELETE", route) == 404
+    kept = manager.api("GET", f"/api/conversations/{inside['id']}")
+    assert "project" not in kept and len(kept["messages"]) == 2
+    for item in (inside, outside):
+        manager.api("DELETE", f"/api/conversations/{item['id']}?permanent=1")
 
 
 def lock_file(path):

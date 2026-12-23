@@ -9,7 +9,8 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import { usePrompts } from '$lib/features/prompts/prompts.svelte';
-	import { exportConversations, importConversations, importPrompts, type Transfer, type TransferResult } from './transfer';
+	import { useProjects } from '$lib/features/projects/projects.svelte';
+	import { exportConversations, importConversations, importProjects, importPrompts, type Transfer, type TransferResult } from './transfer';
 
 	// Chooses which conversations go into a file, or come from one (3.30).
 	interface Props {
@@ -23,11 +24,15 @@
 	const i18n = useI18n();
 	const toast = useToast();
 	const library = usePrompts();
+	const store = useProjects();
 	let query = $state('');
 	let chosen = $state<Set<string>>(new Set());
 	// The prompts that a backup has with its conversations.
 	let withPrompts = $state(true);
 	const prompts = $derived(mode?.kind === 'import' ? mode.prompts : []);
+	// And its projects. They come in before their conversations, so each one finds its place.
+	let withProjects = $state(true);
+	const projects = $derived(mode?.kind === 'import' ? mode.projects : []);
 	let progress = $state<{ done: number; total: number } | null>(null);
 	let controller: AbortController | null = null;
 
@@ -62,11 +67,12 @@
 			query = '';
 			progress = null;
 			withPrompts = true;
+			withProjects = true;
 			chosen = new Set(mode ? rowKeys() : []);
 		});
 	});
 
-	const nothing = $derived(chosen.size === 0 && !(withPrompts && prompts.length > 0));
+	const nothing = $derived(chosen.size === 0 && !(withPrompts && prompts.length > 0) && !(withProjects && projects.length > 0));
 
 	function rowKeys(): string[] {
 		return mode?.kind === 'import' ? mode.items.map((_, index) => String(index)) : chat.list.map((item) => item.id);
@@ -102,6 +108,13 @@
 			if (mode.kind === 'import') {
 				const { items } = mode;
 				const more: string[] = [];
+				if (withProjects && projects.length) {
+					const added = await importProjects(projects);
+					await store.load(true);
+					if (added.done) more.push(i18n.t('data.projectsImported', { count: added.done }));
+					if (added.skipped) more.push(i18n.t('data.projectsSkipped', { count: added.skipped }));
+					if (added.failed) more.push(i18n.t('data.projectsFailed', { count: added.failed }));
+				}
 				const taken = new Set(chat.list.map((item) => item.id));
 				const result = await importConversations(keys.map((key) => items[Number(key)]).filter((item) => item !== undefined), taken, onProgress, signal);
 				await chat.refresh();
@@ -132,10 +145,13 @@
 
 <Sheet open={mode !== null} title={i18n.t(mode?.kind === 'import' ? 'data.importTitle' : 'data.exportTitle')} onOpenChange={(open) => !open && close()}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name={mode?.kind === 'import' ? 'upload' : 'download'} /></span>{/snippet}
+	{#if projects.length}
+		<label class="check every"><input type="checkbox" bind:checked={withProjects} disabled={progress !== null} /><span><b>{i18n.t('data.projectsToo', { count: projects.length })}</b></span></label>
+	{/if}
 	{#if prompts.length}
 		<label class="check every"><input type="checkbox" bind:checked={withPrompts} disabled={progress !== null} /><span><b>{i18n.t('data.promptsToo', { count: prompts.length })}</b></span></label>
 	{/if}
-	{#if rows.length === 0 && prompts.length === 0}
+	{#if rows.length === 0 && prompts.length === 0 && projects.length === 0}
 		<p class="muted">{i18n.t('data.none')}</p>
 	{:else if rows.length > 0}
 		{#if rows.length > 8}<TextField search placeholder={i18n.t('data.filter')} aria-label={i18n.t('data.filter')} bind:value={query} />{/if}

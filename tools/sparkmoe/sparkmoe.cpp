@@ -11,6 +11,7 @@
 #include "desktop-window.h"
 #include "connections.h"
 #include "conversations.h"
+#include "projects.h"
 #include "prompts.h"
 #include "mcp-hub.h"
 #include "tool-center.h"
@@ -4726,8 +4727,8 @@ void clean_recycle_bin(app_state & state, sparkmoe::conversation_store & convers
     }
 }
 
-// Writes a backup of the conversations and the prompts to the chosen folder and keeps the newest seven.
-void run_backup(app_state & state, const sparkmoe::conversation_store & conversations, const sparkmoe::prompt_store & prompts) {
+// Writes a backup of the conversations, the prompts and the projects to the chosen folder and keeps the newest seven.
+void run_backup(app_state & state, const sparkmoe::conversation_store & conversations, const sparkmoe::prompt_store & prompts, const sparkmoe::project_store & projects) {
     std::filesystem::path folder;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
@@ -4744,6 +4745,7 @@ void run_backup(app_state & state, const sparkmoe::conversation_store & conversa
             std::vector<json> more;
             const json library = prompts.list();
             for (const auto & prompt : library["prompts"]) more.push_back({{"type", "prompt"}, {"prompt", prompt}});
+            for (auto & project : projects.all()) more.push_back({{"type", "project"}, {"project", std::move(project)}});
             conversations.backup(partial, more);
             std::filesystem::rename(partial, folder / name);
         } catch (...) {
@@ -5139,6 +5141,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     server.Delete("/api/downloads/account", [&](const auto & request, auto & response) { download_action("disconnect", request, response); });
     // Conversations of the new UI (decision H3): kept by the manager so every window sees the same ones.
     sparkmoe::conversation_store conversations(state.data_directory);
+    sparkmoe::project_store projects(state.data_directory);
     clean_recycle_bin(state, conversations);
     auto conversation_action = [&](httplib::Response & response, const std::function<json()> & action, bool changes) {
         try {
@@ -5163,7 +5166,12 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     });
     server.Post("/api/conversations", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
-        conversation_action(response, [&]() { return conversations.create(json::parse(request.body)); }, true);
+        conversation_action(response, [&]() {
+            auto input = json::parse(request.body);
+            // A conversation from a file or from a window that is behind may name a project that is not here.
+            if (input.is_object() && input.contains("project") && !(input["project"].is_string() && projects.has(input["project"].get<std::string>()))) input.erase("project");
+            return conversations.create(input);
+        }, true);
     });
     server.Get(R"(/api/conversations/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
@@ -5180,6 +5188,9 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         if (!authorize(request, response)) return;
         conversation_action(response, [&]() {
             const auto input = json::parse(request.body);
+            // A conversation never moves to a project that another window deleted.
+            const auto project = input.is_object() && input.contains("project") && input["project"].is_string() ? input["project"].get<std::string>() : std::string();
+            if (!project.empty() && !projects.has(project)) throw sparkmoe::conversation_error(404, "The project was not found.");
             return conversations.update(request.matches[1], input, revision_of(input));
         }, true);
     });
@@ -5228,6 +5239,46 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             prompts.remove(request.matches[1]);
             return json{{"ok", true}};
         });
+    });
+    // The projects: conversations about one subject that share instructions, files and a model.
+    const auto project_action = [&](const httplib::Request & request, httplib::Response & response, const std::function<json()> & action) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() {
+            const auto result = action();
+            events.publish("projects", {{"revision", projects.revision()}});
+            return result;
+        }, false);
+    };
+    server.Get("/api/projects", [&](const httplib::Request & request, httplib::Response & response) {
+        project_action(request, response, [&]() { return projects.list(); });
+    });
+    server.Post("/api/projects", [&](const httplib::Request & request, httplib::Response & response) {
+        project_action(request, response, [&]() { return projects.create(json::parse(request.body)); });
+    });
+    server.Get(R"(/api/projects/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        project_action(request, response, [&]() { return projects.get(request.matches[1]); });
+    });
+    server.Patch(R"(/api/projects/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        project_action(request, response, [&]() {
+            const auto input = json::parse(request.body);
+            return projects.update(request.matches[1], input, revision_of(input));
+        });
+    });
+    server.Delete(R"(/api/projects/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        project_action(request, response, [&]() {
+            const std::string id = request.matches[1];
+            projects.remove(id);
+            // The conversations stay, outside of any project.
+            const auto left = conversations.leave_project(id);
+            if (left) events.publish("conversations", {{"revision", conversations.revision()}});
+            return json{{"ok", true}, {"conversations", left}};
+        });
+    });
+    server.Post(R"(/api/projects/([A-Za-z0-9_-]+)/files)", [&](const httplib::Request & request, httplib::Response & response) {
+        project_action(request, response, [&]() { return projects.add_file(request.matches[1], json::parse(request.body)); });
+    });
+    server.Delete(R"(/api/projects/([A-Za-z0-9_-]+)/files/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        project_action(request, response, [&]() { return projects.remove_file(request.matches[1], request.matches[2]); });
     });
     // A copy of the conversations of the old UI, as the window read them from the browser, before they move here (wave UI-9).
     // The file is the export format of the old UI, so Settings > Privacy > Import reads it back.
@@ -7184,7 +7235,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                         now - state.maintenance["update"].value("checked_ms", int64_t(0)) >= day_ms &&
                         std::chrono::steady_clock::now() - started >= std::chrono::minutes(2);
                 }
-                if (backup) run_backup(state, conversations, prompts);
+                if (backup) run_backup(state, conversations, prompts, projects);
                 if (update) check_for_update(state);
             } catch (const std::exception & error) {
                 append_log(state, std::string("A daily job failed: ") + error.what());
@@ -7361,6 +7412,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 }
                 events.publish("conversations", {{"revision", conversations.revision()}});
                 events.publish("prompts", {{"revision", prompts.revision()}});
+                events.publish("projects", {{"revision", projects.revision()}});
                 events.publish("mcp", mcp_servers->list());
                 events.publish("access", access_json());
                 last_error.clear();

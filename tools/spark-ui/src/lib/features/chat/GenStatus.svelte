@@ -39,6 +39,13 @@
 				const entry = tools.all.find((item) => item.name === running.tool);
 				return { icon: 'dot', key: 'chat.statusTools', params: { name: callLabel(entry ?? { name: running.tool }, false, i18n.t) }, phase: 'chat.phaseTools' };
 			}
+			if (running.phase === 'compacting') {
+				const phase = 'compact.phase';
+				if (running.parts > 1) return { icon: 'file', key: 'compact.part', params: { part: running.part, parts: running.parts }, progress: (running.part - 1 + running.progress * 0.8) / running.parts, phase };
+				if (running.tokens > 0) return { icon: 'dot', key: 'compact.writing', params: { tokens: running.tokens }, phase };
+				if (running.total > 0) return { icon: 'file', key: 'compact.reading', params: { done: running.done, total: running.total }, progress: running.progress, phase };
+				return { icon: 'dot', key: phase, params: {}, phase };
+			}
 			if (loading && running.phase === 'waiting') {
 				const percent = Math.round(loadFraction(runtime?.status) * 100);
 				return { icon: 'models', key: 'chat.statusLoading', params: { model: name, percent }, progress: percent / 100, phase: 'chat.phaseLoading' };

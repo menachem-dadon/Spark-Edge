@@ -1,14 +1,19 @@
 // Conversations in a file, for a backup or another computer (3.30). Our file is text with one JSON record in a line: a header,
-// then each attached file once, then the conversations that use it. A backup of the program also has the prompts of the library. Files of the llama.cpp interface can be read too: JSON,
+// then each attached file once, then the conversations that use it. A backup of the program also has the prompts of the library and
+// the projects with their files. Files of the llama.cpp interface can be read too: JSON,
 // JSON lines, or a zip of them. The kind comes from the contents, so the name of the file does not matter.
 import { api, ApiError, attachmentUrl } from '$lib/api/client';
 import { blobOf, mapConversation, placeFiles, type OldConversation, type OldMessage, type PendingFile } from './import';
 import { newId } from './tree';
+import { unzip, ZipError } from './zip';
+import type { ProjectContent } from '$lib/features/projects/types';
 import type { Prompt, PromptInput } from '$lib/features/prompts/types';
 import type { Attachment, Conversation } from './types';
 
 const FORMAT = 'spark-edge-conversations';
 const VERSION = 1;
+// The most that the files in a zip may take after they are unpacked.
+const MOST_BYTES = 2 * 1024 * 1024 * 1024;
 
 type Kept = Omit<Conversation, 'revision'>;
 
@@ -23,6 +28,7 @@ export interface TransferItem {
 export interface Transfer {
 	items: TransferItem[];
 	prompts: Prompt[];
+	projects: ProjectContent[];
 }
 
 export interface TransferResult {
@@ -148,6 +154,11 @@ function isPrompt(value: unknown): value is Prompt {
 	return item !== null && ['id', 'name', 'shortcut', 'kind', 'text'].every((key) => typeof item[key] === 'string');
 }
 
+function isProject(value: unknown): value is ProjectContent {
+	const item = record(value);
+	return item !== null && ['id', 'name', 'instructions', 'model'].every((key) => typeof item[key] === 'string') && Array.isArray(item.files) && item.files.every((file) => typeof record(file)?.name === 'string' && typeof record(file)?.text === 'string');
+}
+
 // A conversation of the llama.cpp interface. Its tool calls are an array in a file and a text in its database.
 function oldItem(conv: unknown, messages: readonly unknown[]): TransferItem | null {
 	const old = record(conv);
@@ -163,6 +174,7 @@ async function readLines(file: Blob): Promise<Transfer> {
 	const files = new Map<string, { name: string; data: string }>();
 	const result: TransferItem[] = [];
 	const prompts: Prompt[] = [];
+	const projects: ProjectContent[] = [];
 	let own = false;
 	let session: { conv: unknown; messages: unknown[] } | null = null;
 	const close = () => {
@@ -178,6 +190,7 @@ async function readLines(file: Blob): Promise<Transfer> {
 		else if (own && item.type === 'file' && typeof item.id === 'string' && typeof item.data === 'string') files.set(item.id, { name: String(item.name ?? ''), data: item.data });
 		else if (own && item.type === 'conversation' && isConversation(item.conversation)) result.push(ownItem(item.conversation, files));
 		else if (own && item.type === 'prompt' && isPrompt(item.prompt)) prompts.push(item.prompt);
+		else if (own && item.type === 'project' && isProject(item.project)) projects.push(item.project);
 		else if (item.type === 'session') {
 			close();
 			const { type: _, harness: __, ...conv } = item;
@@ -185,32 +198,7 @@ async function readLines(file: Blob): Promise<Transfer> {
 		} else if (item.type === 'message' && session) (session as { messages: unknown[] }).messages.push(item.message);
 	}
 	close();
-	return { items: result, prompts };
-}
-
-// The files in a zip. The list at its end tells where each one is and how it is packed.
-export async function unzip(bytes: Uint8Array<ArrayBuffer>): Promise<{ name: string; blob: Blob }[]> {
-	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-	let end = bytes.length - 22;
-	while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end -= 1;
-	if (end < 0) throw new TransferError('zip');
-	const result: { name: string; blob: Blob }[] = [];
-	let at = view.getUint32(end + 16, true);
-	for (let left = view.getUint16(end + 10, true); left > 0; left--) {
-		if (view.getUint32(at, true) !== 0x02014b50) throw new TransferError('zip');
-		const method = view.getUint16(at + 10, true);
-		const packed = view.getUint32(at + 20, true);
-		const nameLength = view.getUint16(at + 28, true);
-		const local = view.getUint32(at + 42, true);
-		const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
-		// The name and the extra part of the local header may have other lengths than the ones in the list.
-		const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-		const data = new Blob([bytes.subarray(start, start + packed)]);
-		if (method !== 0 && method !== 8) throw new TransferError('zip');
-		result.push({ name, blob: method === 0 ? data : await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob() });
-		at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
-	}
-	return result;
+	return { items: result, prompts, projects };
 }
 
 // The conversations and the prompts in a file that the user chose. Without any of them it is some other file.
@@ -218,20 +206,35 @@ export async function readTransfer(file: Blob): Promise<Transfer> {
 	try {
 		const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
 		if (head[0] === 0x50 && head[1] === 0x4b && head[2] === 3 && head[3] === 4) {
-			const entries = await unzip(new Uint8Array(await file.arrayBuffer()));
-			const lists = await Promise.all(entries.filter((entry) => entry.name.toLowerCase().endsWith('.jsonl')).map((entry) => readLines(entry.blob)));
-			return { items: lists.flatMap((list) => list.items), prompts: lists.flatMap((list) => list.prompts) };
+			const entries = await unzip(new Uint8Array(await file.arrayBuffer()), { only: (name) => name.toLowerCase().endsWith('.jsonl'), limit: MOST_BYTES });
+			const lists = await Promise.all(entries.map((entry) => readLines(entry.blob)));
+			return { items: lists.flatMap((list) => list.items), prompts: lists.flatMap((list) => list.prompts), projects: lists.flatMap((list) => list.projects) };
 		}
 		const first = parse((await linesOf(file).next()).value ?? '');
 		if (first && (first.type === FORMAT || first.type === 'session')) return await readLines(file);
 		// The first format of the llama.cpp interface: one conversation, or a list of them.
 		const whole: unknown = JSON.parse(await file.text());
 		const list = Array.isArray(whole) ? whole : [whole];
-		return { items: list.map((item) => oldItem(record(item)?.conv, Array.isArray(record(item)?.messages) ? (record(item)?.messages as unknown[]) : [])).filter((item) => item !== null), prompts: [] };
+		return { items: list.map((item) => oldItem(record(item)?.conv, Array.isArray(record(item)?.messages) ? (record(item)?.messages as unknown[]) : [])).filter((item) => item !== null), prompts: [], projects: [] };
 	} catch (reason) {
-		if (reason instanceof TransferError || reason instanceof SyntaxError) return { items: [], prompts: [] };
+		if (reason instanceof TransferError || reason instanceof ZipError || reason instanceof SyntaxError) return { items: [], prompts: [], projects: [] };
 		throw reason;
 	}
+}
+
+// Adds projects with their instructions and files, before the conversations that belong to them. One that is there already stays.
+export async function importProjects(projects: readonly ProjectContent[]): Promise<{ done: number; skipped: number; failed: number }> {
+	const result = { done: 0, skipped: 0, failed: 0 };
+	for (const { id, name, instructions, model, files, created_at, updated_at } of projects) {
+		try {
+			await api.createProject({ id, name, instructions, model, files, created_at, updated_at });
+			result.done += 1;
+		} catch (reason) {
+			if (reason instanceof ApiError && reason.status === 409) result.skipped += 1;
+			else result.failed += 1;
+		}
+	}
+	return result;
 }
 
 // Adds the chosen conversations to the list. One that is already there comes in as a copy, so nothing is overwritten.

@@ -60,8 +60,10 @@ public:
     nlohmann::ordered_json create(const nlohmann::ordered_json & conversation);
     // Replaces the messages and settings. revision must be the one the window read, or the save is refused (409).
     nlohmann::ordered_json save(const std::string & id, const nlohmann::ordered_json & conversation, int64_t revision);
-    // Renames or pins, without touching the messages or the time of the last change.
+    // Renames, pins or moves to a project (an empty project takes it out), without touching the messages or the time of the last change.
     nlohmann::ordered_json update(const std::string & id, const nlohmann::ordered_json & changes, int64_t revision);
+    // Takes every conversation out of a project that is deleted, also in the recycle bin. Returns how many were in it.
+    size_t leave_project(const std::string & project);
     // To the recycle bin, or, for one already there with permanent, deleted with the files only it uses.
     void remove(const std::string & id, bool permanent);
     nlohmann::ordered_json restore(const std::string & id);

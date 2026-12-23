@@ -91,6 +91,26 @@ export async function endThinking(completionId: string, model: string): Promise<
 	}
 }
 
+// A text that the program asks for while the user waits, such as a summary. It has no id for a replay, so it ends with its window.
+export async function startWork(body: Record<string, unknown>, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+	const response = await fetch('/v1/chat/completions', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...runningOnly }, signal });
+	if (!response.ok || !response.body) throw await failure(response);
+	return response.body;
+}
+
+// How many tokens the engine reads for this request, counted by the model itself. null: the model does not run, or does not say.
+export async function countTokens(body: Record<string, unknown>, signal?: AbortSignal): Promise<number | null> {
+	const { model, messages, tools, tool_choice, chat_template_kwargs, reasoning_effort } = body;
+	try {
+		const response = await fetch('/v1/chat/completions/input_tokens', { method: 'POST', body: JSON.stringify({ model, messages, tools, tool_choice, chat_template_kwargs, reasoning_effort }), headers: { 'Content-Type': 'application/json', ...runningOnly }, signal });
+		if (!response.ok) return null;
+		const { input_tokens } = (await response.json()) as { input_tokens?: unknown };
+		return typeof input_tokens === 'number' && input_tokens > 0 ? input_tokens : null;
+	} catch {
+		return null;
+	}
+}
+
 // After an answer, the engine reads the conversation ahead, so the next message starts faster. Errors are quiet.
 export async function preEncode(body: Record<string, unknown>, signal: AbortSignal): Promise<void> {
 	try {

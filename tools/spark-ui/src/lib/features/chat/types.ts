@@ -41,6 +41,26 @@ export interface ToolCallInfo {
 	milliseconds?: number;
 }
 
+// What one tool did in the messages that a summary covers: how many times it ran, and the last files, searches or commands.
+export interface ToolActivity {
+	name: string;
+	count: number;
+	values: string[];
+}
+
+// The summary of everything up to and with the message that has it. The model reads it instead of these messages.
+export interface Compaction {
+	summary: string;
+	tools?: ToolActivity[];
+	model: string;
+	created_at: number;
+	// The last message that was there when the summary was made. The numbers of the answers up to it are from before the summary.
+	seen: string;
+	// The tokens of the conversation before the summary and after it.
+	before?: number;
+	after?: number;
+}
+
 export interface ChatMessage {
 	spark_meta?: string;
 	spark_reasoning?: { reasoning_effort?: string; enable_thinking?: boolean };
@@ -63,6 +83,7 @@ export interface ChatMessage {
 	tool_calls?: ToolCallDelta[];
 	tool_call_id?: string;
 	tool?: ToolCallInfo;
+	compact?: Compaction;
 }
 
 export interface Conversation {
@@ -77,6 +98,8 @@ export interface Conversation {
 	messages: ChatMessage[];
 	revision: number;
 	forked_from?: string;
+	// The project that the conversation belongs to.
+	project?: string;
 }
 
 export interface ConversationSummary {
@@ -90,6 +113,7 @@ export interface ConversationSummary {
 	revision: number;
 	// The conversation that this one branched from.
 	forked_from?: string;
+	project?: string;
 	// A search: where the words are first (the name, the text of a message, the name of an attached file), how many messages
 	// have them, and the first of these messages.
 	match?: 'name' | 'message' | 'file';

@@ -11,16 +11,18 @@
 		ref?: HTMLInputElement | null;
 	}
 
-	let { value = $bindable(''), variant = 'text', search = false, ref = $bindable(null), class: className, ...rest }: Props = $props();
+	let { value = $bindable(''), variant = 'text', search = false, ref = $bindable(null), dir, class: className, ...rest }: Props = $props();
+	// An empty field has the direction of the screen, so its example reads well. With "auto" it would be left to right.
+	const direction = $derived(dir === 'auto' && !value ? undefined : dir);
 </script>
 
 {#if search}
 	<label class="search">
 		<Icon name="search" />
-		<input bind:this={ref} bind:value class={['field', className]} {...rest} />
+		<input bind:this={ref} bind:value class={['field', className]} dir={direction} {...rest} />
 	</label>
 {:else}
-	<input bind:this={ref} bind:value class={['field', variant === 'mono' && 'mono', variant === 'num' && 'num', className]} {...rest} />
+	<input bind:this={ref} bind:value class={['field', variant === 'mono' && 'mono', variant === 'num' && 'num', className]} dir={direction} {...rest} />
 {/if}
 
 <style>

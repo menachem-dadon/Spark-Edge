@@ -347,13 +347,28 @@ test.describe('keyboard, voice and about', () => {
 		await expect(toast(page, 'לא הצלחנו לבדוק עדכונים:')).toContainText('GitHub did not answer.');
 	});
 
-	test('long conversations show the compaction settings off until wave UI-11', async ({ page }) => {
+	test('the settings of long conversations are saved, each at its level', async ({ page }) => {
 		await openApp(page, 'settings/chat', { level: 'developer' });
-		const group = panel(page).locator('[data-soon="UI-11"]');
-		await expect(group).toContainText('מגיעה בגל UI-11');
-		await expect(page.getByRole('switch', { name: 'דחיסה אוטומטית' })).toBeDisabled();
-		await expect(page.getByRole('textbox', { name: 'מתי לדחוס' })).toBeDisabled();
-		await expect(page.getByRole('textbox', { name: 'ההנחיה לסיכום' })).toBeDisabled();
+		const saved = async () => ((await (await page.request.get('/api/ui-preferences')).json()) as { values: { chat?: Record<string, unknown> } }).values.chat;
+		const when = page.getByRole('textbox', { name: 'מתי לדחוס' });
+		await expect(when).toHaveValue('80');
+		await when.fill('70');
+		await when.press('Enter');
+		await expect.poll(async () => (await saved())?.compactPercent).toBe(70);
+		// A value outside the range goes back to the saved one.
+		await when.fill('5');
+		await when.press('Enter');
+		await expect(when).toHaveValue('70');
+		const prompt = page.getByRole('textbox', { name: 'ההנחיה לסיכום' });
+		await prompt.fill('Only names.');
+		await prompt.blur();
+		await expect.poll(async () => (await saved())?.compactPrompt).toBe('Only names.');
+		await page.getByRole('switch', { name: 'דחיסה אוטומטית' }).click();
+		await expect(when).toBeDisabled();
+		await expect.poll(async () => (await saved())?.autoCompact).toBe(false);
+		await page.request.post('/api/ui-preferences', { data: { values: { level: 'basic' } } });
+		await expect(page.getByRole('switch', { name: 'דחיסה אוטומטית' })).toBeVisible();
+		await expect(when).toHaveCount(0);
 	});
 });
 

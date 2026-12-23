@@ -133,7 +133,7 @@
 		</button>
 	{/snippet}
 	{#if chat.needsModel && choices.length > 0}
-		<p class="ask" role="status"><Icon name="info" />{i18n.t('chat.needsModel')}</p>
+		<p class="ask" role="status"><Icon name="info" />{i18n.t(chat.needsModel === 'compact' ? 'compact.needsModel' : 'chat.needsModel')}</p>
 	{/if}
 	{#if choices.length === 0}
 		<p class="none">{i18n.t('chat.noModels')}</p>
