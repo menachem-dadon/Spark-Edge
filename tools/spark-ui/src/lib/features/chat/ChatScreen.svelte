@@ -6,16 +6,14 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import ProjectScreen from '$lib/features/projects/ProjectScreen.svelte';
+	import type ProjectScreen from '$lib/features/projects/ProjectScreen.svelte';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { usePreferences } from '$lib/state/preferences.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
-	import ArtifactPanel from './ArtifactPanel.svelte';
 	import ChatErrorDialog from './ChatErrorDialog.svelte';
 	import ChatHead from './ChatHead.svelte';
-	import CompareView from './CompareView.svelte';
 	import { useChat } from './chat.svelte';
 	import Composer from './Composer.svelte';
 	import ConversationList from './ConversationList.svelte';
@@ -326,12 +324,16 @@
 		{#if settings.tabs}<ConversationTabs />{/if}
 		{#if finding && chat.current?.id === id}<FindBar />{/if}
 		{#if comparison}
-			{#key comparison}<CompareView {comparison} {settings} />{/key}
+			{#await import('./CompareView.svelte') then { default: CompareView }}
+				{#key comparison}<CompareView {comparison} {settings} />{/key}
+			{/await}
 		{:else if chat.current}
 			<MessageList {settings} />
 		{:else if project}
 			{#if opened}
-				{#key project}<ProjectScreen bind:this={projectScreen} project={opened} contextSize={info?.contextSize ?? 0} />{/key}
+				{#await import('$lib/features/projects/ProjectScreen.svelte') then { default: Screen }}
+					{#key project}<Screen bind:this={projectScreen} project={opened} contextSize={info?.contextSize ?? 0} />{/key}
+				{/await}
 			{:else}
 				<p class="loading" role="status">{projects.error ? i18n.t('chat.actionFailed', { error: projects.error }) : i18n.t('project.loading')}</p>
 			{/if}
@@ -352,7 +354,11 @@
 		{/if}
 	</div>
 	<Inspector {settings} contextSize={info?.contextSize ?? 0} defaults={info?.defaults} covering={covering.current} />
-	{#if artifact}<ArtifactPanel artifact={artifact.artifact} version={artifact.version} covering={narrow.current} />{/if}
+	{#if artifact}
+		{#await import('./ArtifactPanel.svelte') then { default: ArtifactPanel }}
+			<ArtifactPanel artifact={artifact.artifact} version={artifact.version} covering={narrow.current} />
+		{/await}
+	{/if}
 	{#if covered}
 		<!-- The keyboard closes the panels with Esc or with their close button. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

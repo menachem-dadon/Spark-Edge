@@ -8,13 +8,13 @@
 	import { api, diagnosticsUrl } from '$lib/api/client';
 	import { saveLink } from '$lib/files';
 	import { describeError, errorText } from '$lib/api/errors';
+	import Late from '$lib/design-system/components/Late.svelte';
 	import SparkDefs from '$lib/design-system/components/SparkDefs.svelte';
 	import Titlebar from '$lib/design-system/components/Titlebar.svelte';
 	import ToastHost from '$lib/design-system/components/ToastHost.svelte';
 	import { provideToaster } from '$lib/design-system/toast.svelte';
 	import SwapDialog from '$lib/features/models/SwapDialog.svelte';
 	import { provideSwapAsk } from '$lib/features/models/swap.svelte';
-	import BinSheet from '$lib/features/chat/BinSheet.svelte';
 	import { ChatStore, setChat } from '$lib/features/chat/chat.svelte';
 	import { composerField } from '$lib/features/chat/focus';
 	import { openCompare } from '$lib/features/chat/new-chat';
@@ -25,9 +25,6 @@
 	import { forChat } from '$lib/features/models/model-info';
 	import Onboarding from '$lib/features/onboarding/Onboarding.svelte';
 	import { examplePrompts } from '$lib/features/prompts/examples';
-	import PromptLibrary from '$lib/features/prompts/PromptLibrary.svelte';
-	import ExportSheet from '$lib/features/export/ExportSheet.svelte';
-	import ProjectSheet from '$lib/features/projects/ProjectSheet.svelte';
 	import { ProjectStore, setProjects } from '$lib/features/projects/projects.svelte';
 	import { PromptStore, setPrompts } from '$lib/features/prompts/prompts.svelte';
 	import { buildCommands } from '$lib/features/shell/commands';
@@ -381,10 +378,18 @@
 		<EngineStrip />
 	</div>
 	<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} />
-	<PromptLibrary bind:open={shell.promptsOpen} onUse={usePrompt} onCloseFocus={promptsClosed} />
-	<BinSheet />
-	<ProjectSheet />
-	<ExportSheet />
+	<Late when={shell.promptsOpen} load={() => import('$lib/features/prompts/PromptLibrary.svelte')}>
+		{#snippet children({ default: PromptLibrary })}<PromptLibrary bind:open={shell.promptsOpen} onUse={usePrompt} onCloseFocus={promptsClosed} />{/snippet}
+	</Late>
+	<Late when={shell.binOpen} load={() => import('$lib/features/chat/BinSheet.svelte')}>
+		{#snippet children({ default: BinSheet })}<BinSheet />{/snippet}
+	</Late>
+	<Late when={shell.projectOpen} load={() => import('$lib/features/projects/ProjectSheet.svelte')}>
+		{#snippet children({ default: ProjectSheet })}<ProjectSheet />{/snippet}
+	</Late>
+	<Late when={shell.exporting !== null} load={() => import('$lib/features/export/ExportSheet.svelte')}>
+		{#snippet children({ default: ExportSheet })}<ExportSheet />{/snippet}
+	</Late>
 	<Onboarding />
 {/if}
 <ToastHost {toaster} />

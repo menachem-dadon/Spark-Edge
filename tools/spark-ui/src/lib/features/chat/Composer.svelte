@@ -4,12 +4,12 @@
 	import { api } from '$lib/api/client';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import Late from '$lib/design-system/components/Late.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import Menu from '$lib/design-system/components/Menu.svelte';
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import ResourceSheet from '$lib/features/tools/ResourceSheet.svelte';
-	import PromptFill from '$lib/features/prompts/PromptFill.svelte';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { suggestPrompts, usePrompts } from '$lib/features/prompts/prompts.svelte';
 	import type { Prompt } from '$lib/features/prompts/types';
@@ -17,7 +17,6 @@
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { insertSpeech, VOICE_FILE } from '$lib/features/voice/message';
 	import RecordingBar from '$lib/features/voice/RecordingBar.svelte';
-	import SpeechSheet from '$lib/features/voice/SpeechSheet.svelte';
 	import { useVoice, voiceProblem, type EndReason } from '$lib/features/voice/voice.svelte';
 	import { promptContent } from '$lib/features/tools/resources';
 	import { useTools } from '$lib/features/tools/tools.svelte';
@@ -624,8 +623,12 @@
 	</div>
 </div>
 <PromptSheet chosen={filling} onClose={() => (filling = null)} onInsert={(chosen, values) => void insertPrompt(chosen, values)} />
-<PromptFill prompt={fillingOwn} onClose={() => (fillingOwn = null)} onInsert={replaceWith} onCloseFocus={() => (composerField()?.focus(), true)} />
-{#if !compact}<SpeechSheet bind:open={speechSheet} onStart={() => void speak()} onCloseFocus={() => (composerField()?.focus(), true)} />{/if}
+<Late when={fillingOwn !== null} load={() => import('$lib/features/prompts/PromptFill.svelte')}>
+	{#snippet children({ default: PromptFill })}<PromptFill prompt={fillingOwn} onClose={() => (fillingOwn = null)} onInsert={replaceWith} onCloseFocus={() => (composerField()?.focus(), true)} />{/snippet}
+</Late>
+<Late when={speechSheet && !compact} load={() => import('$lib/features/voice/SpeechSheet.svelte')}>
+	{#snippet children({ default: SpeechSheet })}<SpeechSheet bind:open={speechSheet} onStart={() => void speak()} onCloseFocus={() => (composerField()?.focus(), true)} />{/snippet}
+</Late>
 <ResourceSheet open={resources} onOpenChange={(value) => (resources = value)} />
 
 <style>

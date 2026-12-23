@@ -1,11 +1,9 @@
-import DOMPurify from 'dompurify';
-
-type Mermaid = typeof import('mermaid').default;
+type Library = { mermaid: typeof import('mermaid').default; purifier: typeof import('dompurify').default };
 type Theme = 'dark' | 'default';
 type Stage = 'load' | 'syntax' | 'render' | 'filter';
 type Diagram = { svg: string; id: string } | { stage: Stage; line?: number };
 
-let library: Promise<Mermaid> | undefined;
+let library: Promise<Library> | undefined;
 let queue: Promise<unknown> = Promise.resolve();
 let serial = 0;
 const pending = new Map<string, Promise<Diagram>>();
@@ -26,11 +24,11 @@ async function render(source: string, theme: Theme, fontFamily: string): Promise
 	let stage: Stage = 'load';
 	let surface: HTMLDivElement | undefined;
 	try {
-		library ??= import('mermaid').then((module) => module.default).catch((error) => {
+		library ??= Promise.all([import('mermaid'), import('dompurify')]).then(([diagrams, cleaning]) => ({ mermaid: diagrams.default, purifier: cleaning.default })).catch((error) => {
 			library = undefined;
 			throw error;
 		});
-		const mermaid = await library;
+		const { mermaid, purifier } = await library;
 		mermaid.initialize({
 			startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme, htmlLabels: false, fontFamily,
 			secure: [...(mermaid.mermaidAPI.defaultConfig.secure ?? []), 'htmlLabels']
@@ -47,7 +45,7 @@ async function render(source: string, theme: Theme, fontFamily: string): Promise
 		const id = `spark-diagram-${++serial}`;
 		const { svg } = await mermaid.render(id, source, surface);
 		stage = 'filter';
-		const sanitized = DOMPurify.sanitize(svg, { RETURN_DOM_FRAGMENT: true, USE_PROFILES: { svg: true, svgFilters: true, html: true }, ADD_TAGS: ['foreignObject'] });
+		const sanitized = purifier.sanitize(svg, { RETURN_DOM_FRAGMENT: true, USE_PROFILES: { svg: true, svgFilters: true, html: true }, ADD_TAGS: ['foreignObject'] });
 		const diagram = sanitized.querySelector('svg');
 		if (!diagram?.childElementCount) return { stage };
 		const width = diagram.getAttribute('viewBox')?.trim().split(/\s+/).map(Number)[2];

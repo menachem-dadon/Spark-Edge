@@ -346,6 +346,16 @@ def test_the_first_start_keeps_a_copy_before_the_bin_is_cleaned(bin_dir_option, 
         (trash / "old.json").write_text(json.dumps(old), encoding="utf-8")
         instance.start(models)
         assert bin_ids(instance) == ["old"]
+        # Settings of a newer version are not read: the program starts, and the bin stays as it is.
+        instance.api("POST", "/api/application", {"trash_days": 7})
+        instance.stop()
+        (trash / "old.json").write_text(json.dumps(old), encoding="utf-8")
+        config = json.loads((state / "config.json").read_text(encoding="utf-8"))
+        config.pop("maintenance", None)
+        (state / "config.json").write_text(json.dumps({**config, "version": 999}), encoding="utf-8")
+        with pytest.raises(RuntimeError, match="newer Spark Edge"):
+            instance.start(models)
+        assert bin_ids(instance) == ["old"]
     finally:
         if handle:
             ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))

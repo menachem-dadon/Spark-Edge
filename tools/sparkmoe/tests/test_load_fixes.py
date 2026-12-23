@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import time
 
 import pytest
@@ -182,6 +183,26 @@ def endless_answer(manager, model, headers):
     return answer, chunks
 
 
+class Reading:
+    """Reads an answer all the time, as a window does. The manager closes an answer that nobody reads for 5 seconds."""
+
+    def __init__(self, chunks):
+        self.count = 0
+        self.thread = threading.Thread(target=self.run, args=(chunks,), daemon=True)
+        self.thread.start()
+
+    def run(self, chunks):
+        try:
+            for _ in chunks:
+                self.count += 1
+        except (requests.RequestException, AttributeError):  # the test closed the answer
+            pass
+
+    def goes_on(self):
+        before = self.count
+        wait_until(lambda: self.count > before, 5, "the answer goes on")
+
+
 def active_requests(manager):
     return manager.api("GET", "/api/status", timeout=5)["active_requests"]
 
@@ -304,6 +325,7 @@ def test_unload_asks_before_it_stops_the_answer_of_another(own, headers, kind, q
     unload_all(own)
     own.load(DENSE)
     answer, chunks = endless_answer(own, DENSE, headers)
+    reading = Reading(chunks)
     try:
         started = time.monotonic()
         refused = own.call("POST", "/models/unload", {"model": DENSE, "wait": True}, timeout=60)
@@ -311,7 +333,7 @@ def test_unload_asks_before_it_stops_the_answer_of_another(own, headers, kind, q
         error = refused.json()["error"]
         assert error["spark_edge_code"] == "SE-BUSY-UNLOAD" and error["busy_model"] == DENSE and error["kind"] == kind, error
         assert not quick or time.monotonic() - started < 3
-        next(chunks)
+        reading.goes_on()
         assert own.model_status(DENSE) == "loaded"
         # without the new fields the refusal stays as it was
         assert own.call("POST", "/models/unload", {"model": DENSE}, timeout=60).json()["error"]["spark_edge_code"] == "SE-BUSY-ACTIVE-REQUESTS"

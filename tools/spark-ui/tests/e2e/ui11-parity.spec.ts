@@ -297,11 +297,18 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(page.locator('[data-load-now]')).toBeEnabled();
 		const prototype = await openPrototype(context, theme);
 		await prototype.locator('#cmpBtn').click();
-		await prototype.locator('[data-cmp-sel]').nth(1).selectOption('Phi-5-mini');
+		const second = prototype.locator('[data-cmp-sel]').nth(1);
+		await second.selectOption('Phi-5-mini');
+		// The first model of the prototype writes for a few seconds. It starts again and stops, so the second one waits as long as the test reads.
+		await second.evaluate((element) => {
+			element.dispatchEvent(new Event('change', { bubbles: true }));
+			for (let id = window.setTimeout(() => {}); id > 0; id -= 1) window.clearInterval(id);
+		});
 		expect(await compare(prototype, page, [...compareCases, ...compareWaits])).toEqual([]);
 
 		await script(page, { holdAt: null });
 		await expect(page.locator('[data-pick]')).toHaveCount(2);
+		await second.dispatchEvent('change');
 		await expect(prototype.locator('[data-pick]').first()).toBeVisible({ timeout: 15_000 });
 		expect(await compare(prototype, page, compareDone)).toEqual([]);
 	});

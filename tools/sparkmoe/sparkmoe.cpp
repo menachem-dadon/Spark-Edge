@@ -4903,7 +4903,8 @@ bool keep_first_copy(app_state & state, const sparkmoe::conversation_store & con
         // It is tried again every few minutes, and the same failure is written down once.
         if (state.maintenance["first_copy"] == result) return false;
         state.maintenance["first_copy"] = result;
-        save_config_locked(state);
+        // Without it the next start asks again, and finds the copy.
+        try { save_config_locked(state); } catch (const std::exception & error) { append_log(state, std::string("The state of the first copy was not saved: ") + error.what()); }
     }
     if (!result["done"]) append_log(state, "The copy of the conversations failed: " + result["error"].get<std::string>());
     else if (!result["folder"].get<std::string>().empty()) append_log(state, "The conversations were copied to " + result["folder"].get<std::string>());
@@ -4915,6 +4916,8 @@ void clean_recycle_bin(app_state & state, sparkmoe::conversation_store & convers
     int64_t days;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
+        // The settings are of a newer version and were not read, so nobody knows how long the user keeps them.
+        if (state.configuration_read_only) return;
         days = state.application.value("trash_days", int64_t(30));
     }
     if (!keep_first_copy(state, conversations)) return;
