@@ -132,6 +132,19 @@ The comparison of the chat asks two models the same question. They answer in tur
 
 While both write, each one gets half of the processor. A model that was loaded for a comparison does not load again after a restart.
 
+## Speech to text
+
+Speech becomes text on this computer, in a small program of its own (`spark-edge-voice.exe`, with sherpa-onnx). Nothing of a recording is kept. These routes answer only on this computer. A refused request has an `error` in English and a `code`.
+
+- `GET /api/voice` has `available` (this build has the program), `loaded` (the ID of the model in memory, or empty) and `models`: `id`, `name`, `languages` (empty: many), `size_bytes`, `installed`, `downloading`, `downloaded_bytes`, `error` (the code of the last failed download), `credit`, `license` and `page`. The same object comes in the live event `voice`.
+- `POST /api/voice/prepare` with `{"model": "<id>"}` loads a speech model, so the first recording does not wait for it. Without enough free memory the answer is 409 `voice-memory`.
+- `POST /api/voice/transcribe?model=<id>&language=<two letters>` gets a WAV file as its body (one channel of 16 bits at 16000 Hz, up to 10 minutes) and returns `text`, `language`, `model` and `ms`. Without `language` a Whisper model finds it by itself.
+- `POST /api/voice/models/download`, `cancel` and `remove`, each with `{"model": "<id>"}`. Every file has a fixed revision and SHA-256, and a download goes on from where it stopped. With downloads from Hugging Face off the answer is 403 `voice-offline`.
+
+The model leaves the memory after 5 minutes without a recording. A failure in the program does not hurt the manager: the next recording starts it again.
+
+A model that can get hearing (Gemma 4 E2B or E4B, alone in its folder and without an mmproj) has `hearing_bytes` in `/api/library`. `POST /api/downloads/hearing` with `{"model": "<id>"}` downloads the mmproj into the folder of the model. The job in `/api/downloads` has the path of the model in `part_of`. A model with an mmproj has `projector`: `{"vision": true, "audio": true}`, as its file says.
+
 ## Loading and unloading models
 
 A generation request loads the model that it names when the model does not run, unless `models_autoload` is off.

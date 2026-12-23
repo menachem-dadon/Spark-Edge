@@ -132,7 +132,7 @@ test.describe('writing and answers', () => {
 		await expect(sendButton(page)).toHaveAccessibleName('עצירה');
 		await sendButton(page).click();
 		await expect(answers(page).locator('.engine-card')).toContainText('נעצר');
-		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 		await script(page, { delayMs: 5 });
 		await answers(page).getByRole('button', { name: 'המשך' }).click();
 		await expect(answers(page)).toContainText('והמשך.');
@@ -224,7 +224,7 @@ test.describe('writing and answers', () => {
 		await button.click();
 		expect((await control).postDataJSON()).toMatchObject({ action: 'reasoning_end', model: 'qwen3-30b-a3b' });
 		await expect(answers(page)).toContainText('תשובה סופית קצרה', { timeout: 15_000 });
-		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 		const phases: string[] = JSON.parse((await status.getAttribute('data-phases')) ?? '[]');
 		expect(phases.filter((phase) => phase === 'חושב...')).toHaveLength(1);
 		expect(phases.filter((phase) => phase === 'כותב תשובה')).toHaveLength(1);
@@ -238,7 +238,7 @@ test.describe('writing and answers', () => {
 		await send(page, 'תחשוב ותענה');
 		await expect(page.locator('.gen-status')).toContainText(/כותב.*(?:2[1-9]|30) טוקנים/);
 		await script(page, { holdAt: null });
-		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 	});
 
 	test('a model that cannot turn thinking off marks "Off" with the info icon of the design system', async ({ page }) => {
@@ -273,7 +273,7 @@ test.describe('writing and answers', () => {
 		await expect(page.locator('.gen-status')).toContainText('חושב');
 		expect(control).toHaveLength(0);
 		await expect.poll(() => control.length).toBe(1);
-		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 		expect(control).toHaveLength(1);
 	});
 
@@ -626,7 +626,7 @@ test.describe('settings of the conversation and of the chat', () => {
 		await expect(inspector.getByText('מהירות כתיבה', { exact: true })).toBeVisible();
 		await expect(sendButton(page)).toHaveAccessibleName('עצירה');
 		await script(page, { holdAt: null });
-		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 		await expect(inspector.getByText('מהירות כתיבה', { exact: true })).toBeVisible();
 	});
 
@@ -692,13 +692,13 @@ test.describe('settings of the conversation and of the chat', () => {
 		const limited = streamedRequest();
 		await send(page, 'תשובה עם הגבלה');
 		expect((await limited).postDataJSON().max_tokens).toBe(7936);
-		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 		await limit.press('End');
 		await expect(limit).toHaveAttribute('aria-valuetext', 'ללא הגבלה');
 		const unlimited = streamedRequest();
 		await send(page, 'תשובה ללא הגבלה');
 		expect((await unlimited).postDataJSON().max_tokens).toBeUndefined();
-		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 	});
 
 	test('the thinking depth is a choice of each conversation', async ({ page }) => {
@@ -837,12 +837,6 @@ test.describe('settings of the conversation and of the chat', () => {
 		await tabs.getByRole('button', { name: 'סגירת הלשונית "שיחה שנייה"' }).click();
 		await expect(page).toHaveURL(new RegExp(`#/chat/${first}$`));
 		await expect(tabs.locator('.ctab')).toHaveCount(1);
-	});
-
-	test('features of later waves say when they come', async ({ page }) => {
-		await openChat(page, { level: 'advanced' });
-		await page.getByRole('button', { name: 'הקלטת קול' }).click();
-		await expect(toast(page)).toContainText('UI-11');
 	});
 });
 

@@ -35,6 +35,7 @@ export function licenseIn(folder: string): string {
 // repo is the root of the repository, ui the folder of this file.
 export function fixedParts(repo: string, ui: string): LicensePart[] {
 	const vendors = join(repo, 'tools', 'ui', 'src', 'lib', 'vendors');
+	const sherpa = JSON.parse(read(join(repo, 'packaging', 'windows', 'sherpa-onnx.json'))) as { version: string; onnxruntime: string };
 	return [
 		{ name: 'Spark Edge', license: 'PolyForm-Noncommercial-1.0.0', url: 'https://polyformproject.org/licenses/noncommercial/1.0.0', text: read(join(repo, 'LICENSE-SPARKMOE-NONCOMMERCIAL.md')) },
 		{ name: 'llama.cpp (ggml)', license: 'MIT', url: 'https://github.com/ggml-org/llama.cpp', text: read(join(repo, 'LICENSE')) },
@@ -59,7 +60,18 @@ export function fixedParts(repo: string, ui: string): LicensePart[] {
 			license: 'Microsoft',
 			url: 'https://www.nuget.org/packages/Microsoft.Web.WebView2',
 			text: 'The license and notice of Microsoft for the WebView2 SDK are in the licenses/WebView2 folder of the installed program.'
-		}
+		},
+		{ name: 'sherpa-onnx', version: sherpa.version, license: 'Apache-2.0', url: 'https://github.com/k2-fsa/sherpa-onnx', text: read(join(ui, 'licenses', 'sherpa-onnx-LICENSE.txt')) },
+		{
+			name: 'ONNX Runtime',
+			version: sherpa.onnxruntime,
+			license: 'MIT',
+			url: 'https://github.com/microsoft/onnxruntime',
+			text: `${read(join(ui, 'licenses', 'onnxruntime-LICENSE.txt'))}\nThe notices of the parts inside ONNX Runtime are in the licenses/sherpa-onnx folder of the installed program.\n`
+		},
+		// Not in the program: they are downloaded when the user asks. Their credit is also next to each model in Settings > Voice.
+		{ name: 'ivrit.ai Zipformer (speech model)', license: 'CC BY 4.0', url: 'https://huggingface.co/ivrit-ai/zipformer2-66m-streaming-he', text: read(join(ui, 'licenses', 'speech-models.md')) },
+		{ name: 'Whisper (speech models)', license: 'MIT', url: 'https://github.com/openai/whisper', text: read(join(ui, 'licenses', 'speech-models.md')) }
 	];
 }
 

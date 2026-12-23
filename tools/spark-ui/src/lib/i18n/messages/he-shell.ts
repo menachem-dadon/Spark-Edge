@@ -94,7 +94,6 @@ export const heShell = {
 	'cmd.apiCopied': 'הכתובת של OpenAI הועתקה.',
 	'cmd.copyFailed': 'ההעתקה לא הצליחה. הכתובת היא {url}',
 	'cmd.diagnosticsStarted': 'חבילת האבחון יורדת לתיקיית ההורדות. אין בה תוכן של שיחות.',
-	'cmd.soonToast': '"{name}" יגיע בגל {wave} של הממשק החדש.',
 	'cmd.themeSaveFailed': 'ערכת הנושא לא נשמרה אצל Spark Edge, ולכן היא חלה רק בחלון הזה.',
 
 	'strip.version': 'Spark Edge, גרסה {version}',

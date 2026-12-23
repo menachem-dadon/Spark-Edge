@@ -345,6 +345,14 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .context-ring svg { width: 22px; height: 22px; fill: none; stroke: var(--surface-3); stroke-width: 3; rotate: -90deg; }
 .context-ring .part { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .3s linear; }
 .context-ring.full .part { stroke: var(--warning); }
+.rec { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 2px 2px 4px; padding-block: 3px; padding-inline: 12px 4px; border-radius: 12px; background: var(--danger-soft); font-size: 12.5px; }
+.rec[hidden] { display: none; }
+.rec .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); flex: none; }
+.rec .time { font-variant-numeric: tabular-nums; font-weight: 600; direction: ltr; }
+.rec .meter { display: inline-flex; align-items: center; gap: 2px; direction: ltr; flex: none; }
+.rec .meter i { width: 3px; height: 14px; border-radius: 2px; background: var(--border); }
+.rec .meter .on { background: var(--danger); }
+.rec .about { flex: 1; min-width: 0; }
 .send-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
 .send-btn:hover { background: var(--action-hover); }
 .send-btn:active { transform: scale(.94); }
@@ -1352,6 +1360,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="composer">
                 <div class="slash" id="slashWrap" hidden><div class="slash-head"><span id="slashTitle">הנחיות</span><span>Enter לבחירה · Esc לסגירה</span></div><div class="slash-none" id="slashNone" hidden></div><div role="listbox" id="slashMenu" aria-label="הנחיות מוכנות"></div></div>
                 <textarea id="composerInput" rows="1" placeholder="מה תרצו לשאול? / להנחיות, @ לקבצים" aria-label="הודעה" aria-controls="slashMenu"></textarea>
+                <div class="rec" id="recBar" hidden><span class="dot"></span><span class="time">0:02</span><span class="meter"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span class="about">מקליט. הדיבור יהפוך לטקסט בתיבה.</span><button class="icon-btn sm" id="recCancel" aria-label="ביטול ההקלטה"><svg class="i"><use href="#i-x"/></svg></button></div>
                 <div class="composer-row">
                   <button class="icon-btn" id="attachBtn" aria-label="צירוף לשיחה" aria-haspopup="menu" aria-expanded="false" aria-controls="attachMenu"><svg class="i"><use href="#i-clip"/></svg></button>
                   <button class="icon-btn" id="promptBtn" data-sheet="promptSheet" aria-label="ספריית הנחיות" title="ספריית הנחיות. אפשר גם להקליד / בתיבת הכתיבה"><svg class="i"><use href="#i-book"/></svg></button>
@@ -1888,9 +1897,9 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             </div>
             <div class="sgroup-title">תמלול</div>
             <div class="sgroup">
-              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-lang"/></svg></span><div><div class="srow-title">מודל התמלול</div><div class="srow-desc">מודל ששומע קול הופך את הדיבור לטקסט בשביל מודל שלא שומע. במחשב הזה עוד אין מודל כזה. אפשר להוריד אחד במסך המודלים.</div></div><div class="srow-ctrl"><select class="field" aria-label="מודל התמלול"><option>אוטומטי: מודל טעון ששומע קול</option><option>בלי תמלול</option></select></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-lang"/></svg></span><div><div class="srow-title">שפת הדיבור</div><div class="srow-desc">השפה שבה מדברים. עברית משתמשת במודל של ivrit.ai, ושפה אחרת או זיהוי אוטומטי משתמשים ב-Whisper.</div></div><div class="srow-ctrl"><select class="field" aria-label="שפת הדיבור"><option>עברית</option><option>זיהוי אוטומטי</option><option>אנגלית</option><option>ערבית</option><option>רוסית</option></select></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-model"/></svg></span><div><div class="srow-title">מודל התמלול</div><div class="srow-desc">הופך דיבור בעברית לטקסט. קטן ומהיר, ופועל במחשב שלך.</div><div class="srow-desc">ivrit.ai Zipformer, מאת ivrit.ai, רישיון CC-BY-4.0</div></div><div class="srow-ctrl"><button class="btn btn-primary btn-sm" data-toast="ההורדה התחילה."><svg class="i"><use href="#i-download"/></svg>להוריד (69MB)</button></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-file"/></svg></span><div><div class="srow-title">תמלול הודעות קוליות</div><div class="srow-desc">מתחת לכל הודעה קולית יופיע מה נאמר, כדי שאפשר יהיה לקרוא אותה.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="תמלול הודעות קוליות"><span class="track"><span class="thumb"></span></span></label></div></div>
-              <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-lang"/></svg></span><div><div class="srow-title">שפת הדיבור</div><div class="srow-desc">קוד של שתי אותיות, למשל he או en. ריק&nbsp;=&nbsp;המודל מזהה לבד.</div></div><div class="srow-ctrl"><input class="field num" value="he" aria-label="שפת הדיבור"></div></div>
             </div>
             <div class="sgroup-title" data-min="advanced">איכות השמע<span class="badge-lvl">מתקדם</span></div>
             <div class="sgroup" data-min="advanced">
@@ -4599,11 +4608,15 @@ api-server/   local API experiments</pre>
 
   /* microphone: dictation for a model that does not hear audio */
   const mic = $('#micBtn');
+  let canceled = false;
+  $('#recCancel').addEventListener('click', () => { canceled = true; mic.click(); });
   mic.addEventListener('click', () => {
     const on = mic.getAttribute('aria-pressed') !== 'true';
     mic.setAttribute('aria-pressed', String(on));
     mic.setAttribute('aria-label', on ? 'עצירת ההקלטה' : 'הקלטת קול');
-    if (on) { toast('מקליט. לחיצה נוספת עוצרת.'); return; }
+    $('#recBar').hidden = !on;
+    if (on) return;
+    if (canceled) { canceled = false; return; }
     const v = cin.value;
     cin.value = v + (v && !/\s$/.test(v) ? ' ' : '') + 'כמה זיכרון צריך להקשר של 64K?';
     cin.focus();

@@ -41,6 +41,7 @@
 	import { localeInfo, translate, type MessageKey, type Params } from '$lib/i18n';
 	import { desktop } from '$lib/platform/desktop';
 	import { readAppearance } from '$lib/state/appearance';
+	import { setVoice, VoiceStore } from '$lib/features/voice/voice.svelte';
 	import { LiveState, provideLive } from '$lib/state/live.svelte';
 	import { Preferences, providePreferences, type ThemeChoice } from '$lib/state/preferences.svelte';
 	import { setUiScope } from '$lib/state/ui-scope';
@@ -87,6 +88,7 @@
 	// Svelte keeps the "?" of an optional arrow parameter in its output, so params has a default instead.
 	const t = (key: MessageKey, params: Params = {}) => translate(prefs.locale, key, params);
 	setPrompts(new PromptStore(live, () => examplePrompts(t)));
+	setVoice(new VoiceStore(live, () => prefs.locale));
 
 	// The small window of a quick question shows only its page.
 	const quick = $derived(page.route.id === '/quick');

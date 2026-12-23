@@ -48,6 +48,25 @@ if ($webviewEnabled) {
     }
 }
 
+$voiceEnabled = $cmakeCache -match '(?m)^SPARKMOE_VOICE:BOOL=ON\r?$'
+if ($voiceEnabled) {
+    $required += 'spark-edge-voice.exe', 'sherpa-onnx-c-api.dll', 'onnxruntime.dll'
+    $sherpaMatch = [regex]::Match($cmakeCache, '(?m)^SPARKMOE_SHERPA_DIR:PATH=([^\r\n]+)')
+    if (-not $sherpaMatch.Success) { throw 'The sherpa-onnx directory is missing from the build cache' }
+    $sherpa = $sherpaMatch.Groups[1].Value
+    $sherpaPin = Get-Content -LiteralPath (Join-Path $repo 'packaging/windows/sherpa-onnx.json') -Raw | ConvertFrom-Json
+    $sherpaManifest = Get-Content -LiteralPath (Join-Path $sherpa 'sdk-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($sherpaManifest.version -ne $sherpaPin.version -or $sherpaManifest.package_sha256 -ne $sherpaPin.sha256) {
+        throw 'The sherpa-onnx manifest differs from the pinned version; run scripts/restore-sherpa-onnx.ps1 and rebuild'
+    }
+    foreach ($library in 'sherpa-onnx-c-api.dll', 'onnxruntime.dll') {
+        $pinned = ($sherpaManifest.files | Where-Object { $_.name -eq "lib/$library" }).sha256
+        if ((Get-FileHash -LiteralPath (Join-Path $bin $library) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pinned) {
+            throw "The built $library differs from the restored library; rebuild Spark Edge before packaging"
+        }
+    }
+}
+
 New-Item -ItemType Directory -Force -Path $stage, (Join-Path $stage 'assets'), (Join-Path $stage 'config'), (Join-Path $stage 'docs'), (Join-Path $stage 'licenses'), (Join-Path $stage 'webui') | Out-Null
 foreach ($file in $required) {
     $source = Join-Path $bin $file
@@ -90,6 +109,11 @@ if ($webviewEnabled) {
     $notices = Join-Path $stage 'licenses/WebView2'
     New-Item -ItemType Directory -Force -Path $notices | Out-Null
     Copy-Item -LiteralPath (Join-Path $webviewSdk 'LICENSE.txt'), (Join-Path $webviewSdk 'NOTICE.txt'), (Join-Path $webviewSdk 'sdk-manifest.json') -Destination $notices
+}
+if ($voiceEnabled) {
+    $notices = Join-Path $stage 'licenses/sherpa-onnx'
+    New-Item -ItemType Directory -Force -Path $notices | Out-Null
+    Get-ChildItem -LiteralPath (Join-Path $sherpa 'licenses') -File | Copy-Item -Destination $notices
 }
 Copy-Item -LiteralPath (Join-Path $repo 'packaging/windows/PORTABLE.txt') -Destination (Join-Path $stage 'PORTABLE.txt')
 foreach ($relative in (& git -C $repo ls-files '*LICENSE*' '*COPYING*')) {

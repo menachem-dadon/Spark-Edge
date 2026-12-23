@@ -2,7 +2,7 @@
 // Conversations live on the manager; this store keeps the open ones, saves every change with its revision,
 // and comes back to an answer that was still being written when the window reloaded. An answer can use tools: the model asks
 // for them, the results go back to it, and it goes on writing (tool-run.ts runs one call).
-import { isLoaded, runtimeStatus } from '$lib/features/models/model-info';
+import { canHear, canSee, isLoaded, runtimeStatus } from '$lib/features/models/model-info';
 import { activeModel, type ActiveModel } from './active-model';
 import { StarterDeck } from './starters';
 import { getContext, setContext } from 'svelte';
@@ -10,6 +10,7 @@ import { api, ApiError, attachmentUrl } from '$lib/api/client';
 import { allTools, canAlwaysAllow, folderGroup, globalSources, sourceOf, sourceOff, toolsFor } from '$lib/features/tools/catalog';
 import { conversationOff, FOLLOW_GLOBAL_KEY, readToolSettings } from '$lib/features/tools/settings';
 import type { ToolEntry } from '$lib/features/tools/types';
+import { spoken } from '$lib/features/voice/message';
 import type { ToolsStore } from '$lib/features/tools/tools.svelte';
 import type { LiveState } from '$lib/state/live.svelte';
 import * as engine from './engine';
@@ -30,7 +31,7 @@ import { COMPARE_KEY } from './comparison';
 import { readChat, readSse, textChunks, type StreamEvent } from './stream';
 import { argumentsOf, infoOf, isOpen, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from './tool-run';
 import { helperTitleBody, ownTitleBody, titlePrompt, writeTitle } from './title';
-import { appendMessage, leafOf, newId, pathTo, switchVersion, titleFrom } from './tree';
+import { appendMessage, leafOf, newId, pathTo, openingWords, switchVersion, titleFrom } from './tree';
 import type { Attachment, CallState, ChatMessage, Compaction, Conversation, ConversationSummary } from './types';
 
 export type { Phase, Running } from './running';
@@ -491,7 +492,7 @@ export class ChatStore {
 		}
 		if (!conversation) {
 			try {
-				conversation = await this.create(titleFrom(content || extra[0]?.name || ''), model);
+				conversation = await this.create(titleFrom(openingWords(content, extra)), model);
 			} catch (reason) {
 				this.#saveError(reason);
 				return null;
@@ -504,7 +505,7 @@ export class ChatStore {
 		const answer: ChatMessage = { id: newId(), parent: user.id, children: [], role: 'assistant', content: '', model, created_at: Date.now() };
 		conversation.messages = appendMessage(appendMessage(conversation.messages, user), answer);
 		conversation.current = answer.id;
-		if (!conversation.name) conversation.name = titleFrom(content || extra[0]?.name || '');
+		if (!conversation.name) conversation.name = titleFrom(openingWords(content, extra));
 		void this.save(conversation);
 		void this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release, target);
 		void this.refresh().catch(() => undefined);
@@ -867,7 +868,11 @@ export class ChatStore {
 
 	#vision(model: string, props: engine.ModelProps | null): boolean {
 		if (props) return props.vision;
-		return Boolean(this.live.library?.models.find((item) => item.id === model)?.mmproj);
+		return canSee(this.live.library?.models.find((item) => item.id === model));
+	}
+
+	#hears(model: string, props: engine.ModelProps | null): boolean {
+		return props?.audio ?? canHear(this.live.library?.models.find((item) => item.id === model));
 	}
 
 	// Only one window at a time writes to a conversation, so a tool never runs twice and no text is lost. The lock ends with
@@ -997,7 +1002,7 @@ export class ChatStore {
 	// What the model may use in this answer. Without tools in its template it gets none.
 	async #kit(conversation: Conversation, model: string, signal: AbortSignal, withTools = true): Promise<ToolKit> {
 		const [props, profile, project] = await Promise.all([engine.modelProps(model), api.getModelProfile(model).catch(() => null), conversation.project ? this.projects?.context(conversation.project) : undefined]);
-		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), math: false, vision: this.#vision(model, props), audio: props?.audio ?? false, maxText: longestResult(props?.contextSize ?? 0), reasoning: profile?.profile.chat_reasoning, knowledgeCutoff: profile?.profile.knowledge_cutoff, context: this.#addsContext(model, profile?.profile.chat_context), project };
+		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), math: false, vision: this.#vision(model, props), audio: this.#hears(model, props), maxText: longestResult(props?.contextSize ?? 0), reasoning: profile?.profile.chat_reasoning, knowledgeCutoff: profile?.profile.knowledge_cutoff, context: this.#addsContext(model, profile?.profile.chat_context), project };
 		const supported = withTools && this.supportsTools(model);
 		if (supported !== true) return kit;
 		const prefs = await api.getUiPreferences().catch(() => null);
@@ -1104,11 +1109,11 @@ export class ChatStore {
 		if (this.unloading === model) return;
 		if (titleMode !== 'helper' || asked.length !== 1 || !first || !answer?.content || answer.finish === 'error') return;
 		// A name that the user wrote stays.
-		if (before !== titleFrom(first.content || first.extra?.[0]?.name || '')) return;
+		if (before !== titleFrom(openingWords(first.content, first.extra))) return;
 		const controller = new AbortController();
 		this.#background.set(controller, helper || model);
 		try {
-			let body = helperTitleBody(titlePrompt(titleTemplate, first.content, answer.content));
+			let body = helperTitleBody(titlePrompt(titleTemplate, first.content || spoken(first.extra), answer.content));
 			if (!helper) {
 				const tools = kit ?? (await this.#kit(conversation, model, controller.signal));
 				const settings = effectiveSettings(this.defaults, conversation.settings);
@@ -1155,7 +1160,7 @@ export class ChatStore {
 			const previous = this.#lastTemplateReasoning(conversation, model);
 			const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous);
 			const sparkContext = this.#sparkContext(conversation, path, model, kit, settings);
-			const body = await buildRequest(path, settings, { model, vision: this.#vision(model, props), continueLast: step.continueLast, tools: kit.definitions, answerNow, sparkContext, project: kit.project, reasoning }, this.readFile);
+			const body = await buildRequest(path, settings, { model, vision: this.#vision(model, props), hears: this.#hears(model, props), continueLast: step.continueLast, tools: kit.definitions, answerNow, sparkContext, project: kit.project, reasoning }, this.readFile);
 			const template = body.chat_template_kwargs as { enable_thinking?: unknown } | undefined;
 			message.spark_reasoning = {
 				...(typeof body.reasoning_effort === 'string' ? { reasoning_effort: body.reasoning_effort } : {}),
@@ -1181,7 +1186,7 @@ export class ChatStore {
 		const props = await engine.modelProps(model);
 		const path = pathTo(conversation.messages, message.parent);
 		const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, this.#lastTemplateReasoning(conversation, model));
-		const body = await buildRequest(path, settings, { model, vision: kit.vision, tools: [], sparkContext: this.#sparkContext(conversation, path, model, kit, settings), project: kit.project, reasoning }, this.readFile);
+		const body = await buildRequest(path, settings, { model, vision: kit.vision, hears: kit.audio, tools: [], sparkContext: this.#sparkContext(conversation, path, model, kit, settings), project: kit.project, reasoning }, this.readFile);
 		return { body, seconds: reasoning.seconds };
 	}
 
@@ -1189,7 +1194,7 @@ export class ChatStore {
 	// next answer, so the engine has read most of it already, and without thinking.
 	#quietBody(conversation: Conversation, path: readonly ChatMessage[], model: string, settings: ChatSettings, kit: ToolKit): Promise<Record<string, unknown>> {
 		const reasoning = { template: this.#lastTemplateReasoning(conversation, model) ?? {}, budget: 0, seconds: undefined, message: undefined };
-		return buildRequest(path, settings, { model, vision: kit.vision, tools: kit.definitions, sparkContext: this.#sparkContext(conversation, path, model, kit, settings), project: kit.project, reasoning }, this.readFile);
+		return buildRequest(path, settings, { model, vision: kit.vision, hears: kit.audio, tools: kit.definitions, sparkContext: this.#sparkContext(conversation, path, model, kit, settings), project: kit.project, reasoning }, this.readFile);
 	}
 
 	async #compactWork(conversation: Conversation, running: Running, path: readonly ChatMessage[], pending: number, settings: ChatSettings, kit: ToolKit): Promise<CompactWork> {
@@ -1644,7 +1649,7 @@ export class ChatStore {
 			const previous = this.#lastTemplateReasoning(conversation, model);
 			const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous);
 			const sparkContext = this.#sparkContext(conversation, path, model, kit, settings);
-			const body = await buildPreEncode(path, settings, { model, vision: kit.vision, tools: kit.definitions, sparkContext, project: kit.project, reasoning }, this.readFile);
+			const body = await buildPreEncode(path, settings, { model, vision: kit.vision, hears: kit.audio, tools: kit.definitions, sparkContext, project: kit.project, reasoning }, this.readFile);
 			await engine.preEncode(body, controller.signal);
 		} finally {
 			this.#background.delete(controller);

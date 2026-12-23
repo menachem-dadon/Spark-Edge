@@ -160,7 +160,7 @@ test.describe('in turns', () => {
 		await expect(pill(page, 1)).toHaveText('נעצר');
 		await expect(pill(page, 2)).toHaveText('נעצר');
 		await expect(side(page, 2)).toContainText('התשובה נעצרה לפני שנכתבה.');
-		await expect(page.getByRole('button', { name: 'שליחה' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'הקלטת קול' })).toBeVisible();
 		await script(page, { holds: {} });
 		await side(page, 2).getByRole('button', { name: 'ניסיון חוזר' }).click();
 		await expect(pill(page, 2)).toHaveText('הושלם');

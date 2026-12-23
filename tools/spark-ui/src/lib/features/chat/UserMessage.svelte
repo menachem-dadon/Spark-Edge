@@ -4,6 +4,7 @@
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { spoken } from '$lib/features/voice/message';
 	import { useI18n } from '$lib/state/ui-scope';
 	import AttachmentChip from './AttachmentChip.svelte';
 	import { useChat } from './chat.svelte';
@@ -26,9 +27,10 @@
 	const i18n = useI18n();
 	const toast = useToast();
 	let editing = $state(false);
+	const said = $derived(spoken(message.extra));
 
 	async function copy() {
-		let text = message.content;
+		let text = message.content || said;
 		if (settings.copyTextAsPlain) {
 			for (const file of message.extra ?? []) if (file.type === 'text' && file.text) text = attachmentText('File', file.name, file.text) + '\n\n' + text;
 		}
@@ -52,6 +54,8 @@
 			{/each}
 		</div>
 	{/if}
+	<!-- What was said in a voice message, so it can be read too. -->
+	{#if said}<p class="said" data-part={message.id} dir="auto" aria-label={i18n.t('voice.said')}>{said}</p>{/if}
 	{#if editing}
 		<MessageEditor
 			text={message.content}
@@ -90,6 +94,7 @@
 	.files { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 	.bubble { background: var(--surface-2); padding: 10px 16px; border-radius: 18px; border-end-end-radius: 6px; line-height: 1.7; overflow-wrap: anywhere; }
 	.plain { margin: 0; white-space: pre-wrap; }
+	.said { margin: 0; padding-inline: 4px; font-size: 13.5px; line-height: 1.6; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 	/* The tools float in the space under the message, so they take no room until they are needed. */
 	.msg-tools { position: absolute; top: 100%; inset-inline-end: 0; display: flex; align-items: center; gap: 2px; opacity: 0; transition: opacity var(--m-fast); }
 	.msg-tools.shown { position: static; }

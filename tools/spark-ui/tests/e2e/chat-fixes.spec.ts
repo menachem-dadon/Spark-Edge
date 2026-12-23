@@ -320,13 +320,13 @@ test.describe('The focus of the message box (8.3.7)', () => {
 		await expect(composer(page)).toBeFocused();
 		await expect(answers(page)).toContainText('שלום!');
 		// Enter stops an answer that is still written instead of sending, so the first answer must end first.
-		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 		await script(page, { reply: 'תשובה ארוכה שנכתבת לאט מאוד, מילה אחרי מילה.', chunk: 2, delayMs: 150 });
 		await send(page, 'שאלה שנייה');
 		await expect(composer(page)).toBeFocused();
 		await expect(sendButton(page)).toHaveAccessibleName('עצירה');
 		await sendButton(page).click();
-		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 		await expect(composer(page)).toBeFocused();
 	});
 
@@ -1161,7 +1161,7 @@ test.describe('the send and stop buttons (8.3.6)', () => {
 				// Graphics need 3:1 (WCAG 1.4.11).
 				expect(contrast(look.color, look.background)).toBeGreaterThanOrEqual(3);
 			}
-			await expect(sendButton(page)).toHaveAccessibleName('שליחה', { timeout: 15_000 });
+			await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול', { timeout: 15_000 });
 			// The ring of the keyboard focus shows around the button: Tab moves to it from the message box.
 			await composer(page).fill('x');
 			await composer(page).focus();

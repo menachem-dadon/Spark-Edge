@@ -114,8 +114,11 @@ export interface LibraryModel {
 	draft_only: boolean;
 	// A model that compares texts and cannot chat. Empty for every other model.
 	purpose?: '' | 'embedding' | 'rerank';
-	// The vision projector next to the model, when there is one.
+	// The projector next to the model, when there is one, and what it adds: vision, sound or both.
 	mmproj?: string;
+	projector?: { vision: boolean; audio: boolean };
+	// The size of a file that lets this model hear, when Spark Edge can download it.
+	hearing_bytes?: number;
 	mtp_model?: string;
 	// When a request last used the model in this session (Unix milliseconds), 0 when not yet.
 	last_used?: number;
@@ -173,6 +176,8 @@ export interface DownloadJob {
 	// Unix seconds.
 	created_at?: number;
 	completed_at?: number | null;
+	// The path of the model that this file joins.
+	part_of?: string;
 }
 
 export interface DownloadsState {
@@ -213,6 +218,30 @@ export interface CompareFit {
 	free_mib: number;
 	missing_mib: number;
 	estimate: boolean;
+}
+
+// A speech model that Spark Edge offers. languages: empty for a model that knows many.
+export interface VoiceModel {
+	id: string;
+	name: string;
+	languages: string[];
+	size_bytes: number;
+	installed: boolean;
+	downloading: boolean;
+	downloaded_bytes: number;
+	// Why the last download stopped, such as "voice-network".
+	error: string;
+	credit: string;
+	license: string;
+	page: string;
+}
+
+export interface VoiceState {
+	// False in a build without speech recognition.
+	available: boolean;
+	// The speech model in the memory now, or nothing.
+	loaded: string;
+	models: VoiceModel[];
 }
 
 export interface LiveMetrics {

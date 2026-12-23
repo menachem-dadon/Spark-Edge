@@ -67,6 +67,13 @@
 		return i18n.t('downloads.doneSkipped');
 	}
 
+	// A part that joins a model has the name of a file that says nothing, so the row says what it is for.
+	function nameOf(job: DownloadJob): string {
+		if (!job.part_of) return downloadName(job.filename);
+		const model = live.library?.models.find((item) => item.path === job.part_of);
+		return i18n.t('downloads.hearing', { model: model?.display_name ?? downloadName(job.part_of) });
+	}
+
 	function libraryModel(job: DownloadJob) {
 		return (live.library?.models ?? []).find((model) => model.path === job.path || (model.files ?? []).includes(job.path));
 	}
@@ -77,7 +84,7 @@
 {:else}
 	<div class="model-list first">
 		{#each jobs as job (job.id)}
-			{@const name = downloadName(job.filename)}
+			{@const name = nameOf(job)}
 			{@const quant = job.quant || quantOf(job.filename)}
 			<div class="dl-row" data-job={job.id} data-status={job.status}>
 				<span class="hex-tile" aria-hidden="true"><VendorMark vendor={vendorOf({ display_name: name, path: job.filename, metadata: undefined, org: repoOwnerOf(job.url) })} /></span>

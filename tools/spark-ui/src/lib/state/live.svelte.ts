@@ -1,6 +1,6 @@
 import { getContext, setContext } from 'svelte';
 import type { McpServer, McpState } from '$lib/features/tools/types';
-import type { AccessState, ActivityLive, ApplicationSettings, DownloadsState, LibraryState, LiveMetrics, ManagerStatus, RequestsLive, RuntimeModel, UiPreferences } from '$lib/api/types';
+import type { AccessState, ActivityLive, ApplicationSettings, DownloadsState, LibraryState, LiveMetrics, ManagerStatus, RequestsLive, RuntimeModel, UiPreferences, VoiceState } from '$lib/api/types';
 
 // connecting: the first connection. open: events arrive. reconnecting: the stream broke and comes back by itself.
 // unavailable: the manager did not answer for a while, so the UI says so.
@@ -59,6 +59,8 @@ export class LiveState {
 	activity = $state.raw<ActivityLive | null>(null);
 	log = $state<{ session: string; size: number } | null>(null);
 	access = $state<AccessState | null>(null);
+	// The speech models, and whether this build has speech recognition.
+	voice = $state<VoiceState | null>(null);
 	// True once every topic arrived at least once.
 	readonly ready = $derived(this.status !== null && this.library !== null && this.metrics !== null);
 
@@ -172,6 +174,9 @@ export class LiveState {
 			case 'access':
 				this.access = value as AccessState;
 				break;
+			case 'voice':
+				this.voice = value as VoiceState;
+				break;
 		}
 	}
 
@@ -207,7 +212,7 @@ export class LiveState {
 				}, delay);
 			}
 		};
-		for (const topic of ['status', 'models', 'library', 'downloads', 'metrics', 'application', 'ui', 'conversations', 'prompts', 'projects', 'mcp', 'requests', 'activity', 'log', 'access']) {
+		for (const topic of ['status', 'models', 'library', 'downloads', 'metrics', 'application', 'ui', 'conversations', 'prompts', 'projects', 'mcp', 'requests', 'activity', 'log', 'access', 'voice']) {
 			stream.addEventListener(topic, (event) => {
 				if (this.#stream !== stream) return;
 				try {

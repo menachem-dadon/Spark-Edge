@@ -1,6 +1,6 @@
 // What the model of the chat can take (pictures, sound), its thinking depths and its context size, for the message box.
 import { api } from '$lib/api/client';
-import { runtimeStatus } from '$lib/features/models/model-info';
+import { canHear, canSee, runtimeStatus } from '$lib/features/models/model-info';
 import type { LiveState } from '$lib/state/live.svelte';
 import type { ChatStore } from './chat.svelte';
 import * as engine from './engine';
@@ -17,7 +17,7 @@ export class ModelAbilities {
 		const model = this.chat.model;
 		const entry = this.live.library?.models.find((item) => item.id === model);
 		// Without a model the picture waits in the message box, and the model that is chosen next says what it can take.
-		return { vision: this.info?.vision ?? (!model || Boolean(entry?.mmproj)), audio: this.info?.audio ?? false, video: this.info?.vision ?? false };
+		return { vision: this.info?.vision ?? (!model || canSee(entry)), audio: this.info?.audio ?? canHear(entry), video: this.info?.vision ?? false };
 	});
 
 	constructor(

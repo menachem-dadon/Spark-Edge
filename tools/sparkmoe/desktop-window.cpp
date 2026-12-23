@@ -487,9 +487,16 @@ struct desktop_window::implementation {
             args->get_Uri(&raw);
             args->get_IsUserInitiated(&user_initiated);
             args->get_PermissionKind(&kind);
-            const bool allowed = raw && trusted(raw) && user_initiated && (kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE || kind == COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ);
+            const bool own = raw && trusted(raw) && user_initiated;
             CoTaskMemFree(raw);
-            return args->put_State(allowed ? COREWEBVIEW2_PERMISSION_STATE_DEFAULT : COREWEBVIEW2_PERMISSION_STATE_DENY);
+            // The press on the microphone button of our page is the consent. The question of WebView2 would come on top of it, and
+            // a "Block" there could not be taken back, as this window has no site settings. The setting of Windows still counts.
+            if (own && kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE) { return args->put_State(COREWEBVIEW2_PERMISSION_STATE_ALLOW); }
+            if (own && kind == COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ) { return args->put_State(COREWEBVIEW2_PERMISSION_STATE_DEFAULT); }
+            // Not kept: a request without a press must not close the microphone for the next press.
+            ComPtr<ICoreWebView2PermissionRequestedEventArgs3> saved;
+            if (SUCCEEDED(args->QueryInterface(IID_PPV_ARGS(&saved)))) { saved->put_SavesInProfile(FALSE); }
+            return args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
         }).Get(), &token);
         if (FAILED(result)) { return result; }
         ComPtr<ICoreWebView2_4> downloads;

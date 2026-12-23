@@ -27,7 +27,8 @@ import type {
 	SettingsPreview,
 	StorageUsage,
 	UpdateStatus,
-	UiPreferences
+	UiPreferences,
+	VoiceState
 } from './types';
 import type { AgentList, ConnectionInput, ConnectionPreview, ConnectionTest, SavedConnection } from '$lib/features/agents/types';
 import type { Conversation, ConversationList, ConversationSummary, StoredAttachment } from '$lib/features/chat/types';
@@ -183,6 +184,13 @@ export const api = {
 	startCompare: (first: string, second: string) => post<{ ok: boolean }>('/api/compare', { first, second }),
 	// unloaded: the model that left the memory, or nothing.
 	endCompare: () => request<{ ok: boolean; unloaded: string }>('/api/compare', { method: 'DELETE' }),
+	// Speech to text on this computer: the speech model loads, a recording (WAV, 16000 Hz) becomes words, and the models come and go.
+	prepareVoice: (model: string) => post<{ ok: boolean }>('/api/voice/prepare', { model }),
+	transcribe: (model: string, language: string, sound: Blob, signal?: AbortSignal) =>
+		request<{ text: string; language: string }>('/api/voice/transcribe?' + query({ model, language }), { method: 'POST', body: sound, headers: { 'Content-Type': 'audio/wav' }, signal }),
+	changeVoiceModel: (action: 'download' | 'cancel' | 'remove', model: string) => post<VoiceState>(`/api/voice/models/${action}`, { model }),
+	// The file that lets a model hear. It downloads into the folder of the model.
+	addHearing: (model: string) => post<DownloadsState>('/api/downloads/hearing', { model }),
 	// Changes the expert cache of a model that runs with a fixed size, before its next token and without loading it again.
 	resizeExpertCache: (model: string, cacheMib: number) => post<ModelProfileState>('/api/model-cache', { model, cache_mib: cacheMib }),
 	getModelTemplate: (model: string) => request<ModelTemplate>('/api/model-template?' + query({ model })),

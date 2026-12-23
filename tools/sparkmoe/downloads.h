@@ -11,6 +11,10 @@
 namespace sparkmoe {
 void https_download(const std::string & url, const std::function<void(const char *, size_t)> & consume);
 
+// Reads a file from the given byte on. start gets the byte that the answer really begins at (0 when the server sends the
+// whole file again), and body returns false to stop.
+void https_read(const std::string & url, uint64_t offset, const std::function<void(uint64_t)> & start, const std::function<bool(const char *, size_t)> & body);
+
 // The SHA-256 of a file as lowercase hex. progress gets the bytes read so far; it returns false to stop,
 // and then the result is empty.
 std::string file_sha256(const std::filesystem::path & path, const std::function<bool(uint64_t)> & progress = {});
@@ -31,6 +35,8 @@ public:
     downloads(const std::filesystem::path & data, std::function<void(const std::filesystem::path &)> imported);
     ~downloads();
     nlohmann::ordered_json dispatch(const std::string & action, const nlohmann::ordered_json & input);
+    // Downloads a part of a model that is already here (hearing_part), into the folder of the model.
+    void add_part(const nlohmann::ordered_json & part, const std::filesystem::path & model);
 private:
     struct impl;
     std::unique_ptr<impl> state;

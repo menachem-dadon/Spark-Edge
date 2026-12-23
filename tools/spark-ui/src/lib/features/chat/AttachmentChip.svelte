@@ -3,6 +3,7 @@
 	import type { IconName } from '$lib/design-system/icons';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import { clock } from '$lib/features/voice/message';
 	import { formatBytes } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { shownName } from './files';
@@ -19,7 +20,7 @@
 	const i18n = useI18n();
 	const icons: Record<Attachment['type'], IconName> = { image: 'photo', audio: 'mic', video: 'play', pdf: 'file', text: 'file' };
 	const name = $derived(shownName(file.name, i18n.t));
-	const detail = $derived(file.width && file.height ? `${file.width}x${file.height}` : file.size ? formatBytes(i18n.locale, file.size) : '');
+	const detail = $derived(file.width && file.height ? `${file.width}x${file.height}` : file.seconds ? clock(file.seconds) : file.size ? formatBytes(i18n.locale, file.size) : '');
 </script>
 
 <span class="attach">

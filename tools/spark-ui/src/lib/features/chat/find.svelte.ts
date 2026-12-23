@@ -4,11 +4,11 @@ import { foldSearch } from './search';
 import { readingOrder } from './tree';
 import type { ChatMessage } from './types';
 
-// The messages with the words in their text or in the name of an attached file, in reading order. A message counts once.
+// The messages with the words in their text, in a voice message or in the name of an attached file, in reading order. A message counts once.
 export function messagesWith(messages: readonly ChatMessage[], query: string): string[] {
 	const needle = foldSearch(query.trim());
 	if (!needle) return [];
-	const has = (message: ChatMessage) => [message.content, ...(message.extra ?? []).map((file) => file.name)].some((text) => foldSearch(text).includes(needle));
+	const has = (message: ChatMessage) => [message.content, ...(message.extra ?? []).flatMap((file) => [file.name, file.transcript ?? ''])].some((text) => foldSearch(text).includes(needle));
 	return readingOrder(messages).filter((message) => message.role !== 'system' && has(message)).map((message) => message.id);
 }
 

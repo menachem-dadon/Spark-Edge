@@ -47,8 +47,8 @@ function base64Of(dataUrl: string): string {
 }
 
 // The content parts of one message, in the order of the old UI: text files, images, sound, the message text,
-// video, then PDF files (as text, or as page images).
-export async function contentOf(message: ChatMessage, read: FileReader, vision: boolean): Promise<string | ContentPart[]> {
+// video, then PDF files (as text, or as page images). A model that does not hear reads the words of a voice message.
+export async function contentOf(message: ChatMessage, read: FileReader, vision: boolean, hears = true): Promise<string | ContentPart[]> {
 	const extra = message.extra ?? [];
 	if (extra.length === 0) return message.content;
 	const parts: ContentPart[] = [];
@@ -56,7 +56,8 @@ export async function contentOf(message: ChatMessage, read: FileReader, vision: 
 	for (const file of of('text')) parts.push({ type: 'text', text: attachmentText('File', file.name, file.text ?? '') });
 	if (vision) for (const image of of('image')) if (image.attachment) parts.push({ type: 'image_url', image_url: { url: await read(image.attachment) } });
 	for (const audio of of('audio')) {
-		if (audio.attachment) parts.push({ type: 'input_audio', input_audio: { data: base64Of(await read(audio.attachment)), format: audioFormat(audio.mime ?? '') } });
+		if (!hears && audio.transcript) parts.push({ type: 'text', text: audio.transcript });
+		else if (audio.attachment) parts.push({ type: 'input_audio', input_audio: { data: base64Of(await read(audio.attachment)), format: audioFormat(audio.mime ?? '') } });
 	}
 	if (message.content) parts.push({ type: 'text', text: message.content });
 	for (const video of of('video')) {
@@ -96,6 +97,7 @@ export interface RequestOptions {
 	reasoning?: ReturnType<typeof reasoningRequest>;
 	model: string;
 	vision: boolean;
+	hears?: boolean;
 	// Asks the model to go on with the last answer instead of writing a new one.
 	continueLast?: boolean;
 	// The tools the model may call.
@@ -162,7 +164,7 @@ export async function buildRequest(path: readonly ChatMessage[], settings: ChatS
 		for (const call of calls) sent.add((call as { id: string }).id);
 		if (message.role === 'tool' && !sent.has(message.tool_call_id ?? '')) continue;
 		if (message.role === 'assistant' && !message.content && !message.reasoning && calls.length === 0 && index !== kept.length - 1) continue;
-		let content = await contentOf(message, read, options.vision);
+		let content = await contentOf(message, read, options.vision, options.hears);
 		if (options.sparkContext && message.role === 'user' && message.spark_meta) {
 			const meta = isOldMeta(message.spark_meta) ? messageMeta(new Date(message.created_at)) : message.spark_meta;
 			content = typeof content === 'string' ? meta + content : [{ type: 'text', text: meta }, ...content];

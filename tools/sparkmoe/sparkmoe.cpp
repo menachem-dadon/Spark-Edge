@@ -11,8 +11,10 @@
 #include "desktop-window.h"
 #include "connections.h"
 #include "conversations.h"
+#include "child-process.h"
 #include "pdf-printer.h"
 #include "projects.h"
+#include "voice.h"
 #include "prompts.h"
 #include "mcp-hub.h"
 #include "tool-center.h"
@@ -1451,11 +1453,13 @@ json model_recommendation(const app_state & state, const std::string & id, const
     json metadata = json::object();
     std::string path;
     std::string projector;
+    json abilities = json::object();
     for (const auto & model : state.library) {
         if (model["id"] != id) continue;
         metadata = model.value("metadata", json::object());
         path = model.value("path", std::string());
         projector = model.value("mmproj", std::string());
+        abilities = model.value("projector", json::object());
     }
     // The mmproj loads whole into RAM next to the model, and only while vision is on.
     uint64_t projector_bytes = 0;
@@ -1631,7 +1635,8 @@ json model_recommendation(const app_state & state, const std::string & id, const
         measured ? "Based on a memory measurement of this model and the available memory." : "Based on model metadata and available memory.";
     result["supports_reasoning"] = metadata.value("supports_reasoning", json(nullptr));
     result["supports_mtp"] = metadata.value("supports_mtp", json(false));
-    result["supports_vision"] = !projector.empty();
+    result["supports_vision"] = !projector.empty() && abilities.value("vision", true);
+    result["supports_audio"] = !projector.empty() && abilities.value("audio", false);
     result["projector_mib"] = projector_mib;
     result["ubatch_size"] = ubatch;
     return result;
@@ -1955,6 +1960,15 @@ json library_response_locked(app_state & state) {
         if (!image.empty() && std::filesystem::is_regular_file(image, artwork_error)) model["user_image"] = token;
         model["draft_only"] = sparkmoe::is_draft_model(model);
         model["purpose"] = sparkmoe::model_purpose(model);
+        // The part joins every model of its folder, so it is offered only for a model that is alone there.
+        const auto part = sparkmoe::hearing_part(model);
+        if (part.is_object() && model["available"] == true) {
+            const auto folder = native_path(model.value("path", "")).parent_path();
+            const auto together = std::count_if(state.library.begin(), state.library.end(), [&](const json & other) {
+                return !sparkmoe::is_draft_model(other) && native_path(other.value("path", "")).parent_path() == folder;
+            });
+            if (together == 1) model["hearing_bytes"] = part["size_bytes"];
+        }
         // When a request last used the model in this session, in Unix milliseconds; 0 = not yet.
         const auto used = state.model_last_used.find(model["id"].get<std::string>());
         model["last_used"] = used == state.model_last_used.end() ? 0 : used->second;
@@ -4955,6 +4969,26 @@ void run_backup(app_state & state, const sparkmoe::conversation_store & conversa
     save_config_locked(state);
 }
 
+// The program that turns speech into text, next to this one. SPARKMOE_VOICE_HELPER is a command in its place, for tests.
+std::vector<std::string> voice_helper() {
+    if (const char * custom = std::getenv("SPARKMOE_VOICE_HELPER"); custom && *custom) return sparkmoe::split_command(custom);
+#if defined(_WIN32)
+    const auto program = executable_directory() / "spark-edge-voice.exe";
+#else
+    const auto program = executable_directory() / "spark-edge-voice";
+#endif
+    std::error_code error;
+    if (std::filesystem::is_regular_file(program, error)) return {program.u8string()};
+    return {};
+}
+
+// SPARKMOE_VOICE_IDLE_SECONDS replaces the 5 minutes until the speech model leaves the memory, for tests.
+int voice_idle_seconds() {
+    const char * seconds = std::getenv("SPARKMOE_VOICE_IDLE_SECONDS");
+    const int value = seconds ? std::atoi(seconds) : 0;
+    return value > 0 ? value : 300;
+}
+
 // The folder of Downloads of the user, where the settings export goes. SPARKMOE_DOWNLOADS_DIR replaces it, for tests.
 std::filesystem::path downloads_folder() {
     if (const char * custom = std::getenv("SPARKMOE_DOWNLOADS_DIR"); custom && *custom) return native_path(custom);
@@ -5335,6 +5369,23 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     server.Post("/api/downloads", [&](const auto & request, auto & response) { download_action("add", request, response); });
     for (const std::string action : {"search", "catalog"}) server.Get("/api/downloads/" + action, [&, action](const auto & request, auto & response) { download_action(action, request, response); });
     for (const std::string action : {"pause", "resume", "remove"}) server.Post("/api/downloads/" + action, [&, action](const auto & request, auto & response) { download_action(action, request, response); });
+    // The file that lets a model hear, for a model that is here without it.
+    server.Post("/api/downloads/hearing", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const auto id = json::parse(request.body).at("model").get<std::string>();
+            json model;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                const auto library = library_response_locked(state);
+                const auto wanted = canonical_model(state, id);
+                for (const auto & row : library["models"]) if (row["id"] == wanted) model = row;
+            }
+            if (!model.contains("hearing_bytes")) throw std::runtime_error("Spark Edge has no hearing part for this model.");
+            downloads.add_part(sparkmoe::hearing_part(model), native_path(model["path"].get<std::string>()));
+            json_response(response, downloads.dispatch("list", json::object()));
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
     server.Get("/api/downloads/settings", [&](const auto & request, auto & response) { download_action("settings", request, response); });
     server.Post("/api/downloads/settings", [&](const auto & request, auto & response) { download_action("set-settings", request, response); });
     // The account token goes in, but never comes back out.
@@ -5522,6 +5573,53 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             json_response(response, {{"error", error.what()}}, error.status);
         }
     });
+
+    // Speech to text, on this computer only. A recording comes in, its words go back, and nothing of it is kept.
+    sparkmoe::voice_center::options voice_options;
+    voice_options.folder = state.data_directory / "voice-models";
+    voice_options.helper = voice_helper();
+    voice_options.idle_seconds = voice_idle_seconds();
+    voice_options.free_memory = []() { return system_memory_json().value("available_bytes", uint64_t(0)); };
+    voice_options.log = [&](const std::string & line) { append_log(state, line); };
+    sparkmoe::voice_center voice(std::move(voice_options));
+    const auto voice_action = [&](const httplib::Request & request, httplib::Response & response, const std::function<json()> & action) {
+        if (!authorize(request, response)) return;
+        try {
+            json result = action();
+            events.publish("voice", voice.status());
+            json_response(response, result);
+        } catch (const sparkmoe::voice_error & error) {
+            json_response(response, {{"error", error.what()}, {"code", error.code}}, error.status);
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    };
+    server.Get("/api/voice", [&](const httplib::Request & request, httplib::Response & response) {
+        voice_action(request, response, [&]() { return voice.status(); });
+    });
+    server.Post("/api/voice/prepare", [&](const httplib::Request & request, httplib::Response & response) {
+        voice_action(request, response, [&]() {
+            voice.prepare(json::parse(request.body).at("model").get<std::string>());
+            return json{{"ok", true}};
+        });
+    });
+    server.Post("/api/voice/transcribe", [&](const httplib::Request & request, httplib::Response & response) {
+        voice_action(request, response, [&]() {
+            return voice.transcribe(request.get_param_value("model"), request.body, request.get_param_value("language"));
+        });
+    });
+    for (const std::string action : {"download", "cancel", "remove"}) {
+        server.Post("/api/voice/models/" + action, [&, action](const httplib::Request & request, httplib::Response & response) {
+            voice_action(request, response, [&]() {
+                const auto id = json::parse(request.body).at("model").get<std::string>();
+                if (action == "remove") voice.remove(id);
+                else if (action == "cancel") voice.cancel(id);
+                else {
+                    if (!downloads.dispatch("settings", json::object()).value("huggingface", true)) throw sparkmoe::voice_error(403, "voice-offline", "Downloads from Hugging Face are off in the settings.");
+                    voice.download(id);
+                }
+                return voice.status();
+            });
+        });
+    }
 
     // Export to PDF: the window sends a finished page, and the browser of the window prints it to the folder of Downloads. The
     // printer reads the page once, at an address that nobody can guess. The page has no scripts and loads only its pictures.
@@ -5949,7 +6047,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 // the context the model loads with, as agents must not send more
                 model["context_length"] = applied != state.applied_profiles.end() ? applied->second.ctx_size : resolved_profile(state, id).ctx_size;
                 model["supports_tools"] = model.value("metadata", json::object()).value("supports_tools", json(nullptr));
-                model["supports_vision"] = !model.value("mmproj", std::string()).empty() && resolved_profile(state, id).vision;
+                model["supports_vision"] = !model.value("mmproj", std::string()).empty() && model.value("projector", json::object()).value("vision", true) && resolved_profile(state, id).vision;
                 context.models.push_back(model);
             }
         }
@@ -7732,6 +7830,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 events.publish("prompts", {{"revision", prompts.revision()}});
                 events.publish("projects", {{"revision", projects.revision()}});
                 events.publish("mcp", mcp_servers->list());
+                events.publish("voice", voice.status());
                 events.publish("access", access_json());
                 last_error.clear();
             } catch (const std::exception & error) {

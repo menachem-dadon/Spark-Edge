@@ -67,8 +67,13 @@ export function quantOf(fileName: string): string {
 	return found.toUpperCase();
 }
 
+// What the projector next to a model adds. A projector from before the manager read this counts as vision.
+export const canSee = (model: LibraryModel | undefined): boolean => Boolean(model?.mmproj) && model?.projector?.vision !== false;
+export const canHear = (model: LibraryModel | undefined): boolean => Boolean(model?.mmproj) && model?.projector?.audio === true;
+
 export interface Capabilities {
 	vision: boolean;
+	audio: boolean;
 	tools: boolean;
 	reasoning: boolean;
 	mtp: boolean;
@@ -77,7 +82,8 @@ export interface Capabilities {
 export function capabilitiesOf(model: LibraryModel): Capabilities {
 	const meta = model.metadata ?? {};
 	return {
-		vision: Boolean(model.mmproj),
+		vision: canSee(model),
+		audio: canHear(model),
 		tools: meta.supports_tools === true,
 		reasoning: meta.supports_reasoning === true,
 		mtp: meta.supports_mtp === true || Boolean(model.mtp_model)

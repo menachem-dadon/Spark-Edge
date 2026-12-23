@@ -11,6 +11,7 @@
 	import { formatBytes } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
 	import ExpertCacheRow from './ExpertCacheRow.svelte';
+	import HearingButton from './HearingButton.svelte';
 	import NumberInput from './NumberInput.svelte';
 	import OptionalNumber from '$lib/features/chat/OptionalNumber.svelte';
 	import { budgetLevels, type BudgetLevel } from '$lib/features/chat/reasoning';
@@ -430,16 +431,27 @@
 	</SettingRow>
 </SettingGroup>
 
-{#if caps.vision}
-	<SettingGroup title={i18n.t('group.vision')}>
-		<SettingRow icon="eye" title={i18n.t('row.vision')} description={i18n.t('row.visionDesc', { size: formatBytes(i18n.locale, plan.projector_mib * MIB) })}>
+{#if model.hearing_bytes}
+	<SettingGroup title={i18n.t('group.audio')}>
+		<SettingRow icon="mic" title={i18n.t('model.addHearing')} description={i18n.t('model.addHearingDesc', { size: formatBytes(i18n.locale, model.hearing_bytes) })}>
+			{#snippet control({ descId })}<HearingButton {model} describedby={descId} />{/snippet}
+		</SettingRow>
+	</SettingGroup>
+{/if}
+
+{#if caps.vision || caps.audio}
+	{@const part = caps.vision && caps.audio ? 'both' : caps.audio ? 'audio' : 'vision'}
+	<SettingGroup title={i18n.t(`group.${part}`)}>
+		<SettingRow icon={caps.vision ? 'eye' : 'mic'} title={i18n.t(`row.${part}`)} description={i18n.t(`row.${part}Desc`, { size: formatBytes(i18n.locale, plan.projector_mib * MIB) })}>
 			{#snippet control({ titleId, descId })}
 				<Switch checked={profile.vision} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => onSave({ vision: event.currentTarget.checked })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="photo" min="advanced" title={i18n.t('row.imageTokens')} description={i18n.t('row.imageTokensDesc')}>
-			{#snippet control({ titleId, descId })}<NumberInput value={profile.image_max_tokens} min={0} max={16384} labelledby={titleId} describedby={descId} onCommit={(value) => onSave({ image_max_tokens: value })} />{/snippet}
-		</SettingRow>
+		{#if caps.vision}
+			<SettingRow icon="photo" min="advanced" title={i18n.t('row.imageTokens')} description={i18n.t('row.imageTokensDesc')}>
+				{#snippet control({ titleId, descId })}<NumberInput value={profile.image_max_tokens} min={0} max={16384} labelledby={titleId} describedby={descId} onCommit={(value) => onSave({ image_max_tokens: value })} />{/snippet}
+			</SettingRow>
+		{/if}
 	</SettingGroup>
 {/if}
 

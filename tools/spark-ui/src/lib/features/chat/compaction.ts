@@ -221,7 +221,7 @@ const speakers = { system: 'System', user: 'User', assistant: 'Assistant', tool:
 export function transcriptOf(messages: readonly ChatMessage[]): string {
 	return messages
 		.map((message) => {
-			const files = (message.extra ?? []).map((file) => `[File ${file.name}]${file.text ? `\n${file.text}` : ''}`);
+			const files = (message.extra ?? []).map((file) => [`[File ${file.name}]`, file.text ?? file.transcript].filter(Boolean).join('\n'));
 			const calls = (message.tool_calls ?? []).map((call) => `[Calls ${call.function?.name ?? ''} ${call.function?.arguments ?? ''}]`);
 			return `${speakers[message.role]}:\n${[...files, message.content, ...calls].filter(Boolean).join('\n')}`;
 		})

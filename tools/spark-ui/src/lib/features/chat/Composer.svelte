@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api/client';
 	import Icon from '$lib/design-system/components/Icon.svelte';
@@ -15,6 +15,10 @@
 	import type { Prompt } from '$lib/features/prompts/types';
 	import { firstVariable, variablesOf } from '$lib/features/prompts/variables';
 	import { useShell } from '$lib/features/shell/shell.svelte';
+	import { insertSpeech, VOICE_FILE } from '$lib/features/voice/message';
+	import RecordingBar from '$lib/features/voice/RecordingBar.svelte';
+	import SpeechSheet from '$lib/features/voice/SpeechSheet.svelte';
+	import { useVoice, voiceProblem, type EndReason } from '$lib/features/voice/voice.svelte';
 	import { promptContent } from '$lib/features/tools/resources';
 	import { useTools } from '$lib/features/tools/tools.svelte';
 	import type { WorkspaceFile, WorkspaceFiles } from '$lib/features/tools/types';
@@ -37,7 +41,7 @@
 	import { budgetFor, reasoningMenu, type BudgetLevel, type ReasoningCapabilities, type ReasoningProfile } from './reasoning';
 
 	// The message box (3.12 to 3.18, 15.2, 15.3): text, attached files, files of the working folder after "@", prompts of the
-	// library and of MCP servers after "/", the thinking depth, the tools, and send or stop.
+	// library and of MCP servers after "/", speech, the thinking depth, the tools, and send or stop.
 	interface Props {
 		settings: ChatSettings;
 		can: Capability;
@@ -56,6 +60,7 @@
 	const library = usePrompts();
 	const projects = useProjects();
 	const shell = useShell();
+	const voice = useVoice();
 	const i18n = useI18n();
 	const toast = useToast();
 	const uid = $props.id();
@@ -75,6 +80,7 @@
 	let filling = $state<ServerPrompt | null>(null);
 	let fillingOwn = $state<Prompt | null>(null);
 	let resources = $state(false);
+	let speechSheet = $state(false);
 
 	const conversationId = $derived(chat.current?.id);
 	const running = $derived(conversationId ? chat.running[conversationId] : undefined);
@@ -124,7 +130,17 @@
 		}
 		return null;
 	});
-	const canSend = $derived((chat.draftText.trim().length > 0 || chat.draftFiles.length > 0) && preparing === 0);
+	const empty = $derived(!chat.draftText.trim() && !chat.draftFiles.length);
+	const canSend = $derived(!empty && preparing === 0);
+	const recording = $derived(!compact && voice.phase !== 'idle');
+	// The send button is a microphone while there is nothing to send (15.22).
+	const speaks = $derived(!compact && !writing && !recording && empty && !preparing && voice.settings.micButton && (voice.available || can.audio));
+	const sendButton = $derived.by((): { icon: 'stop' | 'mic' | 'up'; label: MessageKey } => {
+		if (writing) return { icon: 'stop', label: running?.phase === 'compacting' ? 'compact.stop' : 'chat.stop' };
+		if (speaks) return { icon: 'mic', label: 'chat.mic' };
+		if (recording && !voice.message) return { icon: 'stop', label: 'voice.stop' };
+		return { icon: 'up', label: recording ? 'voice.send' : 'chat.send' };
+	});
 
 	function grow() {
 		if (!field) return;
@@ -330,6 +346,101 @@
 		field?.focus();
 	}
 
+	// The microphone: one press opens it and the next one ends the recording. Without a speech model the sheet offers one.
+	async function speak() {
+		if (voice.phase === 'recording') return finishSpeaking(false);
+		if (voice.phase !== 'idle') return;
+		if (!voice.ready && !voice.asMessage(can.audio)) {
+			if (voice.available) speechSheet = true;
+			else toast.show(i18n.t('voice.unavailable'), { tone: 'error' });
+			return;
+		}
+		closeMenu();
+		try {
+			await voice.start(can.audio, speakingEnds);
+		} catch (reason) {
+			toast.show(i18n.t(voiceProblem(reason)), { tone: 'error' });
+		}
+	}
+
+	function speakingEnds(why: EndReason, reason: unknown = null) {
+		if (why === 'failed') {
+			voice.cancel();
+			toast.show(i18n.t(voiceProblem(reason)), { tone: 'error' });
+			return;
+		}
+		toast.show(i18n.t(why === 'limit' ? 'voice.limit' : 'voice.unplugged'));
+		void finishSpeaking(false);
+	}
+
+	// Speech becomes text in the box, or a voice message next to the attached files.
+	async function finishSpeaking(andSend: boolean) {
+		try {
+			const result = await voice.finish();
+			if (!result) return;
+			if (result.kind === 'text') {
+				dictated(result.text);
+				if (result.tooLong) toast.show(i18n.t('voice.tooLong'));
+				return;
+			}
+			preparing += 1;
+			try {
+				const stored = await api.uploadAttachment(result.sound, VOICE_FILE);
+				chat.draftFiles = [...chat.draftFiles, { type: 'audio', name: VOICE_FILE, size: result.sound.size, mime: 'audio/wav', attachment: stored.id, seconds: Math.round(result.seconds), ...(result.transcript ? { transcript: result.transcript } : {}) }];
+			} finally {
+				preparing -= 1;
+			}
+			if (andSend && !writing) await send();
+			else focusBox();
+		} catch (reason) {
+			toast.show(i18n.t(voiceProblem(reason)), { tone: 'error' });
+			focusBox();
+		}
+	}
+
+	function dictated(words: string) {
+		const end = chat.draftText.length;
+		const next = insertSpeech(chat.draftText, field?.selectionStart ?? end, field?.selectionEnd ?? end, words);
+		chat.draftText = next.text;
+		void tick().then(() => {
+			grow();
+			focusBox();
+			field?.setSelectionRange(next.caret, next.caret);
+		});
+	}
+
+	// Not from a window that opened over the chat meanwhile.
+	function focusBox() {
+		if (!document.activeElement?.closest('[role="dialog"]')) field?.focus();
+	}
+
+	function cancelSpeaking() {
+		voice.cancel();
+		field?.focus();
+	}
+
+	// Esc cancels the recording from every place of the chat, before it does anything else there.
+	function escape(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !recording || (event.target instanceof Element && event.target.closest('[role="dialog"]'))) return;
+		event.preventDefault();
+		event.stopPropagation();
+		cancelSpeaking();
+	}
+
+	// Another screen opens: the microphone closes, and the words wait in the box.
+	onDestroy(() => {
+		if (compact) return;
+		if (voice.phase === 'recording') void finishSpeaking(false);
+		else if (voice.phase === 'starting') voice.cancel();
+	});
+
+	function press() {
+		if (writing) void send();
+		else if (recording) void finishSpeaking(voice.message);
+		else if (speaks) void speak();
+		else void send();
+	}
+
 	async function send() {
 		// The send and stop buttons give the focus back to the box.
 		field?.focus();
@@ -373,7 +484,8 @@
 		const sends = settings.sendKey === 'enter' ? !event.shiftKey && !ctrl : ctrl;
 		if (!sends) return;
 		event.preventDefault();
-		void send();
+		if (recording) void finishSpeaking(voice.message);
+		else void send();
 	}
 
 	function paste(event: ClipboardEvent) {
@@ -415,8 +527,6 @@
 		}
 	}
 
-	const soon = (key: MessageKey, wave: string) => toast.show(i18n.t('cmd.soonToast', { name: i18n.t(key), wave }));
-
 	// A prompt goes before the text that is already in the box, as a request comes before the text it is about. A variable
 	// that has no value yet is selected, so typing fills it.
 	function insert(text: string) {
@@ -448,6 +558,8 @@
 	}
 </script>
 
+<svelte:window onkeydowncapture={escape} />
+
 <div class={['composer-wrap', compact && 'compact']}>
 	<div class="composer-inner">
 		{#if !comparison}<GenStatus {running} model={chat.model} {last} />{/if}
@@ -467,6 +579,7 @@
 				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={comparison ? i18n.t('compare.placeholder') : project ? i18n.t('project.placeholder', { name: project.name }) : i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu && (menu.items.length || menu.footer) ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
 				{#if settings.liveMarkdown}<LiveMarkdown {field} text={chat.draftText} />{/if}
 			</div>
+			{#if recording}<RecordingBar onCancel={cancelSpeaking} />{/if}
 			<div class="composer-row">
 				<Menu label={i18n.t('chat.attach')} onCloseFocus={menuClosed}>
 					{#snippet trigger({ props })}<IconButton {...props} icon="clip" label={i18n.t('chat.attach')} />{/snippet}
@@ -501,9 +614,10 @@
 				<span class="spacer"></span>
 				{#if !compact}
 					{#if !comparison}<ContextRing {used} total={contextSize} />{/if}
-					<IconButton icon="mic" label={i18n.t('chat.mic')} title={i18n.t('chat.mic')} onclick={() => soon('chat.mic', 'UI-11')} />
+					<!-- While the send button is the microphone this one keeps its place, so nothing moves with the first letter. -->
+					<IconButton icon="mic" class={speaks ? 'away' : ''} label={i18n.t(recording ? 'voice.stop' : 'chat.mic')} title={i18n.t(recording ? 'voice.stop' : 'chat.mic')} pressed={recording} disabled={voice.phase === 'working'} data-mic onclick={() => void speak()} />
 				{/if}
-				<button class={['send-btn', writing && 'stop']} aria-label={writing ? i18n.t(running?.phase === 'compacting' ? 'compact.stop' : 'chat.stop') : i18n.t('chat.send')} onclick={() => void send()}><Icon name={writing ? 'stop' : 'up'} /></button>
+				<button class={['send-btn', writing && 'stop']} aria-label={i18n.t(sendButton.label)} title={speaks ? i18n.t('chat.mic') : undefined} onclick={press}><Icon name={sendButton.icon} /></button>
 			</div>
 		</div>
 		{#if !compact}<div class="composer-hint"><Icon name="lock" />{i18n.t('chat.hint')}</div>{/if}
@@ -511,6 +625,7 @@
 </div>
 <PromptSheet chosen={filling} onClose={() => (filling = null)} onInsert={(chosen, values) => void insertPrompt(chosen, values)} />
 <PromptFill prompt={fillingOwn} onClose={() => (fillingOwn = null)} onInsert={replaceWith} onCloseFocus={() => (composerField()?.focus(), true)} />
+{#if !compact}<SpeechSheet bind:open={speechSheet} onStart={() => void speak()} onCloseFocus={() => (composerField()?.focus(), true)} />{/if}
 <ResourceSheet open={resources} onOpenChange={(value) => (resources = value)} />
 
 <style>
@@ -535,6 +650,8 @@
 	.chip:hover { background: var(--fill); color: var(--text); }
 	.chip :global(svg.i) { width: 15px; height: 15px; }
 	.spacer { flex: 1; }
+	.composer-row :global(.away) { visibility: hidden; }
+	.composer-row :global([data-mic][aria-pressed='true']) { background: var(--danger-soft); color: var(--danger); }
 	.send-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
 	.send-btn:hover { background: var(--action-hover); }
 	.send-btn:active { transform: scale(.94); }

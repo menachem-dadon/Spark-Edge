@@ -18,6 +18,9 @@ export interface Attachment {
 	pages?: string[];
 	width?: number;
 	height?: number;
+	// A voice message: how long it is, and the words that were said when a speech model found them.
+	seconds?: number;
+	transcript?: string;
 }
 
 export type FinishReason = 'stop' | 'length' | 'aborted' | 'error' | 'tool_calls';

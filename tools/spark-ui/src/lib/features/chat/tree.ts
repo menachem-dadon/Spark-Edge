@@ -1,6 +1,7 @@
 // The messages of a conversation form a tree: editing a message or asking for a new answer adds a sibling,
 // and the conversation shows one path from the first message to the current leaf (current).
-import type { ChatMessage, Conversation } from './types';
+import { spoken } from '$lib/features/voice/message';
+import type { Attachment, ChatMessage, Conversation } from './types';
 
 export function byId(messages: readonly ChatMessage[]): Map<string, ChatMessage> {
 	return new Map(messages.map((message) => [message.id, message]));
@@ -90,6 +91,11 @@ export function titleFrom(text: string): string {
 	const cut = clean.slice(0, 60);
 	const space = cut.lastIndexOf(' ');
 	return (space > 30 ? cut.slice(0, space) : cut) + '...';
+}
+
+// The words that name a conversation: the text of the first message, what was said in it, or the name of its file.
+export function openingWords(text: string, extra: readonly Attachment[] | undefined): string {
+	return text || spoken(extra) || extra?.[0]?.name || '';
 }
 
 // The path shown now.

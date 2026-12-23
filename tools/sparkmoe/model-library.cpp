@@ -569,6 +569,32 @@ bool is_draft_model(const library_json & model) {
     return std::regex_search(name, draft_name);
 }
 
+// What a projector (mmproj) lets its model take. A file that does not say reads images, as every one of them once did.
+static library_json projector_abilities(const std::filesystem::path & path) {
+    const gguf_init_params params{true, nullptr};
+    const std::unique_ptr<gguf_context, decltype(&gguf_free)> metadata(gguf_init_from_file(path.u8string().c_str(), params), gguf_free);
+    const auto has = [&](const char * key) {
+        const int64_t id = metadata ? gguf_find_key(metadata.get(), key) : -1;
+        return id >= 0 && gguf_get_kv_type(metadata.get(), id) == GGUF_TYPE_BOOL && gguf_get_val_bool(metadata.get(), id);
+    };
+    const bool audio = has("clip.has_audio_encoder");
+    return {{"vision", !audio || has("clip.has_vision_encoder")}, {"audio", audio}};
+}
+
+library_json hearing_part(const library_json & model) {
+    if (!model.value("mmproj", std::string()).empty()) return nullptr;
+    const auto metadata = model.value("metadata", library_json::object());
+    if (metadata.value("architecture", library_json(nullptr)) != "gemma4") return nullptr;
+    const auto width = metadata.value("embedding_length", library_json(nullptr));
+    const auto part = [](const std::string & size, const std::string & revision, const std::string & sha256, uint64_t bytes) -> library_json {
+        const auto file = "mmproj-gemma-4-" + size + "-it-Q8_0.gguf";
+        return {{"url", "https://huggingface.co/ggml-org/gemma-4-" + size + "-it-GGUF/resolve/" + revision + "/" + file}, {"file", file}, {"sha256", sha256}, {"size_bytes", bytes}};
+    };
+    if (width == 1536) return part("E2B", "2a8538c2e2d4687953a86c422c7c623cfd022880", "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429", 557368096);
+    if (width == 2560) return part("E4B", "8903cb408c7df39cde2ed15fac397e6d7be92951", "9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34", 559874848);
+    return nullptr;
+}
+
 library_json discover_models(const std::filesystem::path & source) {
     const auto path = std::filesystem::weakly_canonical(source);
     const bool single = std::filesystem::is_regular_file(path);
@@ -619,6 +645,7 @@ library_json discover_models(const std::filesystem::path & source) {
                 metadata["streamed_bytes"] = 0;
             }
             if (!projector.empty()) {
+                entry["projector"] = projector_abilities(std::filesystem::u8path(projector));
                 metadata["resident_bytes"] = metadata["resident_bytes"].get<uint64_t>() + std::filesystem::file_size(std::filesystem::u8path(projector));
             }
             entry["metadata"] = std::move(metadata);

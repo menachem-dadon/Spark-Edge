@@ -153,7 +153,10 @@ std::vector<conversation_text> texts_of(const json & conversation) {
         const auto id = message.value("id", std::string()), role = message.value("role", std::string());
         if (auto text = message.value("content", std::string()); !text.empty()) result.push_back({id, role, false, std::move(text)});
         for (const auto & item : message.value("extra", json::array())) {
-            if (item.is_object() && item.contains("name") && item["name"].is_string()) result.push_back({id, role, true, item["name"].get<std::string>()});
+            if (!item.is_object()) continue;
+            if (item.contains("name") && item["name"].is_string()) result.push_back({id, role, true, item["name"].get<std::string>()});
+            // The words of a voice message.
+            if (item.contains("transcript") && item["transcript"].is_string()) result.push_back({id, role, false, item["transcript"].get<std::string>()});
         }
     }
     return result;

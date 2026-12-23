@@ -33,6 +33,16 @@ describe('licenses', () => {
 		expect(fixed.find((part) => part.name === 'Tabler Icons')?.text).toContain('Copyright (c) 2020-2026');
 	});
 
+	it('lists the speech recognition and its models (wave UI-11)', () => {
+		const fixed = fixedParts(resolve(ui, '../..'), ui);
+		const part = (name: string) => fixed.find((item) => item.name.startsWith(name));
+		expect(part('sherpa-onnx')).toMatchObject({ license: 'Apache-2.0', version: expect.stringMatching(/^\d+\.\d+/) });
+		expect(part('sherpa-onnx')?.text).toContain('Apache License');
+		expect(part('ONNX Runtime')?.text).toContain('Permission is hereby granted');
+		expect(part('ivrit.ai Zipformer')?.text).toContain('Creative Commons Attribution 4.0');
+		expect(part('Whisper')?.text).toContain('Copyright (c) 2022 OpenAI');
+	});
+
 	it('lists the Heebo font with its Open Font License (wave UI-8.2)', () => {
 		const heebo = fixedParts(resolve(ui, '../..'), ui).find((part) => part.name === 'Heebo');
 		expect(heebo?.license).toBe('OFL-1.1');

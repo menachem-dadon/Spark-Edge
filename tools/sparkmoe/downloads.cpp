@@ -293,6 +293,17 @@ void https_download(const std::string & url, const std::function<void(const char
         [&](const char * bytes, size_t count) { consume(bytes, count); return true; });
 }
 
+void https_read(const std::string & url, uint64_t offset, const std::function<void(uint64_t)> & start, const std::function<bool(const char *, size_t)> & body) {
+    std::string headers = "Accept-Encoding: identity\r\n";
+    if (offset) headers += "Range: bytes=" + std::to_string(offset) + "-\r\n";
+    get_https(url, headers, [&](int status, const auto &, const auto &, const auto & range) {
+        const bool rest = status == 206 && offset && range.rfind("bytes " + std::to_string(offset) + "-", 0) == 0;
+        if (status != 200 && !rest) throw std::runtime_error("Download returned HTTP " + std::to_string(status));
+        start(rest ? offset : 0);
+        return true;
+    }, body);
+}
+
 struct downloads::impl {
     std::filesystem::path data, default_directory, settings, token_path;
     std::function<void(const std::filesystem::path &)> imported;
@@ -380,7 +391,9 @@ struct downloads::impl {
         const auto id = job["id"].get<std::string>();
         const auto folder = job_folder(job);
         std::filesystem::create_directories(folder);
-        {
+        // A part joins a model that is already here, in the folder of that model.
+        const auto owner = std::filesystem::u8path(job.value("part_of", ""));
+        if (owner.empty()) {
             // The repository of the files, so the library can name a model whose file has no name in its metadata.
             std::smatch match;
             const auto url = job["url"].get<std::string>();
@@ -488,7 +501,8 @@ struct downloads::impl {
         if (verify) {
             update(id, {{"status", "verifying"}, {"verified_bytes", 0}, {"bytes_per_second", 0}});
             std::map<std::string, std::string> hashes;
-            try { hashes = expected_hashes(job["url"].get<std::string>(), key); } catch (...) {}
+            if (!owner.empty()) hashes[repository_path(job["url"].get<std::string>())] = job["sha256"].get<std::string>();
+            else try { hashes = expected_hashes(job["url"].get<std::string>(), key); } catch (...) {}
             verdict = "passed";
             uint64_t checked = 0;
             for (const auto & [url, target] : files) {
@@ -509,7 +523,8 @@ struct downloads::impl {
                 checked += size;
             }
         }
-        try { save_maker(folder, job["url"].get<std::string>(), key); } catch (...) {}
+        if (owner.empty()) try { save_maker(folder, job["url"].get<std::string>(), key); } catch (...) {}
+        if (!owner.empty()) first = owner;
         const auto models = discover_models(first);
         if (models.empty() || !models[0].value("available", false)) throw std::runtime_error("Model files are incomplete. Download all model parts.");
         imported(first);
@@ -544,8 +559,13 @@ struct downloads::impl {
     }
     void remove_folder(const json & job) {
         const auto folder = job_folder(job);
-        if (folder.filename().u8string() != job["id"].get<std::string>()) return;
         std::error_code error;
+        if (!job.value("part_of", "").empty()) {
+            // The folder belongs to the model, so only the unfinished file goes.
+            for (const auto & suffix : {".partial", ".etag"}) std::filesystem::remove(folder / std::filesystem::u8path(job["filename"].get<std::string>() + suffix), error);
+            return;
+        }
+        if (folder.filename().u8string() != job["id"].get<std::string>()) return;
         std::filesystem::remove_all(folder, error);
     }
     std::string key() {
@@ -667,6 +687,31 @@ struct downloads::impl {
 
 downloads::downloads(const std::filesystem::path & data, std::function<void(const std::filesystem::path &)> callback) : state(std::make_unique<impl>(data, std::move(callback))) {}
 downloads::~downloads() = default;
+void downloads::add_part(const json & part, const std::filesystem::path & model) {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    if (!state->options.value("huggingface", true)) throw std::runtime_error(huggingface_off);
+    const auto url = part.at("url").get<std::string>();
+    const auto owner = model.u8string();
+    download_urls(url);
+    for (auto & job : state->jobs) {
+        if (job["url"] != url || job.value("part_of", "") != owner) continue;
+        if (job["status"] == "completed") job["status"] = "queued"; // the file was deleted since
+        else if (job["status"] == "failed" || (job["status"] == "paused" && state->active != job["id"])) job["status"] = "queued";
+        job["error"] = job["error_code"] = "";
+        state->save();
+        state->changed.notify_all();
+        return;
+    }
+    if (state->jobs.size() >= 256) throw std::runtime_error("The download history is full. Remove finished downloads first.");
+    const auto file = part.at("file").get<std::string>();
+    state->jobs.push_back({{"id", "download-" + std::to_string(++state->sequence)}, {"url", url}, {"filename", file}, {"quant", quant_label(file)},
+        {"extra_urls", json::array()}, {"folder", model.parent_path().u8string()}, {"part_of", owner}, {"sha256", part.at("sha256")}, {"status", "queued"},
+        {"downloaded_bytes", 0}, {"total_bytes", part.at("size_bytes")}, {"verified_bytes", 0}, {"bytes_per_second", 0}, {"verify", ""}, {"error", ""},
+        {"error_code", ""}, {"path", ""}, {"created_at", unix_now()}, {"completed_at", nullptr}});
+    try { state->save(); } catch (...) { state->jobs.erase(state->jobs.end() - 1); throw; }
+    state->changed.notify_all();
+}
+
 json downloads::dispatch(const std::string & action, const json & input) {
     if (action == "search") return state->search(input.value("q", ""));
     if (action == "catalog") return state->catalog(input.value("repo", ""));

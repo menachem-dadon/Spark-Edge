@@ -12,6 +12,7 @@ import { createProjects } from './projects-server.mjs';
 import { createPrompts } from './prompts-server.mjs';
 import { createSettings, freshApplication } from './settings-server.mjs';
 import { createTools } from './tools-server.mjs';
+import { createVoice } from './voice-server.mjs';
 
 const root = resolve(process.env.SPARK_UI_TEST_DIST ?? fileURLToPath(new URL('../../dist', import.meta.url)));
 const prototype = fileURLToPath(new URL('../../../../docs/ui-prototype/index.html', import.meta.url));
@@ -98,6 +99,8 @@ const settings = createSettings({
 const prompts = createPrompts({ publish: () => publish('prompts') });
 const projects = createProjects({ publish: () => publish('projects'), conversations: (id) => chat.leaveProject(id) });
 
+const voice = createVoice({ publish: () => publish('voice') });
+
 // The requests of Windows that wait for the page, by their token.
 const opened = new Map();
 
@@ -111,6 +114,7 @@ function reset() {
 	chat.reset();
 	prompts.reset();
 	projects.reset();
+	voice.reset();
 	tools.reset();
 	agents.reset();
 	mcp = tools.state();
@@ -122,7 +126,7 @@ function reset() {
 }
 
 function topics() {
-	return { ...live, application, ui, conversations, prompts: prompts.state(), projects: projects.state(), mcp, ...agents.topics() };
+	return { ...live, application, ui, conversations, prompts: prompts.state(), projects: projects.state(), voice: voice.state(), mcp, ...agents.topics() };
 }
 
 function event(topic, value) {
@@ -209,6 +213,10 @@ createServer(async (req, res) => {
 	}
 	if (/^\/api\/projects(\/|$)/.test(url.pathname)) {
 		const answer = projects.handle(req.method, url, req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req));
+		if (answer) return send(res, answer[0], answer[1]);
+	}
+	if (/^\/api\/(voice|test\/voice)(\/|$)/.test(url.pathname)) {
+		const answer = await voice.handle(req.method, url, req.method === 'GET' ? {} : url.pathname === '/api/voice/transcribe' ? await readRaw(req) : await readBody(req));
 		if (answer) return send(res, answer[0], answer[1]);
 	}
 	if (/^\/api\/(mcp|tools|workspace|test\/tools)(\/|$)/.test(url.pathname)) {

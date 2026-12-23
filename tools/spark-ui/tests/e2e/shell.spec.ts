@@ -68,12 +68,6 @@ test.describe('navigation rail', () => {
 		await expect(rail(page).getByRole('link', { name: 'הגדרות' })).toHaveAttribute('aria-current', 'page');
 	});
 
-	test('a settings topic of a later wave shows its settings off and says when they come', async ({ page }) => {
-		await openApp(page, 'settings/voice', { level: 'advanced' });
-		await expect(page.locator('[data-soon="UI-11"]')).toContainText('מגיעים בגל UI-11');
-		await expect(page.getByRole('switch', { name: 'הגברת דיבור שקט' })).toBeDisabled();
-	});
-
 	test('an unknown address shows a clear message', async ({ page }) => {
 		await page.request.post('/api/test/reset');
 		await page.goto('/#/no-such-screen');

@@ -120,12 +120,16 @@ $cmakeArgs = @(
     "-DSPARK_UI_DIST_DIR=$(($cmakeRepo -replace '\\', '/') + '/tools/spark-ui/dist')"
 )
 if ($EngineOnly) {
-    $cmakeArgs += @('-DLLAMA_BUILD_EXAMPLES=OFF', '-DLLAMA_BUILD_APP=OFF', '-DSPARKMOE_WEBVIEW2=OFF')
+    $cmakeArgs += @('-DLLAMA_BUILD_EXAMPLES=OFF', '-DLLAMA_BUILD_APP=OFF', '-DSPARKMOE_WEBVIEW2=OFF', '-DSPARKMOE_VOICE=OFF')
 } elseif ($BrowserOnly) {
     $cmakeArgs += '-DSPARKMOE_WEBVIEW2=OFF'
 } else {
     $webviewSdk = & (Join-Path $PSScriptRoot 'restore-webview2.ps1')
     $cmakeArgs += @('-DSPARKMOE_WEBVIEW2=ON', "-DSPARKMOE_WEBVIEW2_SDK_DIR=$webviewSdk")
+}
+if (-not $EngineOnly) {
+    $sherpa = & (Join-Path $PSScriptRoot 'restore-sherpa-onnx.ps1')
+    $cmakeArgs += @('-DSPARKMOE_VOICE=ON', "-DSPARKMOE_SHERPA_DIR=$sherpa")
 }
 if ($Variant -eq 'generic') {
     $cmakeArgs += @('-DGGML_AVX=OFF', '-DGGML_AVX2=OFF', '-DGGML_FMA=OFF', '-DGGML_F16C=OFF', '-DGGML_BMI2=OFF')

@@ -310,12 +310,6 @@ test.describe('keyboard, voice and about', () => {
 		await expect.poll(() => inspector.getAttribute('class')).toBe(before);
 	});
 
-	test('voice shows its settings off until wave UI-11', async ({ page }) => {
-		await openApp(page, 'settings/voice', { level: 'developer' });
-		await expect(page.locator('[data-soon="UI-11"]')).toBeVisible();
-		for (const control of await panel(page).locator('input, select, textarea, .seg button').all()) await expect(control).toBeDisabled();
-	});
-
 	test('about shows the versions and checks for an update', async ({ page }) => {
 		await openApp(page, 'settings/about');
 		await expect(page.locator('[data-version]')).toHaveText('0.9.0');

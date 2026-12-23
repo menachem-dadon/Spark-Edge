@@ -94,8 +94,12 @@ describe('quantization names', () => {
 describe('capabilities', () => {
 	it('reads vision from the projector and the rest from the metadata', () => {
 		const caps = capabilitiesOf(model('a', { mmproj: 'mmproj.gguf', metadata: { supports_tools: true, supports_reasoning: false } }));
-		expect(caps).toEqual({ vision: true, tools: true, reasoning: false, mtp: false });
+		expect(caps).toEqual({ vision: true, audio: false, tools: true, reasoning: false, mtp: false });
 		expect(capabilitiesOf(model('b', { mtp_model: 'mtp.gguf' })).mtp).toBe(true);
+		// The projector says what it adds.
+		expect(capabilitiesOf(model('c', { mmproj: 'mmproj.gguf', projector: { vision: true, audio: true } }))).toMatchObject({ vision: true, audio: true });
+		expect(capabilitiesOf(model('d', { mmproj: 'mmproj.gguf', projector: { vision: false, audio: true } }))).toMatchObject({ vision: false, audio: true });
+		expect(capabilitiesOf(model('e', { projector: { vision: true, audio: true } }))).toMatchObject({ vision: false, audio: false });
 	});
 });
 

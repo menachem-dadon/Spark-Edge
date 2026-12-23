@@ -4,6 +4,7 @@ import type { Timings } from '$lib/features/chat/stream';
 import { pathTo } from '$lib/features/chat/tree';
 import { textOf, timingsOf, turnsOf, type Turn } from '$lib/features/chat/turns';
 import type { Attachment, Conversation } from '$lib/features/chat/types';
+import { spoken } from '$lib/features/voice/message';
 
 export type ExportFormat = 'md' | 'pdf' | 'docx';
 export type ExportDirection = 'auto' | 'rtl' | 'ltr';
@@ -73,7 +74,7 @@ export function describe(conversation: Pick<Conversation, 'name' | 'messages' | 
 	for (const turn of inOrder(conversation)) {
 		if (turn.kind === 'user') {
 			const { content, extra } = turn.message;
-			parts.push({ who: 'user', name: words.you, text: closeCode(content.trim()), thinking: '', engine: '', files: extra ?? [] });
+			parts.push({ who: 'user', name: words.you, text: closeCode([spoken(extra), content.trim()].filter(Boolean).join('\n\n')), thinking: '', engine: '', files: extra ?? [] });
 			continue;
 		}
 		const messages = turn.parts.map((part) => part.message);

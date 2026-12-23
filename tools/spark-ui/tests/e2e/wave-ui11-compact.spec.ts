@@ -8,7 +8,7 @@ const long = (words: number) => 'word '.repeat(words);
 const status = (page: Page) => page.locator('.gen-status');
 const answers = (page: Page) => page.locator('.msg-ai');
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'אין מספיק מקום בהקשר' });
-const ready = (page: Page) => expect(page.locator('.send-btn')).toHaveAccessibleName('שליחה');
+const ready = (page: Page) => expect(page.locator('.send-btn')).toHaveAccessibleName('הקלטת קול');
 // The messages without the system message, which tells the model where it runs.
 const talk = (sent: Sent | undefined) => (sent?.body.messages ?? []).filter((message) => message.role !== 'system');
 const summarized = async (page: Page) => (await state(page)).conversations[0]?.messages.find((message) => message.compact);

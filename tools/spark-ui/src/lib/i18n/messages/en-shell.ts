@@ -96,7 +96,6 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'cmd.apiCopied': 'The OpenAI address was copied.',
 	'cmd.copyFailed': 'Copying failed. The address is {url}',
 	'cmd.diagnosticsStarted': 'The diagnostics bundle downloads to your Downloads folder. It holds no chat content.',
-	'cmd.soonToast': '"{name}" comes in wave {wave} of the new interface.',
 	'cmd.themeSaveFailed': 'Spark Edge did not save the theme, so it applies to this window only.',
 
 	'strip.version': 'Spark Edge, version {version}',

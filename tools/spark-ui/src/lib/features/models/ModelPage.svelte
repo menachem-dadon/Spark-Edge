@@ -198,6 +198,7 @@
 							<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
 							{#if measured}<span class="tag speed-tag" data-speed>{i18n.t(measured.samples ? 'model.speedMeasured' : 'model.speedNow', { speed: formatNumber(i18n.locale, measured.speed), count: measured.samples })}</span>{/if}
 							{#if caps?.vision}<span class="tag">{i18n.t('model.capVision')}</span>{/if}
+							{#if caps?.audio}<span class="tag">{i18n.t('model.capAudio')}</span>{/if}
 							{#if caps?.tools}<span class="tag">{i18n.t('model.capTools')}</span>{/if}
 							{#if caps?.reasoning}<span class="tag">{i18n.t('model.capReasoning')}</span>{/if}
 						</div>

@@ -2,7 +2,7 @@
 // branch. The models answer in turns, and side by side when the user loads both. A comparison uses no tools.
 import { api, ApiError } from '$lib/api/client';
 import type { CompareFit } from '$lib/api/types';
-import { isLoaded, runtimeStatus } from '$lib/features/models/model-info';
+import { canHear, canSee, isLoaded, runtimeStatus } from '$lib/features/models/model-info';
 import type { ChatStore } from './chat.svelte';
 import { CONTEXT_CODE } from './compactor';
 import { COMPARE_KEY, readComparison, type SavedComparison } from './comparison';
@@ -12,7 +12,7 @@ import { messageMeta } from './message-meta';
 import { ReasoningTimer } from './reasoning';
 import { applyEvent, driveBytes, measureDrive, newRunning, type Running } from './running';
 import { readChat, readSse, textChunks } from './stream';
-import { appendMessage, newId, pathTo, titleFrom } from './tree';
+import { appendMessage, newId, openingWords, pathTo, titleFrom } from './tree';
 import type { Attachment, ChatMessage, Conversation } from './types';
 
 // Why nothing was sent.
@@ -95,9 +95,10 @@ export class Comparison {
 
 	// What both models can take. A picture that only one of them sees is no fair question.
 	get can(): Capability {
-		const both = (sees: (model: string) => boolean) => this.sides.every((side) => sees(side.model));
-		const vision = both((model) => engine.lastProps(model)?.vision ?? Boolean(this.chat.live.library?.models.find((item) => item.id === model)?.mmproj));
-		return { vision, video: vision, audio: both((model) => engine.lastProps(model)?.audio ?? false) };
+		const entry = (model: string) => this.chat.live.library?.models.find((item) => item.id === model);
+		const both = (able: (model: string) => boolean) => this.sides.every((side) => able(side.model));
+		const vision = both((model) => engine.lastProps(model)?.vision ?? canSee(entry(model)));
+		return { vision, video: vision, audio: both((model) => engine.lastProps(model)?.audio ?? canHear(entry(model))) };
 	}
 
 	#refuses(extra: readonly Attachment[]): Refusal | null {
@@ -107,7 +108,7 @@ export class Comparison {
 			const entry = this.chat.live.library?.models.find((item) => item.id === model);
 			if (!entry?.available || entry.missing) return { kind: 'missing', model };
 			const picture = extra.some((file) => file.type === 'image' || (file.type === 'pdf' && file.pages?.length && !file.text));
-			if (picture && !(engine.lastProps(model)?.vision ?? Boolean(entry.mmproj))) return { kind: 'vision', model };
+			if (picture && !(engine.lastProps(model)?.vision ?? canSee(entry))) return { kind: 'vision', model };
 		}
 		return this.chat.compare.otherRuns(this) ? { kind: 'other' } : null;
 	}
@@ -124,7 +125,7 @@ export class Comparison {
 		this.running = true;
 		let release: (() => void) | null = null;
 		try {
-			const name = titleFrom(content || extra[0]?.name || '');
+			const name = titleFrom(openingWords(content, extra));
 			const conversation = this.conversation ?? (await this.chat.create(name, this.sides[0].model, { [COMPARE_KEY]: this.#saved() }, (created) => this.chat.compare.keep(this, created)));
 			release = await this.chat.claim(conversation.id);
 			if (!release) return null;

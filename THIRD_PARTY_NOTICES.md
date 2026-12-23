@@ -41,5 +41,14 @@ Microsoft's LICENSE.txt and NOTICE.txt under licenses/WebView2. The shared
 Evergreen Runtime is installed separately under Microsoft's terms. SDK archive
 version, source URL, and SHA256 are pinned in packaging/windows/webview2-sdk.json.
 
+Speech to text uses sherpa-onnx (Apache-2.0) with ONNX Runtime (MIT), in a small
+program of its own (`spark-edge-voice.exe`). The Windows package has their
+libraries as the sherpa-onnx project built them, and their licenses and notices
+under licenses/sherpa-onnx. The version, the source URLs and the SHA256 values are
+pinned in packaging/windows/sherpa-onnx.json. The speech models are not in the
+package. The user downloads them in Settings > Voice: ivrit.ai Zipformer
+(CC BY 4.0) and Whisper (MIT). Their credits are in
+[speech models](tools/spark-ui/licenses/speech-models.md).
+
 
 Agent and model vendor marks appear solely to identify their respective products and organizations. The asset sources and licenses are listed in [agent marks](tools/spark-ui/licenses/agent-marks.md) and [vendor marks](tools/spark-ui/licenses/vendor-marks.md), and the license entries appear under Settings > About.

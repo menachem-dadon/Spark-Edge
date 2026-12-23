@@ -16,6 +16,7 @@
 	import { capabilitiesOf, failureMessage, isLoaded, libraryFit, measuredSpeed, paramsOf, type Fit } from './model-info';
 	import { makerImage, userImage, makerName, vendorOf } from './vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import HearingButton from './HearingButton.svelte';
 	import MemoryBar from './MemoryBar.svelte';
 	import ParamTags from './ParamTags.svelte';
 	import { fileNameOf, nameTags } from './model-names';
@@ -98,6 +99,8 @@
 	</div>
 	<div class="caps">
 		{#if names.capabilities && caps.vision}<span class="cap" title={i18n.t('model.capVision')}><Icon name="eye" /><span class="sr-only">{i18n.t('model.capVision')}</span></span>{/if}
+		{#if names.capabilities && caps.audio}<span class="cap" title={i18n.t('model.capAudio')}><Icon name="mic" /><span class="sr-only">{i18n.t('model.capAudio')}</span></span>{/if}
+		{#if model.hearing_bytes}<HearingButton {model} small />{/if}
 		{#if names.capabilities && caps.tools}<span class="cap" title={i18n.t('model.capTools')}><Icon name="tool" /><span class="sr-only">{i18n.t('model.capTools')}</span></span>{/if}
 		{#if names.capabilities && caps.reasoning}<span class="cap" title={i18n.t('model.capReasoning')}><Icon name="brain" /><span class="sr-only">{i18n.t('model.capReasoning')}</span></span>{/if}
 		{#if names.capabilities && caps.mtp}<LevelGate min="advanced"><span class="cap" title={i18n.t('model.capMtp')}><Icon name="bolt" /><span class="sr-only">{i18n.t('model.capMtp')}</span></span></LevelGate>{/if}

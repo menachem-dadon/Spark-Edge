@@ -29,7 +29,7 @@ foreach ($kind in $expectedOption.Keys) {
 $bin = Join-Path $BuildDir 'bin'
 if (-not (Test-Path -LiteralPath (Join-Path $bin 'llama-server.exe'))) { $bin = Join-Path $bin 'Release' }
 $server = Get-Item -LiteralPath (Join-Path $bin 'llama-server.exe')
-$files = @($server) + @(Get-ChildItem -LiteralPath $bin -Filter '*.dll' -File | Where-Object Name -ne 'WebView2Loader.dll')
+$files = @($server) + @(Get-ChildItem -LiteralPath $bin -Filter '*.dll' -File | Where-Object Name -notin 'WebView2Loader.dll', 'sherpa-onnx-c-api.dll', 'onnxruntime.dll')
 foreach ($library in $RuntimeLibraries) { $files += Get-Item -LiteralPath $library }
 
 $buildInfo = Join-Path $BuildDir 'common/build-info.cpp'

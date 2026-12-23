@@ -102,7 +102,7 @@ test.describe('tools in an answer', () => {
 		await expect(page.locator('.gen-status [role="status"]')).toHaveText('מפעיל כלי');
 		await sendButton(page).click();
 		await expect(cards(page)).toContainText('נעצר');
-		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 		await expect.poll(async () => (await toolState(page)).calls[0]?.ended).toBe('cancelled');
 		await page.getByRole('button', { name: 'המשך' }).click();
 		await expect(answers(page)).toContainText('ממשיך בלי הנתון.');

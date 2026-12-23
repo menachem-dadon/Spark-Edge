@@ -2,6 +2,7 @@
 // Images can be made smaller, PDF files are read as text or turned into page images, text files are read as
 // text. Every file the model needs as bytes is stored on the manager first, so the conversation keeps it.
 import type { MessageKey, Params } from '$lib/i18n';
+import { VOICE_FILE } from '$lib/features/voice/message';
 import { readDocx } from './docx';
 import type { ChatSettings } from './settings';
 import type { Attachment, AttachmentKind } from './types';
@@ -200,6 +201,7 @@ export const listingName = (folder: string) => `Files in the folder ${folder}`;
 export function shownName(name: string, t: (key: MessageKey, params?: Params) => string): string {
 	const count = /^Pasted text (\d+)\.txt$/.exec(name)?.[1];
 	if (count) return t('chat.pastedName', { count });
+	if (name === VOICE_FILE) return t('voice.message');
 	const folder = /^Files in the folder (.+)$/.exec(name)?.[1];
 	return folder ? t('mention.listing', { name: folder }) : name;
 }
