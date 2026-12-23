@@ -64,7 +64,7 @@ Root: HKCU; Subkey: "Software\Classes\SparkEdge.Model"; ValueType: string; Value
 Root: HKCU; Subkey: "Software\Classes\SparkEdge.Model\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\SparkMoE.exe,0"
 Root: HKCU; Subkey: "Software\Classes\SparkEdge.Model\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\SparkMoE.exe"" --open ""%1"""
 Root: HKCU; Subkey: "Software\Classes\.gguf"; ValueType: string; ValueName: ""; ValueData: "SparkEdge.Model"; Flags: uninsdeletekeyifempty; Check: NobodyOpensModels
-Root: HKCU; Subkey: "Software\Classes\.gguf\OpenWithProgids"; ValueType: none; ValueName: "SparkEdge.Model"; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.gguf\OpenWithProgids"; ValueType: string; ValueName: "SparkEdge.Model"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty
 ; "Add to the Spark Edge library" in the menu of a model file, whatever program opens it.
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gguf\shell\SparkEdge.Add"; ValueType: string; ValueName: ""; ValueData: "{cm:AddToLibrary}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gguf\shell\SparkEdge.Add"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\SparkMoE.exe,0"
