@@ -14,7 +14,7 @@ export const settingPanels: readonly SettingsTopic[] = [
 	{
 		id: 'general',
 		label: 'settings.general',
-		keywords: ['cmd.level', 'general.language', 'general.level', 'general.startup', 'general.background', 'general.defaultModel', 'general.battery', 'general.onboarding']
+		keywords: ['cmd.level', 'general.language', 'general.level', 'general.startup', 'general.background', 'general.defaultModel', 'general.battery', 'general.onboarding', 'general.notifications', 'general.quickAsk']
 	},
 	{
 		id: 'appearance',

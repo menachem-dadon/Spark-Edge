@@ -1,4 +1,4 @@
-; SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+﻿; SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 ; Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
 #define AppName "Spark Edge"
@@ -14,6 +14,8 @@
 #ifndef Variant
 #define Variant "avx2"
 #endif
+
+#define ToastClass "F1DE78E6-BA8A-4CDB-9E2A-9E14F8324E6E"
 
 [Setup]
 AppId={{CB3A5957-FB37-4D8D-ABB3-F3F61C6432F6}
@@ -38,6 +40,7 @@ SetupIconFile={#SourceDir}\assets\branding\spark-edge.ico
 VersionInfoDescription=Spark Edge installer
 VersionInfoProductName=Spark Edge
 ChangesEnvironment=yes
+ChangesAssociations=yes
 
 [Languages]
 Name: "hebrew"; MessagesFile: "compiler:Languages\Hebrew.isl"
@@ -50,8 +53,33 @@ Source: "{#WebView2Bootstrapper}"; DestName: "MicrosoftEdgeWebview2Setup.exe"; F
 #endif
 
 [Icons]
-Name: "{group}\Spark Edge"; Filename: "{app}\SparkMoE.exe"
-Name: "{userdesktop}\Spark Edge"; Filename: "{app}\SparkMoE.exe"; Tasks: desktopicon
+; AppUserModelID is the name of the running program on the taskbar, so a pinned shortcut and the window share one button with one menu,
+; and Windows shows its notices. No class has the CLSID. With it, Windows keeps a notice that the user missed in the notification center.
+Name: "{group}\Spark Edge"; Filename: "{app}\SparkMoE.exe"; AppUserModelID: "SparkMoE.Desktop"; AppUserModelToastActivatorCLSID: "{#ToastClass}"
+Name: "{userdesktop}\Spark Edge"; Filename: "{app}\SparkMoE.exe"; AppUserModelID: "SparkMoE.Desktop"; AppUserModelToastActivatorCLSID: "{#ToastClass}"; Tasks: desktopicon
+
+[Registry]
+; Model files. Another program that already opens .gguf files keeps them, and Spark Edge is in "Open with".
+Root: HKCU; Subkey: "Software\Classes\SparkEdge.Model"; ValueType: string; ValueName: ""; ValueData: "{cm:ModelFile}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SparkEdge.Model\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\SparkMoE.exe,0"
+Root: HKCU; Subkey: "Software\Classes\SparkEdge.Model\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\SparkMoE.exe"" --open ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.gguf"; ValueType: string; ValueName: ""; ValueData: "SparkEdge.Model"; Flags: uninsdeletekeyifempty; Check: NobodyOpensModels
+Root: HKCU; Subkey: "Software\Classes\.gguf\OpenWithProgids"; ValueType: none; ValueName: "SparkEdge.Model"; Flags: uninsdeletevalue uninsdeletekeyifempty
+; "Add to the Spark Edge library" in the menu of a model file, whatever program opens it.
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gguf\shell\SparkEdge.Add"; ValueType: string; ValueName: ""; ValueData: "{cm:AddToLibrary}"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gguf\shell\SparkEdge.Add"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\SparkMoE.exe,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.gguf\shell\SparkEdge.Add\command"; ValueType: string; ValueName: ""; ValueData: """{app}\SparkMoE.exe"" --add ""%1"""
+; spark-edge:// links only open a screen.
+Root: HKCU; Subkey: "Software\Classes\spark-edge"; ValueType: string; ValueName: ""; ValueData: "URL:Spark Edge"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\spark-edge"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\spark-edge\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\SparkMoE.exe,0"
+Root: HKCU; Subkey: "Software\Classes\spark-edge\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\SparkMoE.exe"" --link ""%1"""
+
+[CustomMessages]
+english.ModelFile=AI model (GGUF)
+hebrew.ModelFile=מודל בינה מלאכותית (GGUF)
+english.AddToLibrary=Add to the Spark Edge library
+hebrew.AddToLibrary=הוספה לספריית Spark Edge
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
@@ -75,6 +103,12 @@ end;
 function NeedsWebView2: Boolean;
 begin
   Result := not (HasRuntimeVersion(HKCU) or HasRuntimeVersion(HKLM32));
+end;
+
+function NobodyOpensModels: Boolean;
+var Owner: string;
+begin
+  Result := not RegQueryStringValue(HKCR, '.gguf', '', Owner) or (Owner = '') or (Owner = 'SparkEdge.Model');
 end;
 
 function NormalizePathSegment(Value: string): string;
@@ -157,6 +191,9 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var PathValue, AppPath, AddedPath: string;
 begin
   if CurUninstallStep = usUninstall then begin
+    { Only the choice of this program goes. A user who chose another one keeps it. }
+    if RegQueryStringValue(HKCU, 'Software\Classes\.gguf', '', PathValue) and (PathValue = 'SparkEdge.Model') then
+      RegDeleteValue(HKCU, 'Software\Classes\.gguf', '');
     AppPath := ExpandConstant('{app}');
     if RegQueryStringValue(HKCU, InstallerKey, 'AddedPath', AddedPath) and
         (NormalizePathSegment(AddedPath) = NormalizePathSegment(AppPath)) then begin

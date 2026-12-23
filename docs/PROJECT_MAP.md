@@ -91,6 +91,9 @@ tools/sparkmoe/
 | `sparkmoe.cpp` | יישום `SparkMoE.exe`: Router נסתר, הגדרות מתמידות, פרופילים לפי מודל, לכידת לוג מלאה ו-API מקומי. |
 | `http-facade.cpp` | הגשת הממשק: החדש (`tools/spark-ui`) ב-`/`, הפניה מ-`/next/` ל-`/`, והישן (`tools/ui`) ב-`/legacy/` לגרסה אחת. |
 | `desktop-window.cpp` | החלון של Windows (WebView2): Mica, שורת כותרת, ומעבר בין הממשק ב-`/` לישן ב-`/legacy/`. |
+| `launch-request.cpp` | מה Windows ביקש כשהפעיל את התוכנה: קובץ `.gguf`, תפריט הסייר, רשימת קפיצה וקישור `spark-edge://`. |
+| `desktop-notices.cpp` | מה להודיע (מודל נטען, הורדה הסתיימה, סוכן סיים) ומה להציג בפס שעל כפתור שורת המשימות. |
+| `windows-shell.cpp` | הקריאות ל-Windows עצמו: הודעה, פס, רשימת קפיצה ומקש הקיצור של "שאלה מהירה". |
 | `CMakeLists.txt` | בונה את `SparkMoE.exe` כיישום GUI ב-Windows ומטמיע בו את אייקון התוכנה. |
 | `sparkmoe.rc.in` | קישור `assets/branding/spark-edge.ico` לתוך קובץ ה-EXE ב-Windows. |
 

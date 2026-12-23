@@ -17,9 +17,19 @@ export type WindowCommand =
 	| 'window:backdrop:mica'
 	| 'window:backdrop:none'
 	| 'window:theme:light'
-	| 'window:theme:dark';
+	| 'window:theme:dark'
+	// Only the small window of a quick question listens to these: whether it stays open when another program gets the focus,
+	// its end, and a screen that opens in the main window.
+	| 'quick:keep:on'
+	| 'quick:keep:off'
+	| 'quick:end'
+	| `quick:open:#/${string}`;
 
 export const desktop = {
+	// The page runs in a window of Spark Edge and not in a browser.
+	get native(): boolean {
+		return globals()?.sparkEdgeNative === true;
+	},
 	// The window draws no frame of its own, so the page must draw the caption buttons.
 	get framed(): boolean {
 		return globals()?.sparkEdgeFrame === true;

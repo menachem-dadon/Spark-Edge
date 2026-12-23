@@ -261,6 +261,13 @@ export const heChat = {
 	'chat.statContext': 'הקשר בשימוש',
 	'chat.statNone': '-',
 
+	'quick.title': 'שאלה מהירה',
+	'quick.new': 'שאלה חדשה',
+	'quick.openApp': 'המשך בחלון הראשי',
+	'quick.hide': 'הסתרת החלון',
+	'quick.empty': 'מה תרצו לשאול?',
+	'quick.hint': 'השאלה והתשובה נשמרות ברשימת השיחות, כמו כל שיחה.',
+
 	'chat.ncTitle': 'במה נעבוד היום?',
 	'chat.ncNoModel': 'כדי להתחיל צריך מודל. אפשר להוסיף או להוריד אחד במסך המודלים.',
 	'chat.ncToModels': 'למסך המודלים',

@@ -2,27 +2,29 @@
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import { useChat } from '$lib/features/chat/chat.svelte';
 	import type { MessageKey } from '$lib/i18n';
+	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 
 	// Settings > Keyboard shortcuts: every shortcut of the app. The send keys follow Settings > Chat.
 	const i18n = useI18n();
 	const chat = useChat();
+	const live = useLive();
 	const RANGE = '–';
 
 	interface Shortcut {
 		label: MessageKey;
+		// Empty for a shortcut that is turned off.
 		keys: string[];
-		// A shortcut of a later wave shows its keys with the wave.
-		wave?: string;
 	}
 
-	const general: Shortcut[] = [
+	const quickKeys = $derived(live.application?.quick_ask_keys ?? '');
+	const general = $derived<Shortcut[]>([
 		{ label: 'keys.palette', keys: ['Ctrl', 'K'] },
 		{ label: 'keys.newChat', keys: ['Ctrl', 'N'] },
 		{ label: 'keys.settings', keys: ['Ctrl', ','] },
 		{ label: 'keys.areas', keys: ['Alt', '1', RANGE, '7'] },
-		{ label: 'keys.quickAsk', keys: ['Ctrl', 'Shift', 'Space'], wave: 'UI-10' }
-	];
+		{ label: 'keys.quickAsk', keys: quickKeys.split('+').filter(Boolean) }
+	]);
 	const ctrlEnter = $derived(chat.settings.sendKey === 'ctrl-enter');
 	const inChat = $derived<Shortcut[]>([
 		{ label: 'keys.composer', keys: ['Ctrl', 'L'] },
@@ -40,8 +42,8 @@
 {#snippet rows(list: Shortcut[])}
 	{#each list as row (row.label)}
 		<div class="krow">
-			<span>{i18n.t(row.label)}{#if row.wave}<span class="soon">{i18n.t('keys.soon', { wave: row.wave })}</span>{/if}</span>
-			<span class="keys">{#each row.keys as key, index (index)}{#if key === RANGE}{key}{:else}<kbd>{key}</kbd>{/if}{/each}</span>
+			<span>{i18n.t(row.label)}</span>
+			<span class="keys">{#each row.keys as key, index (index)}{#if key === RANGE}{key}{:else}<kbd>{key}</kbd>{/if}{:else}<span class="off">{i18n.t('keys.off')}</span>{/each}</span>
 		</div>
 	{/each}
 {/snippet}
@@ -56,5 +58,5 @@
 </div>
 
 <style>
-	.soon { margin-inline-start: 8px; font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border-radius: 999px; padding: 1px 8px; }
+	.off { font-size: 12.5px; color: var(--text-2); }
 </style>

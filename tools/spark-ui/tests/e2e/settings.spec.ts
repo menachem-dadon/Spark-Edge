@@ -303,7 +303,7 @@ test.describe('keyboard, voice and about', () => {
 		const rows = panel(page).locator('.krow');
 		await expect(rows).toHaveCount(14);
 		await expect(rows.filter({ hasText: 'שליחה' }).locator('kbd')).toHaveText(['Enter']);
-		await expect(rows.filter({ hasText: 'שאלה מהירה' })).toContainText('בגל UI-10');
+		await expect(rows.filter({ hasText: 'שאלה מהירה' }).locator('kbd')).toHaveText(['Ctrl', 'Shift', 'Space']);
 	});
 
 	test('the chat shortcuts work', async ({ page }) => {

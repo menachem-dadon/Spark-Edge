@@ -23,7 +23,8 @@ export interface ModelActions {
 	reveal(path: string): Promise<void>;
 	copyPath(path: string): Promise<void>;
 	locate(model: LibraryModel): Promise<void>;
-	chat(model: LibraryModel): void;
+	// replace: the screen that asked for it leaves the history.
+	chat(model: LibraryModel, replace?: boolean): void;
 }
 
 // Call while a component starts, as it reads the toast, the language and the live state of the page.
@@ -170,9 +171,9 @@ export function useModelActions(): ModelActions {
 			});
 		},
 		// A new conversation with this model, which starts to load now when it is off.
-		chat: (model) => {
+		chat: (model, replace = false) => {
 			chats.startNew();
-			void goto('#/chat');
+			void goto('#/chat', { replaceState: replace });
 			const status = runtimeStatus(live.models, model.id);
 			if (isLoaded(status) || status === 'loading') chats.chosen = model.id;
 			else void load(model);

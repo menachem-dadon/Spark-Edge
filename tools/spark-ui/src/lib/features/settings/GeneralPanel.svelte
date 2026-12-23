@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
@@ -16,7 +17,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import { saveApplication } from './save';
 
-	// Settings > General: language, detail level and how Spark Edge behaves on the computer (1.4, 2.2, 2.3, 12.1 to 12.5, 12.7).
+	// Settings > General: language, detail level and how Spark Edge behaves on the computer (1.4, 2.2, 2.3, 12.1 to 12.5, 12.7, 15.12, 15.24).
 	const i18n = useI18n();
 	const live = useLive();
 	const prefs = usePreferences();
@@ -31,6 +32,13 @@
 	const modelOptions = $derived([
 		{ value: '', label: i18n.t('general.defaultModelAuto') },
 		...models.map((model) => ({ value: model.id, label: model.display_name }))
+	]);
+
+	// Few programs use these. A shortcut that was chosen outside this list stays in it.
+	const quickKeys = $derived(app?.quick_ask_keys ?? '');
+	const quickOptions = $derived([
+		{ value: '', label: i18n.t('general.quickAskOff') },
+		...[...new Set(['Ctrl+Shift+Space', 'Ctrl+Alt+Space', 'Ctrl+Alt+Q', 'Ctrl+Alt+S', quickKeys])].filter(Boolean).map((value) => ({ value, label: value }))
 	]);
 
 	async function save(patch: Omit<ApplicationPatch, 'revision'>) {
@@ -97,4 +105,30 @@
 			{#snippet control({ titleId })}<Button size="sm" aria-describedby={titleId} onclick={() => (shell.onboardingOpen = true)}>{i18n.t('general.onboardingAgain')}</Button>{/snippet}
 		</SettingRow>
 	</SettingGroup>
+
+	<SettingGroup title={i18n.t('general.windows')}>
+		{#key switchKey}
+			<SettingRow icon="bell" title={i18n.t('general.notifications')} description={i18n.t('general.notificationsDesc')}>
+				{#snippet control({ titleId, descId })}
+					<Switch checked={app?.notifications ?? true} disabled={!app} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void save({ notifications: event.currentTarget.checked })} />
+				{/snippet}
+			</SettingRow>
+			<SettingRow icon="keyboard" title={i18n.t('general.quickAsk')} description={i18n.t('general.quickAskDesc')}>
+				{#snippet extra()}
+					<span role="status">
+						{#if app?.quick_ask_state === 'taken'}<span class="problem"><Icon name="alert" />{i18n.t('general.quickAskTaken')}</span>
+						{:else if app?.quick_ask_state === 'unavailable'}<span class="problem"><Icon name="alert" />{i18n.t('general.quickAskUnavailable')}</span>{/if}
+					</span>
+				{/snippet}
+				{#snippet control({ titleId, descId })}
+					<Select options={quickOptions} value={quickKeys} disabled={!app} aria-labelledby={titleId} aria-describedby={descId} onchange={(value) => void save({ quick_ask_keys: value })} />
+				{/snippet}
+			</SettingRow>
+		{/key}
+	</SettingGroup>
 </div>
+
+<style>
+	.problem { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--text); }
+	.problem :global(svg.i) { width: 15px; height: 15px; color: var(--warning); }
+</style>

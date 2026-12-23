@@ -92,7 +92,11 @@ const settings = createSettings({
 	publish: (topic) => publish(topic)
 });
 
+// The requests of Windows that wait for the page, by their token.
+const opened = new Map();
+
 function reset() {
+	opened.clear();
 	application = freshApplication();
 	ui = { revision: 1, values: {} };
 	settings.reset();
@@ -203,7 +207,7 @@ createServer(async (req, res) => {
 		return send(res, 404, { error: 'Not found' });
 	}
 	if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/models/') || url.pathname.startsWith('/sparkmoe/')) {
-		if (!['GET /api/events', 'GET /api/application', 'POST /api/application', 'GET /api/ui-preferences', 'POST /api/ui-preferences', 'GET /api/status'].includes(route) && !url.pathname.startsWith('/api/test/') || ['POST /api/test/browse', 'POST /api/test/plan', 'POST /api/test/load-time'].includes(route)) {
+		if (!['GET /api/events', 'GET /api/application', 'POST /api/application', 'GET /api/ui-preferences', 'POST /api/ui-preferences', 'GET /api/status', 'POST /api/open/take'].includes(route) && !url.pathname.startsWith('/api/test/') || ['POST /api/test/browse', 'POST /api/test/plan', 'POST /api/test/load-time'].includes(route)) {
 			const body = req.method === 'GET' ? {} : await readBody(req);
 			const answer = await models.handle(req.method, url, body);
 			if (answer) return send(res, answer[0], answer[1]);
@@ -241,7 +245,20 @@ createServer(async (req, res) => {
 			}, 400);
 			return send(res, 200, { ok: true, manager_port: port });
 
+		// What Windows asked to open (wave UI-10): each token opens once.
+		case 'POST /api/open/take': {
+			const { token } = (await readBody(req)) ?? {};
+			const request = opened.get(token);
+			opened.delete(token);
+			return request ? send(res, 200, request) : send(res, 404, { error: 'This request was already opened.' });
+		}
+
 		// Test controls.
+		case 'POST /api/test/open': {
+			const token = String(opened.size + 1).padStart(32, '0');
+			opened.set(token, await readBody(req));
+			return send(res, 200, { token });
+		}
 		case 'GET /api/test/state':
 			return send(res, 200, { ...application, ui: ui.values, streams: streams.size, models: live.models });
 		case 'POST /api/test/bump':

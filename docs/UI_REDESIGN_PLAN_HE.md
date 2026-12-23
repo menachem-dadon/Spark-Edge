@@ -271,7 +271,7 @@ Ctrl+N שיחה חדשה, Ctrl+K חיפוש ופקודות, Ctrl+, הגדרות,
 - רקע Mica: `DwmSetWindowAttribute` עם `DWMWA_SYSTEMBACKDROP_TYPE`, ורקע שקוף ל-WebView2 (`DefaultBackgroundColor`) באזורי הכותרת והניווט.
 - סנכרון ערכת נושא מהגדרת האפליקציה, לא רק מ-Windows.
 - בדיקת Snap Layouts.
-- בגל UI-10: התראות Windows (toast), התקדמות בשורת המשימות, רשימת קפיצה (jump list), מקש קיצור גלובלי ל"שאלה מהירה", שיוך קבצי `.gguf`, תפריט ב-Explorer ופרוטוקול `spark-edge://`. את ההתראות וההתקדמות המנהל מפעיל בעצמו לפי אירועים, בלי גשר רחב בין הדף ל-Windows.
+- בגל UI-10: התראות Windows (toast), התקדמות בשורת המשימות, רשימת קפיצה (jump list), מקש קיצור גלובלי ל"שאלה מהירה", שיוך קבצי `.gguf`, תפריט ב-Explorer ופרוטוקול `spark-edge://`. את ההתראות וההתקדמות המנהל מפעיל בעצמו לפי אירועים, בלי גשר רחב בין הדף ל-Windows. בוצע, ראו [UI10_PLAN_HE.md](UI10_PLAN_HE.md).
 
 ### 7.5 Build והסרת הישן
 

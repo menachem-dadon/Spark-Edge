@@ -1180,14 +1180,16 @@ flowchart LR
 
 | יכולת | API |
 | --- | --- |
-| התראות toast: הורדה הסתיימה, מודל נטען, סוכן סיים | `ToastNotificationManager` (דורש AUMID, והוא כבר קיים לקיצור הדרך) |
+| התראות toast: הורדה הסתיימה, מודל נטען, סוכן סיים | `ToastNotificationManager` (דורש AUMID על קיצור הדרך. המתקין מוסיף אותו מגל UI-10) |
 | התקדמות ב-taskbar בזמן טעינה והורדה | `ITaskbarList3::SetProgressValue` |
 | Jump list: מודלים אחרונים, שיחה חדשה | `ICustomDestinationList` |
 | מקש קיצור גלובלי ל-Quick Ask (חלון קטן מעל כל אפליקציה) | `RegisterHotKey` |
 | "שאל את Spark Edge על הטקסט המסומן" מכל אפליקציה | UI Automation (`TextPattern`) או העתקה, באישור |
 | שיוך קבצי `.gguf`: פתיחה מציגה metadata והצעה להוסיף לספרייה | רישום שיוך במתקין |
-| תפריט הקשר ב-Explorer: "הוסף לספריית Spark Edge" | IExplorerCommand |
+| תפריט הקשר ב-Explorer: "הוסף לספריית Spark Edge" | פעולה ברישום (verb). ב-Windows 11 היא תחת "הצג אפשרויות נוספות". כניסה לתפריט הראשון דורשת `IExplorerCommand` בחבילה חתומה |
 | פרוטוקול `spark-edge://` לקישורים עמוקים | רישום URL protocol במתקין |
+
+בוצע בגל UI-10 ([UI10_PLAN_HE.md](UI10_PLAN_HE.md)), חוץ מ"שאל על הטקסט המסומן".
 
 ---
 

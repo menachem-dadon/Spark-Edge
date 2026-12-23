@@ -20,6 +20,16 @@ The desktop browser profile, settings, and logs are stored under `%LOCALAPPDATA%
 
 The Models tab offers explicit Hugging Face GGUF downloads with progress and pause/resume controls. Downloaded models are added to the library after validation. Upstream CLI/server Hugging Face options remain available. Choose downloads deliberately and review the model license before use.
 
+## Windows integration
+
+- **Quick question**: `Ctrl+Shift+Space` opens a small window over every program. The question and the answer are saved as a normal conversation, and **Go on in the main window** moves there, also during an answer. Choose another shortcut or turn it off in **Settings > General**. While Spark Edge runs, the shortcut does not reach other programs.
+- **Notifications**: Windows tells when a model that you loaded is ready, when a download ends and when an agent finishes, while another window is in front. A click opens the screen it speaks of. One switch in **Settings > General** turns them off.
+- **Taskbar button**: it shows the progress of a load or a download. A right click lists the recent models, **New chat** and **Quick question**.
+- **Model files**: opening a `.gguf` file shows its details and offers to add it to the library. The installer leaves the file type with another program that already opens it, and adds Spark Edge to **Open with**. **Add to the Spark Edge library** is in the menu of the file in Explorer, on Windows 11 under **Show more options**.
+- **Links**: `spark-edge://models`, `spark-edge://settings` and the other screens. A link only opens a screen. It cannot load, download or send anything.
+
+The file type, the menu, the links and the name in the notifications come from the installer. The portable package has the rest.
+
 ## External API behavior
 
 Use the local OpenAI-compatible URL shown in Connections, normally `http://127.0.0.1:7272/v1/chat/completions`. Every routed request must name the model. With automatic loading enabled, an unloaded model starts with its saved Spark Edge profile before the request is forwarded. With automatic loading disabled, load it first from the Web UI or `POST /models/load`.

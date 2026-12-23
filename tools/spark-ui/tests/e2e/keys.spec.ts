@@ -116,8 +116,7 @@ test('the window of the shortcuts opens from the palette and lists every shortcu
 	for (const keys of ['CtrlK', 'CtrlN', 'Ctrl,', 'Alt1–7', 'CtrlL', 'Enter', 'ShiftEnter', 'Esc', 'CtrlShiftR', 'CtrlShiftC', 'Ctrl]', '/', 'ShiftF10']) {
 		await expect(panel.locator('.keys').filter({ hasText: new RegExp(`^${keys.replace(/[\]\\/^$.*+?()[{}|]/g, '\\$&')}$`) })).toHaveCount(1);
 	}
-	// Quick ask works from anywhere in Windows from wave UI-10, and says so.
-	await expect(panel.locator('.krow').filter({ hasText: 'CtrlShiftSpace' })).toContainText('UI-10');
+	await expect(panel.locator('.krow').filter({ hasText: 'CtrlShiftSpace' })).toContainText('שאלה מהירה');
 });
 
 test('Esc closes the settings and focuses the composer, while the list returns focus to its toggle', async ({ page }) => {

@@ -23,6 +23,10 @@ public:
         std::function<void()> browser_fallback;
         // The window went to the notification area instead of closing.
         std::function<void()> hidden_to_tray;
+        // The small window over all the other programs. It has no button on the taskbar, closing hides it, and it goes away by itself after a while.
+        bool quick = false;
+        // The small window asks to go on with a page, for example "/#/chat/1", in the main window.
+        std::function<void(const std::string &)> open_main;
     };
 
     desktop_window();
@@ -35,7 +39,10 @@ public:
     bool show();
     // Shows the window with a page of the manager, for example "/legacy/". The UI (under /) and the old UI
     // (under /legacy/) are two sections: a page in the section of route stays as it is, so its state is kept.
+    // A route with a place in the UI, for example "/#/models", always goes there.
     bool show_page(const std::string & route);
+    // The shortcut of the small window: shows it, or hides it when the user works in it.
+    bool toggle();
     // The manager is about to serve another port: pages may go there already.
     void allow_port(int port);
     // The manager serves this port now. The open page goes there too.

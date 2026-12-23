@@ -1,10 +1,3 @@
-<script module lang="ts">
-	import type { ReasoningProfile } from './reasoning';
-
-	// The thinking choices of each model page, kept between visits to this screen.
-	const profiles = new Map<string, ReasoningProfile | undefined>();
-</script>
-
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -13,7 +6,6 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { runtimeStatus } from '$lib/features/models/model-info';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { usePreferences } from '$lib/state/preferences.svelte';
@@ -24,10 +16,10 @@
 	import Composer from './Composer.svelte';
 	import ConversationList from './ConversationList.svelte';
 	import ConversationTabs from './ConversationTabs.svelte';
-	import * as engine from './engine';
 	import { composerField, focusComposer, focusListToggle, typesToComposer } from './focus';
 	import Inspector from './Inspector.svelte';
 	import MessageList from './MessageList.svelte';
+	import { useModelAbilities } from './model-abilities.svelte';
 	import NewChat from './NewChat.svelte';
 	import type { Attachment } from './types';
 	import { textOf, turnsOf } from './turns';
@@ -48,17 +40,12 @@
 	let composer = $state<ReturnType<typeof Composer> | null>(null);
 	let dragging = $state(0);
 	let attachments = $state<readonly Attachment[]>([]);
-	let info = $state<engine.ModelProps | null>(null);
-	let reasoningProfile = $state<ReasoningProfile>();
 	// The conversation whose name is edited in the list (from the list or from the menu at the top).
 	let renaming = $state<string | null>(null);
 
 	const settings = $derived(chat.settings);
-	const model = $derived(chat.model);
-	const status = $derived(model ? runtimeStatus(live.models, model) : 'unloaded');
-	const entry = $derived(live.library?.models.find((item) => item.id === model));
-	// Without a model the picture waits in the message box, and the model that is chosen next says what it can take.
-	const can = $derived({ vision: info?.vision ?? (!model || Boolean(entry?.mmproj)), audio: info?.audio ?? false, video: info?.vision ?? false });
+	const abilities = useModelAbilities(chat, live);
+	const info = $derived(abilities.info);
 
 	// The list opens as the user left it, also after another screen or a new start.
 	// In a narrow window (200% zoom) the list and the settings cover the conversation, so they start closed.
@@ -151,41 +138,6 @@
 	$effect(() => {
 		shell.detail = chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new');
 		return () => (shell.detail = undefined);
-	});
-
-	// What the model can take (pictures, sound), its thinking depths and its context size. A model loaded again is asked
-	// again. The last answer stays on the screen until the new one comes, and a question that fails is asked again, so the
-	// parts of the message box do not come and go.
-	$effect(() => {
-		const name = model;
-		const loaded = status === 'loaded';
-		info = name ? engine.lastProps(name) : null;
-		if (!name) return;
-		if (loaded) engine.forgetProps(name);
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		let current = true;
-		const ask = async (pause: number) => {
-			const value = await engine.modelProps(name);
-			if (!current) return;
-			info = value;
-			if (loaded && !engine.propsKnown(name)) timer = setTimeout(() => void ask(Math.min(pause * 2, 10_000)), pause);
-		};
-		void ask(500);
-		return () => {
-			current = false;
-			clearTimeout(timer);
-		};
-	});
-	$effect(() => {
-		const name = model;
-		reasoningProfile = profiles.get(name);
-		if (!name) return;
-		let current = true;
-		void api.getModelProfile(name).then((value) => {
-			profiles.set(name, value.profile.chat_reasoning);
-			if (current) reasoningProfile = value.profile.chat_reasoning;
-		}).catch(() => {});
-		return () => (current = false);
 	});
 
 	// Saving and importing problems do not stop the work: they show as a message and clear.
@@ -321,7 +273,7 @@
 				<Button size="sm" onclick={() => void chat.followGlobalTools().catch(() => undefined)}>{i18n.t('chat.toolsUseGlobal')}</Button>
 			</div>
 		{/if}
-		<Composer bind:this={composer} {settings} {can} reasoning={info?.reasoning} {reasoningProfile} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
+		<Composer bind:this={composer} {settings} can={abilities.can} reasoning={info?.reasoning} reasoningProfile={abilities.reasoningProfile} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
 		{#if dragging > 0}
 			<div class="drop-overlay" aria-hidden="true">
 				<div class="drop-card"><Icon name="upload" /><b>{i18n.t('chat.dropTitle')}</b><span>{i18n.t('chat.dropText')}</span></div>

@@ -185,6 +185,7 @@ export class ChatStore {
 		readonly storage: Storage | undefined = globalThis.localStorage
 	) {
 		this.starters = new StarterDeck(storage);
+		globalThis.addEventListener?.('beforeunload', () => (this.#leaving = true));
 	}
 
 	// The defaults of Settings > Chat, kept by the manager with the UI preferences.
@@ -367,7 +368,6 @@ export class ChatStore {
 	async start(): Promise<void> {
 		if (this.#started) return;
 		this.#started = true;
-		globalThis.addEventListener?.('beforeunload', () => (this.#leaving = true));
 		await this.refresh();
 		await this.resume();
 		await this.importOld();
@@ -402,7 +402,18 @@ export class ChatStore {
 		}
 		this.current = conversation;
 		if (!this.tabs.includes(id)) this.tabs = [...this.tabs, id].slice(-6);
+		void this.#follow(id);
 		return true;
+	}
+
+	// Another window may write the answer of this conversation now, such as the small window of a quick question.
+	async #follow(id: string): Promise<void> {
+		// The first look at the answers of other windows is in resume.
+		if (!this.#resumed || this.#busy(id)) return;
+		const answer = engine.pendingAnswers(this.storage).find((item) => item.conversation === id);
+		if (!answer) return;
+		const sessions = answer.tools ? [] : await engine.lookupStreams([id]).catch(() => []);
+		if (!this.#busy(id)) await this.#resumeOne(answer, sessions[0]?.conversation_id ?? null);
 	}
 
 	closeTab(id: string): string | null {
@@ -1405,6 +1416,11 @@ export class ChatStore {
 			if (stream) await this.#watch(answer, stream);
 			return;
 		}
+		if (!engine.pendingAnswers(this.storage).some((item) => item.conversation === answer.conversation && item.message === answer.message)) {
+			// The other window ended it in the meantime.
+			release();
+			return;
+		}
 		let conversation: Conversation;
 		try {
 			conversation = this.#cache.get(answer.conversation) ?? (await this.#reload(answer.conversation));
@@ -1448,6 +1464,8 @@ export class ChatStore {
 			// The other window saved the answer, perhaps with more after it.
 			await new Promise((resolve) => setTimeout(resolve, 1000));
 			await this.refresh();
+			const next = engine.pendingAnswers(this.storage).find((item) => item.conversation === conversation.id);
+			if (next && next.message !== answer.message && this.current?.id === conversation.id) await this.#follow(conversation.id);
 		} catch {
 			// The list reads the conversation again when the other window saves it.
 		}

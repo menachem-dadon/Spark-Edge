@@ -7,6 +7,7 @@
 #include "model-artwork.h"
 #include "http-facade.h"
 #include "api-errors.h"
+#include "desktop-notices.h"
 #include "desktop-window.h"
 #include "connections.h"
 #include "conversations.h"
@@ -16,10 +17,12 @@
 #include "engine-packages.h"
 #include "event-hub.h"
 #include "hardware.h"
+#include "launch-request.h"
 #include "load-progress.h"
 #include "memory-measure.h"
 #include "request-log.h"
 #include "ui.h"
+#include "windows-shell.h"
 #include "zip-store.h"
 #include <nlohmann/json.hpp>
 
@@ -51,6 +54,7 @@
 #include <thread>
 #include <tuple>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #if defined(_WIN32)
@@ -213,7 +217,8 @@ constexpr int defaults_revision = 5;
 json default_application() {
     return {{"background_mode", true}, {"launch_at_login", false}, {"default_model", ""}, {"last_loaded_model", ""}, {"locale", "he"}, {"keepalive_seconds", 30},
         {"power_saving_on_battery", false}, {"process_priority", "high"}, {"memory_reserve_mib", 0}, {"backup_enabled", false}, {"backup_directory", ""},
-        {"log_retention_days", 7}, {"log_content", false}, {"update_check", true}};
+        {"log_retention_days", 7}, {"log_content", false}, {"update_check", true},
+        {"notifications", true}, {"quick_ask_keys", "Ctrl+Shift+Space"}, {"recent_models", json::array()}};
 }
 
 struct app_state {
@@ -290,6 +295,15 @@ struct app_state {
     std::function<void()> open_ui;
     std::function<void()> open_main_ui;
     std::function<void()> open_legacy_ui;
+    // Opens the window at a place of the UI, for example "/#/models".
+    std::function<void(const std::string &)> open_route;
+    // Shows the small window for a quick question. toggle: hides it when the user works in it.
+    std::function<void(bool toggle)> quick_ask;
+    // The shortcut of the small window changed in the settings.
+    std::function<void()> hotkey_changed;
+    // ready, off, taken (another program has the shortcut) or unavailable (no icon next to the clock, so nothing listens).
+    std::atomic<const char *> quick_ask_state{"unavailable"};
+    std::unique_ptr<sparkmoe::desktop_notices> notices;
     std::function<void *()> native_window;
     // Ends the live event streams. Set by run_manager and called before every stop of the HTTP server.
     std::function<void()> stop_events;
@@ -1235,6 +1249,10 @@ void load_config(app_state & state) {
     state.overrides = std::move(profiles);
     state.library = library;
     state.application.update(application);
+    // An installation from before the list starts it with its last model.
+    auto & recent = state.application["recent_models"];
+    if (!recent.is_array() || !std::all_of(recent.begin(), recent.end(), [](const json & id) { return id.is_string(); })) recent = json::array();
+    if (const auto last = state.application.value("last_loaded_model", std::string()); recent.empty() && !last.empty()) recent.push_back(last);
     const json saved_ui = root.value("ui", json::object());
     state.ui = saved_ui.is_object() ? saved_ui : json::object();
     const auto saved_tools = state.ui.value("tools", json(nullptr));
@@ -2444,6 +2462,10 @@ constexpr UINT tray_command_open = 1001;
 constexpr UINT tray_command_start = 1002;
 constexpr UINT tray_command_stop = 1003;
 constexpr UINT tray_command_exit = 1004;
+constexpr UINT tray_command_quick = 1006;
+constexpr UINT tray_notice_message = WM_APP + 2;
+constexpr UINT tray_hotkey_message = WM_APP + 3;
+constexpr int tray_hotkey_id = 1;
 constexpr UINT tray_command_legacy = 1005;
 
 // Ends the HTTP server, so the application exits. An open event stream keeps a server thread busy, so the streams end first.
@@ -2455,7 +2477,7 @@ void stop_http_server(app_state & state, httplib::Server & server) {
 
 class notification_area {
 public:
-    notification_area(app_state & state, httplib::Server & server) : state_(state), server_(server) {
+    notification_area(app_state & state, httplib::Server & server, std::wstring app_id) : state_(state), server_(server), app_id_(std::move(app_id)) {
     }
 
     ~notification_area() {
@@ -2488,9 +2510,45 @@ public:
         }
     }
 
-    // A short notice next to the icon, as Windows shows it (a toast on Windows 10 and 11).
-    void notify(const std::wstring & title, const std::wstring & text) {
-        if (!icon_added_) return;
+    // A short notice of Windows. A click on it opens the route, or the window as it is.
+    void notify(const std::wstring & title, const std::wstring & text, const std::string & route = {}) {
+        std::lock_guard<std::mutex> lock(lifecycle_mutex_);
+        if (!window_) return;
+        notices_.push_back({title, text, route});
+        PostMessageW(window_, tray_notice_message, 0, 0);
+    }
+
+    // Reads the shortcut of the small window from the settings again, and waits for the result. Call without the state lock.
+    void refresh_hotkey() {
+        HWND window;
+        {
+            std::lock_guard<std::mutex> lock(lifecycle_mutex_);
+            window = window_;
+        }
+        DWORD_PTR result = 0;
+        if (window) SendMessageTimeoutW(window, tray_hotkey_message, 0, 0, SMTO_ABORTIFHUNG, 2000, &result);
+    }
+
+private:
+    static constexpr const wchar_t * window_class_name = L"SparkMoE.NotificationArea";
+
+    struct notice {
+        std::wstring title, text;
+        std::string route;
+    };
+
+    void show_next_notice() {
+        notice next;
+        {
+            std::lock_guard<std::mutex> lock(lifecycle_mutex_);
+            if (notices_.empty()) return;
+            next = std::move(notices_.front());
+            notices_.pop_front();
+        }
+        if (sparkmoe::show_toast(app_id_, next.title, next.text, sparkmoe::route_link(next.route)) || !icon_added_) return;
+        // A copy that was not installed uses the notice of its icon.
+        notice_route_ = next.route;
+        const auto & [title, text, route] = next;
         NOTIFYICONDATAW data = icon_data_;
         data.uFlags = NIF_INFO;
         data.dwInfoFlags = NIIF_INFO;
@@ -2499,8 +2557,22 @@ public:
         Shell_NotifyIconW(NIM_MODIFY, &data);
     }
 
-private:
-    static constexpr const wchar_t * window_class_name = L"SparkMoE.NotificationArea";
+    // Takes the shortcut from Windows for all programs, or gives it back.
+    void apply_hotkey(HWND window) {
+        std::string text;
+        {
+            std::lock_guard<std::mutex> lock(state_.mutex);
+            text = state_.application.value("quick_ask_keys", std::string());
+        }
+        const std::string state = state_.quick_ask_state.load();
+        if (text == hotkey_text_ && (state == "ready" || state == "off")) return;
+        UnregisterHotKey(window, tray_hotkey_id);
+        hotkey_text_ = text;
+        const auto keys = sparkmoe::parse_hotkey(text);
+        if (!keys) state_.quick_ask_state = "off";
+        else state_.quick_ask_state = RegisterHotKey(window, tray_hotkey_id, keys->modifiers | MOD_NOREPEAT, keys->key) ? "ready" : "taken";
+        append_log(state_, "Quick question shortcut " + text + ": " + state_.quick_ask_state.load());
+    }
 
     struct snapshot {
         bool running;
@@ -2659,6 +2731,7 @@ private:
             return;
         }
         AppendMenuW(menu, MF_STRING | MF_DEFAULT, tray_command_open, state_.hebrew ? L"פתיחת Spark Edge" : L"Open Spark Edge");
+        AppendMenuW(menu, MF_STRING, tray_command_quick, state_.hebrew ? L"שאלה מהירה" : L"Quick question");
         // "The old interface", until it is removed one version after wave UI-9.
         AppendMenuW(menu, MF_STRING, tray_command_legacy, state_.hebrew ? L"\u05d4\u05de\u05de\u05e9\u05e7 \u05d4\u05d9\u05e9\u05df" : L"Old interface");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -2690,6 +2763,9 @@ private:
             case tray_command_legacy:
                 if (state_.open_legacy_ui) state_.open_legacy_ui();
                 break;
+            case tray_command_quick:
+                if (state_.quick_ask) state_.quick_ask(false);
+                break;
             case tray_command_start:
                 start_router();
                 break;
@@ -2715,9 +2791,21 @@ private:
                     show_menu();
                 } else if (event == NIN_SELECT || event == NIN_KEYSELECT || event == WM_LBUTTONDBLCLK) {
                     open_ui();
+                } else if (event == NIN_BALLOONUSERCLICK) {
+                    if (notice_route_.empty()) open_ui();
+                    else if (state_.open_route) state_.open_route(notice_route_);
                 }
                 return 0;
             }
+            case tray_notice_message:
+                show_next_notice();
+                return 0;
+            case tray_hotkey_message:
+                apply_hotkey(window);
+                return 0;
+            case WM_HOTKEY:
+                if (state_.quick_ask) state_.quick_ask(true);
+                return 0;
             case WM_COMMAND:
                 handle_command(LOWORD(wparam));
                 return 0;
@@ -2743,6 +2831,7 @@ private:
                 return 0;
             case WM_DESTROY:
                 KillTimer(window, tray_timer_id);
+                UnregisterHotKey(window, tray_hotkey_id);
                 remove_icon();
                 {
                     std::lock_guard<std::mutex> lock(lifecycle_mutex_);
@@ -2766,6 +2855,7 @@ private:
     }
 
     void run() {
+        const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED));
         const HINSTANCE instance = GetModuleHandleW(nullptr);
         taskbar_created_message_ = RegisterWindowMessageW(L"TaskbarCreated");
         WNDCLASSEXW window_class{};
@@ -2780,6 +2870,7 @@ private:
         const bool ready = window && add_icon(window);
         if (ready) {
             SetTimer(window, tray_timer_id, 2000, nullptr);
+            apply_hotkey(window);
         }
         {
             std::lock_guard<std::mutex> lock(lifecycle_mutex_);
@@ -2801,10 +2892,12 @@ private:
         if (registered) {
             UnregisterClassW(window_class_name, instance);
         }
+        if (com) CoUninitialize();
     }
 
     app_state & state_;
     httplib::Server & server_;
+    std::wstring app_id_;
     std::thread thread_;
     std::mutex lifecycle_mutex_;
     std::condition_variable lifecycle_condition_;
@@ -2812,6 +2905,9 @@ private:
     NOTIFYICONDATAW icon_data_{};
     HICON owned_icon_ = nullptr;
     bool light_taskbar_ = false;
+    std::deque<notice> notices_;
+    std::string notice_route_;
+    std::string hotkey_text_;
     UINT taskbar_created_message_ = 0;
     bool initialized_ = false;
     bool ready_ = false;
@@ -3715,10 +3811,16 @@ json public_models(app_state & state, bool detailed) {
     state.loaded_models = std::move(loaded);
     if (latest != state.application.value("last_loaded_model", std::string{})) {
         const auto previous = state.application["last_loaded_model"];
+        const json previous_recent = state.application["recent_models"];
         state.application["last_loaded_model"] = latest;
+        // The newest first, for the menu of the taskbar button.
+        json recent = json::array({latest});
+        for (const auto & id : previous_recent) if (id != latest && recent.size() < 10) recent.push_back(id);
+        state.application["recent_models"] = recent;
         try { save_config_locked(state); }
         catch (const std::exception & error) {
             state.application["last_loaded_model"] = previous;
+            state.application["recent_models"] = previous_recent;
             append_log(state, error.what());
         }
     }
@@ -3923,8 +4025,9 @@ json live_metrics(int port, const json & runtime, std::map<std::string, engine_s
 // The application settings, with what the background jobs did and the automatic values, for a window.
 json application_json_locked(const app_state & state) {
     json result = state.application;
-    for (const char * key : {"engine_id", "previous_engine_id", "engine_choice"}) result.erase(key);
+    for (const char * key : {"engine_id", "previous_engine_id", "engine_choice", "recent_models"}) result.erase(key);
     result["revision"] = state.revision;
+    result["quick_ask_state"] = state.quick_ask_state.load();
     result["memory_reserve_auto_mib"] = automatic_reserve_mib(recommendation_json()["total_ram_mib"].get<uint64_t>());
     result["backup_status"] = state.maintenance["backup"];
     result["update_status"] = state.maintenance["update"];
@@ -4660,7 +4763,8 @@ bool local_ui_preference(const std::string & key) {
     return key == "chatImport" || key == "onboarding";
 }
 
-int run_manager() {
+// launched: what Windows asked when it started the program. app_id: the name of the program on the taskbar.
+int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std::wstring & app_id = {}) {
     app_state state;
     if (const char * port = std::getenv("SPARKMOE_SERVER_PORT")) {
         state.router.port = std::stoi(port);
@@ -4688,6 +4792,7 @@ int run_manager() {
     state.measurements = std::make_unique<sparkmoe::memory_measurements>(state.data_directory / "memory-measurements.json");
     state.load_times = std::make_unique<sparkmoe::load_progress>(state.data_directory / "load-times.json");
     state.requests = std::make_unique<sparkmoe::request_log>(state.data_directory / "requests.jsonl");
+    state.notices = std::make_unique<sparkmoe::desktop_notices>(now_ms());
     state.access = std::make_unique<sparkmoe::access_keys>(state.data_directory / "access-keys.json");
     configure_initial_recommendation(state);
     try {
@@ -4754,6 +4859,27 @@ int run_manager() {
     server.set_socket_options(use_own_port);
     sparkmoe::desktop_window desktop;
     std::atomic<bool> desktop_ready{false};
+    // A request that comes while the window starts waits here for it.
+    std::mutex start_mutex;
+    std::string start_route;
+    bool window_starting = std::getenv("SPARKMOE_NO_BROWSER") == nullptr;
+    // The small window for a quick question. It starts when the user asks for it the first time.
+    sparkmoe::desktop_window quick_window;
+    std::mutex quick_mutex;
+    std::thread quick_thread;
+    bool quick_starting = false;
+    bool quick_ended = false;
+    // It starts again when the user asks for it. last: the program ends.
+    auto close_quick = [&](bool last) {
+        std::unique_lock<std::mutex> lock(quick_mutex);
+        if (last) quick_ended = true;
+        if (quick_starting && !last) return;
+        std::thread starting = std::move(quick_thread);
+        lock.unlock();
+        if (starting.joinable()) starting.join();
+        lock.lock();
+        quick_window.stop();
+    };
     // Event streams and streamed answers each hold a thread for long, so the pool grows up to 64 threads.
     server.new_task_queue = []() { return new httplib::ThreadPool(16, 64); };
     server.set_payload_max_length(64 * 1024 * 1024);
@@ -5540,19 +5666,24 @@ int run_manager() {
             json_response(response, library_response_locked(state));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
+    // Adds a model file, or every model of a folder.
+    auto add_models = [&](const std::filesystem::path & path) {
+        std::lock_guard<std::mutex> operation(state.operation_mutex);
+        const auto discovered = sparkmoe::discover_models(path);
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            merge_library_locked(state, discovered, true);
+            write_preset_locked(state);
+            state.catalog_reload_pending = true;
+        }
+        publish_model_directory(state);
+        return discovered;
+    };
     server.Post("/api/library", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
-            std::lock_guard<std::mutex> operation(state.operation_mutex);
             const auto input = json::parse(request.body);
-            const auto discovered = sparkmoe::discover_models(native_path(input.value("path", std::string())));
-            {
-                std::lock_guard<std::mutex> lock(state.mutex);
-                merge_library_locked(state, discovered, true);
-                write_preset_locked(state);
-                state.catalog_reload_pending = true;
-            }
-            publish_model_directory(state);
+            add_models(native_path(input.value("path", std::string())));
             std::lock_guard<std::mutex> lock(state.mutex);
             json_response(response, library_response_locked(state));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
@@ -5652,7 +5783,13 @@ int run_manager() {
     // Checks one application setting and puts it in next. Throws with a message for the user.
     auto set_application_field = [&](json & next, const std::string & key, const json & value) {
         if (key == "background_mode" || key == "launch_at_login" || key == "power_saving_on_battery" || key == "backup_enabled" || key == "log_content" ||
-                key == "update_check") next[key] = value.get<bool>();
+                key == "update_check" || key == "notifications") next[key] = value.get<bool>();
+        else if (key == "quick_ask_keys") {
+            const auto text = value.get<std::string>();
+            const auto keys = sparkmoe::parse_hotkey(text);
+            if (!text.empty() && !keys) throw std::runtime_error("Choose a shortcut with Ctrl, Alt or Win and one key.");
+            next[key] = keys ? keys->text : "";
+        }
         else if (key == "process_priority") {
             const auto priority = value.get<std::string>();
             if (priority != "normal" && priority != "high") throw std::runtime_error("Choose a normal or high priority.");
@@ -5739,14 +5876,18 @@ int run_manager() {
         if (!authorize(request, response)) return;
         try {
             const auto input = json::parse(request.body);
-            std::lock_guard<std::mutex> lock(state.mutex);
-            auto next = state.application;
-            for (const auto & field : input.items()) {
-                if (field.key() == "revision") {
-                    if (field.value() != state.revision) { json_response(response, {{"error", "Settings changed in another window."}}, 409); return; }
-                } else set_application_field(next, field.key(), field.value());
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                auto next = state.application;
+                for (const auto & field : input.items()) {
+                    if (field.key() == "revision") {
+                        if (field.value() != state.revision) { json_response(response, {{"error", "Settings changed in another window."}}, 409); return; }
+                    } else set_application_field(next, field.key(), field.value());
+                }
+                commit_application_locked(next);
             }
-            commit_application_locked(next);
+            if (state.hotkey_changed) state.hotkey_changed();
+            std::lock_guard<std::mutex> lock(state.mutex);
             json_response(response, application_json_locked(state));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
@@ -5788,7 +5929,7 @@ int run_manager() {
 
     // Settings that move to another computer or come back after a reinstall: no folders, ports, engines or other facts of this computer.
     static const char * const portable_application[] = {"locale", "background_mode", "launch_at_login", "power_saving_on_battery", "keepalive_seconds",
-        "default_model", "process_priority", "memory_reserve_mib", "log_retention_days", "log_content", "update_check"};
+        "default_model", "process_priority", "memory_reserve_mib", "log_retention_days", "log_content", "update_check", "notifications", "quick_ask_keys"};
     static const char * const portable_server[] = {"models_max", "models_autoload", "prompt_disk_cache", "prompt_disk_cache_gib"};
     auto settings_export = [&](bool secrets) {
         json result = {{"type", "spark-edge-settings"}, {"version", 1}, {"app_version", SPARKMOE_VERSION}, {"created", timestamp_string(false)}};
@@ -6023,6 +6164,7 @@ int run_manager() {
                 state.pending_import_token.clear();
             }
             auto result = settings_import(file, true);
+            if (state.hotkey_changed) state.hotkey_changed();
             append_log(state, "Settings imported: " + std::to_string(result["changes"].size()) + " changes");
             json_response(response, result);
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
@@ -6037,7 +6179,7 @@ int run_manager() {
             {
                 std::lock_guard<std::mutex> lock(state.mutex);
                 auto next = default_application();
-                for (const char * key : {"locale", "engine_id", "previous_engine_id", "engine_choice", "last_loaded_model"}) {
+                for (const char * key : {"locale", "engine_id", "previous_engine_id", "engine_choice", "last_loaded_model", "recent_models"}) {
                     if (state.application.contains(key)) next[key] = state.application[key];
                 }
                 commit_application_locked(next);
@@ -6070,6 +6212,7 @@ int run_manager() {
                     throw;
                 }
             }
+            if (state.hotkey_changed) state.hotkey_changed();
             downloads.dispatch("set-settings", {{"verify", true}, {"huggingface", true}});
             append_log(state, "All settings were reset.");
             json_response(response, {{"ok", true}, {"restart", restart}});
@@ -6350,6 +6493,7 @@ int run_manager() {
             if (moves) {
                 // This answer still goes out. Then the HTTP server ends and starts again on the new port.
                 desktop.allow_port(next_port);
+                close_quick(false);
                 int idle = 0;
                 if (state.next_manager_port.compare_exchange_strong(idle, next_port)) {
                     state.stop_events();
@@ -6381,10 +6525,96 @@ int run_manager() {
         json_response(response, {{"ok", true}});
         stop_http_server(state, server);
     });
+    // What a program or the user asked from outside the window: launch_request tells the kinds.
+    sparkmoe::launch_box opened;
+    // Why a file cannot be a model of its own. Null for a file that may be one.
+    auto file_problem = [](const std::filesystem::path & path) -> json {
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(path, error)) return "missing";
+        // The image part of another model.
+        if (lowercase(path.filename().u8string()).find("mmproj") != std::string::npos) return "projector";
+        return nullptr;
+    };
+    auto open_request = [&](json asked) -> json {
+        if (asked.value("action", std::string("show")) == "link") asked = sparkmoe::link_request(asked.value("url", std::string()));
+        const auto action = asked.value("action", std::string("show"));
+        const auto open = [&](const std::string & route) -> json {
+            if (state.open_route) state.open_route(route);
+            return {{"ok", true}, {"route", route}};
+        };
+        if (action == "show") {
+            if (state.open_ui) state.open_ui();
+            return {{"ok", true}};
+        }
+        if (action == "quick-ask") {
+            if (state.quick_ask) state.quick_ask(false);
+            return {{"ok", true}};
+        }
+        if (action == "new-chat") return open("/#/chat");
+        if (action == "route") return open(asked["route"].get<std::string>());
+        json request;
+        if (action == "model") {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            const auto id = canonical_model(state, asked.value("id", std::string()));
+            const bool known = std::any_of(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == id; });
+            request = {{"kind", "model"}, {"id", id}, {"known", known}};
+        } else if (action == "file" || action == "add") {
+            auto path = native_path(asked.value("path", std::string()));
+            if (!path.is_absolute()) throw std::runtime_error("Send the whole path of the file.");
+            // Any part of a model that has more than one file stands for the model.
+            static const std::regex part(R"((.*)-\d{5}(-of-\d{5}\.gguf))", std::regex::icase);
+            std::smatch pieces;
+            const std::string name = path.filename().u8string();
+            if (std::regex_match(name, pieces, part)) {
+                const auto first = path.parent_path() / std::filesystem::u8path(pieces[1].str() + "-00001" + pieces[2].str());
+                std::error_code error;
+                if (std::filesystem::is_regular_file(first, error)) path = first;
+            }
+            request = {{"kind", action == "add" ? "added" : "file"}, {"path", path.u8string()}};
+            if (action == "add") {
+                // Added here and not by the window: files that the user chose together come as one request each, and the window shows only the last.
+                request["filename"] = path.filename().u8string();
+                request["problem"] = file_problem(path);
+                if (request["problem"].is_null()) {
+                    try {
+                        const auto found = add_models(path)[0]["path"];
+                        std::lock_guard<std::mutex> lock(state.mutex);
+                        for (const auto & row : state.library) if (row["path"] == found) request["id"] = row["id"];
+                        append_log(state, "Added to the library from Windows: " + request["filename"].get<std::string>());
+                    } catch (const std::exception & error) { request["problem"] = "unreadable"; request["error"] = error.what(); }
+                }
+            }
+        } else throw std::runtime_error("Unknown request.");
+        return open("/#/open/" + opened.put(std::move(request)));
+    };
     server.Post("/api/open", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
-        if (state.open_ui) state.open_ui();
-        json_response(response, {{"ok", true}});
+        try { json_response(response, open_request(request.body.empty() ? json::object() : json::parse(request.body))); }
+        catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    // The window takes the request behind the token in its address, once.
+    server.Post("/api/open/take", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            auto asked = opened.take(json::parse(request.body).value("token", std::string()));
+            if (asked.is_null()) { json_response(response, {{"error", "This request was already opened."}}, 404); return; }
+            if (asked["kind"] == "file") {
+                const auto path = native_path(asked["path"].get<std::string>());
+                asked["filename"] = path.filename().u8string();
+                asked["problem"] = file_problem(path);
+                if (asked["problem"].is_null()) {
+                    try {
+                        json model = sparkmoe::discover_models(path)[0];
+                        asked["path"] = model["path"];
+                        std::lock_guard<std::mutex> lock(state.mutex);
+                        const auto known = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["path"] == model["path"]; });
+                        asked["known"] = known == state.library.end() ? json(nullptr) : (*known)["id"];
+                        asked["model"] = std::move(model);
+                    } catch (const std::exception & error) { asked["problem"] = "unreadable"; asked["error"] = error.what(); }
+                }
+            }
+            json_response(response, asked);
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
     server.Get("/api/log-sessions", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
@@ -6538,7 +6768,9 @@ int run_manager() {
             if (request.path == "/models/load") {
                 std::lock_guard<std::mutex> operation(state.operation_mutex);
                 // replace: the user agreed to stop the answers of the model that holds the slot
+                const int64_t asked = now_ms();
                 prepare_model(state, model, prepare_mode::apply, body.value("replace", false));
+                state.notices->load_asked(model, asked);
                 json_response(response, {{"success", true}});
                 return;
             }
@@ -6712,10 +6944,42 @@ int run_manager() {
     // With no models the UI opens its setup wizard by itself.
     const std::string initial_route = "/";
     state.native_window = [&]() { return desktop.native_handle(); };
-    state.open_ui = [&]() { if (!desktop_ready || !desktop.show()) open_browser(manager_port(), initial_route); };
+    // True when the window still starts. It opens at the route then.
+    auto waits_for_window = [&](const std::string & route) {
+        std::lock_guard<std::mutex> lock(start_mutex);
+        if (window_starting && !route.empty()) start_route = route;
+        return window_starting;
+    };
+    state.open_ui = [&]() { if (!waits_for_window("") && (!desktop_ready || !desktop.show())) open_browser(manager_port(), initial_route); };
+    state.open_route = [&](const std::string & route) { if (!waits_for_window(route) && (!desktop_ready || !desktop.show_page(route))) open_browser(manager_port(), route); };
     // The Open item of the tray menu shows the UI, also when the window is on the old UI.
-    state.open_main_ui = [&]() { if (!desktop_ready || !desktop.show_page(initial_route)) open_browser(manager_port(), initial_route); };
-    state.open_legacy_ui = [&]() { if (!desktop_ready || !desktop.show_page("/legacy/")) open_browser(manager_port(), "/legacy/"); };
+    state.open_main_ui = [&]() { state.open_route(initial_route); };
+    state.open_legacy_ui = [&]() { state.open_route("/legacy/"); };
+    state.quick_ask = [&](bool toggle) {
+        const std::string route = "/#/quick";
+        std::lock_guard<std::mutex> lock(quick_mutex);
+        if (quick_ended || quick_starting) return;
+        if (toggle ? quick_window.toggle() : quick_window.show()) return;
+        if (std::getenv("SPARKMOE_NO_BROWSER")) return;
+        if (std::getenv("SPARKMOE_BROWSER_ONLY")) { open_browser(manager_port(), route); return; }
+        if (quick_thread.joinable()) quick_thread.join();
+        quick_starting = true;
+        quick_thread = std::thread([&, route]() {
+            sparkmoe::desktop_window::options options;
+            options.quick = true;
+            options.url = "http://127.0.0.1:" + std::to_string(manager_port()) + route;
+            options.user_data_directory = state.data_directory / "WebView2";
+            options.open_main = [&](const std::string & place) { state.open_route(place); };
+            options.log = [&](const std::string & message) { append_log(state, "Quick question: " + message); };
+            const bool started = quick_window.start(std::move(options));
+            {
+                std::lock_guard<std::mutex> ready(quick_mutex);
+                quick_starting = false;
+                if (started || quick_ended) return;
+            }
+            open_browser(manager_port(), route);
+        });
+    };
     if (!server.bind_to_port("127.0.0.1", manager_port())) {
         append_log(state, "The Spark Edge application port is already in use.");
         std::lock_guard<std::mutex> lock(state.mutex);
@@ -6727,16 +6991,25 @@ int run_manager() {
     // a port from the environment is for this run only, so the other programs keep the saved one
     if (!environment_manager_port()) refresh_connections();
 #if defined(_WIN32)
-    notification_area tray(state, server);
+    notification_area tray(state, server, app_id);
     const bool tray_enabled = std::getenv("SPARKMOE_NO_TRAY") == nullptr;
-    if (tray_enabled) append_log(state, tray.start() ? "Notification area icon ready" : "Notification area icon unavailable");
+    const bool tray_ready = tray_enabled && tray.start();
+    if (tray_enabled) append_log(state, tray_ready ? "Notification area icon ready" : "Notification area icon unavailable");
+    if (tray_ready) state.hotkey_changed = [&]() { tray.refresh_hotkey(); };
 #endif
     std::thread window_thread([&]() {
         if (std::getenv("SPARKMOE_NO_BROWSER")) return;
         for (int attempt = 0; attempt < 100 && !server.is_running(); ++attempt) std::this_thread::sleep_for(std::chrono::milliseconds(25));
         if (!server.is_running()) return;
+        try { if (launched["action"] != "show") open_request(launched); }
+        catch (const std::exception & error) { append_log(state, std::string("The request of Windows failed: ") + error.what()); }
+        const auto next_route = [&]() {
+            std::lock_guard<std::mutex> lock(start_mutex);
+            return std::exchange(start_route, std::string());
+        };
+        const auto first_route = next_route();
         sparkmoe::desktop_window::options options;
-        options.url = "http://127.0.0.1:" + std::to_string(manager_port()) + initial_route;
+        options.url = "http://127.0.0.1:" + std::to_string(manager_port()) + (first_route.empty() ? initial_route : first_route);
         options.user_data_directory = state.data_directory / "WebView2";
         options.keep_in_background = [&]() { return state.background_mode.load(); };
         // The first time X keeps Spark Edge running, a notice says where it went.
@@ -6762,7 +7035,13 @@ int run_manager() {
         options.log = [&](const std::string & message) { append_log(state, message); };
         options.browser_fallback = [&]() { open_browser(manager_port(), initial_route); };
         desktop_ready = std::getenv("SPARKMOE_BROWSER_ONLY") == nullptr && desktop.start(std::move(options));
-        if (!desktop_ready) open_browser(manager_port(), initial_route);
+        {
+            std::lock_guard<std::mutex> lock(start_mutex);
+            window_starting = false;
+        }
+        const auto route = next_route();
+        if (!desktop_ready) open_browser(manager_port(), !route.empty() ? route : first_route.empty() ? initial_route : first_route);
+        else if (!route.empty()) state.open_route(route);
     });
     // Jobs of the day: the backup of the conversations, the check for a new version, and the deletion of old logs.
     std::mutex maintenance_mutex;
@@ -6859,6 +7138,65 @@ int run_manager() {
             wait.lock();
         }
     });
+#if defined(_WIN32)
+    // Tells what ended while the user worked in another program, and keeps the taskbar button and its menu up to date.
+    std::mutex shell_mutex;
+    std::condition_variable shell_wakeup;
+    bool stop_shell = false;
+    std::thread shell_watcher([&]() {
+        if (!tray_ready || FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return;
+        {
+            sparkmoe::taskbar_bar bar;
+            std::vector<sparkmoe::jump_item> recent_shown;
+            int language_shown = -1;
+            std::string last_error;
+            std::unique_lock<std::mutex> wait(shell_mutex);
+            while (!shell_wakeup.wait_for(wait, std::chrono::seconds(1), [&]() { return stop_shell; })) {
+                wait.unlock();
+                try {
+                    const bool loads = state.notices->waits_for_load() || state.load_times->active();
+                    const json models = loads ? public_models(state, true)["data"] : json::array();
+                    const json jobs = downloads.dispatch("list", json::object())["jobs"];
+                    const auto news = state.notices->update(models, jobs, state.requests->list(200)["requests"], now_ms());
+                    bar.show(desktop.native_handle(), sparkmoe::progress_of(models, jobs));
+                    const bool hebrew = state.hebrew;
+                    std::vector<sparkmoe::jump_item> recent;
+                    bool notify;
+                    {
+                        std::lock_guard<std::mutex> lock(state.mutex);
+                        notify = state.application.value("notifications", true);
+                        for (const auto & id : state.application["recent_models"]) {
+                            const auto row = std::find_if(state.library.begin(), state.library.end(), [&](const json & model) { return model["id"] == id; });
+                            if (row == state.library.end() || recent.size() == 5) continue;
+                            recent.push_back({utf8_to_wide(row->value("display_name", id.get<std::string>())), L"--model " + quote_windows_arg(utf8_to_wide(id.get<std::string>()))});
+                        }
+                    }
+                    if (recent != recent_shown || language_shown != int(hebrew)) {
+                        const std::vector<sparkmoe::jump_item> tasks = {{hebrew ? L"שיחה חדשה" : L"New chat", L"--new-chat"}, {hebrew ? L"שאלה מהירה" : L"Quick question", L"--quick-ask"}};
+                        if (!sparkmoe::write_jump_list(app_id, hebrew ? L"מודלים אחרונים" : L"Recent models", recent, tasks)) append_log(state, "Cannot write the menu of the taskbar button");
+                        recent_shown = std::move(recent);
+                        language_shown = int(hebrew);
+                    }
+                    // A user who looks at Spark Edge sees it there.
+                    DWORD front = 0;
+                    GetWindowThreadProcessId(GetForegroundWindow(), &front);
+                    if (notify && front != GetCurrentProcessId()) {
+                        for (const auto & item : news) {
+                            const auto [title, text] = sparkmoe::notice_text(item, hebrew);
+                            tray.notify(utf8_to_wide(title), utf8_to_wide(text), item.route);
+                        }
+                    }
+                    last_error.clear();
+                } catch (const std::exception & error) {
+                    if (last_error != error.what()) append_log(state, std::string("Windows notices failed: ") + error.what());
+                    last_error = error.what();
+                }
+                wait.lock();
+            }
+        }
+        CoUninitialize();
+    });
+#endif
     bool stop_restorer = false;
     std::thread model_restorer([&]() {
         std::unique_lock<std::mutex> lock(state.mutex);
@@ -6989,7 +7327,16 @@ int run_manager() {
         std::lock_guard<std::mutex> lock(state.mutex);
         state.maintenance_wakeup = nullptr;
     }
+#if defined(_WIN32)
+    {
+        std::lock_guard<std::mutex> lock(shell_mutex);
+        stop_shell = true;
+    }
+    shell_wakeup.notify_one();
+    shell_watcher.join();
+#endif
     if (window_thread.joinable()) window_thread.join();
+    close_quick(true);
     desktop.stop();
 #if defined(_WIN32)
     if (tray_enabled) tray.stop();
@@ -7006,14 +7353,30 @@ int run_manager() {
 
 #if defined(_WIN32)
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
-    SetCurrentProcessExplicitAppUserModelID(L"SparkMoE.Desktop");
+    std::wstring app_id = L"SparkMoE.Desktop";
     std::wstring mutex_name = L"Local\\SparkMoEManager";
     if (manager_port() != default_manager_port) {
         mutex_name += L"-" + std::to_wstring(manager_port());
     }
     // a folder of its own for the settings is a Spark Edge of its own, as in the tests
     if (const wchar_t * data = _wgetenv(L"SPARKMOE_DATA_DIR"); data && *data) {
-        mutex_name += L"-" + std::to_wstring(std::hash<std::wstring>{}(data));
+        const auto own = L"-" + std::to_wstring(std::hash<std::wstring>{}(data));
+        mutex_name += own;
+        app_id += own;
+    }
+    SetCurrentProcessExplicitAppUserModelID(app_id.c_str());
+    int count = 0;
+    std::vector<std::string> arguments;
+    if (wchar_t ** values = CommandLineToArgvW(GetCommandLineW(), &count)) {
+        for (int index = 1; index < count; ++index) arguments.push_back(wide_to_utf8(values[index]));
+        LocalFree(values);
+    }
+    json request = sparkmoe::launch_request(arguments);
+    if (request.contains("path")) {
+        // The other process has another current folder.
+        std::error_code error;
+        const auto path = std::filesystem::absolute(native_path(request["path"].get<std::string>()), error);
+        if (!error) request["path"] = path.u8string();
     }
     HANDLE instance = CreateMutexW(nullptr, TRUE, mutex_name.c_str());
     if (!instance) {
@@ -7021,12 +7384,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         CloseHandle(instance);
-        httplib::Client client("127.0.0.1", running_manager_port());
-        client.set_connection_timeout(0, 500000);
-        client.Post("/api/open", "{}", "application/json");
+        // This process has the right to bring a window to the front, as the user started it. The running one gets it.
+        AllowSetForegroundWindow(ASFW_ANY);
+        const auto body = request.dump(-1, ' ', false, json::error_handler_t::replace);
+        // The running one may still start, and then nothing listens yet.
+        for (int attempt = 0; attempt < 30; ++attempt) {
+            httplib::Client client("127.0.0.1", running_manager_port());
+            client.set_connection_timeout(0, 500000);
+            client.set_read_timeout(60);
+            const auto answer = client.Post("/api/open", body, "application/json");
+            if (answer || answer.error() != httplib::Error::Connection) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
         return 0;
     }
-    const int result = run_manager();
+    const int result = run_manager(std::move(request), app_id);
     ReleaseMutex(instance);
     CloseHandle(instance);
     return result;

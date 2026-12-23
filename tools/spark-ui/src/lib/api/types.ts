@@ -131,6 +131,25 @@ export interface LibraryState {
 	removed_notice?: { at_ms?: number; models?: string[]; default?: boolean; helper?: boolean };
 }
 
+// What Windows asked Spark Edge to open, behind the token of the address #/open/<token>.
+export type FileProblem = 'missing' | 'projector' | 'unreadable';
+
+export interface OpenedFile {
+	kind: 'file';
+	path: string;
+	filename: string;
+	problem: FileProblem | null;
+	error?: string;
+	// The id in the library, when the file is there already.
+	known?: string | null;
+	model?: LibraryModel;
+}
+
+export type OpenedRequest =
+	| OpenedFile
+	| { kind: 'model'; id: string; known: boolean }
+	| { kind: 'added'; path: string; filename: string; problem: FileProblem | null; error?: string; id?: string };
+
 export type DownloadStatus = 'queued' | 'downloading' | 'verifying' | 'paused' | 'failed' | 'completed';
 
 // The SHA-256 check after a download: passed, failed, skipped (turned off) or unavailable (Hugging Face lists no hash).
@@ -214,6 +233,12 @@ export interface ApplicationSettings {
 	// Developer: the log also keeps what was written and answered. The diagnostics bundle leaves it out.
 	log_content?: boolean;
 	update_check?: boolean;
+	// Windows tells when a download, a load or an agent ended while the user works in another program.
+	notifications?: boolean;
+	// The shortcut of the small window for a quick question, such as "Ctrl+Shift+Space". Empty turns it off.
+	quick_ask_keys?: string;
+	// taken: another program has the shortcut. unavailable: Spark Edge has no icon next to the clock, so nothing listens.
+	quick_ask_state?: 'ready' | 'off' | 'taken' | 'unavailable';
 	// The old port of the application after the move to the new one, until the window showed the notice. 0 closes it.
 	port_notice?: number;
 	backup_status?: BackupStatus;
@@ -238,7 +263,7 @@ export interface UpdateStatus {
 	error: string;
 }
 
-type ApplicationValues = Omit<ApplicationSettings, 'revision' | 'memory_reserve_auto_mib' | 'backup_status' | 'update_status'>;
+type ApplicationValues = Omit<ApplicationSettings, 'revision' | 'memory_reserve_auto_mib' | 'backup_status' | 'update_status' | 'quick_ask_state'>;
 export type ApplicationPatch = Partial<ApplicationValues> & { revision: number };
 
 // GET /api/hardware: what Spark Edge found in the computer (L-04, first version).

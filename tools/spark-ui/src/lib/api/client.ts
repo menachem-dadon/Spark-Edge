@@ -19,6 +19,7 @@ import type {
 	ModelProfile,
 	ModelProfileState,
 	ModelTemplate,
+	OpenedRequest,
 	RequestRow,
 	RouterConfig,
 	SearchModel,
@@ -103,6 +104,8 @@ export type LibraryPatch = { id: string } & Partial<Pick<LibraryModel, 'display_
 export const api = {
 	getApplication: () => request<ApplicationSettings>('/api/application'),
 	setApplication: (patch: ApplicationPatch) => post<ApplicationSettings>('/api/application', patch),
+	// Each request opens once.
+	takeOpened: (token: string) => post<OpenedRequest>('/api/open/take', { token }),
 	getUiPreferences: () => request<UiPreferences>('/api/ui-preferences'),
 	// Merges the values into the stored ones. null removes a value. Without a revision, the last writer wins per value.
 	setUiPreferences: (values: Record<string, unknown>, revision?: number) => post<UiPreferences>('/api/ui-preferences', revision === undefined ? { values } : { values, revision }),

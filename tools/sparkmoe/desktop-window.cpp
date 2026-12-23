@@ -39,8 +39,11 @@ struct desktop_window::implementation {
     static constexpr UINT recover_message = WM_APP + 12;
     static constexpr UINT page_message = WM_APP + 13;
     static constexpr UINT move_message = WM_APP + 14;
+    static constexpr UINT toggle_message = WM_APP + 15;
     static constexpr UINT_PTR startup_timer = 1;
-    static constexpr const wchar_t * class_name = L"SparkMoE.Desktop";
+    static constexpr UINT_PTR away_timer = 2;
+    static constexpr const wchar_t * main_class_name = L"SparkMoE.Desktop";
+    static constexpr const wchar_t * quick_class_name = L"SparkMoE.QuickAsk";
     static constexpr const wchar_t * edge_class_name = L"SparkMoE.DesktopEdge";
     using create_environment_fn = HRESULT (STDAPICALLTYPE *)(PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions *, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler *);
     using runtime_version_fn = HRESULT (STDAPICALLTYPE *)(PCWSTR, LPWSTR *);
@@ -64,6 +67,10 @@ struct desktop_window::implementation {
     bool mica = false;
     // The theme the page asked for: -1 follows Windows, 0 is light, 1 is dark.
     int page_theme = -1;
+    // The small window stays open while the user works in another program: it holds a text or an answer.
+    bool keep_open = false;
+    // The user moved the small window or changed its size, so it comes back to the same place.
+    bool placed = false;
     std::wstring pending_route;   // guarded by mutex
     HMODULE loader = nullptr;
     create_environment_fn create_environment = nullptr;
@@ -160,7 +167,7 @@ struct desktop_window::implementation {
     }
 
     // True when the page reaches the top edge of the window, as in a window that is not maximized.
-    bool page_at_top(HWND hwnd) const { return custom_frame && top_edge && !IsZoomed(hwnd); }
+    bool page_at_top(HWND hwnd) const { return custom_frame && (top_edge || config.quick) && !IsZoomed(hwnd); }
 
     void place_top_edge() {
         const HWND hwnd = window.load();
@@ -317,6 +324,48 @@ struct desktop_window::implementation {
         return maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
     }
 
+    // Shows the small window in the upper middle of the screen that the user works on.
+    void show_quick() {
+        const HWND hwnd = window.load();
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        MONITORINFO monitor{sizeof(monitor)};
+        const HMONITOR screen = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+        const bool stays = IsWindowVisible(hwnd) || (placed && MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) == screen);
+        if (!stays && GetMonitorInfoW(screen, &monitor)) {
+            const RECT & work = monitor.rcWork;
+            // On the other screen first, as the size follows its scale.
+            SetWindowPos(hwnd, nullptr, work.left, work.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            const UINT dpi = GetDpiForWindow(hwnd);
+            const int width = std::min<int>(MulDiv(680, dpi, 96), work.right - work.left);
+            const int height = std::min<int>(MulDiv(540, dpi, 96), work.bottom - work.top);
+            SetWindowPos(hwnd, nullptr, work.left + (work.right - work.left - width) / 2, work.top + (work.bottom - work.top - height) / 3, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        reveal_pending = true;
+        ShowWindow(hwnd, SW_SHOW);
+        SetForegroundWindow(hwnd);
+        reveal_when_visible();
+        if (controller) controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+    }
+
+    // What the page of the small window asks, apart from the commands of every window.
+    void quick_command(const std::wstring & command) {
+        const std::wstring open = L"quick:open:";
+        if (command == L"quick:keep:on") keep_open = true;
+        else if (command == L"quick:keep:off") keep_open = false;
+        // Nothing runs in it and nobody looked at it for a while, so it gives its memory back.
+        else if (command == L"quick:end") PostMessageW(window.load(), stop_message, 0, 0);
+        else if (command.compare(0, open.size(), open) == 0) {
+            const auto place = command.substr(open.size());
+            const bool plain = std::all_of(place.begin(), place.end(), [](wchar_t c) { return c > 32 && c < 127 && c != L'\\'; });
+            if (!plain || place.size() > 512 || place.compare(0, 2, L"#/") != 0) return;
+            ShowWindow(window.load(), SW_HIDE);
+            std::string route = "/";
+            for (const wchar_t c : place) route += static_cast<char>(c);
+            if (config.open_main) config.open_main(route);
+        }
+    }
+
     void close_webview() {
         callbacks.reset();
         settings.Reset();
@@ -342,7 +391,8 @@ struct desktop_window::implementation {
         ComPtr<ICoreWebView2Settings9> non_client;
         custom_frame = SUCCEEDED(settings.As(&non_client)) &&
             SUCCEEDED(non_client->put_IsNonClientRegionSupportEnabled(TRUE));
-        result = settings->put_IsWebMessageEnabled(custom_frame);
+        const bool messages = custom_frame || config.quick;
+        result = settings->put_IsWebMessageEnabled(messages);
         if (FAILED(result)) { return result; }
         settings->put_AreDevToolsEnabled(FALSE);
         settings->put_IsStatusBarEnabled(FALSE);
@@ -351,7 +401,7 @@ struct desktop_window::implementation {
         if (SUCCEEDED(settings.As(&gestures))) { gestures->put_IsSwipeNavigationEnabled(FALSE); }
         const std::weak_ptr<int> lifetime = callbacks;
         EventRegistrationToken token{};
-        if (custom_frame) {
+        if (messages) {
             result = webview->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                 [this, lifetime](ICoreWebView2 *, ICoreWebView2WebMessageReceivedEventArgs * args) -> HRESULT {
                     if (lifetime.expired()) { return S_OK; }
@@ -363,6 +413,7 @@ struct desktop_window::implementation {
                     if (allowed && SUCCEEDED(args->TryGetWebMessageAsString(&message)) && message) {
                         const std::wstring command(message);
                         const HWND hwnd = window.load();
+                        if (config.quick) quick_command(command);
                         if (command == L"window:minimize") PostMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0);
                         if (command == L"window:toggle-maximize") PostMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
                         if (command == L"window:close") PostMessageW(hwnd, WM_CLOSE, 0, 0);
@@ -465,7 +516,9 @@ struct desktop_window::implementation {
             args->get_IsSuccess(&success);
             if (success) {
                 KillTimer(window.load(), startup_timer);
-                if (!ever_ready) {
+                if (!ever_ready && config.quick) {
+                    show_quick();
+                } else if (!ever_ready) {
                     ShowWindow(window.load(), restore_placement());
                     SetForegroundWindow(window.load());
                 }
@@ -577,16 +630,34 @@ struct desktop_window::implementation {
                     const std::wstring current = raw ? raw : L"";
                     CoTaskMemFree(raw);
                     const std::wstring target = self->origin + route;
-                    if (self->new_ui(current) != self->new_ui(target)) self->webview->Navigate(target.c_str());
+                    const bool place = route.find(L'#') != std::wstring::npos && current != target;
+                    if (place || self->new_ui(current) != self->new_ui(target)) self->webview->Navigate(target.c_str());
                 }
                 [[fallthrough]];
             }
             case show_message:
+                if (self->config.quick) {
+                    self->show_quick();
+                    return 0;
+                }
                 ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
                 SetForegroundWindow(hwnd);
                 self->reveal_when_visible();
                 if (self->controller) { self->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC); }
                 return 0;
+            case toggle_message:
+                if (IsWindowVisible(hwnd) && GetForegroundWindow() == hwnd) ShowWindow(hwnd, SW_HIDE);
+                else self->show_quick();
+                return 0;
+            case WM_ACTIVATE:
+                if (self->config.quick) {
+                    if (LOWORD(wparam) == WA_INACTIVE) SetTimer(hwnd, away_timer, 150, nullptr);
+                    else KillTimer(hwnd, away_timer);
+                }
+                break;
+            case WM_EXITSIZEMOVE:
+                self->placed = true;
+                break;
             case WM_NCCALCSIZE:
                 if (self->custom_frame && wparam) {
                     auto & client = reinterpret_cast<NCCALCSIZE_PARAMS *>(lparam)->rgrc[0];
@@ -633,7 +704,7 @@ struct desktop_window::implementation {
             case WM_GETMINMAXINFO: {
                 auto * bounds = reinterpret_cast<MINMAXINFO *>(lparam);
                 const UINT dpi = GetDpiForWindow(hwnd);
-                bounds->ptMinTrackSize = {MulDiv(720, dpi, 96), MulDiv(480, dpi, 96)};
+                bounds->ptMinTrackSize = self->config.quick ? POINT{MulDiv(460, dpi, 96), MulDiv(320, dpi, 96)} : POINT{MulDiv(720, dpi, 96), MulDiv(480, dpi, 96)};
                 MONITORINFO monitor{sizeof(monitor)};
                 if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) {
                     bounds->ptMinTrackSize.x = std::min(bounds->ptMinTrackSize.x, monitor.rcWork.right - monitor.rcWork.left);
@@ -661,6 +732,11 @@ struct desktop_window::implementation {
                 break;
             case WM_TIMER:
                 if (wparam == startup_timer) { self->fail("startup timeout", HRESULT_FROM_WIN32(ERROR_TIMEOUT)); }
+                if (wparam == away_timer) {
+                    KillTimer(hwnd, away_timer);
+                    // A dialog that chooses a file belongs to this window.
+                    if (!self->keep_open && GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) != hwnd) ShowWindow(hwnd, SW_HIDE);
+                }
                 return 0;
             case recover_message:
                 self->close_webview();
@@ -672,6 +748,10 @@ struct desktop_window::implementation {
                 if (wparam && self->config.request_shutdown) { self->config.request_shutdown(); }
                 return 0;
             case WM_CLOSE:
+                if (self->config.quick) {
+                    ShowWindow(hwnd, SW_HIDE);
+                    return 0;
+                }
                 if (self->config.keep_in_background && self->config.keep_in_background()) {
                     self->save_placement();
                     ShowWindow(hwnd, SW_HIDE);
@@ -685,7 +765,7 @@ struct desktop_window::implementation {
                 [[fallthrough]];
             case stop_message:
                 self->stop_requested.store(true);
-                if (self->ever_ready) { self->save_placement(); }
+                if (self->ever_ready && !self->config.quick) { self->save_placement(); }
                 self->close_webview();
                 DestroyWindow(hwnd);
                 return 0;
@@ -726,20 +806,25 @@ struct desktop_window::implementation {
             WNDCLASSEXW definition{sizeof(definition)};
             definition.lpfnWndProc = window_proc;
             definition.hInstance = GetModuleHandleW(nullptr);
+            const wchar_t * class_name = config.quick ? quick_class_name : main_class_name;
             // Each size from its own frame, so the taskbar and Alt+Tab show a sharp icon. The class keeps them until the process ends.
-            if (FAILED(LoadIconWithScaleDown(definition.hInstance, MAKEINTRESOURCEW(101), GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), &definition.hIcon))) {
+            if (!config.quick && FAILED(LoadIconWithScaleDown(definition.hInstance, MAKEINTRESOURCEW(101), GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), &definition.hIcon))) {
                 definition.hIcon = LoadIconW(definition.hInstance, MAKEINTRESOURCEW(101));
             }
-            if (FAILED(LoadIconWithScaleDown(definition.hInstance, MAKEINTRESOURCEW(101), GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), &definition.hIconSm))) {
+            if (!config.quick && FAILED(LoadIconWithScaleDown(definition.hInstance, MAKEINTRESOURCEW(101), GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), &definition.hIconSm))) {
                 definition.hIconSm = LoadIconW(definition.hInstance, MAKEINTRESOURCEW(101));
             }
             definition.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
             definition.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
             definition.lpszClassName = class_name;
             RegisterClassExW(&definition);
-            const HWND hwnd = CreateWindowExW(0, class_name, L"Spark Edge", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1200, 800, nullptr, nullptr, definition.hInstance, this);
+            const HWND hwnd = CreateWindowExW(config.quick ? WS_EX_TOPMOST | WS_EX_TOOLWINDOW : 0, class_name, L"Spark Edge", config.quick ? WS_POPUP | WS_THICKFRAME : WS_OVERLAPPEDWINDOW,
+                CW_USEDEFAULT, CW_USEDEFAULT, 1200, 800, nullptr, nullptr, definition.hInstance, this);
             if (hwnd) {
-                create_top_edge(hwnd, definition.hInstance);
+                if (config.quick) {
+                    const DWORD round = 2;
+                    set_window_attribute(33, &round, sizeof(round));   // DWMWA_WINDOW_CORNER_PREFERENCE
+                } else create_top_edge(hwnd, definition.hInstance);
                 theme();
                 initialize_webview();
                 if (stop_requested) { PostMessageW(hwnd, stop_message, 0, 0); }
@@ -808,6 +893,12 @@ bool desktop_window::show_page(const std::string & route) {
     return PostMessageW(hwnd, implementation::page_message, 0, 0) != 0;
 }
 
+bool desktop_window::toggle() {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    const HWND hwnd = impl_->window.load();
+    return impl_->ready && hwnd && PostMessageW(hwnd, implementation::toggle_message, 0, 0);
+}
+
 void desktop_window::allow_port(int port) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     impl_->next_origin = implementation::origin_of(port);
@@ -838,6 +929,7 @@ desktop_window::~desktop_window() = default;
 bool desktop_window::start(options) { return false; }
 bool desktop_window::show() { return false; }
 bool desktop_window::show_page(const std::string &) { return false; }
+bool desktop_window::toggle() { return false; }
 void desktop_window::allow_port(int) {}
 void desktop_window::move_to_port(int) {}
 void desktop_window::stop() {}

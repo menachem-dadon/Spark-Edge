@@ -643,6 +643,20 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .inline-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
 /* ---------- sheet (side panel dialog) ---------- */
+.ofile b { font-size: 16px; }
+.ofacts { display: grid; gap: 8px; font-size: 13.5px; }
+.ofacts > div { display: flex; gap: 12px; }
+.ofacts span { width: 130px; color: var(--text-2); font-size: 13px; }
+.oplace { display: grid; gap: 4px; font-size: 12px; color: var(--text-2); }
+.oplace bdi { font: 12.5px/1.6 var(--font-mono); color: var(--text); overflow-wrap: anywhere; text-align: start; }
+.quick { position: fixed; z-index: 90; top: 16%; left: calc(50% - 340px); width: 680px; height: 540px; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }
+.quick-head { height: var(--title-h); flex: none; display: flex; align-items: center; gap: 4px; padding-inline: 14px 8px; background: var(--layer); border-bottom: 1px solid var(--border); }
+.quick-head b { flex: 1; font-size: 13px; font-weight: 600; margin-inline-start: 6px; }
+.quick-head .model-chip { width: 230px; height: 28px; background: var(--surface); }
+.quick-start { flex: 1; display: grid; place-content: center; justify-items: center; text-align: center; }
+.quick-start h2 { font: 600 20px/1.3 var(--font-display); margin: 10px 0 4px; }
+.quick-start p { font-size: 13px; margin: 0; }
+.quick .composer-wrap { padding: 4px 12px 12px; }
 .sheet-overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 75; background: var(--overlay); display: flex; justify-content: flex-end; animation: fade var(--m-dialog) var(--ease); }
 .sheet { width: 540px; max-width: calc(100vw - 80px); height: 100%; background: var(--surface); box-shadow: var(--shadow); display: flex; flex-direction: column; animation: sheet-in var(--m-panel) var(--ease); }
 @keyframes sheet-in { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -1088,6 +1102,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M3 12h1M12 3v1M20 12h1M12 20v1M5.6 5.6l.7.7M18.4 5.6l-.7.7M17.7 17.7l.7.7M6.3 17.7l-.7.7"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3h.4a7.5 7.5 0 0 0 8.6 11.5A9 9 0 1 1 12 3z"/></symbol>
   <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M10 14h4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10 5a2 2 0 1 1 4 0 7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6"/><path d="M9 17v1a3 3 0 0 0 6 0v-1"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3a12 12 0 0 0 8.5 3A12 12 0 0 1 12 21 12 12 0 0 1 3.5 6 12 12 0 0 0 12 3"/></symbol>
   <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 21a9 9 0 0 1 0-18c4.97 0 9 3.58 9 8a4.5 4.5 0 0 1-4.5 4.5H14a2 2 0 0 0-1 3.75A1.3 1.3 0 0 1 12 21"/><path d="M7.5 10.5h.01M12 7.5h.01M16.5 10.5h.01"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
@@ -1753,6 +1768,11 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-models"/></svg></span><div><div class="srow-title">מודל ברירת מחדל</div><div class="srow-desc">נטען לבד כששולחים הודעה ואין מודל טעון. בלי ברירת מחדל, שום מודל לא נטען לבד.</div></div><div class="srow-ctrl"><select class="field" aria-label="מודל ברירת מחדל"><option>Qwen4-35B-A3B</option><option>Gemma 4 12B</option><option>Phi-5-mini</option></select></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-battery"/></svg></span><div><div class="srow-title">חיסכון בסוללה</div><div class="srow-desc">כשהמחשב על סוללה, פחות מעבדים ופחות אנימציות.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="חיסכון בסוללה"><span class="track"><span class="thumb"></span></span></label></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-hex"/></svg></span><div><div class="srow-title">אשף ההתחלה</div><div class="srow-desc">סריקת המחשב והמלצה על מודל, כמו בהפעלה הראשונה.</div></div><div class="srow-ctrl"><button class="btn btn-sm" data-onboard>הצגה שוב</button></div></div>
+            </div>
+            <div class="sgroup-title">שילוב עם Windows</div>
+            <div class="sgroup">
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-bell"/></svg></span><div><div class="srow-title">התראות של Windows</div><div class="srow-desc">הודעה קצרה כשהורדה הסתיימה, כשמודל נטען או כשסוכן סיים לעבוד, רק כשאתם בתוכנה אחרת.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" checked aria-label="התראות של Windows"><span class="track"><span class="thumb"></span></span></label></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-keyboard"/></svg></span><div><div class="srow-title">שאלה מהירה</div><div class="srow-desc">הקיצור פותח חלון שאלה קטן מעל כל תוכנה. כל עוד Spark Edge פועל, הקיצור שייך לו ולא יעבוד בתוכנות אחרות.</div></div><div class="srow-ctrl"><select class="field" aria-label="שאלה מהירה"><option>כבוי</option><option selected>Ctrl+Shift+Space</option><option>Ctrl+Alt+Space</option><option>Ctrl+Alt+Q</option><option>Ctrl+Alt+S</option></select></div></div>
             </div>
           </div>
 
@@ -2466,6 +2486,27 @@ reply = client.chat.completions.create(
     <div class="sheet-foot"><button class="btn" id="agBack">הקודם</button><span class="grow"></span><button class="btn btn-ghost" data-close>ביטול</button><button class="btn btn-primary" id="agNext">הבא</button></div>
   </div>
 </div>
+
+<!-- A model file opened from Windows (wave UI-10). Open this page with #file to see it. -->
+<div class="sheet-overlay" id="fileSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fileTitle">
+    <div class="sheet-head"><span class="app-tile"><svg class="i"><use href="#i-file"/></svg></span><h2 id="fileTitle">פתיחת קובץ מודל</h2><button class="icon-btn sm" data-close aria-label="סגירה"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="sheet-body">
+      <div class="ofile"><b dir="ltr">Qwen4-14B-Instruct</b></div>
+      <div class="ofacts"><div><span>גודל</span><b>8.9GB</b></div><div><span>התאמה למחשב הזה</span><b>נכנס בנוחות</b></div></div>
+      <div class="callout info"><svg class="i"><use href="#i-info"/></svg><div>המודל עוד לא נמצא בספרייה. ההוספה לא מעתיקה את הקובץ: Spark Edge קורא אותו מהמקום שבו הוא נמצא.</div></div>
+      <div class="oplace"><span>מיקום הקובץ</span><bdi dir="ltr">D:\Models\Qwen4-14B-Instruct-Q4_K_M.gguf</bdi></div>
+    </div>
+    <div class="sheet-foot"><button class="btn btn-primary" data-close>הוספה ופתיחת שיחה</button><button class="btn" data-close>הוספה לספרייה</button><span class="grow"></span><button class="btn btn-ghost" data-close>סגירה</button></div>
+  </div>
+</div>
+
+<!-- The small window of a quick question (wave UI-10): Ctrl+Shift+Space. In the app it is a window of Windows, over any program. -->
+<section class="quick" id="quickAsk" aria-label="שאלה מהירה" hidden>
+  <header class="quick-head"><span class="brand-mark" style="width:22px;height:22px" aria-hidden="true"></span><b>שאלה מהירה</b><button class="model-chip"><span></span><span>Qwen4-35B-A3B</span><svg class="i"><use href="#i-down"/></svg></button><button class="icon-btn sm" aria-label="שאלה חדשה"><svg class="i"><use href="#i-compose"/></svg></button><button class="icon-btn sm" id="quickOpen" aria-label="המשך בחלון הראשי"><svg class="i"><use href="#i-external"/></svg></button><button class="icon-btn sm" id="quickHide" aria-label="הסתרת החלון"><svg class="i"><use href="#i-x"/></svg></button></header>
+  <div class="quick-start"><span class="brand-mark ambient" style="width:72px;height:72px" aria-hidden="true"></span><h2>מה תרצו לשאול?</h2><p class="muted">השאלה והתשובה נשמרות ברשימת השיחות, כמו כל שיחה.</p></div>
+  <div class="composer-wrap"><div class="composer"><textarea id="quickInput" rows="1" placeholder="מה תרצו לשאול? / להנחיות, @ לקבצים" aria-label="שאלה"></textarea><div class="composer-row"><button class="icon-btn" aria-label="צירוף קבצים"><svg class="i"><use href="#i-clip"/></svg></button><span style="flex:1"></span><button class="send-btn" aria-label="שליחה"><svg class="i"><use href="#i-up"/></svg></button></div></div></div>
+</section>
 
 <!-- MCP server sheet -->
 <div class="sheet-overlay" id="mcpSheet" hidden>
@@ -4531,6 +4572,17 @@ api-server/   local API experiments</pre>
     n.scrollIntoView({ block: 'center' });
     toast('השיחה נדחסה. ההקשר בשימוש ירד מ-6.2K ל-1.1K טוקנים.');
   }
+
+  /* ---------- what Windows opens (wave UI-10) ---------- */
+  const quick = $('#quickAsk');
+  const showQuick = (on) => { quick.hidden = !on; if (on) $('#quickInput').focus(); };
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.shiftKey && e.code === 'Space') { e.preventDefault(); showQuick(quick.hidden); }
+    else if (e.key === 'Escape' && !quick.hidden) showQuick(false);
+  });
+  $('#quickHide').addEventListener('click', () => showQuick(false));
+  $('#quickOpen').addEventListener('click', () => { showQuick(false); go('chat'); });
+  if (location.hash === '#file') setTimeout(() => { go('models'); openSheet('fileSheet', $('#cmdOpen')); }, 700);
 
   /* ---------- start ---------- */
   if (matchMedia('(max-width: 1180px)').matches) setInspector(false);

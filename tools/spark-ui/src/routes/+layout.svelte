@@ -77,10 +77,14 @@
 	// Svelte keeps the "?" of an optional arrow parameter in its output, so params has a default instead.
 	const t = (key: MessageKey, params: Params = {}) => translate(prefs.locale, key, params);
 
+	// The small window of a quick question shows only its page.
+	const quick = $derived(page.route.id === '/quick');
+	// Windows opened the app to show a file or a model, so nothing else may cover it.
+	const opened = page.route.id?.startsWith('/open') ?? false;
 	const appearance = $derived(readAppearance(live.ui?.values.appearance));
 	const current = $derived(areaOfRoute(page.route.id));
 	const crumb = $derived.by(() => {
-		const base = page.route.id === '/gallery' ? t('screen.gallery') : current ? t(area(current).title) : undefined;
+		const base = page.route.id === '/gallery' ? t('screen.gallery') : quick ? t('quick.title') : current ? t(area(current).title) : undefined;
 		return base && shell.detail ? `${base} · ${shell.detail}` : base;
 	});
 	const chatHref = $derived(chat.current ? `#/chat/${chat.current.id}` : area('chat').href);
@@ -153,6 +157,7 @@
 
 	// Shortcuts of the whole window. The chat adds its own (Ctrl+Shift+R, Ctrl+Shift+C, Ctrl+]) in its screen.
 	function keydown(event: KeyboardEvent) {
+		if (quick) return;
 		const key = letterOf(event);
 		const ctrl = event.ctrlKey || event.metaKey;
 		if (ctrl && !event.shiftKey && !event.altKey && key === 'k') {
@@ -230,6 +235,7 @@
 		root.classList.toggle('reduce-motion', appearance.reduceMotion || Boolean(live.status?.power?.saving));
 	});
 	$effect(() => {
+		if (quick) return;
 		if (appearance.mica) {
 			desktop.send('window:backdrop:mica');
 		} else {
@@ -254,6 +260,7 @@
 		const notice = live.library?.removed_notice;
 		if (!notice?.at_ms || !notice.models?.length || notice.at_ms <= noticeShown) return;
 		noticeShown = notice.at_ms;
+		if (quick) return;
 		const parts = [t('model.removedDeleted', { models: notice.models.join(', '), count: notice.models.length })];
 		if (notice.default) parts.push(t('model.removedDefault'));
 		if (notice.helper) parts.push(t('model.removedHelper'));
@@ -272,7 +279,8 @@
 	$effect(() => {
 		if (!live.ui) return;
 		prefs.applyUi(live.ui);
-		void untrack(() => chat.startPending());
+		// Answers that were not finished go on in the main window.
+		if (!quick) void untrack(() => chat.startPending());
 	});
 	// What the chat has to say while another screen, or another conversation, is open.
 	$effect(() => {
@@ -281,7 +289,7 @@
 		chat.notice = null;
 		if (notice.kind === 'otherWindow') toaster.show(t('call.otherWindow'), { tone: 'error' });
 		else if (notice.kind === 'alwaysFailed') toaster.show(t('call.alwaysFailed', { error: notice.error }), { tone: 'error' });
-		else if (current !== 'chat' || chat.current?.id !== notice.conversation) {
+		else if ((current !== 'chat' && !quick) || chat.current?.id !== notice.conversation) {
 			const { conversation, name } = notice;
 			toaster.show(t('call.needsApproval', { name: name || t('chat.untitled') }), { action: { label: t('call.toConversation'), run: () => void goto(`#/chat/${conversation}`) } });
 		}
@@ -289,7 +297,7 @@
 	// The first-run wizard opens by itself once: on a computer with no models, before it ever ran or was skipped.
 	let onboardingChecked = false;
 	$effect(() => {
-		if (onboardingChecked || !live.ui || !live.library) return;
+		if (onboardingChecked || opened || quick || !live.ui || !live.library) return;
 		onboardingChecked = true;
 		const models = live.library.models.filter(forChat);
 		if (!live.ui.values.onboarding && models.length === 0) shell.onboardingOpen = true;
@@ -306,20 +314,24 @@
 <svelte:window onkeydown={keydown} />
 
 <SparkDefs />
-<div class="app">
-	<Titlebar {crumb}>
-		{#snippet center()}<CommandTrigger expanded={shell.paletteOpen} onclick={() => shell.togglePalette()} />{/snippet}
-	</Titlebar>
-	<NavRail {current} level={prefs.level} {chatHref} />
-	<main class="content">
-		{@render children()}
-		<ConnectionNotice />
-		<PortNotice url={apiUrl} onCopy={() => void copyApiUrl()} />
-	</main>
-	<EngineStrip />
-</div>
-<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} />
-<Onboarding />
+{#if quick}
+	{@render children()}
+{:else}
+	<div class="app">
+		<Titlebar {crumb}>
+			{#snippet center()}<CommandTrigger expanded={shell.paletteOpen} onclick={() => shell.togglePalette()} />{/snippet}
+		</Titlebar>
+		<NavRail {current} level={prefs.level} {chatHref} />
+		<main class="content">
+			{@render children()}
+			<ConnectionNotice />
+			<PortNotice url={apiUrl} onCopy={() => void copyApiUrl()} />
+		</main>
+		<EngineStrip />
+	</div>
+	<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} />
+	<Onboarding />
+{/if}
 <ToastHost {toaster} />
 <SwapDialog ask={swap} />
 <AppContextMenu />

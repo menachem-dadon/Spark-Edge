@@ -264,6 +264,13 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'chat.statContext': 'Context in use',
 	'chat.statNone': '-',
 
+	'quick.title': 'Quick question',
+	'quick.new': 'New question',
+	'quick.openApp': 'Go on in the main window',
+	'quick.hide': 'Hide the window',
+	'quick.empty': 'What would you like to ask?',
+	'quick.hint': 'The question and its answer are kept in the list of chats, like every chat.',
+
 	'chat.ncTitle': 'What shall we work on today?',
 	'chat.ncNoModel': 'A model is needed to start. Add or download one on the Models screen.',
 	'chat.ncToModels': 'To the Models screen',

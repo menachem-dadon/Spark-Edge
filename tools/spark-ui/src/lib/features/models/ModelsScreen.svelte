@@ -2,6 +2,7 @@
 	import Page from '$lib/design-system/components/Page.svelte';
 	import { useModelActions } from './actions.svelte';
 	import AddModelSheet from './AddModelSheet.svelte';
+	import OpenFileSheet from './OpenFileSheet.svelte';
 	import DiscoverPanel from './DiscoverPanel.svelte';
 	import DownloadsPanel from './DownloadsPanel.svelte';
 	import LibraryPanel from './LibraryPanel.svelte';
@@ -32,3 +33,4 @@
 </Page>
 
 <AddModelSheet bind:open={adding} {actions} />
+<OpenFileSheet />

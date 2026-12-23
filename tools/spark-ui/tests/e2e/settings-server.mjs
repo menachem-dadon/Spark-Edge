@@ -24,6 +24,9 @@ export function freshApplication() {
 		log_retention_days: 7,
 		log_content: false,
 		update_check: true,
+		notifications: true,
+		quick_ask_keys: 'Ctrl+Shift+Space',
+		quick_ask_state: 'ready',
 		backup_status: { last_ms: 0, file: '', error: '', running: false },
 		update_status: { checked_ms: 0, current: APP_VERSION, latest: '', available: false, url: '', error: '' }
 	};
@@ -49,7 +52,7 @@ const OFFERED = [
 
 // The keys of an application setting and the checks of set_application_field in sparkmoe.cpp.
 function checkField(next, key, value, library) {
-	const flags = ['background_mode', 'launch_at_login', 'power_saving_on_battery', 'backup_enabled', 'log_content', 'update_check'];
+	const flags = ['background_mode', 'launch_at_login', 'power_saving_on_battery', 'backup_enabled', 'log_content', 'update_check', 'notifications'];
 	if (flags.includes(key)) {
 		if (typeof value !== 'boolean') throw new Error(`${key} is true or false.`);
 	} else if (key === 'process_priority') {
@@ -67,6 +70,10 @@ function checkField(next, key, value, library) {
 		if (typeof value !== 'string' || (value && !library().some((model) => model.id === value))) throw new Error('Default model is not in the library.');
 	} else if (key === 'keepalive_seconds') {
 		if (!Number.isInteger(value) || value < 0 || value > 600) throw new Error('Keep-alive must be 0 to 600 seconds.');
+	} else if (key === 'quick_ask_keys') {
+		if (typeof value !== 'string' || (value && !/^((Ctrl|Alt|Shift|Win)\+)+(Space|[A-Z0-9]|F\d+)$/.test(value))) throw new Error('This shortcut is not valid.');
+		// In these tests another program has Ctrl+Alt+Q.
+		next.quick_ask_state = !value ? 'off' : value === 'Ctrl+Alt+Q' ? 'taken' : 'ready';
 	} else throw new Error('Unknown application setting.');
 	next[key] = value;
 }

@@ -1,4 +1,5 @@
 import { getContext, setContext } from 'svelte';
+import type { OpenedFile } from '$lib/api/types';
 
 export type SearchIn = 'all' | 'conversations';
 
@@ -11,6 +12,8 @@ export class ShellState {
 	detail = $state<string | undefined>(undefined);
 	// The first-run wizard (12.7): it opens by itself on a computer with no models, and again from Settings > General.
 	onboardingOpen = $state(false);
+	// A model file that the user opened from Windows, until its sheet closes.
+	openedFile = $state.raw<OpenedFile | undefined>(undefined);
 
 	togglePalette(): void {
 		this.searchIn = 'all';

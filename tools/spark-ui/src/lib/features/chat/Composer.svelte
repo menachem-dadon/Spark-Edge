@@ -38,9 +38,12 @@
 		reasoning?: ReasoningCapabilities;
 		reasoningProfile?: ReasoningProfile;
 		onFilesChanged?: (files: readonly Attachment[]) => void;
+		// The box of the small window for a quick question: the text, the files, the thinking depth and send, and the
+		// conversation stays in its window.
+		compact?: boolean;
 	}
 
-	let { settings, can, contextSize, reasoning, reasoningProfile = {}, onFilesChanged }: Props = $props();
+	let { settings, can, contextSize, reasoning, reasoningProfile = {}, onFilesChanged, compact = false }: Props = $props();
 	const chat = useChat();
 	const tools = useTools();
 	const i18n = useI18n();
@@ -315,7 +318,7 @@
 			queueMicrotask(grow);
 			return;
 		}
-		if (wasNew) void goto(`#/chat/${id}`, { replaceState: false });
+		if (wasNew && !compact) void goto(`#/chat/${id}`, { replaceState: false });
 	}
 
 	function key(event: KeyboardEvent) {
@@ -386,7 +389,7 @@
 	}
 </script>
 
-<div class="composer-wrap">
+<div class={['composer-wrap', compact && 'compact']}>
 	<div class="composer-inner">
 		<GenStatus {running} model={chat.model} {last} />
 		<!-- A press on the edges of the box is a mouse shortcut: the keyboard reaches the field with Tab. -->
@@ -413,8 +416,10 @@
 					<LevelGate min="advanced"><MenuItem icon="plug" onSelect={() => (resources = true)}>{i18n.t('chat.attachMcp')}</MenuItem></LevelGate>
 				</Menu>
 				<input bind:this={picker} type="file" multiple hidden onchange={picked} />
-				<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} onclick={() => soon('chat.prompts', 'UI-11')} />
-				<LevelGate min="advanced"><ToolsPopover /></LevelGate>
+				{#if !compact}
+					<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} onclick={() => soon('chat.prompts', 'UI-11')} />
+					<LevelGate min="advanced"><ToolsPopover /></LevelGate>
+				{/if}
 				{#if menuReasoning.choices.length}
 					<Menu label={i18n.t('chat.reasoningMenu')} onCloseFocus={menuClosed}>
 						{#snippet trigger({ props })}<button {...props} class="chip"><Icon name="brain" />{i18n.t('chat.reasoning', { value: reasoningLabel(chosenReasoning) })}</button>{/snippet}
@@ -435,12 +440,14 @@
 					<IconButton icon="play" flip label={i18n.t('chat.thinkingEnd')} title={i18n.t('chat.thinkingEndHint')} aria-disabled={ending} data-end-thinking onclick={() => void endThinking()} />
 				{/if}
 				<span class="spacer"></span>
-				<ContextRing {used} total={contextSize} />
-				<IconButton icon="mic" label={i18n.t('chat.mic')} title={i18n.t('chat.mic')} onclick={() => soon('chat.mic', 'UI-11')} />
+				{#if !compact}
+					<ContextRing {used} total={contextSize} />
+					<IconButton icon="mic" label={i18n.t('chat.mic')} title={i18n.t('chat.mic')} onclick={() => soon('chat.mic', 'UI-11')} />
+				{/if}
 				<button class={['send-btn', running && 'stop']} aria-label={running ? i18n.t('chat.stop') : i18n.t('chat.send')} onclick={() => void send()}><Icon name={running ? 'stop' : 'up'} /></button>
 			</div>
 		</div>
-		<div class="composer-hint"><Icon name="lock" />{i18n.t('chat.hint')}</div>
+		{#if !compact}<div class="composer-hint"><Icon name="lock" />{i18n.t('chat.hint')}</div>{/if}
 	</div>
 </div>
 <PromptSheet chosen={filling} onClose={() => (filling = null)} onInsert={(chosen, values) => void insertPrompt(chosen, values)} />
@@ -448,6 +455,7 @@
 
 <style>
 	.composer-wrap { flex: none; padding: 6px 24px 14px; }
+	.composer-wrap.compact { padding: 4px 12px 12px; }
 	.composer-inner { max-width: var(--read-w); margin: 0 auto; }
 	.composer { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-composer); box-shadow: 0 2px 12px rgba(32, 41, 67, .06); padding: 10px 10px 8px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
 	.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
