@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import ContextMenu from '$lib/design-system/components/ContextMenu.svelte';
 	import { generalFirst, linkOf } from '$lib/design-system/context-place';
@@ -72,6 +73,23 @@
 		}
 	}
 
+	// A new conversation that goes up to this answer. The one that is open stays as it is.
+	let branching = $state(false);
+	async function branch() {
+		if (branching) return;
+		branching = true;
+		try {
+			const id = await chat.branch(answer.last.id, i18n.t('branch.name', { name: chat.current?.name || i18n.t('chat.untitled') }));
+			if (!id) return;
+			toast.show(i18n.t('branch.opened'));
+			await goto(`#/chat/${id}`);
+		} catch (reason) {
+			toast.show(i18n.t('chat.actionFailed', { error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
+		} finally {
+			branching = false;
+		}
+	}
+
 	const seconds = (ms: number) => formatNumber(i18n.locale, ms / 1000);
 
 	function details() {
@@ -135,7 +153,7 @@
 		<div class="msg-tools">
 			<IconButton size="sm" icon={chat.copied === answer.id ? 'check' : 'copy'} class={chat.copied === answer.id ? 'copied' : ''} label={i18n.t('chat.copy')} onclick={() => void copy()} />
 			<IconButton size="sm" icon="refresh" label={i18n.t('chat.regenerate')} disabled={busy} onclick={() => void chat.regenerate(answer.id)} />
-			<IconButton size="sm" icon="branch" label={i18n.t('chat.fork')} title={i18n.t('chat.fork')} onclick={() => toast.show(i18n.t('cmd.soonToast', { name: i18n.t('chat.fork'), wave: 'UI-11' }))} />
+			<IconButton size="sm" icon="branch" label={i18n.t('chat.fork')} title={i18n.t('chat.fork')} disabled={branching} onclick={() => void branch()} />
 			<LevelGate min="advanced"><IconButton size="sm" icon="edit" label={i18n.t('chat.edit')} disabled={busy} onclick={() => (editing = true)} /></LevelGate>
 			{#if settings.rawSwitch}<IconButton size="sm" icon="code" label={raw ? i18n.t('chat.rendered') : i18n.t('chat.raw')} pressed={raw} onclick={() => (raw = !raw)} />{/if}
 			{#if cut && settings.continueButton}<button class="continue" disabled={busy} title={i18n.t('chat.continueHint')} onclick={() => void chat.continueAnswer(answer.last.id)}><Icon name="next" flip />{i18n.t('chat.continue')}</button>{/if}
@@ -146,6 +164,7 @@
 {/snippet}
 <MenuItem icon="copy" onSelect={() => void copy()}>{i18n.t('chat.copy')}</MenuItem>
 <MenuItem icon="refresh" disabled={busy} onSelect={() => void chat.regenerate(answer.id)}>{i18n.t('chat.regenerate')}</MenuItem>
+<MenuItem icon="branch" onSelect={() => void branch()}>{i18n.t('chat.fork')}</MenuItem>
 {#if cut && settings.continueButton}<MenuItem icon="next" disabled={busy} onSelect={() => void chat.continueAnswer(answer.last.id)}>{i18n.t('chat.continue')}</MenuItem>{/if}
 {#if level.atLeast('advanced')}<MenuItem icon="edit" disabled={busy} onSelect={() => (editing = true)}>{i18n.t('chat.edit')}</MenuItem>{/if}
 {#if settings.rawSwitch}<MenuItem icon="code" onSelect={() => (raw = !raw)}>{raw ? i18n.t('chat.rendered') : i18n.t('chat.raw')}</MenuItem>{/if}

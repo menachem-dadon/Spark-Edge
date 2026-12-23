@@ -40,6 +40,13 @@ export function focusComposer(leaving?: Element | null): boolean {
 	return document.activeElement === field;
 }
 
+// The bar of the search inside the conversation, when it is open.
+export function focusFind(): boolean {
+	const button = document.querySelector<HTMLElement>('[data-find-next]');
+	button?.focus({ preventScroll: true });
+	return button !== null && document.activeElement === button;
+}
+
 // The list closed, so the focus goes back to the button that opens it.
 export function focusListToggle(): void {
 	document.querySelector<HTMLElement>('.chat-head [data-toggle="list"]')?.focus();

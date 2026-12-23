@@ -16,7 +16,8 @@
 	import Composer from './Composer.svelte';
 	import ConversationList from './ConversationList.svelte';
 	import ConversationTabs from './ConversationTabs.svelte';
-	import { composerField, focusComposer, focusListToggle, typesToComposer } from './focus';
+	import FindBar from './FindBar.svelte';
+	import { composerField, focusComposer, focusFind, focusListToggle, typesToComposer } from './focus';
 	import Inspector from './Inspector.svelte';
 	import MessageList from './MessageList.svelte';
 	import { useModelAbilities } from './model-abilities.svelte';
@@ -86,8 +87,12 @@
 	});
 
 	// The message box takes the focus when the screen opens, in a new conversation and in another one (8.3.7). The router
-	// puts the focus on the page after each move, so this runs after it.
-	afterNavigate(() => focusComposer());
+	// puts the focus on the page after each move, so this runs after it. A result of the search window starts in its bar.
+	const finding = $derived(chat.find.query !== '' && chat.find.conversation === id);
+	afterNavigate(() => {
+		if (!finding) focusComposer();
+		else focusFind();
+	});
 
 	let overlayWas = false;
 	let inspectorWas = false;
@@ -262,6 +267,7 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 	<div class="chat-main" ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={emptyPress}>
 		{#if settings.tabs}<ConversationTabs />{/if}
+		{#if finding && chat.current?.id === id}<FindBar />{/if}
 		{#if chat.current}
 			<MessageList {settings} />
 		{:else}

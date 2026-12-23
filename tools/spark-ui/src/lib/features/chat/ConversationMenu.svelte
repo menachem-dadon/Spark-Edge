@@ -8,7 +8,7 @@
 	import { useChat } from './chat.svelte';
 
 	// The actions of one conversation, in the list row menu, its right-click menu and the chat head (3.31).
-	// Moving to a project, duplicating, compacting and exporting come in wave UI-11 and say so.
+	// Moving to a project, compacting and exporting come later in wave UI-11 and say so.
 	interface Props {
 		id: string;
 		pinned: boolean;
@@ -52,13 +52,27 @@
 		});
 	}
 
+	async function duplicate() {
+		try {
+			const name = chat.list.find((item) => item.id === id)?.name || i18n.t('chat.untitled');
+			const copy = await chat.duplicate(id, i18n.t('chat.copyOf', { name }));
+			if (!copy) {
+				toast.show(i18n.t('chat.duplicateBusy'), { tone: 'error' });
+				return;
+			}
+			toast.show(i18n.t('chat.duplicated'), { action: { label: i18n.t('chat.duplicateOpen'), run: () => void goto(`#/chat/${copy}`) } });
+		} catch (reason) {
+			failed(reason);
+		}
+	}
+
 	const soon = (key: MessageKey) => toast.show(i18n.t('cmd.soonToast', { name: i18n.t(key), wave: 'UI-11' }));
 </script>
 
 <MenuItem icon="edit" onSelect={() => onRename(id)}>{i18n.t('chat.rename')}</MenuItem>
 <MenuItem icon="pin" onSelect={() => void pin()}>{i18n.t(pinned ? 'chat.unpin' : 'chat.pin')}</MenuItem>
 <MenuItem icon="folder" hint={i18n.t('chat.soon')} onSelect={() => soon('chat.move')}>{i18n.t('chat.move')}</MenuItem>
-<MenuItem icon="branch" hint={i18n.t('chat.soon')} onSelect={() => soon('chat.duplicate')}>{i18n.t('chat.duplicate')}</MenuItem>
+<MenuItem icon="branch" onSelect={() => void duplicate()}>{i18n.t('chat.duplicate')}</MenuItem>
 <MenuItem icon="layers" hint={i18n.t('chat.soon')} onSelect={() => soon('chat.compact')}>{i18n.t('chat.compact')}</MenuItem>
 <MenuItem icon="download" hint={i18n.t('chat.soon')} onSelect={() => soon('chat.export')}>{i18n.t('chat.export')}</MenuItem>
 <MenuSeparator />

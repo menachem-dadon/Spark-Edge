@@ -108,6 +108,7 @@
 							{#snippet target({ props })}
 								<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} aria-current={chat.current?.id === item.id ? 'true' : undefined}>
 									{#if item.pinned}<Icon name="pin" class="pin" />{/if}
+									{#if item.forked_from}<Icon name="branch" class="pin" />{/if}
 									<span class="t"><bdi>{item.name || i18n.t('chat.untitled')}</bdi></span>
 									<span class="when">{whenLabel(item.updated_at, now, i18n.locale, words)}</span>
 									{#if chat.isRunning(item.id)}<span class="gen-dot run" aria-hidden="true"></span>{/if}
@@ -125,8 +126,8 @@
 		{/each}
 	</div>
 	<div class="conv-foot">
-		<button onclick={() => soon('chat.prompts', 'UI-11')}><Icon name="book" />{i18n.t('chat.prompts')}<span class="soon">{i18n.t('chat.soon')}</span></button>
-		<button onclick={() => soon('chat.bin', 'UI-11')}><Icon name="trash" />{i18n.t('chat.bin')}{#if chat.trashCount > 0}<span class="n">{chat.trashCount}</span>{/if}</button>
+		<button aria-haspopup="dialog" onclick={() => (shell.promptsOpen = true)}><Icon name="book" />{i18n.t('chat.prompts')}</button>
+		<button aria-haspopup="dialog" onclick={() => (shell.binOpen = true)}><Icon name="trash" />{i18n.t('chat.bin')}{#if chat.trash.length > 0}<span class="n">{chat.trash.length}</span>{/if}</button>
 	</div>
 </aside>
 

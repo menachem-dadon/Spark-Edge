@@ -52,6 +52,7 @@ export function createChat({ publish, status, load, helper }) {
 			messages: conversation.messages.length,
 			revision: conversation.revision
 		};
+		if (conversation.forked_from) result.forked_from = conversation.forked_from;
 		if (conversation.deleted_at) result.deleted_at = conversation.deleted_at;
 		return result;
 	}
@@ -80,29 +81,50 @@ export function createChat({ publish, status, load, helper }) {
 				model: typeof input.model === 'string' ? input.model : '',
 				settings: input.settings && typeof input.settings === 'object' ? input.settings : {},
 				current: input.current ?? null,
-				messages
+				messages,
+				...(typeof input.forked_from === 'string' ? { forked_from: input.forked_from } : {})
 			}
 		];
 	}
 
+	// Each message before its answers, and one version before the next one.
+	function inOrder(messages) {
+		const byId = new Map(messages.map((message) => [message.id, message]));
+		const result = [];
+		const visit = (message) => {
+			result.push(message);
+			for (const child of message.children ?? []) if (byId.has(child)) visit(byId.get(child));
+		};
+		for (const message of messages) if (!message.parent) visit(message);
+		return result;
+	}
+
 	function list(query, inTrash) {
 		const source = [...(inTrash ? trash : conversations).values()];
-		const needle = query.toLowerCase();
+		// Without the points of Hebrew, and in any letter case. A message counts once, with its text or the name of a file.
+		const fold = (text) => text.replace(/[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g, '').toLowerCase();
+		const needle = fold(query);
 		const items = [];
 		for (const conversation of source) {
+			const item = summary(conversation);
 			if (!needle) {
-				items.push(summary(conversation));
+				items.push(item);
 				continue;
 			}
-			if (conversation.name.toLowerCase().includes(needle)) {
-				items.push({ ...summary(conversation), match: 'name' });
-				continue;
+			if (fold(conversation.name).includes(needle)) item.match = 'name';
+			for (const message of inOrder(conversation.messages)) {
+				if (message.role === 'system') continue;
+				const texts = [{ text: message.content, match: 'message' }, ...(message.extra ?? []).map((file) => ({ text: file.name, match: 'file' }))];
+				const hit = texts.find(({ text }) => fold(text).includes(needle));
+				if (!hit) continue;
+				item.matches = (item.matches ?? 0) + 1;
+				if (item.matches > 1) continue;
+				item.match ??= hit.match;
+				item.message = message.id;
+				const at = Math.max(0, fold(hit.text).indexOf(needle) - 40);
+				item.snippet = hit.text.slice(at, at + needle.length + 120);
 			}
-			const message = conversation.messages.find((item) => item.content.toLowerCase().includes(needle));
-			if (message) {
-				const at = message.content.toLowerCase().indexOf(needle);
-				items.push({ ...summary(conversation), match: 'message', message: message.id, snippet: message.content.slice(Math.max(0, at - 40), at + needle.length + 80) });
-			}
+			if (item.match) items.push(item);
 		}
 		const key = inTrash ? 'deleted_at' : 'updated_at';
 		items.sort((a, b) => b[key] - a[key]);
@@ -211,6 +233,18 @@ export function createChat({ publish, status, load, helper }) {
 			conversations.clear();
 			trash.clear();
 			files.clear();
+			changed();
+			return [200, { ok: true }];
+		}
+		if (route === 'POST /api/conversations/empty-trash') {
+			const deleted = trash.size;
+			trash.clear();
+			if (deleted) changed();
+			return [200, { deleted }];
+		}
+		// As if the conversation was deleted some days ago.
+		if (route === 'POST /api/test/chat/age') {
+			trash.get(body.id).deleted_at -= body.days * DAY;
 			changed();
 			return [200, { ok: true }];
 		}

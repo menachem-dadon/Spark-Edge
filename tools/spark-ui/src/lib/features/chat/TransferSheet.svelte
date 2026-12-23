@@ -8,12 +8,13 @@
 	import { saveFile } from '$lib/files';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
-	import { exportConversations, importConversations, type TransferItem, type TransferResult } from './transfer';
+	import { usePrompts } from '$lib/features/prompts/prompts.svelte';
+	import { exportConversations, importConversations, importPrompts, type Transfer, type TransferResult } from './transfer';
 
 	// Chooses which conversations go into a file, or come from one (3.30).
 	interface Props {
 		// null: closed. An empty list of items is for the export, which shows the conversations of the list.
-		mode: { kind: 'export' } | { kind: 'import'; items: TransferItem[] } | null;
+		mode: { kind: 'export' } | ({ kind: 'import' } & Transfer) | null;
 		onClose: () => void;
 	}
 
@@ -21,8 +22,12 @@
 	const chat = useChat();
 	const i18n = useI18n();
 	const toast = useToast();
+	const library = usePrompts();
 	let query = $state('');
 	let chosen = $state<Set<string>>(new Set());
+	// The prompts that a backup has with its conversations.
+	let withPrompts = $state(true);
+	const prompts = $derived(mode?.kind === 'import' ? mode.prompts : []);
 	let progress = $state<{ done: number; total: number } | null>(null);
 	let controller: AbortController | null = null;
 
@@ -56,9 +61,12 @@
 		untrack(() => {
 			query = '';
 			progress = null;
+			withPrompts = true;
 			chosen = new Set(mode ? rowKeys() : []);
 		});
 	});
+
+	const nothing = $derived(chosen.size === 0 && !(withPrompts && prompts.length > 0));
 
 	function rowKeys(): string[] {
 		return mode?.kind === 'import' ? mode.items.map((_, index) => String(index)) : chat.list.map((item) => item.id);
@@ -78,25 +86,35 @@
 	}
 	onDestroy(() => controller?.abort());
 
-	function report(main: string, result: TransferResult) {
-		const parts = [result.done ? main : ''];
+	function report(main: string, result: TransferResult, more: string[] = []) {
+		const parts = [result.done ? main : '', ...more];
 		if (result.failed) parts.push(i18n.t(mode?.kind === 'import' ? 'data.importFailedSome' : 'data.exportFailedSome', { count: result.failed }));
 		if (result.missing) parts.push(i18n.t('data.missingFiles', { count: result.missing }));
 		toast.show(parts.filter(Boolean).join(' '), result.failed ? { tone: 'error' } : {});
 	}
 
 	async function start() {
-		if (!mode || chosen.size === 0) return;
+		if (!mode || nothing) return;
 		const { signal } = (controller = new AbortController());
 		const onProgress = (done: number, total: number) => (progress = { done, total });
 		const keys = rows.filter((row) => chosen.has(row.key)).map((row) => row.key);
 		try {
 			if (mode.kind === 'import') {
 				const { items } = mode;
+				const more: string[] = [];
 				const taken = new Set(chat.list.map((item) => item.id));
 				const result = await importConversations(keys.map((key) => items[Number(key)]).filter((item) => item !== undefined), taken, onProgress, signal);
 				await chat.refresh();
-				report(i18n.t('data.imported', { count: result.done }), result);
+				if (withPrompts && prompts.length) {
+					// The first read of a new library adds the examples, so they are there before the prompts of the file.
+					await library.load();
+					const added = await importPrompts(prompts);
+					await library.load(true);
+					if (added.done) more.push(i18n.t('data.promptsImported', { count: added.done }));
+					if (added.skipped) more.push(i18n.t('data.promptsSkipped', { count: added.skipped }));
+					if (added.failed) more.push(i18n.t('data.promptsFailed', { count: added.failed }));
+				}
+				report(i18n.t('data.imported', { count: result.done }), result, more);
 			} else {
 				const result = await exportConversations(keys, onProgress, signal);
 				const name = `spark-edge-conversations-${new Date().toISOString().slice(0, 10)}.jsonl`;
@@ -114,9 +132,12 @@
 
 <Sheet open={mode !== null} title={i18n.t(mode?.kind === 'import' ? 'data.importTitle' : 'data.exportTitle')} onOpenChange={(open) => !open && close()}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name={mode?.kind === 'import' ? 'upload' : 'download'} /></span>{/snippet}
-	{#if rows.length === 0}
+	{#if prompts.length}
+		<label class="check every"><input type="checkbox" bind:checked={withPrompts} disabled={progress !== null} /><span><b>{i18n.t('data.promptsToo', { count: prompts.length })}</b></span></label>
+	{/if}
+	{#if rows.length === 0 && prompts.length === 0}
 		<p class="muted">{i18n.t('data.none')}</p>
-	{:else}
+	{:else if rows.length > 0}
 		{#if rows.length > 8}<TextField search placeholder={i18n.t('data.filter')} aria-label={i18n.t('data.filter')} bind:value={query} />{/if}
 		<label class="check every"><input type="checkbox" checked={all} indeterminate={some} disabled={progress !== null} onchange={(event) => toggle(shown.map((row) => row.key), event.currentTarget.checked)} /><span><b>{i18n.t('data.all')}</b> <span class="muted" role="status">{i18n.t('data.selected', { count: chosen.size })}</span></span></label>
 		<div class="list" role="group" aria-label={i18n.t('data.choose')}>
@@ -129,7 +150,7 @@
 	{#snippet footer()}
 		<span class="grow"></span>
 		<Button variant="ghost" onclick={close}>{i18n.t('common.cancel')}</Button>
-		<Button variant="primary" disabled={chosen.size === 0 || progress !== null} onclick={() => void start()}>{i18n.t(mode?.kind === 'import' ? 'data.import' : 'data.export')}</Button>
+		<Button variant="primary" disabled={nothing || progress !== null} onclick={() => void start()}>{i18n.t(mode?.kind === 'import' ? 'data.import' : 'data.export')}</Button>
 	{/snippet}
 </Sheet>
 

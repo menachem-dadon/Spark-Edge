@@ -36,6 +36,8 @@ export const heShell = {
 	'palette.all': 'הכול',
 	'palette.searching': 'מחפש בתוכן השיחות',
 	'palette.moreChats': 'כל השיחות שנמצאו ({count})',
+	'palette.inMessages': { one: 'בהודעה אחת', two: 'בשתי הודעות', other: 'ב-{count} הודעות' },
+	'palette.inFile': 'בשם של קובץ מצורף:',
 	'palette.results': 'תוצאות',
 	'palette.empty': 'לא נמצאו תוצאות',
 	'palette.move': 'מעבר',

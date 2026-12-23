@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
-// The conversation store of the new UI: saving with revisions, search, the recycle bin and attached files.
+// The conversation store of the new UI: saving with revisions, search, the recycle bin and attached files. The prompt library too.
 #include "conversations.h"
+#include "prompts.h"
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -31,10 +32,171 @@ static json chat(const std::string & name, const std::string & question, const s
     return {{"name", name}, {"messages", {user, answer}}, {"current", "m2"}};
 }
 
+static json message(const std::string & id, const char * role, const std::string & text, const json & parent, const json & children = json::array()) {
+    return {{"id", id}, {"role", role}, {"content", text}, {"parent", parent}, {"children", children}};
+}
+
+static void test_folded_search() {
+    // "shalom" and "shabbat" with points: they are found without them, and the points belong to the match.
+    const std::string shalom = "\xd7\xa9\xd7\x81\xd6\xb8\xd7\x9c\xd7\x95\xd6\xb9\xd7\x9d", plain = "\xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d";
+    CHECK(sparkmoe::fold_search(shalom) == plain);
+    CHECK(sparkmoe::fold_search("ABC \xd7\x90\xd6\xbe\xd7\x91") == "abc \xd7\x90\xd6\xbe\xd7\x91"); // the hyphen (U+05BE) is text
+    const auto found = sparkmoe::find_folded("Say " + shalom + "!", plain);
+    CHECK(found.at == 4 && found.length == shalom.size());
+    CHECK(sparkmoe::find_folded(plain, sparkmoe::fold_search(shalom)).length == plain.size());
+    CHECK(!sparkmoe::find_folded("Say", "says"));
+    CHECK(!sparkmoe::find_folded("Say", ""));
+    CHECK(sparkmoe::find_folded("aab aAb", "ab", 3).at == 5);
+}
+
+static void test_search_results(const std::filesystem::path & folder) {
+    std::filesystem::create_directories(folder);
+    sparkmoe::conversation_store store(folder);
+    json asked = message("q", "user", "How do I water a Fern?", nullptr, {"a1", "a2"});
+    asked["extra"] = json::array({{{"type", "pdf"}, {"name", "fern-guide.pdf"}}, {{"type", "text"}, {"name", "notes.txt"}}});
+    const json first = store.create({{"name", "Garden"}, {"forked_from", "source"}, {"messages", {asked, message("a1", "assistant", "A fern likes shade. FERN!", "q"), message("a2", "assistant", "Every day.", "q")}}, {"current", "a2"}});
+    CHECK(store.list()["conversations"][0]["forked_from"] == "source");
+    // Each message counts once, also one that is not in the shown version of the conversation.
+    auto found = store.list("fern")["conversations"];
+    CHECK(found.size() == 1 && found[0]["match"] == "message" && found[0]["matches"] == 2 && found[0]["message"] == "q");
+    found = store.list("notes.TXT")["conversations"];
+    CHECK(found.size() == 1 && found[0]["match"] == "file" && found[0]["matches"] == 1 && found[0]["snippet"] == "notes.txt");
+    found = store.list("garden")["conversations"];
+    CHECK(found.size() == 1 && found[0]["match"] == "name" && !found[0].contains("matches") && !found[0].contains("message"));
+    // The kept texts follow every change.
+    json changed = first;
+    changed["name"] = "Fern care";
+    changed["messages"][2]["content"] = "Water the fern on Mondays.";
+    store.save(first["id"], changed, 1);
+    found = store.list("fern")["conversations"];
+    CHECK(found.size() == 1 && found[0]["match"] == "name" && found[0]["matches"] == 3);
+    int seen = 0;
+    store.each_text([&](const json & summary, const std::vector<sparkmoe::conversation_text> & texts) {
+        ++seen;
+        CHECK(summary["name"] == "Fern care" && texts.size() == 5 && texts[1].file && texts[1].text == "fern-guide.pdf" && texts[1].role == "user");
+    });
+    CHECK(seen == 1);
+    store.remove(first["id"], false);
+    CHECK(store.list("fern")["conversations"].empty() && store.list("mondays", true)["conversations"].size() == 1);
+    store.remove(first["id"], true);
+    CHECK(store.list("fern", true)["conversations"].empty());
+}
+
+static void test_recycle_bin(const std::filesystem::path & folder) {
+    std::filesystem::create_directories(folder);
+    sparkmoe::conversation_store store(folder);
+    CHECK(!store.copy_to(folder / "copy") && !std::filesystem::exists(folder / "copy"));
+    const auto add_file = [&](const std::string & name) { return store.add_attachment(name, "image/png", name)["id"].get<std::string>(); };
+    const auto has_file = [&](const std::string & id) { return status_of([&] { store.read_attachment(id); }) == 0; };
+    const auto document = add_file("a.pdf"), page1 = add_file("page1"), page2 = add_file("page2"), shared = add_file("shared");
+    const auto with_pages = [&](const std::string & name, const json & pages) {
+        json asked = message("q", "user", "?", nullptr);
+        asked["extra"] = json::array({{{"type", "pdf"}, {"name", "a.pdf"}, {"attachment", document}, {"pages", pages}}});
+        return store.create({{"name", name}, {"messages", {asked}}, {"current", "q"}})["id"].get<std::string>();
+    };
+    const auto one = with_pages("one", {page1, shared}), two = with_pages("two", {page2, shared}), three = with_pages("three", {shared});
+
+    // The pages of a PDF file go with the last conversation that uses them, and not before it.
+    store.remove(one, true);
+    CHECK(!has_file(page1) && has_file(page2) && has_file(shared) && has_file(document));
+
+    // By days: only what is there longer, and never without a number of days.
+    const auto age = [&](const std::string & id, int64_t days) {
+        const auto path = folder / "conversations" / "trash" / (id + ".json");
+        json stored;
+        std::ifstream(path) >> stored;
+        stored["deleted_at"] = stored["deleted_at"].get<int64_t>() - days * 24 * 60 * 60 * 1000;
+        std::ofstream(path, std::ios::trunc) << stored.dump();
+    };
+    store.remove(two, false);
+    store.remove(three, false);
+    age(two, 8);
+    {
+        sparkmoe::conversation_store later(folder);
+        CHECK(later.list("", true)["conversations"].size() == 2);
+        CHECK(later.clean_trash(0) == 0 && later.clean_trash(30) == 0);
+
+        // The copy has the list, the recycle bin and the files, and stays as it was made.
+        CHECK(later.copy_to(folder / "copy"));
+        CHECK(std::filesystem::exists(folder / "copy" / "conversations" / "trash" / (two + ".json")) && std::filesystem::exists(folder / "copy" / "attachments" / page2));
+        CHECK(!std::filesystem::exists(folder / "copy.partial"));
+
+        CHECK(later.clean_trash(7) == 1);
+        CHECK(later.list("", true)["conversations"].size() == 1);
+        CHECK(!has_file(page2) && has_file(shared) && has_file(document));
+        CHECK(later.copy_to(folder / "copy") && std::filesystem::exists(folder / "copy" / "attachments" / page2));
+        // A folder that cannot be made: the caller hears about it.
+        std::ofstream(folder / "file") << "x";
+        bool failed = false;
+        try { later.copy_to(folder / "file" / "copy"); } catch (const std::exception &) { failed = true; }
+        CHECK(failed);
+
+        const auto before = later.revision();
+        CHECK(later.empty_trash() == 1 && later.revision() > before);
+        CHECK(later.empty_trash() == 0);
+        CHECK(!has_file(shared) && !has_file(document));
+    }
+}
+
+static void test_prompts(const std::filesystem::path & folder) {
+    std::filesystem::create_directories(folder);
+    const auto prompt = [](const std::string & name, const std::string & shortcut) { return json{{"name", name}, {"shortcut", shortcut}, {"kind", "writing"}, {"text", "Explain {{topic}}"}}; };
+    std::string kept;
+    {
+        sparkmoe::prompt_store store(folder);
+        CHECK(store.list()["examples"] == true && store.list()["prompts"].empty());
+        const auto examples = store.add_examples({prompt("First", "first"), prompt("Second", "second")});
+        CHECK(examples["examples"] == false && examples["prompts"].size() == 2 && examples["prompts"][0]["name"] == "First" && examples["prompts"][0]["example"] == true);
+        // Another window with other examples changes nothing.
+        CHECK(store.add_examples(json::array({prompt("Third", "third")}))["prompts"].size() == 2);
+
+        const auto mine = store.create(prompt("Mine", "\xd7\x9e\xd7\x99\xd7\x99\xd7\x9c"));
+        kept = mine["id"];
+        CHECK(mine["revision"] == 1 && mine["example"] == false && store.list()["prompts"].size() == 3);
+        // One shortcut for one prompt, in any case and with or without points.
+        CHECK(status_of([&] { store.create(prompt("Other", "FIRST")); }) == 422);
+        CHECK(status_of([&] { store.save(kept, prompt("Mine", "second"), 1); }) == 422);
+        CHECK(store.save(kept, prompt("Mine", "mail"), 1)["revision"] == 2);
+        CHECK(status_of([&] { store.save(kept, prompt("Mine", "mail"), 1); }) == 409);
+        CHECK(status_of([&] { store.save("missing", prompt("Mine", "x"), 1); }) == 404);
+        for (const auto & bad : {prompt("", "x"), prompt("x", ""), prompt("x", "two words"), prompt("x", "/x"), json{{"name", "x"}, {"shortcut", "x"}, {"kind", "writing"}, {"text", " "}},
+                 json{{"name", "x"}, {"shortcut", "x"}, {"kind", "other"}, {"text", "x"}}, json{{"name", 1}}, json::array()}) {
+            CHECK(status_of([&] { store.create(bad); }) == 400);
+        }
+        // A deletion that is undone brings the prompt back to its place.
+        const auto first = store.list()["prompts"][1];
+        CHECK(first["name"] == "First");
+        store.remove(first["id"]);
+        CHECK(status_of([&] { store.remove(first["id"]); }) == 404);
+        CHECK(store.create(first)["id"] == first["id"]);
+        CHECK(store.list()["prompts"][1] == first);
+        CHECK(status_of([&] { store.create(first); }) == 409);
+        // An example that the user changed is a prompt of the user.
+        CHECK(store.save(first["id"], prompt("First", "first"), 1)["example"] == false);
+    }
+    {
+        sparkmoe::prompt_store store(folder);
+        const auto listed = store.list();
+        CHECK(listed["prompts"].size() == 3 && listed["examples"] == false && listed["prompts"][0]["id"] == kept && listed["prompts"][0]["revision"] == 2);
+    }
+    std::ofstream(folder / "prompts.json", std::ios::trunc) << "{broken";
+    {
+        sparkmoe::prompt_store store(folder);
+        CHECK(store.list()["prompts"].empty() && store.list()["examples"] == true);
+        bool found = false;
+        for (const auto & entry : std::filesystem::directory_iterator(folder)) if (entry.path().filename().string().rfind("prompts.json.damaged-", 0) == 0) found = true;
+        CHECK(found);
+    }
+}
+
 int main() {
     const auto folder = std::filesystem::temp_directory_path() / "spark-edge-test-conversations";
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder);
+    test_folded_search();
+    test_search_results(folder / "search");
+    test_recycle_bin(folder / "bin");
+    test_prompts(folder / "prompts");
     {
         sparkmoe::conversation_store store(folder);
         CHECK(store.list()["conversations"].empty());
@@ -119,7 +281,7 @@ int main() {
         CHECK(status_of([&] { store.restore(with_file_id); }) == 404);
     }
     {
-        // A new start reads the same conversations, and empties the recycle bin of old ones.
+        // A new start reads the same conversations.
         sparkmoe::conversation_store store(folder);
         const auto all = store.list()["conversations"];
         CHECK(all.size() == 2);
@@ -131,6 +293,7 @@ int main() {
     }
     {
         sparkmoe::conversation_store store(folder);
+        CHECK(store.clean_trash(90) == 1);
         CHECK(store.list("", true)["conversations"].empty());
         CHECK(store.list()["conversations"].size() == 1);
     }

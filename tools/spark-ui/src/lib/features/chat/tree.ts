@@ -57,6 +57,25 @@ export function switchVersion(messages: readonly ChatMessage[], id: string, step
 	return next ? leafOf(messages, next) : null;
 }
 
+// Every message, each one before its answers, and one version with all that follows it before the next version.
+export function readingOrder(messages: readonly ChatMessage[]): ChatMessage[] {
+	const index = byId(messages);
+	const seen = new Set<string>();
+	const result: ChatMessage[] = [];
+	const waiting = messages.filter((message) => message.parent === null).reverse();
+	while (waiting.length > 0) {
+		const message = waiting.pop();
+		if (!message || seen.has(message.id)) continue;
+		seen.add(message.id);
+		result.push(message);
+		for (const child of [...message.children].reverse()) {
+			const next = index.get(child);
+			if (next) waiting.push(next);
+		}
+	}
+	return result;
+}
+
 export function newId(): string {
 	const bytes = new Uint8Array(16);
 	crypto.getRandomValues(bytes);

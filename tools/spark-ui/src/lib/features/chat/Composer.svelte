@@ -9,6 +9,11 @@
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import ResourceSheet from '$lib/features/tools/ResourceSheet.svelte';
+	import PromptFill from '$lib/features/prompts/PromptFill.svelte';
+	import { suggestPrompts, usePrompts } from '$lib/features/prompts/prompts.svelte';
+	import type { Prompt } from '$lib/features/prompts/types';
+	import { firstVariable, variablesOf } from '$lib/features/prompts/variables';
+	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { promptContent } from '$lib/features/tools/resources';
 	import { useTools } from '$lib/features/tools/tools.svelte';
 	import type { WorkspaceFile, WorkspaceFiles } from '$lib/features/tools/types';
@@ -17,20 +22,20 @@
 	import AttachmentChip from './AttachmentChip.svelte';
 	import { useChat } from './chat.svelte';
 	import { listingName, pastedName, pasteAsFile, prepareFile, type Capability, type FileProblem } from './files';
-	import { focusComposer, menuClosed } from './focus';
+	import { composerField, focusComposer, menuClosed } from './focus';
 	import ContextRing from './ContextRing.svelte';
 	import GenStatus from './GenStatus.svelte';
 	import LiveMarkdown from './LiveMarkdown.svelte';
 	import PromptSheet from './PromptSheet.svelte';
 	import type { ChatSettings, ReasoningChoice } from './settings';
-	import { findPrompts, replaceTrigger, triggerAt, type ServerPrompt, type Trigger } from './suggest';
+	import { findPrompts, replaceTrigger, shareRows, triggerAt, type ServerPrompt, type Trigger } from './suggest';
 	import SuggestMenu, { type Suggestion } from './SuggestMenu.svelte';
 	import ToolsPopover from './ToolsPopover.svelte';
 	import type { Attachment } from './types';
 	import { budgetFor, reasoningMenu, type BudgetLevel, type ReasoningCapabilities, type ReasoningProfile } from './reasoning';
 
-	// The message box (3.12 to 3.18, 15.2, 15.3): text, attached files, files of the working folder after "@", prompts of MCP
-	// servers after "/", the thinking depth, the tools, and send or stop.
+	// The message box (3.12 to 3.18, 15.2, 15.3): text, attached files, files of the working folder after "@", prompts of the
+	// library and of MCP servers after "/", the thinking depth, the tools, and send or stop.
 	interface Props {
 		settings: ChatSettings;
 		can: Capability;
@@ -46,6 +51,8 @@
 	let { settings, can, contextSize, reasoning, reasoningProfile = {}, onFilesChanged, compact = false }: Props = $props();
 	const chat = useChat();
 	const tools = useTools();
+	const library = usePrompts();
+	const shell = useShell();
 	const i18n = useI18n();
 	const toast = useToast();
 	const uid = $props.id();
@@ -63,6 +70,7 @@
 	let searchError = $state('');
 	let searching: AbortController | null = null;
 	let filling = $state<ServerPrompt | null>(null);
+	let fillingOwn = $state<Prompt | null>(null);
 	let resources = $state(false);
 
 	const conversationId = $derived(chat.current?.id);
@@ -86,13 +94,20 @@
 			: i18n.t('chat.reasonSeconds', { count: budget });
 	}
 	const problemText: Record<FileProblem, MessageKey> = { empty: 'chat.fileEmpty', unreadable: 'chat.fileUnreadable', vision: 'chat.fileVision', audio: 'chat.fileAudio', tooLarge: 'chat.fileTooLarge' };
-	const prompts = $derived(trigger?.kind === 'prompt' ? findPrompts(tools.servers, trigger.query).slice(0, MENU_ITEMS) : []);
+	const ownPrompts = $derived(trigger?.kind === 'prompt' ? suggestPrompts(library.list, trigger.query) : []);
+	const prompts = $derived(shareRows(ownPrompts, trigger?.kind === 'prompt' ? findPrompts(tools.servers, trigger.query) : [], MENU_ITEMS));
 	const matches = $derived(trigger?.kind === 'file' ? (found?.files ?? []).slice(0, MENU_ITEMS) : []);
 	const menu = $derived.by(() => {
 		if (trigger?.kind === 'prompt') {
-			const items: Suggestion[] = prompts.map(({ server, prompt }) => ({ id: `${server.id} ${prompt.name}`, name: prompt.title || prompt.name, tag: `/${prompt.name}`, keys: true, detail: prompt.description || server.name }));
-			const empty = trigger.query ? i18n.t('slash.none', { query: trigger.query }) : i18n.t('slash.empty');
-			return { title: i18n.t('slash.title'), items, empty, footer: { icon: 'book' as const, text: i18n.t('slash.library') } };
+			const items: Suggestion[] = [
+				...prompts.own.map((prompt) => ({ id: prompt.id, name: prompt.name, tag: `/${prompt.shortcut}`, keys: true, detail: prompt.text })),
+				...prompts.server.map(({ server, prompt }) => ({ id: `${server.id} ${prompt.name}`, name: prompt.title || prompt.name, tag: `/${prompt.name}`, keys: true, detail: prompt.description || server.name }))
+			];
+			const empty = library.error ? i18n.t('prompts.failed', { error: library.error }) : trigger.query ? i18n.t('slash.none', { query: trigger.query }) : i18n.t('slash.empty');
+			const more = ownPrompts.length - prompts.own.length;
+			// The small window has no library, only its prompts.
+			const footer = compact ? undefined : { icon: 'book' as const, text: more ? i18n.t('slash.more', { count: more }) : i18n.t('slash.library') };
+			return { title: i18n.t('slash.title'), items, empty, footer };
 		}
 		if (trigger?.kind === 'file') {
 			const folder = found?.folder ?? null;
@@ -135,6 +150,14 @@
 		field?.focus();
 	}
 
+	// A prompt that the library sends here.
+	$effect(() => {
+		const text = chat.incomingText;
+		if (text === null || !field) return;
+		chat.incomingText = null;
+		untrack(() => insert(text));
+	});
+
 	// Files that another screen sends here, such as a resource of an MCP server.
 	$effect(() => {
 		if (!chat.incoming.length) return;
@@ -165,7 +188,10 @@
 		if (!same || trigger?.query !== next.query) selected = 0;
 		trigger = next;
 		if (next.kind === 'file') void search(next.query);
-		else if (!same && tools.settings.behavior.mcp && !tools.servers.length) tools.connect().catch(() => undefined);
+		else if (!same) {
+			void library.load();
+			if (tools.settings.behavior.mcp && !tools.servers.length) tools.connect().catch(() => undefined);
+		}
 	}
 
 	async function search(query: string) {
@@ -204,10 +230,14 @@
 				void goto('#/tools/builtin');
 			}
 		} else if (opened) {
-			const item = prompts[index];
-			if (!item) {
+			const own = prompts.own[index];
+			const item = prompts.server[index - prompts.own.length];
+			if (own) {
+				if (variablesOf(own.text).length) fillingOwn = own;
+				else replaceWith(own.text);
+			} else if (!item) {
 				chat.draftText = '';
-				soon('chat.prompts', 'UI-11');
+				shell.promptsOpen = true;
 			} else if (item.prompt.arguments?.length) {
 				filling = item;
 			} else {
@@ -264,7 +294,8 @@
 	// The keys of the menu, before the keys of the box.
 	function menuKey(event: KeyboardEvent): boolean {
 		if (!menu || event.isComposing) return false;
-		const count = menu.items.length + 1;
+		const count = menu.items.length + (menu.footer ? 1 : 0);
+		if (count === 0 && event.key !== 'Escape') return false;
 		if (event.key === 'ArrowDown') selected = (selected + 1) % count;
 		else if (event.key === 'ArrowUp') selected = (selected - 1 + count) % count;
 		else if (event.key === 'Enter' || event.key === 'Tab') choose(selected);
@@ -378,6 +409,26 @@
 
 	const soon = (key: MessageKey, wave: string) => toast.show(i18n.t('cmd.soonToast', { name: i18n.t(key), wave }));
 
+	// A prompt goes before the text that is already in the box, as a request comes before the text it is about. A variable
+	// that has no value yet is selected, so typing fills it.
+	function insert(text: string) {
+		const rest = chat.draftText.trim() ? chat.draftText : '';
+		const missing = firstVariable(text);
+		chat.draftText = rest ? `${text}\n\n${rest}` : text;
+		void tick().then(() => {
+			grow();
+			field?.focus();
+			field?.setSelectionRange(missing?.from ?? text.length, missing?.to ?? text.length);
+		});
+	}
+
+	// The prompt that was chosen after "/", in place of the sign and the words after it.
+	function replaceWith(text: string) {
+		fillingOwn = null;
+		chat.draftText = '';
+		insert(text);
+	}
+
 	// Ctrl+L and the suggestions of a new chat put text here.
 	export function fill(value: string) {
 		chat.draftText = value;
@@ -405,7 +456,7 @@
 				</div>
 			{/if}
 			<div class="box">
-				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
+				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu && (menu.items.length || menu.footer) ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
 				{#if settings.liveMarkdown}<LiveMarkdown {field} text={chat.draftText} />{/if}
 			</div>
 			<div class="composer-row">
@@ -417,7 +468,7 @@
 				</Menu>
 				<input bind:this={picker} type="file" multiple hidden onchange={picked} />
 				{#if !compact}
-					<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} onclick={() => soon('chat.prompts', 'UI-11')} />
+					<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} aria-haspopup="dialog" onclick={() => (shell.promptsOpen = true)} />
 					<LevelGate min="advanced"><ToolsPopover /></LevelGate>
 				{/if}
 				{#if menuReasoning.choices.length}
@@ -451,6 +502,7 @@
 	</div>
 </div>
 <PromptSheet chosen={filling} onClose={() => (filling = null)} onInsert={(chosen, values) => void insertPrompt(chosen, values)} />
+<PromptFill prompt={fillingOwn} onClose={() => (fillingOwn = null)} onInsert={replaceWith} onCloseFocus={() => (composerField()?.focus(), true)} />
 <ResourceSheet open={resources} onOpenChange={(value) => (resources = value)} />
 
 <style>

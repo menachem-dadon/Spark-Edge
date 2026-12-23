@@ -98,7 +98,7 @@ def test_other_computers(access, models):
     answer = requests.get(other + "/v1/models", headers={**bearer(key), "Origin": access.base}, timeout=10)
     assert "Access-Control-Allow-Origin" not in answer.headers
     # nothing that manages the application is there, also with a key
-    for method, route in (("GET", "/api/config"), ("GET", "/api/access"), ("POST", "/api/shutdown"), ("GET", "/legacy/"), ("GET", "/"), ("GET", "/next/"), ("GET", "/slots"),
+    for method, route in (("GET", "/api/config"), ("GET", "/api/access"), ("GET", "/api/conversations"), ("POST", "/api/conversations/empty-trash"), ("GET", "/api/prompts"), ("POST", "/api/shutdown"), ("GET", "/legacy/"), ("GET", "/"), ("GET", "/next/"), ("GET", "/slots"),
                           ("GET", "/metrics"), ("POST", "/models/unload"), ("GET", "/sparkmoe/v1/paging"), ("GET", "/v1/stream"), ("POST", "/tools"),
                           ("GET", "/v1/../api/config"), ("GET", "/v1/%2e%2e/api/config"), ("GET", f"/connect/{key}/v1/models")):
         assert raw_status(access.port, method, route, {**bearer(key), "Origin": access.base}) == 404, (method, route)

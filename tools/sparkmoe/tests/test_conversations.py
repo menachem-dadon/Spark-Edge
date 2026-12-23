@@ -2,18 +2,21 @@
 # Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
 """Conversations of the new UI kept by the manager (/api/conversations, /api/attachments), and resuming an answer
-that is still being written through the manager (/v1/streams/lookup, /v1/stream)."""
+that is still being written through the manager (/v1/streams/lookup, /v1/stream). The prompt library (/api/prompts) too."""
+import ctypes
 import json
+import os
 import sys
 import threading
 import urllib.parse
 import uuid
 from pathlib import Path
 
+import pytest
 import requests
 
 sys.path.insert(0, str(Path(__file__).parent))
-from harness import wait_until  # noqa: E402
+from harness import Manager, wait_until  # noqa: E402
 
 
 def chat(name, question, attachment=None):
@@ -98,6 +101,32 @@ def test_conversations_save_with_revisions_and_search(manager):
     assert listed["revision"] > 0 and any(item["id"] == cid for item in listed["conversations"])
 
 
+def test_search_counts_messages_and_reads_points_and_file_names(manager):
+    body = chat("ברכות", "מה זה שָׁלוֹם?")
+    body["messages"][0]["extra"] = [{"type": "text", "name": "מילון-ברכות.txt", "text": "x"}]
+    body["messages"][1]["content"] = "שלום הוא ברכה. שלום!"
+    body["forked_from"] = "some-other-conversation"
+    cid = manager.api("POST", "/api/conversations", body)["id"]
+
+    def find(text, trash=""):
+        found = manager.api("GET", f"/api/conversations?q={urllib.parse.quote(text)}{trash}")["conversations"]
+        return next((item for item in found if item["id"] == cid), None)
+
+    try:
+        hit = find("שלום")
+        assert hit["match"] == "message" and hit["matches"] == 2 and hit["message"] == "m1" and "שָׁלוֹם" in hit["snippet"]
+        assert hit["forked_from"] == "some-other-conversation"
+        assert find("שָׁלוֹם")["matches"] == 2
+        hit = find("מילון")
+        assert hit["match"] == "file" and hit["matches"] == 1 and hit["snippet"] == "מילון-ברכות.txt"
+        hit = find("ברכות")
+        assert hit["match"] == "name" and hit["matches"] == 1
+        manager.api("DELETE", f"/api/conversations/{cid}")
+        assert find("שלום") is None and find("שלום", "&trash=1")["matches"] == 2
+    finally:
+        manager.call("DELETE", f"/api/conversations/{cid}?permanent=1")
+
+
 def test_conversations_refuse_bad_input(manager):
     bad_messages = [
         [{"id": "../x", "role": "user", "content": ""}],
@@ -179,13 +208,126 @@ def test_recycle_bin_and_attached_files(manager):
     assert status(manager, "POST", f"/api/conversations/{cid}/restore") == 404
 
 
+def test_the_recycle_bin_can_be_emptied(manager):
+    page = manager.call("POST", "/api/attachments", data=b"page", headers={"Content-Type": "image/png", "X-File-Name": "page.png"}).json()["id"]
+    body = chat("עם מסמך", "?")
+    body["messages"][0]["extra"] = [{"type": "pdf", "name": "a.pdf", "pages": [page]}]
+    kept = manager.api("POST", "/api/conversations", body)["id"]
+    gone = [manager.api("POST", "/api/conversations", body)["id"] for _ in range(2)]
+    for item in gone:
+        manager.api("DELETE", f"/api/conversations/{item}")
+    assert manager.api("POST", "/api/conversations/empty-trash", {})["deleted"] >= 2
+    assert manager.api("GET", "/api/conversations?trash=1")["conversations"] == []
+    # The page of the document stays for the conversation that is still in the list, and goes with it.
+    assert status(manager, "GET", f"/api/attachments/{page}") == 200
+    manager.api("DELETE", f"/api/conversations/{kept}?permanent=1")
+    assert status(manager, "GET", f"/api/attachments/{page}") == 404
+    assert manager.call("POST", "/api/conversations/empty-trash", {}, headers={"Origin": "http://evil.example"}).status_code == 403
+
+
+def test_the_prompt_library(manager):
+    def prompt(name, shortcut, **more):
+        return {"name": name, "shortcut": shortcut, "kind": "writing", "text": "הסבר את {{נושא}}", **more}
+
+    assert manager.api("GET", "/api/prompts") == {"prompts": [], "revision": 1, "examples": True}
+    listed = manager.api("POST", "/api/prompts/examples", [prompt("סיכום", "סיכום"), prompt("קוד", "קוד", kind="code")])
+    assert [item["name"] for item in listed["prompts"]] == ["סיכום", "קוד"] and listed["examples"] is False
+    assert len(manager.api("POST", "/api/prompts/examples", [prompt("Summary", "sum")])["prompts"]) == 2
+    mine = manager.api("POST", "/api/prompts", prompt("מייל", "מייל"))
+    assert mine["revision"] == 1 and mine["example"] is False
+    assert manager.api("GET", "/api/prompts")["prompts"][0]["id"] == mine["id"]
+    # A shortcut opens one prompt, so another one cannot take it.
+    refused = manager.call("POST", "/api/prompts", prompt("אחר", "קוד"))
+    assert refused.status_code == 422 and "קוד" in refused.json()["error"]
+    route = f"/api/prompts/{mine['id']}"
+    assert manager.api("PUT", route, {**prompt("מייל קצר", "מייל"), "revision": 1})["revision"] == 2
+    assert status(manager, "PUT", route, {**prompt("מייל ארוך", "מייל"), "revision": 1}) == 409
+    assert status(manager, "PUT", route, prompt("מייל ארוך", "מייל")) == 400
+    assert status(manager, "POST", "/api/prompts", prompt("", "x")) == 400
+    assert manager.call("POST", "/api/prompts", data=b"{not json").status_code == 400
+    assert manager.call("GET", "/api/prompts", headers={"Origin": "http://evil.example"}).status_code == 403
+    before = manager.api("GET", "/api/prompts")["prompts"]
+    manager.api("DELETE", route)
+    assert status(manager, "DELETE", route) == 404
+    manager.api("POST", "/api/prompts", before[0])
+    assert [item["id"] for item in manager.api("GET", "/api/prompts")["prompts"]] == [item["id"] for item in before]
+
+
+def lock_file(path):
+    """Holds a file open so that no other program can read it. Returns the handle."""
+    create = ctypes.windll.kernel32.CreateFileW
+    create.restype = ctypes.c_void_p
+    handle = create(str(path), 0x80000000, 0, None, 3, 0, None)
+    assert handle not in (None, ctypes.c_void_p(-1).value)
+    return handle
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a file that cannot be read is made with a Windows lock")
+def test_the_first_start_keeps_a_copy_before_the_bin_is_cleaned(bin_dir_option, tmp_path):
+    state = tmp_path / "manager-state"
+    trash = state / "conversations" / "trash"
+    files = state / "attachments"
+    models = tmp_path / "models"
+    for folder in (trash, files, models):
+        folder.mkdir(parents=True)
+    # Conversations of the version before: a kept one, and one that is in the recycle bin for years.
+    kept = {"id": "kept", "created_at": 1, "updated_at": 1, "revision": 1, **chat("kept", "hello", "picture")}
+    old = {"id": "old", "created_at": 1, "updated_at": 1, "revision": 1, "deleted_at": 1000, **chat("old", "hello")}
+    (state / "conversations" / "kept.json").write_text(json.dumps(kept), encoding="utf-8")
+    (trash / "old.json").write_text(json.dumps(old), encoding="utf-8")
+    (files / "picture").write_bytes(b"\x89PNG")
+    (files / "picture.json").write_text(json.dumps({"id": "picture", "name": "a.png", "mime": "image/png", "size": 4}), encoding="utf-8")
+    copy = state / "before-ui-11"
+
+    def bin_ids(instance):
+        return [item["id"] for item in instance.api("GET", "/api/conversations?trash=1")["conversations"]]
+
+    handle = lock_file(files / "picture")
+    instance = Manager(bin_dir_option, state, tmp_path / "manager.log")
+    try:
+        instance.start(models)
+        # The picture could not be copied, so nothing in the bin is deleted by itself, and the window can tell why.
+        copied = instance.api("GET", "/api/application")["copy_status"]
+        assert copied["done"] is False and copied["error"] and not copy.exists()
+        assert bin_ids(instance) == ["old"]
+        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
+        handle = None
+        # Any change of the settings wakes the daily jobs, which try again.
+        instance.api("POST", "/api/application", {"trash_days": 90})
+        wait_until(lambda: instance.api("GET", "/api/application")["copy_status"]["done"], 15, "the copy")
+        copied = instance.api("GET", "/api/application")["copy_status"]
+        assert Path(copied["folder"]) == copy and copied["error"] == ""
+        assert json.loads((copy / "conversations" / "kept.json").read_text(encoding="utf-8")) == kept
+        assert json.loads((copy / "conversations" / "trash" / "old.json").read_text(encoding="utf-8")) == old
+        assert (copy / "attachments" / "picture").read_bytes() == b"\x89PNG" and (copy / "attachments" / "picture.json").exists()
+        assert instance.api("POST", "/api/reveal", {"path": str(copy)})["ok"] is True
+        instance.stop()
+        # The next start cleans the bin by the days in the settings, and leaves the copy as it was.
+        instance.start(models)
+        assert bin_ids(instance) == [] and not (trash / "old.json").exists()
+        assert (copy / "conversations" / "trash" / "old.json").exists()
+        # "Always": nothing goes by itself.
+        instance.api("POST", "/api/application", {"trash_days": 0})
+        instance.stop()
+        (trash / "old.json").write_text(json.dumps(old), encoding="utf-8")
+        instance.start(models)
+        assert bin_ids(instance) == ["old"]
+    finally:
+        if handle:
+            ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(handle))
+        instance.stop()
+
+
 def test_every_window_hears_about_changes(manager):
     events = Events(manager)
     try:
-        wait_until(lambda: events.get("conversations") is not None, 10, "conversations topic")
+        wait_until(lambda: events.get("conversations") is not None and events.get("prompts") is not None, 10, "conversations and prompts topics")
         before = events.get("conversations")["revision"]
         manager.api("POST", "/api/conversations", chat("live", "hello"))
         wait_until(lambda: events.get("conversations")["revision"] > before, 10, "a newer conversations revision")
+        before = events.get("prompts")["revision"]
+        manager.api("POST", "/api/prompts", {"name": "live", "shortcut": "live", "kind": "code", "text": "hello"})
+        wait_until(lambda: events.get("prompts")["revision"] > before, 10, "a newer prompts revision")
     finally:
         events.close()
 

@@ -5,7 +5,9 @@
 	import { reducedMotion } from '$lib/design-system/motion';
 	import { useI18n } from '$lib/state/ui-scope';
 	import AssistantMessage from './AssistantMessage.svelte';
+	import BranchNote from './BranchNote.svelte';
 	import { useChat } from './chat.svelte';
+	import { bringIntoView, clearMarks, markMatches } from './find-marks';
 	import type { ChatSettings } from './settings';
 	import { siblingsOf } from './tree';
 	import { turnsOf, type Turn } from './turns';
@@ -67,6 +69,8 @@
 	let handAt = 0;
 	let holding = false;
 	const byHand = () => holding || performance.now() - handAt < 300;
+	// Grows when the reader scrolls by hand, which ends the way to a message of the search.
+	let trip = 0;
 
 	function leave() {
 		if (box && box.scrollHeight > box.clientHeight) atEnd = false;
@@ -83,6 +87,7 @@
 	}
 
 	function onWheel(event: WheelEvent) {
+		trip++;
 		const list = box;
 		const target = event.target;
 		if (!list || !(target instanceof Element) || event.defaultPrevented || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
@@ -119,11 +124,14 @@
 		const target = event.target as HTMLElement | null;
 		if (target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="dialog"]')) return;
 		handAt = performance.now();
+		trip++;
 	}
 
 	// A press on the scroll bar itself (the list is the target, not a message in it), or a finger on the list.
 	function onPointerDown(event: PointerEvent) {
-		if (event.target === box || event.pointerType === 'touch') holding = true;
+		if (event.target !== box && event.pointerType !== 'touch') return;
+		holding = true;
+		trip++;
 	}
 
 	$effect(() => {
@@ -222,11 +230,69 @@
 		void path.length;
 		if (busy) untrack(() => toEnd());
 	});
+
+	// The words of the search are marked in the messages, also after a message is drawn again.
+	const find = chat.find;
+	const finding = $derived(find.query !== '' && find.conversation === conversationId);
+	const mark = () => (box && finding ? markMatches(box, find.query, find.message) : null);
+	$effect(() => {
+		if (!finding || !box) return;
+		void find.message;
+		let waiting = 0;
+		const observer = new MutationObserver(() => {
+			waiting ||= requestAnimationFrame(() => {
+				waiting = 0;
+				mark();
+			});
+		});
+		observer.observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+		mark();
+		return () => {
+			observer.disconnect();
+			cancelAnimationFrame(waiting);
+			clearMarks();
+		};
+	});
+
+	// The list goes to the message of the search. The texts and the heights around it may still change, so the place is checked
+	// in each frame until it stays.
+	async function goTo(message: string) {
+		const mine = ++trip;
+		// The words may be in another version of an answer.
+		if (!chat.reveal(message)) return;
+		atEnd = false;
+		await tick();
+		let still = 0;
+		for (let frames = 0; still < 4 && frames < 120 && mine === trip && box && finding; frames++) {
+			const at = turns.findIndex((turn) => (turn.kind === 'user' ? turn.message.id === message : turn.parts.some((part) => part.message.id === message || part.results.some((result) => result.id === message))));
+			if (at < 0) return;
+			const key = CSS.escape(keys[at] ?? '');
+			let element = box.querySelector(`[data-message="${key}"]`);
+			if (!element) {
+				view.showAt(at, box.clientHeight, keys, turns.map((turn) => turn.kind));
+				await tick();
+				element = box?.querySelector(`[data-message="${key}"]`) ?? null;
+			}
+			if (!element || !box) return;
+			const place = mark() ?? element.querySelector(`[data-part="${CSS.escape(message)}"]:not([hidden] *)`) ?? element;
+			const moved = bringIntoView(place, box);
+			lastTop = box.scrollTop;
+			still = moved || element.querySelector('.md:not([data-ready])') ? 0 : still + 1;
+			await new Promise((next) => requestAnimationFrame(next));
+		}
+		// The whole conversation is in view, or the message is the last one.
+		if (mine === trip && box && fromEnd(box) <= 2) atEnd = true;
+	}
+	$effect(() => {
+		void find.moves;
+		if (finding) untrack(() => void goTo(find.message));
+	});
 </script>
 
 <div class="msgs-wrap">
 	<div class={['msgs', atEnd && 'pinned']} bind:this={box} onscroll={onScroll} onwheel={onWheel} onpointerdown={onPointerDown} role="log" aria-label={i18n.t('chat.messages')} aria-live="off">
 		<div class="msgs-inner">
+			{#if conversation?.forked_from}<BranchNote source={conversation.forked_from} />{/if}
 			{#if settings.showSystem && settings.systemPrompt.trim()}
 				<div class="system"><span class="sys-title"><Icon name="settings" />{i18n.t('chat.systemShown')}</span><p>{settings.systemPrompt}</p></div>
 			{/if}

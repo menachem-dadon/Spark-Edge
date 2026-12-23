@@ -12,6 +12,9 @@ export class ShellState {
 	detail = $state<string | undefined>(undefined);
 	// The first-run wizard (12.7): it opens by itself on a computer with no models, and again from Settings > General.
 	onboardingOpen = $state(false);
+	// The prompt library and the recycle bin open over every screen.
+	promptsOpen = $state(false);
+	binOpen = $state(false);
 	// A model file that the user opened from Windows, until its sheet closes.
 	openedFile = $state.raw<OpenedFile | undefined>(undefined);
 

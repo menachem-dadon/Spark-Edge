@@ -1,6 +1,7 @@
 // The groups of the conversation list (pinned, today, yesterday, this week, earlier) and the short time
 // at the end of each row, as in the approved prototype.
 import { localeInfo, type Locale } from '$lib/i18n';
+import { matchesIn } from './search';
 import type { ConversationSummary } from './types';
 
 export type ListGroup = 'pinned' | 'today' | 'yesterday' | 'week' | 'older';
@@ -44,18 +45,13 @@ export function whenLabel(time: number, now: number, locale: Locale, words: { no
 
 // The search text split around the matches, so the list can mark each one.
 export function highlight(text: string, query: string): { text: string; hit: boolean }[] {
-	const needle = query.trim().toLocaleLowerCase();
-	if (!needle) return [{ text, hit: false }];
 	const parts: { text: string; hit: boolean }[] = [];
-	const lower = text.toLocaleLowerCase();
 	let at = 0;
-	while (at < text.length) {
-		const found = lower.indexOf(needle, at);
-		if (found < 0) break;
-		if (found > at) parts.push({ text: text.slice(at, found), hit: false });
-		parts.push({ text: text.slice(found, found + needle.length), hit: true });
-		at = found + needle.length;
+	for (const match of matchesIn(text, query)) {
+		if (match.at > at) parts.push({ text: text.slice(at, match.at), hit: false });
+		at = match.at + match.length;
+		parts.push({ text: text.slice(match.at, at), hit: true });
 	}
-	if (at < text.length) parts.push({ text: text.slice(at), hit: false });
+	if (at < text.length || parts.length === 0) parts.push({ text: text.slice(at), hit: false });
 	return parts;
 }

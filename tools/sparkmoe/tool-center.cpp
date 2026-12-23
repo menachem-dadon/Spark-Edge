@@ -508,7 +508,7 @@ struct tool_center::impl {
     json search(const json & arguments, const std::string & conversation) {
         const std::string query = text_or(arguments, "query");
         std::vector<std::string> words;
-        std::istringstream input(lower(query));
+        std::istringstream input(fold_search(query));
         for (std::string word; input >> word && words.size() < 8;) {
             while (!word.empty() && std::string(".,;:!?\"'()[]").find(word.back()) != std::string::npos) word.pop_back();
             // A single letter or digit is in every conversation.
@@ -523,41 +523,37 @@ struct tool_center::impl {
             int64_t updated = 0;
         };
         std::vector<match> found;
-        const std::string phrase = lower(query);
-        const auto listed = conversations.list();
-        for (const auto & summary : listed["conversations"]) {
-            const std::string id = summary.at("id");
-            if (id == conversation) continue;
-            json content;
-            try { content = conversations.get(id); } catch (const std::exception &) { continue; }
+        const std::string phrase = fold_search(query);
+        conversations.each_text([&](const json & summary, const std::vector<conversation_text> & texts) {
+            if (summary.at("id") == conversation) return;
             match item;
             item.updated = summary.value("updated_at", int64_t(0));
             std::set<std::string> seen;
             const std::string title = summary.value("name", std::string());
-            const auto look = [&](const std::string & plain) {
+            const auto look = [&](const std::string & text) {
                 size_t first = std::string::npos;
                 for (const auto & word : words) {
-                    const size_t at = plain.find(word);
-                    if (at == std::string::npos) continue;
+                    const auto hit = find_folded(text, word);
+                    if (!hit) continue;
                     seen.insert(word);
-                    first = std::min(first, at);
+                    first = std::min(first, hit.at);
                 }
-                if (words.size() > 1 && plain.find(phrase) != std::string::npos) item.score += 5;
+                if (words.size() > 1 && find_folded(text, phrase)) item.score += 5;
                 return first;
             };
-            if (look(lower(title)) != std::string::npos) item.score += 5;
+            if (look(title) != std::string::npos) item.score += 5;
             json excerpts = json::array();
-            for (const auto & message : content.value("messages", json::array())) {
-                const std::string role = text_or(message, "role"), text = text_or(message, "content");
-                if (role != "user" && role != "assistant") continue;
-                const size_t at = look(lower(text));
-                if (at != std::string::npos && excerpts.size() < 3) excerpts.push_back({{"from", role}, {"text", excerpt(text, at)}});
+            for (const auto & text : texts) {
+                if (text.role != "user" && text.role != "assistant") continue;
+                const size_t at = look(text.text);
+                if (at == std::string::npos || excerpts.size() >= 3) continue;
+                excerpts.push_back({{"from", text.file ? "attached file" : text.role}, {"text", excerpt(text.text, at)}});
             }
-            if (seen.empty()) continue;
+            if (seen.empty()) return;
             item.score += static_cast<int>(seen.size()) * 10;
             item.row = {{"title", title}, {"date", local_date(item.updated)}, {"excerpts", excerpts}};
             found.push_back(std::move(item));
-        }
+        });
         if (found.empty()) return {{"text", "No earlier conversation has these words."}, {"error", false}};
         std::stable_sort(found.begin(), found.end(), [](const match & a, const match & b) { return a.score != b.score ? a.score > b.score : a.updated > b.updated; });
         json rows = json::array();

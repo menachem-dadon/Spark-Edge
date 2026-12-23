@@ -22,11 +22,13 @@ export function freshApplication() {
 		backup_enabled: false,
 		backup_directory: '',
 		log_retention_days: 7,
+		trash_days: 30,
 		log_content: false,
 		update_check: true,
 		notifications: true,
 		quick_ask_keys: 'Ctrl+Shift+Space',
 		quick_ask_state: 'ready',
+		copy_status: { done: true, folder: '', error: '' },
 		backup_status: { last_ms: 0, file: '', error: '', running: false },
 		update_status: { checked_ms: 0, current: APP_VERSION, latest: '', available: false, url: '', error: '' }
 	};
@@ -64,6 +66,8 @@ function checkField(next, key, value, library) {
 		if (typeof value !== 'string' || (value && !/^[A-Za-z]:[\\/]/.test(value))) throw new Error('The backup folder does not exist.');
 	} else if (key === 'log_retention_days') {
 		if (![3, 7, 30].includes(value)) throw new Error('Keep logs for 3, 7 or 30 days.');
+	} else if (key === 'trash_days') {
+		if (![0, 7, 30, 90].includes(value)) throw new Error('Keep deleted conversations for 7, 30 or 90 days, or 0 to keep them.');
 	} else if (key === 'locale') {
 		if (value !== 'he' && value !== 'en') throw new Error('Choose Hebrew or English.');
 	} else if (key === 'default_model') {

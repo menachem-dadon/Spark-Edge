@@ -140,7 +140,7 @@ test('a chat message: its actions, as the buttons under it', async ({ page }) =>
 	await expect(page.locator('.msg-ai .md p').first()).toBeVisible();
 	await page.locator('.msg-ai').first().click({ button: 'right', position: { x: 30, y: 8 } });
 	await expect(menu(page)).toHaveAccessibleName('פעולות על התשובה');
-	await expect(items(page)).toHaveText(['העתקה', 'יצירה מחדש', 'עריכה']);
+	await expect(items(page)).toHaveText(['העתקה', 'יצירה מחדש', 'ענף חדש מהתשובה הזו', 'עריכה']);
 	await items(page).filter({ hasText: 'העתקה' }).click();
 	// A check mark on the copy button says it, without a message over the screen.
 	await expect(page.locator('.msg-ai .copied')).toHaveCount(1);

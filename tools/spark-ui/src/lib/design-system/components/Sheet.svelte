@@ -13,12 +13,18 @@
 		children: Snippet;
 		footer?: Snippet;
 		onOpenChange?: (open: boolean) => void;
+		// Puts the focus somewhere else when the sheet closes. True keeps it there; false gives it back to where it was.
+		onCloseFocus?: () => boolean;
 	}
 
-	let { open = $bindable(false), title, tile, children, footer, onOpenChange }: Props = $props();
+	let { open = $bindable(false), title, tile, children, footer, onOpenChange, onCloseFocus }: Props = $props();
 	const scope = useUiScope();
 	const i18n = useI18n();
 	let body = $state<HTMLElement | null>(null);
+
+	function closeFocus(event: Event) {
+		if (onCloseFocus?.()) event.preventDefault();
+	}
 
 	// The first field in the body gets focus, as the user opened the sheet to fill it. With no field, the close button does.
 	function focusFirstField(event: Event) {
@@ -31,7 +37,7 @@
 
 <Dialog.Root bind:open {onOpenChange}>
 	<Dialog.Portal to={scope.portal}>
-		<Dialog.Content onOpenAutoFocus={focusFirstField} onInteractOutside={keepOnTitlebar}>
+		<Dialog.Content onOpenAutoFocus={focusFirstField} onCloseAutoFocus={closeFocus} onInteractOutside={keepOnTitlebar}>
 			{#snippet child({ props })}
 				<div class="sheet-overlay" dir={scope.dir} lang={scope.locale}>
 					<div {...props} class="sheet">

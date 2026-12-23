@@ -14,13 +14,18 @@
 	import { provideToaster } from '$lib/design-system/toast.svelte';
 	import SwapDialog from '$lib/features/models/SwapDialog.svelte';
 	import { provideSwapAsk } from '$lib/features/models/swap.svelte';
+	import BinSheet from '$lib/features/chat/BinSheet.svelte';
 	import { ChatStore, setChat } from '$lib/features/chat/chat.svelte';
+	import { composerField } from '$lib/features/chat/focus';
 	import AppContextMenu from '$lib/features/shell/AppContextMenu.svelte';
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
 	import CommandTrigger from '$lib/features/shell/CommandTrigger.svelte';
 	import { forChat } from '$lib/features/models/model-info';
 	import Onboarding from '$lib/features/onboarding/Onboarding.svelte';
+	import { examplePrompts } from '$lib/features/prompts/examples';
+	import PromptLibrary from '$lib/features/prompts/PromptLibrary.svelte';
+	import { PromptStore, setPrompts } from '$lib/features/prompts/prompts.svelte';
 	import { buildCommands } from '$lib/features/shell/commands';
 	import ConnectionNotice from '$lib/features/shell/ConnectionNotice.svelte';
 	import PortNotice from '$lib/features/shell/PortNotice.svelte';
@@ -76,6 +81,7 @@
 	});
 	// Svelte keeps the "?" of an optional arrow parameter in its output, so params has a default instead.
 	const t = (key: MessageKey, params: Params = {}) => translate(prefs.locale, key, params);
+	setPrompts(new PromptStore(live, () => examplePrompts(t)));
 
 	// The small window of a quick question shows only its page.
 	const quick = $derived(page.route.id === '/quick');
@@ -127,6 +133,27 @@
 		toaster.show(t('cmd.diagnosticsStarted'));
 	}
 
+	// A result of the search window: the conversation opens at the message with the words.
+	function openFound(id: string, query: string, message: string) {
+		chat.find.open(id, query, message);
+		void goto(`#/chat/${id}`);
+	}
+
+	// A prompt from the library goes to the message box, which takes the focus.
+	let promptUsed = false;
+	function usePrompt(text: string) {
+		promptUsed = true;
+		chat.incomingText = text;
+		shell.promptsOpen = false;
+		if (current !== 'chat') void goto(chatHref);
+	}
+	function promptsClosed(): boolean {
+		const used = promptUsed;
+		promptUsed = false;
+		if (used) composerField()?.focus();
+		return used;
+	}
+
 	const commands = $derived(
 		buildCommands({
 			t,
@@ -142,6 +169,8 @@
 			restartServer: () => void restart(),
 			reloadModel: (id) => void reloadModel(id),
 			openOnboarding: () => (shell.onboardingOpen = true),
+			openPrompts: () => (shell.promptsOpen = true),
+			openBin: () => (shell.binOpen = true),
 			soon: (label, wave) => toaster.show(t('cmd.soonToast', { name: label, wave }))
 		})
 	);
@@ -329,7 +358,9 @@
 		</main>
 		<EngineStrip />
 	</div>
-	<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} />
+	<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} />
+	<PromptLibrary bind:open={shell.promptsOpen} onUse={usePrompt} onCloseFocus={promptsClosed} />
+	<BinSheet />
 	<Onboarding />
 {/if}
 <ToastHost {toaster} />

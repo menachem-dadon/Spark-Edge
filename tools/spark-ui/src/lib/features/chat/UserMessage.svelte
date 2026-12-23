@@ -46,7 +46,7 @@
 {#snippet target({ props })}
 <div {...props} class={['msg-user', editing && 'editing']} data-message={message.id}>
 	{#if message.extra?.length}
-		<div class="files" role="list" aria-label={i18n.t('chat.attachments')}>
+		<div class="files" role="list" data-part={message.id} aria-label={i18n.t('chat.attachments')}>
 			{#each message.extra as file, index (index)}
 				<span role="listitem"><AttachmentChip {file} onOpen={() => (chat.viewer = { kind: 'file', attachment: file })} /></span>
 			{/each}
@@ -67,7 +67,7 @@
 			}}
 		/>
 	{:else if message.content}
-		<div class="bubble">
+		<div class="bubble" data-part={message.id}>
 			{#if settings.userMarkdown}<Markdown text={message.content} fold={!settings.fullHeight} />{:else}<p class="plain" dir="auto">{message.content}</p>{/if}
 		</div>
 	{/if}

@@ -32,6 +32,11 @@
 	// null: the content follows the setting; a click decides from then on.
 	let opened = $state<boolean | null>(null);
 
+	// The search shows a word that is in the result, so the card opens.
+	$effect(() => {
+		if (result && chat.find.message === result.id) opened = true;
+	});
+
 	const info = $derived(result?.tool);
 	const name = $derived(info?.name ?? call?.function?.name ?? '');
 	// A result without details comes from the old interface, or from an imported file.
@@ -102,7 +107,7 @@
 			<div class="part">
 				<div class="part-name" id="{uid}-returned">{i18n.t('call.returned')}</div>
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				{#if result?.content}<pre class={[full && 'full']} dir="auto" tabindex={full ? undefined : 0} aria-labelledby="{uid}-returned">{result.content}</pre>{:else}<p class="plain">{i18n.t('call.returnedNothing')}</p>{/if}
+				{#if result?.content}<pre data-part={result.id} class={[full && 'full']} dir="auto" tabindex={full ? undefined : 0} aria-labelledby="{uid}-returned">{result.content}</pre>{:else}<p class="plain">{i18n.t('call.returnedNothing')}</p>{/if}
 			</div>
 		{/if}
 		{#if status === 'custom'}<p class="plain">{i18n.t('call.customNote')}</p>{/if}
@@ -119,7 +124,7 @@
 		</div>
 	{/if}
 	{#if result?.extra?.length}
-		<div class="files">{#each result.extra as file, index (index)}<AttachmentChip {file} onOpen={() => (chat.viewer = { kind: 'file', attachment: file })} />{/each}</div>
+		<div class="files" data-part={result.id}>{#each result.extra as file, index (index)}<AttachmentChip {file} onOpen={() => (chat.viewer = { kind: 'file', attachment: file })} />{/each}</div>
 	{/if}
 </div>
 

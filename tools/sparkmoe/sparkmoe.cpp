@@ -11,6 +11,7 @@
 #include "desktop-window.h"
 #include "connections.h"
 #include "conversations.h"
+#include "prompts.h"
 #include "mcp-hub.h"
 #include "tool-center.h"
 #include "downloads.h"
@@ -217,7 +218,7 @@ constexpr int defaults_revision = 5;
 json default_application() {
     return {{"background_mode", true}, {"launch_at_login", false}, {"default_model", ""}, {"last_loaded_model", ""}, {"locale", "he"}, {"keepalive_seconds", 30},
         {"power_saving_on_battery", false}, {"process_priority", "high"}, {"memory_reserve_mib", 0}, {"backup_enabled", false}, {"backup_directory", ""},
-        {"log_retention_days", 7}, {"log_content", false}, {"update_check", true},
+        {"log_retention_days", 7}, {"trash_days", 30}, {"log_content", false}, {"update_check", true},
         {"notifications", true}, {"quick_ask_keys", "Ctrl+Shift+Space"}, {"recent_models", json::array()}};
 }
 
@@ -233,9 +234,11 @@ struct app_state {
     std::map<std::string, uint64_t> profile_revisions;
     json library = json::array();
     json application = default_application();
-    // What the background jobs did: the last backup and the last check for a new version. Saved, but not settings, so they do not change the revision.
+    // What the background jobs did: the last backup, the last check for a new version, and the one copy of the conversations from
+    // before wave UI-11. Saved, but not settings, so they do not change the revision.
     json maintenance = {{"backup", {{"last_ms", 0}, {"file", ""}, {"error", ""}, {"running", false}}},
-        {"update", {{"checked_ms", 0}, {"current", SPARKMOE_VERSION}, {"latest", ""}, {"available", false}, {"url", ""}, {"error", ""}}}};
+        {"update", {{"checked_ms", 0}, {"current", SPARKMOE_VERSION}, {"latest", ""}, {"available", false}, {"url", ""}, {"error", ""}}},
+        {"first_copy", {{"done", false}, {"folder", ""}, {"error", ""}}}};
     // The measured read speed of each drive, by its root such as "C:\\".
     json drive_speeds = json::object();
     std::mutex measure_mutex;
@@ -1259,7 +1262,7 @@ void load_config(app_state & state) {
     const auto initialized_tools = sparkmoe::tool_settings::initialize(saved_tools, true);
     state.ui["tools"] = initialized_tools;
     const json saved_maintenance = root.value("maintenance", json::object());
-    for (const char * key : {"backup", "update"}) {
+    for (const char * key : {"backup", "update", "first_copy"}) {
         if (saved_maintenance.contains(key) && saved_maintenance[key].is_object()) state.maintenance[key].update(saved_maintenance[key]);
     }
     state.maintenance["backup"]["running"] = false;
@@ -4031,6 +4034,7 @@ json application_json_locked(const app_state & state) {
     result["memory_reserve_auto_mib"] = automatic_reserve_mib(recommendation_json()["total_ram_mib"].get<uint64_t>());
     result["backup_status"] = state.maintenance["backup"];
     result["update_status"] = state.maintenance["update"];
+    result["copy_status"] = state.maintenance["first_copy"];
     return result;
 }
 
@@ -4677,8 +4681,53 @@ void remove_old_logs(app_state & state) {
     }
 }
 
-// Writes a backup of the conversations to the chosen folder and keeps the newest seven.
-void run_backup(app_state & state, const sparkmoe::conversation_store & conversations) {
+// The folder of the copy of the conversations from before wave UI-11.
+std::filesystem::path first_copy_folder(const app_state & state) {
+    return state.data_directory / "before-ui-11";
+}
+
+// Once, before the first version with projects and compaction changes a conversation: a copy of all of them with their files.
+// Nothing deletes it by itself. Returns whether the copy is there, or nothing needed one.
+bool keep_first_copy(app_state & state, const sparkmoe::conversation_store & conversations) {
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (state.maintenance["first_copy"].value("done", false)) return true;
+    }
+    json result = {{"done", false}, {"folder", ""}, {"error", ""}};
+    try {
+        const auto folder = first_copy_folder(state);
+        if (conversations.copy_to(folder)) result["folder"] = utf8_path(folder);
+        result["done"] = true;
+    } catch (const std::exception & error) {
+        result["error"] = error.what();
+    }
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        // It is tried again every few minutes, and the same failure is written down once.
+        if (state.maintenance["first_copy"] == result) return false;
+        state.maintenance["first_copy"] = result;
+        save_config_locked(state);
+    }
+    if (!result["done"]) append_log(state, "The copy of the conversations failed: " + result["error"].get<std::string>());
+    else if (!result["folder"].get<std::string>().empty()) append_log(state, "The conversations were copied to " + result["folder"].get<std::string>());
+    return result["done"];
+}
+
+// Deletes conversations that are in the recycle bin longer than the settings say. Without the first copy nothing is deleted.
+void clean_recycle_bin(app_state & state, sparkmoe::conversation_store & conversations) {
+    int64_t days;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        days = state.application.value("trash_days", int64_t(30));
+    }
+    if (!keep_first_copy(state, conversations)) return;
+    if (const size_t count = conversations.clean_trash(days)) {
+        append_log(state, std::to_string(count) + " conversation(s) in the recycle bin for more than " + std::to_string(days) + " days were deleted.");
+    }
+}
+
+// Writes a backup of the conversations and the prompts to the chosen folder and keeps the newest seven.
+void run_backup(app_state & state, const sparkmoe::conversation_store & conversations, const sparkmoe::prompt_store & prompts) {
     std::filesystem::path folder;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
@@ -4692,7 +4741,10 @@ void run_backup(app_state & state, const sparkmoe::conversation_store & conversa
         const auto name = "spark-edge-backup-" + timestamp_string(true) + ".jsonl";
         const auto partial = folder / (name + ".partial");
         try {
-            conversations.backup(partial);
+            std::vector<json> more;
+            const json library = prompts.list();
+            for (const auto & prompt : library["prompts"]) more.push_back({{"type", "prompt"}, {"prompt", prompt}});
+            conversations.backup(partial, more);
             std::filesystem::rename(partial, folder / name);
         } catch (...) {
             std::filesystem::remove(partial, error);
@@ -5087,6 +5139,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     server.Delete("/api/downloads/account", [&](const auto & request, auto & response) { download_action("disconnect", request, response); });
     // Conversations of the new UI (decision H3): kept by the manager so every window sees the same ones.
     sparkmoe::conversation_store conversations(state.data_directory);
+    clean_recycle_bin(state, conversations);
     auto conversation_action = [&](httplib::Response & response, const std::function<json()> & action, bool changes) {
         try {
             const auto result = action();
@@ -5095,7 +5148,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         } catch (const sparkmoe::conversation_error & error) {
             json_response(response, {{"error", error.what()}}, error.status);
         } catch (const json::exception &) {
-            json_response(response, {{"error", "Send the conversation as JSON."}}, 400);
+            json_response(response, {{"error", "Send the request as JSON."}}, 400);
         } catch (const std::exception & error) {
             json_response(response, {{"error", error.what()}}, 500);
         }
@@ -5140,6 +5193,41 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     server.Post(R"(/api/conversations/([A-Za-z0-9_-]+)/restore)", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         conversation_action(response, [&]() { return conversations.restore(request.matches[1]); }, true);
+    });
+    server.Post("/api/conversations/empty-trash", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() { return json{{"deleted", conversations.empty_trash()}}; }, true);
+    });
+    // The prompt library: texts that the user puts in the message box with "/".
+    sparkmoe::prompt_store prompts(state.data_directory);
+    const auto prompt_action = [&](const httplib::Request & request, httplib::Response & response, const std::function<json()> & action) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() {
+            const auto result = action();
+            events.publish("prompts", {{"revision", prompts.revision()}});
+            return result;
+        }, false);
+    };
+    server.Get("/api/prompts", [&](const httplib::Request & request, httplib::Response & response) {
+        prompt_action(request, response, [&]() { return prompts.list(); });
+    });
+    server.Post("/api/prompts", [&](const httplib::Request & request, httplib::Response & response) {
+        prompt_action(request, response, [&]() { return prompts.create(json::parse(request.body)); });
+    });
+    server.Post("/api/prompts/examples", [&](const httplib::Request & request, httplib::Response & response) {
+        prompt_action(request, response, [&]() { return prompts.add_examples(json::parse(request.body)); });
+    });
+    server.Put(R"(/api/prompts/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        prompt_action(request, response, [&]() {
+            const auto input = json::parse(request.body);
+            return prompts.save(request.matches[1], input, revision_of(input));
+        });
+    });
+    server.Delete(R"(/api/prompts/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        prompt_action(request, response, [&]() {
+            prompts.remove(request.matches[1]);
+            return json{{"ok", true}};
+        });
     });
     // A copy of the conversations of the old UI, as the window read them from the browser, before they move here (wave UI-9).
     // The file is the export format of the old UI, so Settings > Privacy > Import reads it back.
@@ -5500,7 +5588,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 for (const auto & existing : model_folders(state.router)) if (path_key(existing) == key) known = folder = true;
             }
             if (!known && path_key(downloads.dispatch("settings", json::object())["directory"].get<std::string>()) == key) known = folder = true;
-            for (const auto & own : {state.data_directory / "prompt-cache", state.data_directory / "backups", state.logs_directory, executable_directory() / "licenses"}) if (!known && path_key(utf8_path(own)) == key) known = folder = true;
+            for (const auto & own : {state.data_directory / "prompt-cache", state.data_directory / "backups", first_copy_folder(state), state.logs_directory, executable_directory() / "licenses"}) if (!known && path_key(utf8_path(own)) == key) known = folder = true;
             {
                 // The backups and the settings export are files that Spark Edge wrote, so it can show them too.
                 std::lock_guard<std::mutex> lock(state.mutex);
@@ -5814,6 +5902,10 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             if (!value.is_number_integer() || (value != 3 && value != 7 && value != 30)) throw std::runtime_error("Keep logs for 3, 7 or 30 days.");
             next[key] = value;
         }
+        else if (key == "trash_days") {
+            if (!value.is_number_integer() || (value != 0 && value != 7 && value != 30 && value != 90)) throw std::runtime_error("Keep deleted conversations for 7, 30 or 90 days, or 0 for always.");
+            next[key] = value;
+        }
         else if (key == "locale") {
             const auto locale = value.get<std::string>();
             if (locale != "he" && locale != "en") throw std::runtime_error("Choose Hebrew or English.");
@@ -5929,7 +6021,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
 
     // Settings that move to another computer or come back after a reinstall: no folders, ports, engines or other facts of this computer.
     static const char * const portable_application[] = {"locale", "background_mode", "launch_at_login", "power_saving_on_battery", "keepalive_seconds",
-        "default_model", "process_priority", "memory_reserve_mib", "log_retention_days", "log_content", "update_check", "notifications", "quick_ask_keys"};
+        "default_model", "process_priority", "memory_reserve_mib", "log_retention_days", "trash_days", "log_content", "update_check", "notifications", "quick_ask_keys"};
     static const char * const portable_server[] = {"models_max", "models_autoload", "prompt_disk_cache", "prompt_disk_cache_gib"};
     auto settings_export = [&](bool secrets) {
         json result = {{"type", "spark-edge-settings"}, {"version", 1}, {"app_version", SPARKMOE_VERSION}, {"created", timestamp_string(false)}};
@@ -7043,7 +7135,8 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         if (!desktop_ready) open_browser(manager_port(), !route.empty() ? route : first_route.empty() ? initial_route : first_route);
         else if (!route.empty()) state.open_route(route);
     });
-    // Jobs of the day: the backup of the conversations, the check for a new version, and the deletion of old logs.
+    // Jobs of the day: the backup of the conversations, the check for a new version, and the deletion of old logs and of
+    // conversations that are in the recycle bin for too long.
     std::mutex maintenance_mutex;
     std::condition_variable maintenance_signal;
     bool maintenance_due = true;
@@ -7063,6 +7156,8 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         // Tests and offline builds turn the automatic check off. The button in the settings still works.
         const bool automatic_updates = std::getenv("SPARKMOE_NO_UPDATE_CHECK") == nullptr;
         const auto started = std::chrono::steady_clock::now();
+        // The start of the application cleaned the recycle bin already.
+        int64_t trash_cleaned = now_ms();
         std::unique_lock<std::mutex> wait(maintenance_mutex);
         while (true) {
             maintenance_signal.wait_for(wait, std::chrono::minutes(10), [&]() { return stop_maintenance || maintenance_due; });
@@ -7071,6 +7166,13 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             wait.unlock();
             try {
                 remove_old_logs(state);
+                if (now_ms() - trash_cleaned >= day_ms) {
+                    clean_recycle_bin(state, conversations);
+                    trash_cleaned = now_ms();
+                } else {
+                    // A copy that failed at the start, as the drive was full, is made when it can be.
+                    keep_first_copy(state, conversations);
+                }
                 bool backup, update;
                 {
                     std::lock_guard<std::mutex> lock(state.mutex);
@@ -7082,7 +7184,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                         now - state.maintenance["update"].value("checked_ms", int64_t(0)) >= day_ms &&
                         std::chrono::steady_clock::now() - started >= std::chrono::minutes(2);
                 }
-                if (backup) run_backup(state, conversations);
+                if (backup) run_backup(state, conversations, prompts);
                 if (update) check_for_update(state);
             } catch (const std::exception & error) {
                 append_log(state, std::string("A daily job failed: ") + error.what());
@@ -7258,6 +7360,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                     latest_metrics = std::move(metrics);
                 }
                 events.publish("conversations", {{"revision", conversations.revision()}});
+                events.publish("prompts", {{"revision", prompts.revision()}});
                 events.publish("mcp", mcp_servers->list());
                 events.publish("access", access_json());
                 last_error.clear();

@@ -88,7 +88,12 @@ export interface ConversationSummary {
 	model: string;
 	messages: number;
 	revision: number;
-	match?: 'name' | 'message';
+	// The conversation that this one branched from.
+	forked_from?: string;
+	// A search: where the words are first (the name, the text of a message, the name of an attached file), how many messages
+	// have them, and the first of these messages.
+	match?: 'name' | 'message' | 'file';
+	matches?: number;
 	message?: string;
 	snippet?: string;
 	deleted_at?: number;

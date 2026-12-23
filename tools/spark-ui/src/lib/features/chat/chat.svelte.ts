@@ -13,6 +13,8 @@ import type { ToolEntry } from '$lib/features/tools/types';
 import type { ToolsStore } from '$lib/features/tools/tools.svelte';
 import type { LiveState } from '$lib/state/live.svelte';
 import * as engine from './engine';
+import { branchOf, copyOf, type NewConversation } from './copies';
+import { FindState } from './find.svelte';
 import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles, readOldDatabase, type OldData, type PendingFile } from './import';
 import { buildPreEncode, buildRequest } from './request';
 import { isOldMeta, messageMeta, sparkInstructions } from './message-meta';
@@ -146,8 +148,8 @@ export class ChatStore {
 	needsModel = $state(false);
 	// Conversations open as tabs above the chat (2.5), newest last.
 	tabs = $state<string[]>([]);
-	// Conversations in the recycle bin, for the count at the foot of the list.
-	trashCount = $state(0);
+	// The recycle bin, the last deleted first.
+	trash = $state<ConversationSummary[]>([]);
 	inspectorOpen = $state(true);
 	// The list of conversations at the side (2.4). The preferences keep how the user left it (ChatScreen).
 	listOpen = $state(true);
@@ -159,6 +161,10 @@ export class ChatStore {
 	notice = $state<Notice | null>(null);
 	// Files that another screen sends to the message box, such as a resource of an MCP server.
 	incoming = $state<File[]>([]);
+	// A prompt that the library sends to the message box.
+	incomingText = $state<string | null>(null);
+	// The words of the search window that show in the open conversation.
+	readonly find = new FindState();
 	readonly #cache = new Map<string, Conversation>();
 	readonly #saving = new Map<string, Promise<void>>();
 	readonly #files = new Map<string, Promise<string>>();
@@ -335,7 +341,7 @@ export class ChatStore {
 		try {
 			const [live, trash] = await Promise.all([api.listConversations(), api.listConversations('', true)]);
 			result = live;
-			this.trashCount = trash.conversations.length;
+			this.trash = trash.conversations;
 			this.listError = null;
 		} catch (reason) {
 			this.listError = reason instanceof Error ? reason.message : String(reason);
@@ -391,6 +397,7 @@ export class ChatStore {
 	}
 
 	async open(id: string): Promise<boolean> {
+		if (this.find.conversation !== id) this.find.close();
 		let conversation = this.#cache.get(id);
 		if (!conversation) {
 			try {
@@ -429,6 +436,7 @@ export class ChatStore {
 	}
 
 	startNew(): void {
+		this.find.close();
 		this.starters.reset();
 		this.starterRevision++;
 		this.current = null;
@@ -609,6 +617,16 @@ export class ChatStore {
 		void this.save(conversation);
 	}
 
+	// Shows the version that has this message. Looking changes only this window: the choice is not saved until something else is.
+	reveal(messageId: string): boolean {
+		const conversation = this.current;
+		if (!conversation) return false;
+		if (this.path.some((message) => message.id === messageId)) return true;
+		if (this.isRunning(conversation.id) || !conversation.messages.some((message) => message.id === messageId)) return false;
+		conversation.current = leafOf(conversation.messages, messageId);
+		return true;
+	}
+
 	stop(id = this.current?.id): void {
 		if (!id) return;
 		const running = this.running[id];
@@ -695,6 +713,44 @@ export class ChatStore {
 		await api.restoreConversation(id);
 		this.#removed.delete(id);
 		await this.refresh();
+	}
+
+	// Deletes a conversation of the recycle bin for good. One that another window restored a moment ago stays.
+	async removeForever(id: string): Promise<boolean> {
+		const { conversations } = await api.listConversations('', true);
+		const found = conversations.some((item) => item.id === id);
+		if (found) await api.deleteConversation(id, true);
+		await this.refresh();
+		return found;
+	}
+
+	async emptyTrash(): Promise<number> {
+		const { deleted } = await api.emptyTrash();
+		await this.refresh();
+		return deleted;
+	}
+
+	// An answer of the conversation is being written, here or in another window.
+	isWriting(id: string): boolean {
+		return this.#busy(id) || engine.pendingAnswers(this.storage).some((answer) => answer.conversation === id);
+	}
+
+	// A whole copy of a conversation. Returns its id, or null while an answer is being written.
+	async duplicate(id: string, name: string): Promise<string | null> {
+		if (this.isWriting(id)) return null;
+		await this.#saving.get(id);
+		return this.#add(copyOf(await api.getConversation(id), name));
+	}
+
+	// A new conversation with everything up to the last message of an answer.
+	async branch(last: string, name: string): Promise<string | null> {
+		return this.current ? this.#add(branchOf($state.snapshot(this.current), last, name)) : null;
+	}
+
+	async #add(conversation: NewConversation): Promise<string> {
+		const { id } = await api.createConversation(conversation);
+		await this.refresh();
+		return id;
 	}
 
 	async search(query: string, signal?: AbortSignal): Promise<ConversationSummary[]> {

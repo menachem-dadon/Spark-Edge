@@ -3,6 +3,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import { highlight, whenLabel } from '$lib/features/chat/groups';
+	import { foldSearch } from '$lib/features/chat/search';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
 	import { conversationCommand, filterCommands, groupOrder, type Command, type CommandGroup, type FoundConversation } from './commands';
 	import type { SearchIn } from './shell.svelte';
@@ -17,9 +18,11 @@
 		// Looks in the names and in the messages of all the conversations.
 		search: (text: string, signal: AbortSignal) => Promise<readonly FoundConversation[]>;
 		go: (href: string) => void;
+		// Opens a conversation at a message that has the words.
+		find: (id: string, query: string, message: string) => void;
 	}
 
-	let { open = $bindable(false), searchIn = $bindable('all'), commands, conversations, search, go }: Props = $props();
+	let { open = $bindable(false), searchIn = $bindable('all'), commands, conversations, search, go, find }: Props = $props();
 	const i18n = useI18n();
 	const scope = useUiScope();
 	const listId = $props.id();
@@ -64,12 +67,12 @@
 	const matches = $derived.by(() => {
 		if (!term) return searchIn === 'conversations' ? newest.slice(0, MOST) : [];
 		if (answered && found) return found.items;
-		const needle = term.toLocaleLowerCase();
-		return newest.filter((item) => (item.name || i18n.t('chat.untitled')).toLocaleLowerCase().includes(needle));
+		const needle = foldSearch(term);
+		return newest.filter((item) => foldSearch(item.name || i18n.t('chat.untitled')).includes(needle));
 	});
 
 	const results = $derived.by(() => {
-		const rows = matches.map((item) => conversationCommand({ t: i18n.t, go }, item));
+		const rows = matches.map((item) => conversationCommand({ t: i18n.t, go }, item, term ? (id, message) => find(id, term, message) : undefined));
 		if (searchIn === 'conversations') return rows;
 		if (!term) return filterCommands(commands, '', groupLabel);
 		const few = rows.slice(0, FEW);
@@ -114,8 +117,16 @@
 			input?.focus();
 			return;
 		}
+		// The conversation gives the focus to its bar with the words, so the window does not give it back.
+		leaves = Boolean(command.matches);
 		open = false;
 		command.run();
+	}
+
+	let leaves = false;
+	function closeFocus(event: Event) {
+		if (leaves) event.preventDefault();
+		leaves = false;
 	}
 
 	function keydown(event: KeyboardEvent) {
@@ -143,6 +154,7 @@
 				event.preventDefault();
 				input?.focus();
 			}}
+			onCloseAutoFocus={closeFocus}
 		>
 			{#snippet child({ props })}
 				<div class="overlay" dir={scope.dir} lang={scope.locale}>
@@ -204,7 +216,8 @@
 										>
 											<Icon name={command.icon} />
 											{#if command.group === 'conversations' && term}
-												<span class="what"><bdi>{@render marked(command.label)}</bdi>{#if command.snippet}<span class="snip" dir="auto">{@render marked(command.snippet)}</span>{/if}</span>
+												<span class="what"><bdi>{@render marked(command.label)}</bdi>{#if command.snippet}<span class="snip" dir="auto">{#if command.file}<Icon name="clip" /><span class="sr-only">{i18n.t('palette.inFile')}</span>{/if}{@render marked(command.snippet)}</span>{/if}</span>
+												{#if command.matches}<span class="in">{i18n.t('palette.inMessages', { count: command.matches })}</span>{/if}
 											{:else}
 												<bdi>{command.label}</bdi>
 											{/if}
@@ -260,6 +273,8 @@
 	/* A conversation: the name and the time in one line, and under the name the text that was found. */
 	.pal-item bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.pal-item .what { flex: 1; min-width: 0; display: grid; gap: 2px; }
+	.pal-item .in { flex: none; font-size: 11.5px; line-height: 1.7; color: var(--text-2); background: var(--surface-2); border-radius: 6px; padding-inline: 7px; }
+	.pal-item .snip :global(svg.i) { width: 13px; height: 13px; margin-inline-end: 4px; vertical-align: -2px; }
 	.pal-item .when { margin-inline-start: auto; flex: none; font-size: 11.5px; color: var(--text-2); }
 	.pal-item.found { height: auto; min-height: 38px; padding-block: 8px; align-items: flex-start; }
 	.pal-item .snip { font-size: 12.5px; line-height: 1.55; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

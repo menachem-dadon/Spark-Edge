@@ -18,8 +18,13 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 /* Every hint inside an empty field, as .field of the prototype: the browser's own gray is too faint on dark (WCAG 1.4.3). */
 ::placeholder { color: var(--text-2); opacity: 1; }
 ::selection { background-color: var(--selection); color: var(--on-selection); }
+/* The words of a search in the conversation (find-marks.ts): every match, and the ones of the message that shows now. */
+::highlight(spark-find) { background-color: var(--accent-soft); color: var(--text); text-decoration: underline 2px var(--accent); }
+::highlight(spark-find-now) { background-color: var(--selection); color: var(--on-selection); }
 @media (forced-colors: active) {
 	::selection { background-color: Highlight; color: HighlightText; }
+	::highlight(spark-find) { background-color: Mark; color: MarkText; }
+	::highlight(spark-find-now) { background-color: Highlight; color: HighlightText; }
 }
 [hidden] { display: none !important; }
 @media (max-width: 639px), (max-height: 319px) { body { overflow: auto; } }

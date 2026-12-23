@@ -30,6 +30,7 @@ import type {
 } from './types';
 import type { AgentList, ConnectionInput, ConnectionPreview, ConnectionTest, SavedConnection } from '$lib/features/agents/types';
 import type { Conversation, ConversationList, ConversationSummary, StoredAttachment } from '$lib/features/chat/types';
+import type { Prompt, PromptInput, PromptList } from '$lib/features/prompts/types';
 import type {
 	McpContent,
 	McpImportResult,
@@ -234,6 +235,16 @@ export const api = {
 	// To the recycle bin. permanent deletes one that is already there.
 	deleteConversation: (id: string, permanent = false) => remove<{ ok: boolean }>('/api/conversations/' + encodeURIComponent(id) + (permanent ? '?permanent=1' : '')),
 	restoreConversation: (id: string) => post<ConversationSummary>('/api/conversations/' + encodeURIComponent(id) + '/restore'),
+	// Deletes everything in the recycle bin for good.
+	emptyTrash: () => post<{ deleted: number }>('/api/conversations/empty-trash'),
+
+	// The prompt library. A deleted prompt comes back when it is created again with its id.
+	getPrompts: () => request<PromptList>('/api/prompts'),
+	addExamplePrompts: (prompts: PromptInput[]) => post<PromptList>('/api/prompts/examples', prompts),
+	createPrompt: (prompt: PromptInput & Partial<Prompt>) => post<Prompt>('/api/prompts', prompt),
+	savePrompt: (id: string, prompt: PromptInput, revision: number) => request<Prompt>('/api/prompts/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ ...prompt, revision }) }),
+	deletePrompt: (id: string) => remove<{ ok: boolean }>('/api/prompts/' + encodeURIComponent(id)),
+
 	// A file attached to a message: sent as it is, with its name in a header.
 	async uploadAttachment(file: Blob, name: string): Promise<StoredAttachment> {
 		const response = await fetch('/api/attachments', { method: 'POST', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) } });

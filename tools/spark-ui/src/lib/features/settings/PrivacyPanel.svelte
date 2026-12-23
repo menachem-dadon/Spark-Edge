@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { api, type ApplicationPatch } from '$lib/api/client';
 	import { describeError, errorText } from '$lib/api/errors';
-	import type { SettingsPreview } from '$lib/api/types';
+	import type { SettingsPreview, TrashDays } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import ConfirmDialog from '$lib/design-system/components/ConfirmDialog.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
@@ -11,10 +11,11 @@
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import Switch from '$lib/design-system/components/Switch.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { readTransfer, type TransferItem } from '$lib/features/chat/transfer';
+	import { readTransfer, type Transfer } from '$lib/features/chat/transfer';
 	import TransferSheet from '$lib/features/chat/TransferSheet.svelte';
 	import { useChat } from '$lib/features/chat/chat.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
+	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { formatNumber } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -29,7 +30,8 @@
 	const i18n = useI18n();
 	const toast = useToast();
 	const actions = useModelActions();
-	let mode = $state<{ kind: 'export' } | { kind: 'import'; items: TransferItem[] } | null>(null);
+	const shell = useShell();
+	let mode = $state<{ kind: 'export' } | ({ kind: 'import' } & Transfer) | null>(null);
 	let picker = $state<HTMLInputElement | null>(null);
 	let reading = $state(false);
 	let includeSecrets = $state(false);
@@ -40,6 +42,26 @@
 	let switchKey = $state(0);
 
 	const app = $derived(live.application);
+	const copy = $derived(app?.copy_status);
+	const DAY = 24 * 60 * 60 * 1000;
+	const binDays: readonly TrashDays[] = [7, 30, 90, 0];
+	const binOptions = $derived(binDays.map((count) => ({ value: String(count), label: count ? i18n.t('data.days', { count }) : i18n.t('data.binNever') })));
+	// A shorter time deletes conversations that wait in the bin now, so it asks first.
+	let nextDays = $state<TrashDays>(30);
+	let askDays = $state(false);
+	let binKey = $state(0);
+	const tooOld = (days: TrashDays) => (days ? chat.trash.filter((item) => item.deleted_at && item.deleted_at < Date.now() - days * DAY).length : 0);
+
+	function setBinDays(value: string) {
+		nextDays = Number(value) as TrashDays;
+		if (tooOld(nextDays)) askDays = true;
+		else void saveBinDays();
+	}
+
+	async function saveBinDays() {
+		await save({ trash_days: nextDays });
+		binKey++;
+	}
 	const backup = $derived(app?.backup_status);
 	// What the import from the old UI did, kept with the UI preferences (3.2).
 	const imported = $derived.by(() => {
@@ -84,8 +106,8 @@
 		if (!file) return;
 		reading = true;
 		try {
-			const items = await readTransfer(file);
-			if (items.length) mode = { kind: 'import', items };
+			const found = await readTransfer(file);
+			if (found.items.length || found.prompts.length) mode = { kind: 'import', ...found };
 			else toast.show(i18n.t('data.importBad', { file: file.name }), { tone: 'error' });
 		} catch (reason) {
 			toast.show(i18n.t('data.importFailed', { error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
@@ -190,13 +212,19 @@
 				{/key}
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="trash" title={i18n.t('data.bin')} description={i18n.t('data.binDesc')}>
-			{#snippet titleExtra()}<span class="soon-tag">{i18n.t('data.binSoon')}</span>{/snippet}
+		<SettingRow icon="trash" title={i18n.t('data.bin')} description={`${i18n.t('data.binDesc')} ${chat.trash.length ? i18n.t('data.binCount', { count: chat.trash.length }) : i18n.t('bin.none')}`}>
 			{#snippet control(ids)}
-				<Select disabled options={[{ value: '30', label: i18n.t('data.days', { count: 30 }) }]} value="30" aria-labelledby={ids.titleId} />
-				<Button size="sm" disabled>{i18n.t('data.binOpen')}</Button>
+				{#key binKey}
+					<Select options={binOptions} value={String(app?.trash_days ?? 30)} disabled={!app} aria-labelledby={ids.titleId} aria-describedby={ids.descId} onchange={setBinDays} />
+				{/key}
+				<Button size="sm" aria-describedby={ids.titleId} aria-haspopup="dialog" onclick={() => (shell.binOpen = true)}>{i18n.t('data.binOpen')}</Button>
 			{/snippet}
 		</SettingRow>
+		{#if copy?.folder || copy?.error}
+			<SettingRow icon="folder" title={i18n.t('data.copy')} description={copy.error ? i18n.t('data.copyFailed', { error: copy.error }) : i18n.t('data.copyDesc')}>
+				{#snippet control({ titleId })}{#if copy?.folder}<Button size="sm" aria-describedby={titleId} onclick={() => void actions.reveal(copy.folder)}>{i18n.t('data.showFile')}</Button>{/if}{/snippet}
+			</SettingRow>
+		{/if}
 		<SettingRow
 			icon="refresh"
 			title={i18n.t('data.old')}
@@ -254,6 +282,21 @@
 <ConfirmDialog bind:open={confirmDelete} title={i18n.t('data.deleteAllTitle')} confirm={i18n.t('data.deleteAllConfirm')} onConfirm={() => void deleteAll()}>
 	{i18n.t('data.deleteAllText', { count: chat.list.length })}
 </ConfirmDialog>
+<ConfirmDialog
+	bind:open={
+		() => askDays,
+		(open) => {
+			askDays = open;
+			// Without a yes the list goes back to the saved time.
+			if (!open) binKey++;
+		}
+	}
+	title={i18n.t('data.binShortTitle')}
+	confirm={i18n.t('data.binShortConfirm')}
+	onConfirm={() => void saveBinDays()}
+>
+	{i18n.t('data.binShortText', { count: tooOld(nextDays), days: nextDays })}
+</ConfirmDialog>
 <ConfirmDialog bind:open={confirmReset} title={i18n.t('data.resetTitle')} confirm={i18n.t('data.resetConfirm')} onConfirm={() => void reset()}>
 	{i18n.t('data.resetText')}
 </ConfirmDialog>
@@ -263,5 +306,4 @@
 	.backup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 	.warn-text { color: var(--warning); }
 	.secrets { align-items: center; }
-	.soon-tag { margin-inline-start: 8px; font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border-radius: 999px; padding: 1px 8px; }
 </style>

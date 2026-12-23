@@ -229,12 +229,6 @@ test.describe('privacy and data', () => {
 		await expect(page.getByRole('button', { name: 'הצגה בתיקייה' })).toBeVisible();
 	});
 
-	test('the recycle bin comes in a later wave, shown but off', async ({ page }) => {
-		await openApp(page, 'settings/privacy');
-		await expect(page.getByText('בגל UI-11')).toBeVisible();
-		await expect(page.getByRole('button', { name: 'פתיחה' })).toBeDisabled();
-	});
-
 	test('logs and updates are saved', async ({ page }) => {
 		await openApp(page, 'settings/privacy', { level: 'developer' });
 		await page.getByRole('combobox', { name: 'כמה זמן לשמור יומנים' }).selectOption('30');

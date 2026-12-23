@@ -38,6 +38,8 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'palette.all': 'All',
 	'palette.searching': 'Searching the messages',
 	'palette.moreChats': 'All the chats that were found ({count})',
+	'palette.inMessages': { one: 'in one message', other: 'in {count} messages' },
+	'palette.inFile': 'In the name of an attached file:',
 	'palette.results': 'Results',
 	'palette.empty': 'No results',
 	'palette.move': 'Move',

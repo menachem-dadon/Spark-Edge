@@ -73,6 +73,18 @@ export class MessageWindow {
 		this.#set(start, count);
 	}
 
+	// Draws one message with the ones around it, wherever the list is scrolled now.
+	showAt(index: number, visible: number, keys: readonly string[], kinds: readonly Kind[]): void {
+		const n = keys.length;
+		if (n <= DRAW_ALL) return this.#set(0, n);
+		const height = (at: number) => this.#height(keys[at] ?? '', kinds[at] ?? 'answer') + GAP;
+		let start = index;
+		for (let above = 0; start > 0 && above < visible * OVERSCAN; above += height(start)) start -= 1;
+		let end = index;
+		for (let below = 0; end < n && below < visible * (1 + OVERSCAN); end++) below += height(end);
+		this.#set(start, Math.max(end, index + 1));
+	}
+
 	// The number of turns changed and the reader is not at the end: the window stays where it was.
 	clamp(count: number): void {
 		if (count <= DRAW_ALL) return this.#set(0, count);

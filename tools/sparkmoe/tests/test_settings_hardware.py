@@ -123,6 +123,8 @@ def test_new_application_settings_have_defaults_and_checks(settings):
     assert current["backup_enabled"] is False
     assert current["backup_directory"] == ""
     assert current["log_retention_days"] == 7
+    assert current["trash_days"] == 30
+    assert current["copy_status"]["done"] is True and current["copy_status"]["folder"] == ""
     assert current["log_content"] is False
     assert current["update_check"] is True
     assert current["backup_status"]["last_ms"] == 0
@@ -130,7 +132,7 @@ def test_new_application_settings_have_defaults_and_checks(settings):
     for hidden in ("engine_id", "previous_engine_id", "engine_choice"):
         assert hidden not in current
     for bad in ({"process_priority": "realtime"}, {"memory_reserve_mib": 100}, {"memory_reserve_mib": 10 ** 7}, {"memory_reserve_mib": "2048"},
-                {"log_retention_days": 5}, {"log_content": "yes"}, {"update_check": 1}, {"backup_directory": "relative/folder"},
+                {"log_retention_days": 5}, {"trash_days": 1}, {"trash_days": "7"}, {"trash_days": -7}, {"log_content": "yes"}, {"update_check": 1}, {"backup_directory": "relative/folder"},
                 {"backup_directory": str(settings.root / "missing")}, {"backup_enabled": True}, {"default_model": "not-in-the-library"},
                 {"keepalive_seconds": 601}, {"locale": "fr"}):
         response = settings.call("POST", "/api/application", bad)
@@ -174,6 +176,7 @@ def test_backup_writes_a_conversation_file_and_keeps_seven(settings):
         (folder / f"spark-edge-backup-200001{day:02d}-000000.jsonl").write_text("{}\n", encoding="utf-8")
     created = settings.api("POST", "/api/conversations", {"name": "גיבוי", "messages": [
         {"id": "m1", "role": "user", "content": "hello", "parent": None, "children": []}], "current": "m1"})
+    settings.api("POST", "/api/prompts", {"name": "הנחיה", "shortcut": "הנחיה", "kind": "writing", "text": "סכם את הטקסט"})
     try:
         save_application(settings, backup_directory=str(folder), backup_enabled=True)
         wait_until(lambda: application(settings)["backup_status"]["file"], 30, "backup")
@@ -186,6 +189,7 @@ def test_backup_writes_a_conversation_file_and_keeps_seven(settings):
         assert lines[0] == {"type": "spark-edge-conversations", "version": 1}
         names = [line["conversation"]["name"] for line in lines if line["type"] == "conversation"]
         assert "גיבוי" in names
+        assert [line["prompt"]["name"] for line in lines if line["type"] == "prompt"] == ["הנחיה"]
         assert all("revision" not in line.get("conversation", {}) for line in lines)
         kept = sorted(entry.name for entry in folder.glob("spark-edge-backup-*.jsonl"))
         assert len(kept) == 7

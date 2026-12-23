@@ -26,7 +26,8 @@
 		id: string;
 		title: string;
 		items: Suggestion[];
-		footer: SuggestFooter;
+		// None in a window that has no such place.
+		footer?: SuggestFooter;
 		// Shown instead of the rows when there are none.
 		empty: string;
 		selected: number;
@@ -56,12 +57,14 @@
 			<!-- svelte-ignore a11y_interactive_supports_focus -->
 			<div class="slash-item" id="{id}-{index}" role="option" aria-selected={selected === index} onmousedown={(event) => choose(event, index)}>
 				<span class="nm"><bdi>{item.name}</bdi></span>
-				{#if item.keys}<kbd>{item.tag}</kbd>{:else}<span class="tag">{item.tag}</span>{/if}
+				{#if item.keys}<kbd dir="auto">{item.tag}</kbd>{:else}<span class="tag">{item.tag}</span>{/if}
 				<span class="pv"><bdi>{item.detail}</bdi></span>
 			</div>
 		{/each}
+		{#if footer}
 		<!-- svelte-ignore a11y_interactive_supports_focus -->
 		<div class="slash-item lib" id="{id}-{items.length}" role="option" aria-selected={selected === items.length} onmousedown={(event) => choose(event, items.length)}><Icon name={footer.icon} /><span>{footer.text}</span></div>
+		{/if}
 	</div>
 </div>
 
@@ -76,5 +79,4 @@
 	.slash-item.lib { grid-template-columns: auto minmax(0, 1fr); color: var(--accent); font-weight: 600; font-size: 13px; }
 	.slash-item.lib :global(svg.i) { width: 16px; height: 16px; }
 	.slash-none { padding: 10px; font-size: 13px; color: var(--text-2); }
-	kbd { direction: ltr; }
 </style>

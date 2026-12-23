@@ -61,9 +61,9 @@
 		onSend={() => undefined}
 	/>
 {:else if raw && message.content}
-	<pre class="raw">{message.content}</pre>
+	<pre class="raw" data-part={message.id}>{message.content}</pre>
 {:else if message.content}
-	<div class="body"><Markdown text={message.content} streaming={writing} fold={!settings.fullHeight} {followCode} /></div>
+	<div class="body" data-part={message.id}><Markdown text={message.content} streaming={writing} fold={!settings.fullHeight} {followCode} /></div>
 {/if}
 {#each message.tool_calls ?? [] as call, index (index)}
 	<ToolCard {call} result={part.results.find((item) => item.tool_call_id === call.id)} {active} full={settings.fullHeight} />

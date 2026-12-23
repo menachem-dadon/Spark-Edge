@@ -857,6 +857,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 .pal-item bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pal-item .what { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .pal-item .when { margin-inline-start: auto; flex: none; font-size: 11.5px; color: var(--text-2); }
+.pal-item .in { flex: none; font-size: 11.5px; line-height: 1.7; color: var(--text-2); background: var(--surface-2); border-radius: 6px; padding-inline: 7px; }
 .pal-item.found { height: auto; min-height: 38px; padding-block: 8px; align-items: flex-start; }
 .pal-item .snip { font-size: 12.5px; line-height: 1.55; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sres { display: grid; gap: 3px; width: 100%; padding: 8px 10px; border-radius: 8px; text-align: start; }
@@ -884,6 +885,15 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 .menu-act:hover, .menu-act:focus-visible { background: var(--fill-hover); }
 .menu-act svg.i { width: 16px; height: 16px; color: var(--accent); }
 
+/* the words of the search window inside the open conversation */
+.find-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--border); background: var(--layer); font-size: 13px; }
+.find-bar[hidden] { display: none; }
+.find-bar > svg.i { width: 16px; height: 16px; color: var(--text-2); }
+#findPrev svg.i { rotate: 180deg; }
+.find-bar .words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.find-bar .count { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.msgs mark { padding-inline: 0; box-shadow: none; text-decoration: underline 2px var(--accent); }
+.msgs mark.now { background: var(--selection); color: var(--on-selection); text-decoration: none; }
 /* branch note */
 .branch-note { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--layer); border: 1px dashed var(--control-border); font-size: 13px; color: var(--text-2); }
 .branch-note svg.i { width: 16px; height: 16px; color: var(--brand); flex: none; }
@@ -1236,6 +1246,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 
         <div class="chat-main">
           <nav class="conv-tabs" id="convTabs" aria-label="שיחות פתוחות" hidden></nav>
+          <div class="find-bar" id="findBar" role="search" aria-label="חיפוש בשיחה הזו" hidden><svg class="i"><use href="#i-search"/></svg><bdi class="words"></bdi><span class="count" role="status"></span><button class="icon-btn sm" id="findPrev" aria-label="להתאמה הקודמת" title="להתאמה הקודמת"><svg class="i"><use href="#i-down"/></svg></button><button class="icon-btn sm" id="findNext" aria-label="להתאמה הבאה" title="להתאמה הבאה"><svg class="i"><use href="#i-down"/></svg></button><button class="icon-btn sm" id="findClose" aria-label="סגירת החיפוש" title="סגירת החיפוש"><svg class="i"><use href="#i-x"/></svg></button></div>
           <div class="msgs" id="msgs">
             <div class="msgs-inner" id="msgsInner">
               <div class="msg-user"><div class="bubble">איך אני מריץ את Qwen4 עם הקשר של 32K בלי שייגמר לי הזיכרון? יש לי מחשב עם 16GB.</div></div>
@@ -2669,9 +2680,9 @@ api-server/   local API experiments</pre>
     <div class="sheet-head"><span class="app-tile"><svg class="i"><use href="#i-trash"/></svg></span><h2 id="binTitle">סל המחזור</h2><button class="icon-btn sm" data-close aria-label="סגירה"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="sheet-body">
       <div class="callout info"><svg class="i"><use href="#i-info"/></svg><div>שיחה שנמחקת נשמרת כאן 30 ימים, ואז נמחקת לצמיתות. את משך הזמן משנים בהגדרות, תחת "פרטיות ונתונים".</div></div>
+      <div class="callout err" id="binConfirm" hidden><svg class="i"><use href="#i-alert"/></svg><div><span id="binConfirmT">למחוק לצמיתות את כל השיחות שבסל? אי אפשר לבטל את זה.</span><div class="callout-acts"><button class="btn btn-sm btn-danger" id="binConfirmYes">מחיקה לצמיתות</button><button class="btn btn-sm btn-ghost" id="binConfirmNo">ביטול</button></div></div></div>
       <div id="binList"></div>
       <div class="sres-empty" id="binEmpty" hidden>הסל ריק.</div>
-      <div class="callout err" id="binConfirm" hidden><svg class="i"><use href="#i-alert"/></svg><div><span id="binConfirmT">למחוק לצמיתות את כל השיחות שבסל? אי אפשר לבטל את זה.</span><div class="callout-acts"><button class="btn btn-sm btn-danger" id="binConfirmYes">מחיקה לצמיתות</button><button class="btn btn-sm btn-ghost" id="binConfirmNo">ביטול</button></div></div></div>
     </div>
     <div class="sheet-foot"><button class="btn btn-danger" id="binEmptyBtn"><svg class="i"><use href="#i-trash"/></svg>ריקון הסל</button><span class="grow"></span><button class="btn btn-ghost" data-close>סגירה</button></div>
   </div>
@@ -3145,8 +3156,8 @@ api-server/   local API experiments</pre>
   function foundConvs(q) {
     const ql = q.toLowerCase();
     return Object.entries(CONVS).filter(([, c]) => !q || (c.t + ' ' + (c.text || c.q + ' ' + c.a)).toLowerCase().includes(ql)).map(([id, c]) => {
-      const body = c.text || c.q + ' ' + c.a;
-      return { g: 'שיחות', icon: 'chat', t: c.t, when: c.when, snip: q && body.toLowerCase().includes(ql) ? body : '', run: () => openConv(id, q) };
+      const body = c.text || c.q + ' ' + c.a, n = q ? [c.q, c.a].filter((m) => (m || '').toLowerCase().includes(ql)).length : 0;
+      return { g: 'שיחות', icon: 'chat', t: c.t, when: c.when, inn: n === 1 ? 'בהודעה אחת' : n === 2 ? 'בשתי הודעות' : '', snip: q && body.toLowerCase().includes(ql) ? body : '', run: () => openConv(id, q) };
     });
   }
   function renderPalette(q) {
@@ -3174,6 +3185,7 @@ api-server/   local API experiments</pre>
         const name = b.querySelector('bdi'); name.replaceWith(what); name.textContent = ''; appendHit(name, c.t, q); what.append(name);
         if (c.snip) { const snip = document.createElement('span'); snip.className = 'snip'; appendHit(snip, c.snip, q); what.append(snip); b.classList.add('found'); }
       }
+      if (c.inn) { const inn = document.createElement('span'); inn.className = 'in'; inn.textContent = c.inn; b.append(inn); }
       if (c.when) { const when = document.createElement('span'); when.className = 'when'; when.textContent = c.when; b.append(when); }
       b.addEventListener('click', () => { closePalette(); c.run(); });
       b.addEventListener('mousemove', () => { palSel = i; markSel(); });
@@ -3346,6 +3358,7 @@ api-server/   local API experiments</pre>
   /* ---------- new chat ---------- */
   const savedConv = $('#msgsInner').innerHTML;
   function showNewChat() {
+    closeFind();
     if (streaming) finish(document.querySelector('.msg-ai.streaming') || $('#streamMsg'), true);
     go('chat');
     showView('newChatView'); $('#ncProj').hidden = true; pendingProj = null;
@@ -3726,20 +3739,39 @@ api-server/   local API experiments</pre>
     a.append(p, ...engineCard(false));
     box.append(u, a);
   }
+  /* the messages with the words of the search window: a bar shows which one is open and goes to the others */
+  var findHits = [], findAt = 0;
+  function closeFind() {
+    $$('mark', $('#msgsInner')).forEach((m) => m.replaceWith(...m.childNodes));
+    $('#findBar').hidden = true; findHits = [];
+  }
+  function showFind(at) {
+    findAt = (at + findHits.length) % findHits.length;
+    $$('mark', $('#msgsInner')).forEach((m) => m.classList.toggle('now', findHits[findAt].contains(m)));
+    $('#findBar .count').textContent = 'הודעה ' + (findAt + 1) + ' מתוך ' + findHits.length;
+    $('mark.now', $('#msgsInner')).scrollIntoView({ block: 'center' });
+  }
   function highlight(q) {
+    closeFind();
     if (!q) return;
     const walker = document.createTreeWalker($('#msgsInner'), NodeFilter.SHOW_TEXT);
-    const ql = q.toLowerCase();
-    let n;
-    while ((n = walker.nextNode())) {
-      const i = n.data.toLowerCase().indexOf(ql);
-      if (i < 0 || !n.parentElement.getClientRects().length) continue;
-      const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + q.length);
-      const m = document.createElement('mark'); r.surroundContents(m);
-      m.scrollIntoView({ block: 'center' });
-      return;
-    }
+    const ql = q.toLowerCase(), nodes = [];
+    while (walker.nextNode()) if (walker.currentNode.data.toLowerCase().includes(ql) && walker.currentNode.parentElement.getClientRects().length) nodes.push(walker.currentNode);
+    nodes.forEach((n) => {
+      for (let i = n.data.toLowerCase().lastIndexOf(ql); i >= 0; i = i ? n.data.toLowerCase().lastIndexOf(ql, i - 1) : -1) {
+        const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + q.length);
+        r.surroundContents(document.createElement('mark'));
+      }
+    });
+    findHits = $$('.msg-user, .msg-ai', $('#msgsInner')).filter((m) => $('mark', m));
+    if (!findHits.length) return;
+    $('#findBar .words').textContent = q; $('#findBar').hidden = false;
+    showFind(0); $('#findNext').focus();
   }
+  $('#findNext').addEventListener('click', () => showFind(findAt + 1));
+  $('#findPrev').addEventListener('click', () => showFind(findAt - 1));
+  $('#findClose').addEventListener('click', () => { closeFind(); $('#composerInput').focus(); });
+  $('#findBar').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('#findClose').click(); } });
   function openConv(id, query, row) {
     const c = CONVS[id];
     if (!c) return;
@@ -3755,7 +3787,7 @@ api-server/   local API experiments</pre>
       $('#msgs').scrollTop = 0;
     }
     syncTabs(id);
-    if (query) highlight(query);
+    highlight(query);
   }
   $('#convLists').addEventListener('click', (e) => {
     const more = e.target.closest('.more');
@@ -3898,7 +3930,7 @@ api-server/   local API experiments</pre>
   document.addEventListener('click', (e) => {
     const f = e.target.closest('[data-fork]');
     if (f) {
-      stopStream();
+      stopStream(); closeFind();
       const msg = f.closest('.msg-ai');
       let n = msg.nextElementSibling;
       while (n) { const nx = n.nextElementSibling; n.remove(); n = nx; }

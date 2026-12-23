@@ -23,6 +23,10 @@ export interface Command {
 	run: () => void;
 	// A conversation that was found: where the text is in it, and the time of its last message.
 	snippet?: string;
+	// The found text is the name of an attached file.
+	file?: boolean;
+	// How many messages have the words.
+	matches?: number;
 	time?: number;
 }
 
@@ -32,6 +36,9 @@ export interface FoundConversation {
 	pinned?: boolean;
 	updated_at?: number;
 	snippet?: string;
+	match?: 'name' | 'message' | 'file';
+	matches?: number;
+	message?: string;
 }
 
 export interface CommandContext {
@@ -52,6 +59,8 @@ export interface CommandContext {
 	reloadModel(id: string): void;
 	// The first-run wizard, again.
 	openOnboarding(): void;
+	openPrompts(): void;
+	openBin(): void;
 	soon(label: string, wave: string): void;
 }
 
@@ -63,15 +72,19 @@ function statusHint(ctx: CommandContext, id: string): string | undefined {
 	return undefined;
 }
 
-export function conversationCommand(ctx: Pick<CommandContext, 't' | 'go'>, conversation: FoundConversation): Command {
+// A conversation. When messages in it have the words of the search, find opens it at the first of them.
+export function conversationCommand(ctx: Pick<CommandContext, 't' | 'go'>, conversation: FoundConversation, find?: (id: string, message: string) => void): Command {
+	const { id, message, matches } = conversation;
 	return {
 		id: `conv.${conversation.id}`,
 		group: 'conversations',
 		icon: conversation.pinned ? 'pin' : 'chat',
 		label: conversation.name || ctx.t('chat.untitled'),
 		snippet: conversation.snippet,
+		file: conversation.match === 'file',
+		matches,
 		time: conversation.updated_at,
-		run: () => ctx.go(`#/chat/${conversation.id}`)
+		run: () => (find && message && matches ? find(id, message) : ctx.go(`#/chat/${id}`))
 	};
 }
 
@@ -103,10 +116,10 @@ export function buildCommands(ctx: CommandContext): Command[] {
 		{ id: 'restart-server', group: 'actions', icon: 'refresh', label: t('cmd.restartServer'), hint: t('cmd.restartServerHint'), run: () => ctx.restartServer() },
 		{ id: 'onboarding', group: 'actions', icon: 'hex', label: t('cmd.onboarding'), run: () => ctx.openOnboarding() },
 		later('compare', 'actions', 'columns', 'cmd.compare', 'UI-11', 'cmd.compareHint'),
-		later('prompts', 'actions', 'book', 'cmd.prompts', 'UI-11', 'cmd.promptsHint'),
+		{ id: 'prompts', group: 'actions', icon: 'book', label: t('cmd.prompts'), hint: t('cmd.promptsHint'), run: () => ctx.openPrompts() },
 		later('export', 'actions', 'download', 'cmd.export', 'UI-11', 'cmd.exportHint'),
 		later('new-project', 'actions', 'folder', 'cmd.newProject', 'UI-11'),
-		later('bin', 'actions', 'trash', 'cmd.bin', 'UI-11')
+		{ id: 'bin', group: 'actions', icon: 'trash', label: t('cmd.bin'), run: () => ctx.openBin() }
 	];
 	// Before a search the palette offers the pinned conversations and the most recent ones. A search looks in all of them.
 	const recent = [...(ctx.conversations ?? [])].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))).slice(0, 8);

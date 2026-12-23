@@ -1,9 +1,10 @@
 // Conversations in a file, for a backup or another computer (3.30). Our file is text with one JSON record in a line: a header,
-// then each attached file once, then the conversations that use it. Files of the llama.cpp interface can be read too: JSON,
+// then each attached file once, then the conversations that use it. A backup of the program also has the prompts of the library. Files of the llama.cpp interface can be read too: JSON,
 // JSON lines, or a zip of them. The kind comes from the contents, so the name of the file does not matter.
-import { api, attachmentUrl } from '$lib/api/client';
+import { api, ApiError, attachmentUrl } from '$lib/api/client';
 import { blobOf, mapConversation, placeFiles, type OldConversation, type OldMessage, type PendingFile } from './import';
 import { newId } from './tree';
+import type { Prompt, PromptInput } from '$lib/features/prompts/types';
 import type { Attachment, Conversation } from './types';
 
 const FORMAT = 'spark-edge-conversations';
@@ -16,6 +17,12 @@ export interface TransferItem {
 	files: PendingFile[];
 	// Attached files that the file does not have.
 	missing: number;
+}
+
+// What a file has.
+export interface Transfer {
+	items: TransferItem[];
+	prompts: Prompt[];
 }
 
 export interface TransferResult {
@@ -136,6 +143,11 @@ function isConversation(value: unknown): value is Kept {
 	return item !== null && typeof item.id === 'string' && Array.isArray(item.messages) && item.messages.every((message) => typeof record(message)?.id === 'string' && typeof record(message)?.role === 'string');
 }
 
+function isPrompt(value: unknown): value is Prompt {
+	const item = record(value);
+	return item !== null && ['id', 'name', 'shortcut', 'kind', 'text'].every((key) => typeof item[key] === 'string');
+}
+
 // A conversation of the llama.cpp interface. Its tool calls are an array in a file and a text in its database.
 function oldItem(conv: unknown, messages: readonly unknown[]): TransferItem | null {
 	const old = record(conv);
@@ -147,9 +159,10 @@ function oldItem(conv: unknown, messages: readonly unknown[]): TransferItem | nu
 	return { ...mapConversation(old as unknown as OldConversation, kept as unknown as OldMessage[]), missing: 0 };
 }
 
-async function readLines(file: Blob): Promise<TransferItem[]> {
+async function readLines(file: Blob): Promise<Transfer> {
 	const files = new Map<string, { name: string; data: string }>();
 	const result: TransferItem[] = [];
+	const prompts: Prompt[] = [];
 	let own = false;
 	let session: { conv: unknown; messages: unknown[] } | null = null;
 	const close = () => {
@@ -164,6 +177,7 @@ async function readLines(file: Blob): Promise<TransferItem[]> {
 		if (item.type === FORMAT) own = true;
 		else if (own && item.type === 'file' && typeof item.id === 'string' && typeof item.data === 'string') files.set(item.id, { name: String(item.name ?? ''), data: item.data });
 		else if (own && item.type === 'conversation' && isConversation(item.conversation)) result.push(ownItem(item.conversation, files));
+		else if (own && item.type === 'prompt' && isPrompt(item.prompt)) prompts.push(item.prompt);
 		else if (item.type === 'session') {
 			close();
 			const { type: _, harness: __, ...conv } = item;
@@ -171,7 +185,7 @@ async function readLines(file: Blob): Promise<TransferItem[]> {
 		} else if (item.type === 'message' && session) (session as { messages: unknown[] }).messages.push(item.message);
 	}
 	close();
-	return result;
+	return { items: result, prompts };
 }
 
 // The files in a zip. The list at its end tells where each one is and how it is packed.
@@ -199,23 +213,23 @@ export async function unzip(bytes: Uint8Array<ArrayBuffer>): Promise<{ name: str
 	return result;
 }
 
-// The conversations in a file that the user chose. An empty list means that it is some other file.
-export async function readTransfer(file: Blob): Promise<TransferItem[]> {
+// The conversations and the prompts in a file that the user chose. Without any of them it is some other file.
+export async function readTransfer(file: Blob): Promise<Transfer> {
 	try {
 		const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
 		if (head[0] === 0x50 && head[1] === 0x4b && head[2] === 3 && head[3] === 4) {
 			const entries = await unzip(new Uint8Array(await file.arrayBuffer()));
 			const lists = await Promise.all(entries.filter((entry) => entry.name.toLowerCase().endsWith('.jsonl')).map((entry) => readLines(entry.blob)));
-			return lists.flat();
+			return { items: lists.flatMap((list) => list.items), prompts: lists.flatMap((list) => list.prompts) };
 		}
 		const first = parse((await linesOf(file).next()).value ?? '');
 		if (first && (first.type === FORMAT || first.type === 'session')) return await readLines(file);
 		// The first format of the llama.cpp interface: one conversation, or a list of them.
 		const whole: unknown = JSON.parse(await file.text());
 		const list = Array.isArray(whole) ? whole : [whole];
-		return list.map((item) => oldItem(record(item)?.conv, Array.isArray(record(item)?.messages) ? (record(item)?.messages as unknown[]) : [])).filter((item) => item !== null);
+		return { items: list.map((item) => oldItem(record(item)?.conv, Array.isArray(record(item)?.messages) ? (record(item)?.messages as unknown[]) : [])).filter((item) => item !== null), prompts: [] };
 	} catch (reason) {
-		if (reason instanceof TransferError || reason instanceof SyntaxError) return [];
+		if (reason instanceof TransferError || reason instanceof SyntaxError) return { items: [], prompts: [] };
 		throw reason;
 	}
 }
@@ -248,5 +262,21 @@ export async function importConversations(items: readonly TransferItem[], taken:
 		}
 	}
 	onProgress(items.length, items.length);
+	return result;
+}
+
+// Adds prompts to the library. One whose shortcut is taken, or that is there already, is left out.
+export async function importPrompts(prompts: readonly Prompt[]): Promise<{ done: number; skipped: number; failed: number }> {
+	const result = { done: 0, skipped: 0, failed: 0 };
+	for (const { id, name, shortcut, kind, text, example, created_at } of prompts) {
+		try {
+			const input: PromptInput & Partial<Prompt> = { id, name, shortcut, kind, text, example, created_at };
+			await api.createPrompt(input);
+			result.done += 1;
+		} catch (reason) {
+			if (reason instanceof ApiError && (reason.status === 409 || reason.status === 422)) result.skipped += 1;
+			else result.failed += 1;
+		}
+	}
 	return result;
 }

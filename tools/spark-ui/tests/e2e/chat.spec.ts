@@ -841,8 +841,6 @@ test.describe('settings of the conversation and of the chat', () => {
 
 	test('features of later waves say when they come', async ({ page }) => {
 		await openChat(page, { level: 'advanced' });
-		await page.getByRole('button', { name: 'ספריית הנחיות' }).first().click();
-		await expect(toast(page)).toContainText('UI-11');
 		await page.getByRole('button', { name: 'הקלטת קול' }).click();
 		await expect(toast(page)).toContainText('UI-11');
 	});

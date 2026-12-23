@@ -521,6 +521,15 @@ static void test_center(const std::string & self, const fs::path & base) {
     // The conversation that asks is not an earlier one.
     CHECK(json::parse(center.call({{"name", "search_conversations"}, {"conversation", first["id"]}, {"arguments", {{"query", "tomatoes"}}}})["text"].get<std::string>())["found"] == 1);
 
+    // A word without points finds it with them, and the name of an attached file counts.
+    json pointed = message("user", "\xd7\xa9\xd7\x81\xd6\xb8\xd7\x9c\xd7\x95\xd6\xb9\xd7\x9d");
+    pointed["extra"] = json::array({{{"type", "text"}, {"name", "Seeds.csv"}}});
+    conversations.create({{"name", "Points"}, {"messages", {pointed}}});
+    for (const char * word : {"\xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d", "seeds.csv"}) {
+        const json hit = json::parse(center.call({{"name", "search_conversations"}, {"arguments", {{"query", word}}}})["text"].get<std::string>());
+        CHECK(hit["found"] == 1 && hit["conversations"][0]["title"] == "Points" && hit["conversations"][0]["excerpts"].size() == 1);
+    }
+
     // Every new tool asks first, and the answer of the user comes with the second call.
     const json call = {{"name", "read_note"}, {"arguments", {{"id", 7}}}};
     json approved = call;

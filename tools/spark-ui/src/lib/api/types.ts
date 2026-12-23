@@ -230,6 +230,8 @@ export interface ApplicationSettings {
 	backup_enabled?: boolean;
 	backup_directory?: string;
 	log_retention_days?: 3 | 7 | 30;
+	// Days that a deleted conversation stays in the recycle bin. 0 keeps it until the user deletes it.
+	trash_days?: TrashDays;
 	// Developer: the log also keeps what was written and answered. The diagnostics bundle leaves it out.
 	log_content?: boolean;
 	update_check?: boolean;
@@ -242,7 +244,17 @@ export interface ApplicationSettings {
 	// The old port of the application after the move to the new one, until the window showed the notice. 0 closes it.
 	port_notice?: number;
 	backup_status?: BackupStatus;
+	copy_status?: CopyStatus;
 	update_status?: UpdateStatus;
+}
+
+export type TrashDays = 0 | 7 | 30 | 90;
+
+// The copy of all the conversations from before wave UI-11. Without a folder there was nothing to copy.
+export interface CopyStatus {
+	done: boolean;
+	folder: string;
+	error: string;
 }
 
 // What the daily backup of the conversations did last. Times are Unix milliseconds.
@@ -263,7 +275,7 @@ export interface UpdateStatus {
 	error: string;
 }
 
-type ApplicationValues = Omit<ApplicationSettings, 'revision' | 'memory_reserve_auto_mib' | 'backup_status' | 'update_status' | 'quick_ask_state'>;
+type ApplicationValues = Omit<ApplicationSettings, 'revision' | 'memory_reserve_auto_mib' | 'backup_status' | 'copy_status' | 'update_status' | 'quick_ask_state'>;
 export type ApplicationPatch = Partial<ApplicationValues> & { revision: number };
 
 // GET /api/hardware: what Spark Edge found in the computer (L-04, first version).
