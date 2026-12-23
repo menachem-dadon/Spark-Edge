@@ -11,6 +11,7 @@
 #include "desktop-window.h"
 #include "connections.h"
 #include "conversations.h"
+#include "pdf-printer.h"
 #include "projects.h"
 #include "prompts.h"
 #include "mcp-hub.h"
@@ -36,6 +37,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -4804,11 +4806,30 @@ std::filesystem::path default_work_folder() {
     return home_directory() / "Documents" / "Spark Edge";
 }
 
+// The name of an exported file, from the name of a conversation: without the characters and the names that Windows keeps for itself.
+std::string file_stem(const std::string & name) {
+    std::string result;
+    for (const char value : name) {
+        const auto byte = static_cast<unsigned char>(value);
+        result += byte < 32 || byte == 127 || std::strchr("<>:\"/\\|?*", value) ? ' ' : value;
+    }
+    if (result.size() > 120) {
+        size_t end = 120;
+        while (end > 0 && (static_cast<unsigned char>(result[end]) & 0xC0) == 0x80) --end;
+        result.resize(end);
+    }
+    const auto first = result.find_first_not_of(" .");
+    result = first == std::string::npos ? std::string() : result.substr(first, result.find_last_not_of(" .") - first + 1);
+    static const std::regex reserved("(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?", std::regex::icase);
+    if (std::regex_match(result, reserved)) result = "_" + result;
+    return result.empty() ? "Spark Edge" : result;
+}
+
 // A free name in a folder: name.json, then "name (2).json" and so on.
 std::filesystem::path free_file_name(const std::filesystem::path & folder, const std::string & stem, const std::string & extension) {
     std::error_code error;
-    auto path = folder / (stem + extension);
-    for (int number = 2; std::filesystem::exists(path, error) && number < 1000; ++number) path = folder / (stem + " (" + std::to_string(number) + ")" + extension);
+    auto path = folder / native_path(stem + extension);
+    for (int number = 2; std::filesystem::exists(path, error) && number < 1000; ++number) path = folder / native_path(stem + " (" + std::to_string(number) + ")" + extension);
     return path;
 }
 
@@ -5322,6 +5343,65 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         }
     });
 
+    // Export to PDF: the window sends a finished page, and the browser of the window prints it to the folder of Downloads. The
+    // printer reads the page once, at an address that nobody can guess. The page has no scripts and loads only its pictures.
+    std::mutex export_mutex;
+    std::unordered_map<std::string, std::string> export_pages;
+    std::set<std::string> exported_files;
+    server.Get(R"(/export/([0-9a-f]{32}))", [&](const httplib::Request & request, httplib::Response & response) {
+        std::string page;
+        {
+            std::lock_guard<std::mutex> lock(export_mutex);
+            const auto found = export_pages.find(request.matches[1]);
+            if (found == export_pages.end()) { response.status = 404; return; }
+            page = std::move(found->second);
+            export_pages.erase(found);
+        }
+        response.set_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
+        response.set_header("Cache-Control", "no-store");
+        response.set_header("X-Content-Type-Options", "nosniff");
+        response.set_content(std::move(page), "text/html; charset=utf-8");
+    });
+    server.Post("/api/export/pdf", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        const auto token = random_hex(16);
+        try {
+            auto input = json::parse(request.body);
+            if (!input.is_object() || !input.contains("html") || !input["html"].is_string()) throw std::runtime_error("The page to export is missing.");
+            const auto folder = downloads_folder();
+            std::error_code ignored;
+            std::filesystem::create_directories(folder, ignored);
+            sparkmoe::pdf_job job;
+            job.url = "http://127.0.0.1:" + std::to_string(manager_port()) + "/export/" + token;
+            job.user_data_directory = state.data_directory / "WebView2";
+            job.output = free_file_name(folder, file_stem(input.value("name", std::string())), ".pdf");
+            // The window stops an export by closing its request.
+            job.cancelled = [&]() { return stopping_tools || request.is_connection_closed(); };
+            {
+                std::lock_guard<std::mutex> lock(export_mutex);
+                export_pages[token] = std::move(input["html"].get_ref<std::string &>());
+            }
+            std::string error;
+            const auto result = sparkmoe::print_pdf(job, error);
+            {
+                std::lock_guard<std::mutex> lock(export_mutex);
+                export_pages.erase(token);
+                if (result == sparkmoe::pdf_result::done) exported_files.insert(path_key(utf8_path(job.output)));
+            }
+            if (result == sparkmoe::pdf_result::done) {
+                json_response(response, {{"path", utf8_path(job.output)}, {"name", utf8_path(job.output.filename())}, {"folder", utf8_path(folder)}});
+            } else if (result == sparkmoe::pdf_result::unavailable) {
+                // The window prints with the dialog of the browser instead.
+                json_response(response, {{"error", "This computer has no WebView2 to make the PDF."}, {"code", "pdf_unavailable"}}, 501);
+            } else {
+                if (!error.empty()) append_log(state, "PDF export: " + error);
+                json_response(response, {{"error", result == sparkmoe::pdf_result::cancelled ? "The export was stopped." : "The PDF could not be made."}}, 500);
+            }
+        } catch (const std::exception & error) {
+            json_response(response, {{"error", error.what()}}, 400);
+        }
+    });
+
     // Tools for the model and the MCP servers behind them. They start programs on this computer, so only a page of the manager itself may
     // use them, and not one that the engine port serves.
     const auto authorize_tools = [&](const httplib::Request & request, httplib::Response & response) {
@@ -5647,6 +5727,10 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 if (!known && !backups.empty() && path_key(backups) == key) known = folder = true;
                 const auto backup = state.maintenance["backup"].value("file", std::string());
                 if (!known && !backup.empty() && path_key(backup) == key) known = true;
+            }
+            if (!known) {
+                std::lock_guard<std::mutex> lock(export_mutex);
+                known = exported_files.count(key) > 0;
             }
             if (!known && !target.empty()) {
                 const auto file = native_path(target);

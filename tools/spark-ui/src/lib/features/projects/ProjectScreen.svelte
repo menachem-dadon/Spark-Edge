@@ -19,6 +19,7 @@
 	import { forChat } from '$lib/features/models/model-info';
 	import { formatTokens } from '$lib/format';
 	import { translateParts } from '$lib/i18n';
+	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import { fileKind, readFiles } from './project-files';
@@ -38,6 +39,7 @@
 	const chat = useChat();
 	const live = useLive();
 	const projects = useProjects();
+	const shell = useShell();
 	const i18n = useI18n();
 	const level = useLevel();
 	const toast = useToast();
@@ -212,6 +214,7 @@
 				{/if}
 				<div class="page-sub">{i18n.t('project.sub')}</div>
 			</div>
+			<Button icon="download" data-export-project disabled={conversations.length === 0} onclick={() => (shell.exporting = { kind: 'project', id: project.id })}>{i18n.t('data.export')}</Button>
 			<Button variant="primary" icon="plus" data-project-chat onclick={() => void startChat()}>{i18n.t('project.newChat')}</Button>
 			<Menu label={i18n.t('project.more')}>
 				{#snippet trigger({ props })}<IconButton {...props} icon="dots" label={i18n.t('project.more')} />{/snippet}

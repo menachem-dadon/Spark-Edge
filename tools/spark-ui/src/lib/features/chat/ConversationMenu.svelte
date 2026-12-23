@@ -6,13 +6,11 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
-	import type { MessageKey } from '$lib/i18n';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import { useCompact } from './compact-actions';
 
 	// The actions of one conversation, in the list row menu, its right-click menu and the chat head (3.31).
-	// The export comes later in wave UI-11 and says so.
 	interface Props {
 		id: string;
 		pinned: boolean;
@@ -93,7 +91,6 @@
 		}
 	}
 
-	const soon = (key: MessageKey) => toast.show(i18n.t('cmd.soonToast', { name: i18n.t(key), wave: 'UI-11' }));
 </script>
 
 <span hidden bind:this={top}></span>
@@ -113,7 +110,7 @@
 <MenuItem icon="folder" end="next" stay onSelect={() => void turn(true)}>{i18n.t('chat.move')}</MenuItem>
 <MenuItem icon="branch" onSelect={() => void duplicate()}>{i18n.t('chat.duplicate')}</MenuItem>
 <MenuItem icon="layers" onSelect={() => void compact.now(id)}>{i18n.t('chat.compact')}</MenuItem>
-<MenuItem icon="download" hint={i18n.t('chat.soon')} onSelect={() => soon('chat.export')}>{i18n.t('chat.export')}</MenuItem>
+<MenuItem icon="download" onSelect={() => (shell.exporting = { kind: 'conversation', id })}>{i18n.t('chat.export')}</MenuItem>
 <MenuSeparator />
 <MenuItem icon="trash" danger onSelect={() => void remove()}>{i18n.t('chat.delete')}</MenuItem>
 {/if}

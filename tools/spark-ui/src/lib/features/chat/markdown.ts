@@ -98,9 +98,10 @@ function codeBlocks(labels: MarkdownLabels, lines: string[], lineBase: number) {
 	};
 }
 
-function textOf(node: Element | Text): string {
+export function textOf(node: Element | Text, withCode = true): string {
 	if (node.type === 'text') return node.value;
-	return node.children.map((child) => (child.type === 'element' || child.type === 'text' ? textOf(child) : '')).join('');
+	if (!withCode && node.tagName === 'code') return '';
+	return node.children.map((child) => (child.type === 'element' || child.type === 'text' ? textOf(child, withCode) : '')).join('');
 }
 
 // Links open outside the app, never in its window.
@@ -161,8 +162,7 @@ const parser = (extra: MathPlugins | null) => unified()
 		.use(remarkGfm)
 		.use(extra?.remark ?? []);
 
-function processor(labels: MarkdownLabels, extra: MathPlugins | null, breaks: boolean, lines: string[], lineBase: number) {
-	return unified()
+const toHtml = (breaks: boolean) => unified()
 		.use(breaks ? [remarkBreaks] : [])
 		.use(remarkRehype, { handlers: { html(_state, node, parent) {
 			// Models write <br> for a new line in a table cell. Other HTML stays text.
@@ -172,13 +172,49 @@ function processor(labels: MarkdownLabels, extra: MathPlugins | null, breaks: bo
 				return { type: 'element', tagName: 'p', properties: { className: ['literal-html'] }, children: [literal] };
 			}
 			return literal;
-		} } })
+		} } });
+
+function processor(labels: MarkdownLabels, extra: MathPlugins | null, breaks: boolean, lines: string[], lineBase: number) {
+	return toHtml(breaks)
 		.use(extra?.rehype ?? [])
 		.use(rehypeHighlight, { detect: false, languages })
 		.use(codeBlocks(labels, lines, lineBase))
 		.use(safeLinks)
 		.use(autoDirection)
 		.use(rehypeStringify);
+}
+
+// The text of a message for a file (features/export): no buttons, and a direction of its own for each block. Without colors, as in a
+// Word file, math stays as its source. With them it becomes MathML, which needs no fonts.
+export async function documentTree(text: string, options: { colors: boolean; direction: 'auto' | 'rtl' | 'ltr' }): Promise<Root> {
+	const source = mathSource(text);
+	const withMath = hasMath(source);
+	const math = withMath ? await loadMath() : null;
+	const tree = parser(math).parse(source);
+	const katex: PluggableList = options.colors && withMath ? [[(await import('rehype-katex')).default, { throwOnError: false, strict: 'ignore', output: 'mathml' }]] : [];
+	return toHtml(true)
+		.use(() => (root: Root) => {
+			visit(root, 'element', (node: Element, index, parent) => {
+				// The box of a task, as a sign: a file has no fields.
+				if (node.tagName === 'input' && parent && index !== undefined) {
+					parent.children[index] = { type: 'text', value: node.properties.checked ? '\u2612' : '\u2610' };
+					return;
+				}
+				if (node.tagName === 'pre') node.properties.dir = 'ltr';
+				if (!blocks.has(node.tagName) || node.tagName === 'li' || (parent?.type === 'element' && parent.tagName === 'li')) return;
+				// Code and formulas are always from left to right, so only the words around them count.
+				const direction = options.direction === 'auto' ? directionOf(textOf(node, false)) : options.direction;
+				if (direction) node.properties.dir = direction;
+			});
+		})
+		.use(katex)
+		.use(options.colors ? [[rehypeHighlight, { detect: false, languages }]] : [])
+		.use(safeLinks)
+		.run(tree) as Promise<Root>;
+}
+
+export function documentHtml(tree: Root): string {
+	return sanitize(unified().use(rehypeStringify).stringify(tree));
 }
 
 export function sanitize(html: string): string {
@@ -189,7 +225,8 @@ export function sanitize(html: string): string {
 	});
 }
 
-export async function prepareMarkdown(text: string, labels: MarkdownLabels, breaks = true, offset = 0, lineBase = 0) {
+// The text with every kind of math as $...$, but not inside code.
+function mathSource(text: string): string {
 	const literal: { start: number; end: number }[] = [];
 	if (needsMathNormalization(text)) {
 		visit(parser(null).parse(text), ['code', 'inlineCode', 'html'], (node) => {
@@ -198,7 +235,11 @@ export async function prepareMarkdown(text: string, labels: MarkdownLabels, brea
 			if (start !== undefined && end !== undefined) literal.push({ start, end });
 		});
 	}
-	const source = normalizeMath(text, literal);
+	return normalizeMath(text, literal);
+}
+
+export async function prepareMarkdown(text: string, labels: MarkdownLabels, breaks = true, offset = 0, lineBase = 0) {
+	const source = mathSource(text);
 	const extra = hasMath(source) ? await loadMath() : null;
 	const tree = parser(extra).parse(source);
 	const renderer = processor(labels, extra, breaks, source.split(/\r\n?|\n/), lineBase);

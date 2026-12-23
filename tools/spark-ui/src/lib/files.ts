@@ -1,5 +1,13 @@
 // Gives the user a file or copied text. Both work without the manager.
 
+// The name of a file from any text, without the characters and the names that Windows keeps for itself.
+export function fileStem(name: string, fallback = 'Spark Edge'): string {
+	// eslint-disable-next-line no-control-regex
+	const text = [...name.replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ')].slice(0, 80).join('').replace(/^[ .]+|[ .]+$/g, '');
+	if (!text) return fallback;
+	return /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(text) ? `_${text}` : text;
+}
+
 export function saveFile(content: Blob | string, name: string): void {
 	const link = document.createElement('a');
 	link.href = URL.createObjectURL(typeof content === 'string' ? new Blob([content], { type: 'text/plain' }) : content);

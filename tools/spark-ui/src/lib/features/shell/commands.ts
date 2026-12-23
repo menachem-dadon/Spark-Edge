@@ -62,6 +62,7 @@ export interface CommandContext {
 	// The first-run wizard, again.
 	openOnboarding(): void;
 	openPrompts(): void;
+	openExport(): void;
 	openBin(): void;
 	newProject(): void;
 	// An empty conversation, outside of any project.
@@ -122,7 +123,7 @@ export function buildCommands(ctx: CommandContext): Command[] {
 		{ id: 'onboarding', group: 'actions', icon: 'hex', label: t('cmd.onboarding'), run: () => ctx.openOnboarding() },
 		later('compare', 'actions', 'columns', 'cmd.compare', 'UI-11', 'cmd.compareHint'),
 		{ id: 'prompts', group: 'actions', icon: 'book', label: t('cmd.prompts'), hint: t('cmd.promptsHint'), run: () => ctx.openPrompts() },
-		later('export', 'actions', 'download', 'cmd.export', 'UI-11', 'cmd.exportHint'),
+		{ id: 'export', group: 'actions', icon: 'download', label: t('cmd.export'), hint: t('cmd.exportHint'), run: () => ctx.openExport() },
 		{ id: 'new-project', group: 'actions', icon: 'folder', label: t('cmd.newProject'), run: () => ctx.newProject() },
 		{ id: 'bin', group: 'actions', icon: 'trash', label: t('cmd.bin'), run: () => ctx.openBin() }
 	];

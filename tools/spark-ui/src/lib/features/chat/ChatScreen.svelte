@@ -12,6 +12,7 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { usePreferences } from '$lib/state/preferences.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
+	import ArtifactPanel from './ArtifactPanel.svelte';
 	import ChatErrorDialog from './ChatErrorDialog.svelte';
 	import ChatHead from './ChatHead.svelte';
 	import { useChat } from './chat.svelte';
@@ -68,8 +69,39 @@
 		if (narrow.current) untrack(() => (chat.inspectorOpen = false));
 	});
 
+	// An artifact takes the place of the settings of the conversation, which come back when it closes. Opening them closes it.
+	const artifact = $derived(chat.artifacts.shown);
+	let artifactWas = false;
+	let settingsWere = false;
+	$effect(() => {
+		const open = artifact !== null;
+		const settingsOpen = chat.inspectorOpen;
+		untrack(() => {
+			if (open && !artifactWas) {
+				settingsWere = settingsOpen && !covering.current;
+				chat.inspectorOpen = false;
+			} else if (open && settingsOpen) {
+				chat.artifacts.close();
+			} else if (!open && artifactWas && settingsWere && !covering.current) {
+				chat.inspectorOpen = true;
+			}
+			artifactWas = open;
+		});
+	});
+	$effect(() => {
+		void id;
+		void project;
+		untrack(() => chat.artifacts.close());
+	});
+
 	// Only a choice in a wide window is kept: over the conversation the list opens for a moment.
 	function toggleList() {
+		// Beside an artifact, a window that is not wide has no room for the list.
+		if (artifact && covering.current) {
+			chat.artifacts.close();
+			chat.listOpen = true;
+			return;
+		}
 		chat.listOpen = !chat.listOpen;
 		if (!narrow.current) void prefs.setListOpen(chat.listOpen);
 	}
@@ -280,14 +312,14 @@
 </script>
 
 <svelte:window onkeydown={keydown} />
-<div class={['chat', !chat.inspectorOpen && 'insp-closed', !chat.listOpen && 'list-closed']} data-chat>
+<div class={['chat', !chat.inspectorOpen && 'insp-closed', !chat.listOpen && 'list-closed', artifact && 'art-open']} data-chat>
 	<!-- One head over the list, the conversation and its settings, so its buttons keep their place when a side opens. -->
 	<ChatHead project={opened?.name} onRename={(target) => (renaming = target)} onToggleList={toggleList} />
 	<ConversationList {project} {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
 	<!-- The drop target is the whole conversation; the message box has its own button to choose files. -->
 	<!-- A press on an empty part is a mouse shortcut: the keyboard reaches the message box with Ctrl+L or by typing. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-	<div class="chat-main" ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={emptyPress}>
+	<div class="chat-main" inert={artifact !== null && narrow.current} ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={emptyPress}>
 		{#if settings.tabs}<ConversationTabs />{/if}
 		{#if finding && chat.current?.id === id}<FindBar />{/if}
 		{#if chat.current}
@@ -315,6 +347,7 @@
 		{/if}
 	</div>
 	<Inspector {settings} contextSize={info?.contextSize ?? 0} defaults={info?.defaults} covering={covering.current} />
+	{#if artifact}<ArtifactPanel artifact={artifact.artifact} version={artifact.version} covering={narrow.current} />{/if}
 	{#if covered}
 		<!-- The keyboard closes the panels with Esc or with their close button. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -333,6 +366,10 @@
 	.chat.list-closed { grid-template-columns: 0px minmax(0, 1fr) var(--insp-w) 0px; }
 	.chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr) 0px 0px; }
 	.chat.list-closed :global(.conv-list) { visibility: hidden; overflow: hidden; border: 0; }
+	.chat > :global(.art-panel) { grid-column: 4; }
+	.chat.art-open { grid-template-columns: var(--list-w) minmax(0, 1fr) 0px minmax(0, 1fr); }
+	.chat.art-open.list-closed { grid-template-columns: 0px minmax(0, 1fr) 0px minmax(0, 1fr); }
+	.chat.art-open :global(.inspector) { border: 0; visibility: hidden; }
 	.tools-transition { margin: 0 16px 8px; align-items: center; }
 	.tools-transition p { flex: 1; margin: 0; }
 	.chat-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
@@ -347,12 +384,17 @@
 		/* A side that lies over the conversation starts under the head: its place is the second row of the grid. */
 		.chat :global(.inspector) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset-block: 0; inset-inline-end: 0; width: var(--insp-w); z-index: 5; box-shadow: var(--shadow); }
 		.chat.insp-closed :global(.inspector) { display: none; }
+		.chat.art-open, .chat.art-open.list-closed { grid-template-columns: 0px minmax(0, 1fr) minmax(0, 1.15fr); }
+		.chat.art-open :global(.conv-list) { visibility: hidden; overflow: hidden; border: 0; }
+		.chat > :global(.art-panel) { grid-column: 3; }
 		.cover-dim { position: absolute; grid-area: 2 / 1 / 3 / -1; inset: 0; z-index: 4; background: color-mix(in srgb, var(--text) 18%, transparent); animation: fade var(--m-fast) var(--ease); }
 	}
 	@media (max-width: 999px) {
 		.chat, .chat.list-closed, .chat.list-closed.insp-closed { grid-template-columns: minmax(0, 1fr); }
 		.chat :global(.conv-list) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset-block: 0; inset-inline-start: 0; width: min(var(--list-w), 85%); z-index: 6; background: var(--layer); box-shadow: var(--shadow); }
-		.chat.list-closed :global(.conv-list) { display: none; }
+		.chat.list-closed :global(.conv-list), .chat.art-open :global(.conv-list) { display: none; }
+		.chat.art-open, .chat.art-open.list-closed { grid-template-columns: minmax(0, 1fr); }
+		.chat > :global(.art-panel) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset: 0; z-index: 6; }
 		.chat :global(.inspector) { width: min(var(--insp-w), 85%); }
 	}
 </style>

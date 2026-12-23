@@ -14,7 +14,7 @@
 	const chat = useChat();
 	const i18n = useI18n();
 	const viewer = $derived(chat.viewer);
-	const title = $derived(!viewer ? '' : viewer.kind === 'html' ? i18n.t('chat.codePreview') : viewer.kind === 'diagram' ? i18n.t('chat.diagram') : shownName(viewer.attachment.name, i18n.t));
+	const title = $derived(!viewer ? '' : viewer.kind === 'html' ? (viewer.title ?? i18n.t('chat.codePreview')) : viewer.kind === 'diagram' ? (viewer.title ?? i18n.t('chat.diagram')) : shownName(viewer.attachment.name, i18n.t));
 	let failed = $state(false);
 	// The page tried to load from the internet, and the reader allowed it for this preview.
 	let blocked = $state(false);

@@ -1,9 +1,10 @@
 // The new parts of wave UI-11 next to the approved prototype: the note of a branch, the bar of the search inside a
-// conversation, the recycle bin and the prompt library. Then projects and the summary of a long conversation.
+// conversation, the recycle bin and the prompt library. Then projects and the summary of a long conversation, and the artifacts
+// with the export.
 import { expect, test, type Page } from '@playwright/test';
 import { compareFrame, openPrototype, readFrame, type FrameCase } from './compare';
-import { openApp } from './helpers';
-import { loaded, menuOf, openProject, script, store as storeIn } from './ui11-helpers';
+import { go, openApp } from './helpers';
+import { addProject, loaded, menuOf, openProject, script, store as storeIn } from './ui11-helpers';
 
 const box = ['padding-top', 'padding-bottom', 'padding-inline-start', 'padding-inline-end', 'border-top-left-radius', 'border-top-width', 'border-top-style', 'border-top-color'];
 const paint = ['background-color', 'color'];
@@ -92,6 +93,51 @@ const summaryCases: FrameCase[] = [
 	{ name: 'note title', theirs: '.compact-note b', ours: '.compact-note b', props: ['color', 'font-weight'] },
 	{ name: 'note button', theirs: '.compact-note .link-btn', ours: '.compact-note .link-btn', props: [...text, 'color'] },
 	{ name: 'summary', theirs: '.compact-sum', ours: '.compact-sum', props: [...box, ...paint, 'margin-top'] }
+];
+
+const artifactCases: FrameCase[] = [
+	{ name: 'cards', theirs: '.art-cards', ours: '.art-cards', props: ['margin-top', 'margin-bottom'] },
+	{ name: 'card', theirs: '.art-card[data-art="icon"]', ours: '.art-card:nth-child(2)', props: [...flex, ...box, ...paint] },
+	{ name: 'open card', theirs: '.art-card[data-art="page"]', ours: '.art-card:nth-child(1)', props: ['border-top-color', 'background-color'] },
+	{ name: 'card tile', theirs: '.art-card .at', ours: '.art-card .at', props: ['width', 'height', ...box, ...paint] },
+	{ name: 'card tile icon', theirs: '.art-card .at svg', ours: '.art-card .at svg', props: ['width', 'height'] },
+	{ name: 'card name', theirs: '.art-card .nm', ours: '.art-card .nm', props: [...text, 'color', 'line-height'] },
+	{ name: 'card details', theirs: '.art-card .sub', ours: '.art-card .sub', props: [...text, 'color', 'line-height'] },
+	{ name: 'card action', theirs: '.art-card .go', ours: '.art-card .go', props: [...flex, ...text, 'color'] },
+	{ name: 'panel', theirs: '#artPanel', ours: '.art-panel', props: ['display', 'flex-direction', 'width', 'background-color', 'border-inline-start-width', 'border-inline-start-color'] },
+	{ name: 'panel head', theirs: '#artPanel .art-head', ours: '.art-panel .art-head', props: [...flex, 'height', ...box, 'border-bottom-width', 'border-bottom-color', 'background-color'] },
+	{ name: 'panel tile', theirs: '#artIcon', ours: '.art-panel .at', props: ['width', 'height', ...box, ...paint] },
+	{ name: 'panel name', theirs: '#artName', ours: '.art-panel h2', props: [...text, 'color'] },
+	{ name: 'panel kind', theirs: '#artType', ours: '.art-panel .pill', props: [...box, ...paint, ...text] },
+	{ name: 'panel tools', theirs: '#artPanel .art-tools', ours: '.art-panel .art-tools', props: [...flex, 'height', ...box, 'border-bottom-width', 'background-color'] },
+	{ name: 'view or code', theirs: '#artPanel .seg', ours: '.art-panel .seg', props: ['display', 'column-gap', 'height', ...box, 'background-color'] },
+	{ name: 'version', theirs: '#artPanel .art-ver', ours: '.art-panel .art-ver', props: [...flex, ...text, 'color'] },
+	{ name: 'version button', theirs: '#artPrev', ours: '.art-panel .art-ver button', props: ['width', 'height', 'color'] },
+	{ name: 'save', theirs: '#artSave', ours: '.art-tools > button:nth-of-type(2)', props: ['width', 'height', 'color'] },
+	{ name: 'stage', theirs: '#artView', ours: '.art-stage', props: ['padding-top', 'padding-inline-start', 'flex-grow'] },
+	{ name: 'frame', theirs: '#artPanel .art-frame', ours: '.art-frame', props: [...box, 'background-color', 'width'] },
+	{ name: 'foot', theirs: '#artPanel .art-foot', ours: '.art-foot', props: [...flex, ...box, ...paint, 'font-size', 'line-height'] },
+	{ name: 'foot icon', theirs: '#artPanel .art-foot svg', ours: '.art-foot svg', props: ['width', 'height'] }
+];
+
+const E = '#exportSheet';
+const exportCases: FrameCase[] = [
+	{ name: 'export label', theirs: `${E} .fld .lbl`, ours: '.sheet .fld .lbl', props: [...text, 'color'] },
+	{ name: 'what', theirs: '#expWhat', ours: '.sheet .seg', props: ['display', 'column-gap', 'height', ...box, 'background-color'] },
+	{ name: 'formats', theirs: '#expFmt', ours: '.sheet .fmt-grid', props: ['display', 'column-gap', 'width'] },
+	{ name: 'format', theirs: '[data-fmt="md"]', ours: '[data-format="md"]', props: ['display', 'row-gap', 'height', ...box, ...paint] },
+	{ name: 'chosen format', theirs: '[data-fmt="pdf"]', ours: '[data-format="pdf"]', props: ['border-top-color', 'box-shadow'] },
+	{ name: 'format icon', theirs: '[data-fmt="md"] svg', ours: '[data-format="md"] svg', props: ['width', 'height', 'color', 'margin-bottom'] },
+	{ name: 'format name', theirs: '[data-fmt="md"] .nm', ours: '[data-format="md"] .nm', props: [...text, 'color'] },
+	{ name: 'format details', theirs: '[data-fmt="md"] .sub', ours: '[data-format="md"] .sub', props: [...text, 'color'] },
+	{ name: 'preview', theirs: '#expPreview', ours: '.sheet .doc-preview', props: ['display', ...box, 'background-color', 'width'] },
+	{ name: 'paper', theirs: `${E} .doc-page`, ours: '.sheet .doc-page', props: ['padding-top', 'padding-inline-start', 'border-top-left-radius', ...paint, 'box-shadow', 'font-size', 'line-height', 'width', 'height'] },
+	{ name: 'paper title', theirs: `${E} .doc-page h4`, ours: '.sheet .doc-page h1', props: ['font-size', 'color'] },
+	{ name: 'paper details', theirs: `${E} .doc-page .meta`, ours: '.sheet .doc-page .about', props: ['font-size', 'color', 'border-bottom-width', 'border-bottom-color', 'padding-bottom'] },
+	{ name: 'who', theirs: `${E} .doc-page .who`, ours: '.sheet .doc-page .who', props: ['font-weight'] },
+	{ name: 'direction', theirs: '#expDir', ours: '.sheet select', props: ['height', ...box, ...paint, 'font-size'] },
+	{ name: 'option', theirs: `${E} .check`, ours: '.sheet .check', props: [...flex, 'font-size', 'line-height'] },
+	{ name: 'export', theirs: '#expGo', ours: '.sheet [data-export-go]', props: [...flex, 'height', ...box, ...paint, ...text] }
 ];
 
 async function compare(prototype: Page, page: Page, all: FrameCase[]): Promise<string[]> {
@@ -187,5 +233,29 @@ for (const theme of ['light', 'dark'] as const) {
 		await prototype.locator('[data-ctx="compact"]').click();
 		await prototype.locator('.compact-note button').first().click();
 		expect(await compare(prototype, page, summaryCases)).toEqual([]);
+	});
+}
+
+for (const theme of ['light', 'dark'] as const) {
+	test(`artifacts and the export have the styles of the prototype, ${theme}`, async ({ page, context }) => {
+		await openApp(page, 'chat', { theme, live: loaded });
+		const site = (text: string) => `\`\`\`html\n<!doctype html><title>Page</title>${text}\n\`\`\``;
+		const id = await storeIn(page, 'דף נחיתה', ['q', site('1'), 'q', `${site('2')}\n\n\`\`\`svg\n<svg viewBox="0 0 9 9" aria-label="Icon"></svg>\n\`\`\``], { project: await addProject(page, 'Spark Edge') });
+		await go(page, `chat/${id}`);
+		const prototype = await openPrototype(context, theme);
+		await prototype.locator('.conv', { hasText: 'דף נחיתה' }).first().click();
+		await prototype.locator('.art-card[data-art="page"]').click();
+		// The first answer has a card too, of the older version.
+		await page.locator('.msg-ai').first().evaluate((element) => element.remove());
+		await page.locator('.art-card').first().click();
+		await expect(page.locator('.art-frame iframe')).toBeVisible();
+		expect(await compare(prototype, page, artifactCases)).toEqual([]);
+
+		await menuOf(page, 'דף נחיתה');
+		await page.getByRole('menuitem', { name: 'ייצוא' }).click();
+		await prototype.locator('#convLists .conv').first().click({ button: 'right' });
+		await prototype.locator('[data-ctx="export"]').click();
+		await expect(page.locator('.sheet .doc-page')).toBeVisible();
+		expect(await compare(prototype, page, exportCases)).toEqual([]);
 	});
 }

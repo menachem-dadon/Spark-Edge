@@ -24,6 +24,7 @@ function context(level: Level, extra: Partial<CommandContext> = {}): CommandCont
 		reloadModel: vi.fn(),
 		openOnboarding: vi.fn(),
 		openPrompts: vi.fn(),
+		openExport: vi.fn(),
 		openBin: vi.fn(),
 		newProject: vi.fn(),
 		newChat: vi.fn(),

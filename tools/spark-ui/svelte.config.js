@@ -27,7 +27,8 @@ const config = {
 				'default-src': ['self'],
 				'script-src': ['self'],
 				'style-src': ['self', 'unsafe-inline'],
-				'img-src': ['self'],
+				// blob: only for a picture that the app itself draws, as a diagram in a Word file. A message cannot make such an address.
+				'img-src': ['self', 'blob:'],
 				'font-src': ['self'],
 				'connect-src': ['self'],
 				'object-src': ['none'],

@@ -189,6 +189,9 @@
 				<input bind:this={picker} type="file" accept=".jsonl,.json,.zip" hidden data-import onchange={(event) => void picked(event)} />
 			{/snippet}
 		</SettingRow>
+		<SettingRow icon="file" title={i18n.t('export.setting')} description={i18n.t('export.settingDesc')}>
+			{#snippet control(ids)}<Button size="sm" data-export-all aria-describedby={ids.titleId} aria-haspopup="dialog" onclick={() => (shell.exporting = { kind: 'all' })}>{i18n.t('data.export')}</Button>{/snippet}
+		</SettingRow>
 		<SettingRow icon="clock" title={i18n.t('data.backup')} description={i18n.t('data.backupDesc')}>
 			{#snippet extra()}
 				{#if app?.backup_directory}

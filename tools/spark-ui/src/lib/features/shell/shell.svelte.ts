@@ -1,5 +1,6 @@
 import { getContext, setContext } from 'svelte';
 import type { OpenedFile } from '$lib/api/types';
+import type { ExportTarget } from '$lib/features/export/export';
 
 export type SearchIn = 'all' | 'conversations';
 
@@ -18,6 +19,8 @@ export class ShellState {
 	// The sheet of a new project. With a conversation, the conversation moves into the new project.
 	projectOpen = $state(false);
 	projectFor = $state('');
+	// What the export sheet saves, while it is open: a conversation, a project or everything.
+	exporting = $state.raw<ExportTarget | null>(null);
 	// A model file that the user opened from Windows, until its sheet closes.
 	openedFile = $state.raw<OpenedFile | undefined>(undefined);
 

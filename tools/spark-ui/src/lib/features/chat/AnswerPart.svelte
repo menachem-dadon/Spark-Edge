@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
+	import ArtifactCards from './ArtifactCards.svelte';
 	import { useChat, type Running } from './chat.svelte';
 	import Markdown from './Markdown.svelte';
 	import MessageEditor from './MessageEditor.svelte';
@@ -64,6 +65,7 @@
 	<pre class="raw" data-part={message.id}>{message.content}</pre>
 {:else if message.content}
 	<div class="body" data-part={message.id}><Markdown text={message.content} streaming={writing} fold={!settings.fullHeight} {followCode} /></div>
+	<ArtifactCards message={message.id} />
 {/if}
 {#each message.tool_calls ?? [] as call, index (index)}
 	<ToolCard {call} result={part.results.find((item) => item.tool_call_id === call.id)} {active} full={settings.fullHeight} />

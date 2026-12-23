@@ -17,6 +17,7 @@ import type { ProjectStore } from '$lib/features/projects/projects.svelte';
 import { activityOf, endsAtContext, viewOf } from './compaction';
 import { byReason, checkFits, CONTEXT_CODE, ContextError, reasonOf, sizeAfter, summarize, SummaryError, whenFull, type CompactWork, type ContextReason, type Summarized } from './compactor';
 import { branchOf, copyOf, type NewConversation } from './copies';
+import { ArtifactView } from './artifact-view.svelte';
 import { FindState } from './find.svelte';
 import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles, readOldDatabase, type OldData, type PendingFile } from './import';
 import { buildPreEncode, buildRequest } from './request';
@@ -110,7 +111,7 @@ const IMPORT_VERSION = 2;
 const BACKUP_PART_BYTES = 48 * 1024 * 1024;
 
 // What the one viewer of the chat screen shows: an HTML preview, an enlarged diagram, or an attached file.
-export type Viewer = { kind: 'html'; code: string; online?: boolean } | { kind: 'diagram'; svg: string } | { kind: 'file'; attachment: Attachment };
+export type Viewer = { kind: 'html'; code: string; online?: boolean; title?: string } | { kind: 'diagram'; svg: string; title?: string } | { kind: 'file'; attachment: Attachment };
 
 export interface Draft {
 	settings: Record<string, unknown>;
@@ -193,6 +194,8 @@ export class ChatStore {
 	incomingText = $state<string | null>(null);
 	// The words of the search window that show in the open conversation.
 	readonly find = new FindState();
+	// What the model made in the open conversation, and the one of it that shows beside it.
+	readonly artifacts = new ArtifactView(() => this.path);
 	readonly #cache = new Map<string, Conversation>();
 	readonly #saving = new Map<string, Promise<void>>();
 	readonly #files = new Map<string, Promise<string>>();

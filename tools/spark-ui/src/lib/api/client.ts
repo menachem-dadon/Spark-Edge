@@ -164,6 +164,8 @@ export const api = {
 	browseModelFile: (kind: 'model' | 'template' = 'model') => post<BrowseResult>('/api/browse-model-file', { kind }),
 	// The folder dialog of Windows. "backup" titles it for the backups of the conversations and opens in their folder.
 	browseFolder: (purpose?: 'backup') => post<BrowseResult>('/api/browse-model-directory', purpose ? { purpose } : undefined),
+	// Prints a page to a PDF file in the Downloads folder. A long one takes minutes; the signal stops it.
+	exportPdf: (name: string, html: string, signal?: AbortSignal) => request<{ path: string; name: string; folder: string }>('/api/export/pdf', { method: 'POST', body: JSON.stringify({ name, html }), signal }),
 	reveal: (path: string) => post<{ ok: boolean; opened: boolean }>('/api/reveal', { path }),
 
 	// Settings of one model. Saving keeps them for the next load; applyModel loads the model again with them.

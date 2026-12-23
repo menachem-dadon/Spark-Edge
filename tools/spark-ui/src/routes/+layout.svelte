@@ -25,6 +25,7 @@
 	import Onboarding from '$lib/features/onboarding/Onboarding.svelte';
 	import { examplePrompts } from '$lib/features/prompts/examples';
 	import PromptLibrary from '$lib/features/prompts/PromptLibrary.svelte';
+	import ExportSheet from '$lib/features/export/ExportSheet.svelte';
 	import ProjectSheet from '$lib/features/projects/ProjectSheet.svelte';
 	import { ProjectStore, setProjects } from '$lib/features/projects/projects.svelte';
 	import { PromptStore, setPrompts } from '$lib/features/prompts/prompts.svelte';
@@ -174,6 +175,7 @@
 			reloadModel: (id) => void reloadModel(id),
 			openOnboarding: () => (shell.onboardingOpen = true),
 			openPrompts: () => (shell.promptsOpen = true),
+			openExport: () => (shell.exporting = chat.current ? { kind: 'conversation', id: chat.current.id } : { kind: 'all' }),
 			openBin: () => (shell.binOpen = true),
 			newProject: () => shell.newProject(),
 			newChat,
@@ -378,6 +380,7 @@
 	<PromptLibrary bind:open={shell.promptsOpen} onUse={usePrompt} onCloseFocus={promptsClosed} />
 	<BinSheet />
 	<ProjectSheet />
+	<ExportSheet />
 	<Onboarding />
 {/if}
 <ToastHost {toaster} />

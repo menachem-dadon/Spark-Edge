@@ -1015,13 +1015,12 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 .fmt .nm { font-weight: 600; font-size: 13.5px; }
 .fmt .sub { font-size: 12px; color: var(--text-2); }
 .doc-preview { display: grid; place-items: center; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
-.doc-page { width: 100%; max-width: 380px; min-height: 300px; padding: 22px 24px 16px; border-radius: 6px; background: #FFFFFF; color: #252B36; box-shadow: var(--shadow-sm); font-size: 11px; line-height: 1.65; display: flex; flex-direction: column; gap: 8px; }
+.doc-page { width: 100%; max-width: 380px; height: 300px; overflow: hidden; padding: 22px 24px 16px; border-radius: 6px; background: #FFFFFF; color: #252B36; box-shadow: var(--shadow-sm); font-size: 11px; line-height: 1.65; display: flex; flex-direction: column; gap: 8px; }
 .doc-page h4 { margin: 0; font-size: 15px; }
 .doc-page .meta { color: #5F6A7D; font-size: 10.5px; border-bottom: 1px solid #DDE1E8; padding-bottom: 8px; }
-.doc-page .who { font-weight: 700; }
+.doc-page .who { font-weight: 700; margin: 0; }
 .doc-page .code { direction: ltr; text-align: left; unicode-bidi: isolate; font: 10.5px/1.5 var(--font-mono); background: #F3F5F8; border-radius: 4px; padding: 6px 8px; }
 .doc-page .eng { color: #5F6A7D; font-size: 10.5px; }
-.doc-page .pg { margin-top: auto; text-align: center; color: #5F6A7D; font-size: 10px; }
 .md-prev { width: 100%; margin: 0; padding: 14px 16px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font: 12px/1.7 var(--font-mono); white-space: pre-wrap; unicode-bidi: plaintext; text-align: start; color: var(--text); }
 
 /* recycle bin */
@@ -1135,6 +1134,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4L4 8l8 4 8-4-8-4"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></symbol>
   <symbol id="i-gauge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M13.41 10.59L16 8M7 12a5 5 0 0 1 5-5"/><circle cx="12" cy="12" r="1"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M9 15l6-6"/><path d="M11 6l.46-.54a5 5 0 0 1 7.07 7.07l-.53.47M13 18l-.4.54a5.07 5.07 0 0 1-7.12 0 4.97 4.97 0 0 1 0-7.07l.52-.47"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M16 4h4v4M14 10l6-6M8 20H4v-4M4 20l6-6"/></symbol>
   <symbol id="i-external" viewBox="0 0 24 24"><path d="M12 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6M11 13l9-9M15 4h5v5"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><path d="M7 9l5-5 5 5M12 4v12"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18"/></symbol>
@@ -1412,7 +1412,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <span class="grow"></span>
             <button class="icon-btn sm" id="artCopy" aria-label="העתקת הקוד" title="העתקת הקוד"><svg class="i"><use href="#i-copy"/></svg></button>
             <button class="icon-btn sm" id="artSave" aria-label="שמירה כקובץ" title="שמירה כקובץ"><svg class="i"><use href="#i-download"/></svg></button>
-            <button class="icon-btn sm" data-toast="התוצר נפתח בחלון נפרד, באותה מסגרת סגורה." aria-label="פתיחה בחלון נפרד" title="פתיחה בחלון נפרד"><svg class="i"><use href="#i-external"/></svg></button>
+            <button class="icon-btn sm" data-toast="התוצר מוצג בגדול, באותה מסגרת סגורה." aria-label="הגדלה" title="הגדלה"><svg class="i"><use href="#i-expand"/></svg></button>
           </div>
           <div class="art-stage" role="tabpanel" data-tabpanel="art-view" aria-label="תצוגה" id="artView"></div>
           <div class="art-stage" role="tabpanel" data-tabpanel="art-code" aria-label="קוד" hidden><div class="codeblock"><div class="codeblock-head"><span id="artLang">html</span><button class="btn btn-ghost btn-sm" id="artCopy2"><svg class="i"><use href="#i-copy"/></svg>העתקה</button></div><pre id="artCode" tabindex="0" role="region" aria-label="הקוד של התוצר"></pre></div></div>
@@ -1965,7 +1965,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="callout ok" style="margin-top:20px"><svg class="i"><use href="#i-lock"/></svg><div><b>הכול נשאר במחשב שלך.</b> Spark Edge לא שולח שיחות, קבצים או נתוני שימוש החוצה. חיבור לאינטרנט נעשה רק כשמורידים מודל, ובבדיקת עדכונים אם היא פועלת.</div></div>
             <div class="sgroup-title">שיחות</div>
             <div class="sgroup">
-              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-download"/></svg></span><div><div class="srow-title">ייצוא וייבוא של שיחות</div><div class="srow-desc">קובץ אחד עם כל השיחות והקבצים, לגיבוי או למעבר למחשב אחר. בייבוא, השיחות מתווספות לרשימה בלי למחוק את הקיימות. אפשר לייבא גם קובץ ייצוא של llama.cpp.</div></div><div class="srow-ctrl"><button class="btn btn-sm" data-export-all>ייצוא</button><button class="btn btn-sm btn-ghost" data-toast="בממשק האמיתי ייפתח חלון לבחירת קובץ. השיחות יתווספו לרשימה.">ייבוא</button></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-download"/></svg></span><div><div class="srow-title">ייצוא וייבוא של שיחות</div><div class="srow-desc">קובץ אחד עם כל השיחות והקבצים, לגיבוי או למעבר למחשב אחר. בייבוא, השיחות מתווספות לרשימה בלי למחוק את הקיימות. אפשר לייבא גם קובץ ייצוא של llama.cpp.</div></div><div class="srow-ctrl"><button class="btn btn-sm" data-toast="בממשק האמיתי ייפתח חלון לבחירת השיחות.">ייצוא</button><button class="btn btn-sm btn-ghost" data-toast="בממשק האמיתי ייפתח חלון לבחירת קובץ. השיחות יתווספו לרשימה.">ייבוא</button></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-file"/></svg></span><div><div class="srow-title">שמירת שיחות לקריאה</div><div class="srow-desc">כל השיחות כקובצי Markdown, PDF או Word, לקריאה, להדפסה או לעריכה. לגיבוי או למעבר למחשב אחר מתאים הייצוא שמעל.</div></div><div class="srow-ctrl"><button class="btn btn-sm" data-export-all>ייצוא</button></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-clock"/></svg></span><div><div class="srow-title">גיבוי אוטומטי</div><div class="srow-desc">פעם ביום, לתיקייה שתבחרו. נשמרים 7 הגיבויים האחרונים.</div></div><div class="srow-ctrl"><label class="switch"><input type="checkbox" aria-label="גיבוי אוטומטי"><span class="track"><span class="thumb"></span></span></label></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-trash"/></svg></span><div><div class="srow-title">סל המחזור</div><div class="srow-desc">שיחה שנמחקה נשארת בסל ואפשר לשחזר אותה. יש בסל 3 שיחות.</div></div><div class="srow-ctrl"><select class="field" aria-label="כמה זמן לשמור בסל המחזור"><option>30 ימים</option><option>7 ימים</option><option>90 ימים</option><option>לתמיד</option></select><button class="btn btn-sm" data-sheet="binSheet">פתיחה</button></div></div>
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-refresh"/></svg></span><div><div class="srow-title">השיחות מהממשק הקודם</div><div class="srow-desc">יובאו 148 שיחות ו-2,310 הודעות ב-9 בדצמבר. המקור לא נמחק.</div></div><div class="srow-ctrl"><button class="btn btn-sm">ייבוא שוב</button></div></div>
@@ -2672,7 +2673,7 @@ api-server/   local API experiments</pre>
       <div class="stack" style="gap:10px">
         <label class="check"><input type="checkbox" checked>לכלול את נתוני המנוע מתחת לכל תשובה</label>
         <label class="check"><input type="checkbox">לכלול את החשיבה של המודל</label>
-        <label class="check"><input type="checkbox" checked>לכלול תמונות וקבצים מצורפים</label>
+        <label class="check"><input type="checkbox" checked><span>לכלול תמונות וקבצים מצורפים<span class="hint" style="display:block">תמונות נכנסות למסמך. קבצים אחרים מופיעים בשם בלבד.</span></span></label>
       </div>
     </div>
     <div class="sheet-foot"><span class="grow"></span><button class="btn btn-ghost" data-close>ביטול</button><button class="btn btn-primary" id="expGo"><svg class="i"><use href="#i-download"/></svg>ייצוא</button></div>
@@ -4256,13 +4257,12 @@ api-server/   local API experiments</pre>
     const t = expWhat === 'all' ? 'כל השיחות (148)' : expWhat === 'project' ? 'פרויקט ' + (curProj ? PROJECTS[curProj].name : 'Spark Edge') : expTitle;
     if (expFmt === 'md') {
       const pre = document.createElement('pre'); pre.className = 'md-prev';
-      pre.textContent = '# ' + t + '\n\n**אתם:** איך אני מריץ את Qwen4 עם הקשר של 32K בלי שייגמר לי הזיכרון?\n\n**התשובה (Qwen4-35B-A3B):** אפשר, ובנוחות יחסית. במחשב שלך פנויים עכשיו כ-9.4GB.\n\n```powershell\nllama-server -m Qwen4-35B-A3B-UD-IQ4_NL.gguf --ctx-size 32768\n```\n\n*3.1 טוקנים/שנ׳ · 92% מהמטמון · 214MB מהכונן*';
+      pre.textContent = '# ' + t + '\n\n*9 בדצמבר 2026 · Qwen4-35B-A3B · יוצא מ-Spark Edge*\n\n**אתם:**\n\nאיך אני מריץ את Qwen4 עם הקשר של 32K בלי שייגמר לי הזיכרון?\n\n**התשובה (Qwen4-35B-A3B):**\n\nאפשר, ובנוחות יחסית. במחשב שלך פנויים עכשיו כ-9.4GB.\n\n```powershell\nllama-server -m Qwen4-35B-A3B-UD-IQ4_NL.gguf --ctx-size 32768\n```\n\n*3.1 טוקנים/שנ׳ · 92% מהמטמון · 214MB מהכונן*';
       box.appendChild(pre); return;
     }
     const pg = document.createElement('div'); pg.className = 'doc-page';
-    pg.innerHTML = '<h4></h4><div class="meta">יוצא מ-Spark Edge · 9 בדצמבר 2026 · Qwen4-35B-A3B</div><div><span class="who">אתם:</span> איך אני מריץ את Qwen4 עם הקשר של 32K בלי שייגמר לי הזיכרון?</div><div><span class="who">Qwen4-35B-A3B:</span> אפשר, ובנוחות יחסית. במחשב שלך פנויים עכשיו כ-9.4GB. ההקשר עצמו (KV cache) יתפוס כ-1.2GB.</div><div class="code">llama-server -m Qwen4-35B-A3B-UD-IQ4_NL.gguf --ctx-size 32768</div><div class="eng">3.1 טוקנים/שנ׳ · 92% מהמטמון · 214MB מהכונן</div><div class="pg"></div>';
+    pg.innerHTML = '<h4></h4><div class="meta">9 בדצמבר 2026 · Qwen4-35B-A3B · יוצא מ-Spark Edge</div><p class="who">אתם</p><div>איך אני מריץ את Qwen4 עם הקשר של 32K בלי שייגמר לי הזיכרון?</div><p class="who">Qwen4-35B-A3B</p><div>אפשר, ובנוחות יחסית. במחשב שלך פנויים עכשיו כ-9.4GB. ההקשר עצמו (KV cache) יתפוס כ-1.2GB.</div><div class="code">llama-server -m Qwen4-35B-A3B-UD-IQ4_NL.gguf --ctx-size 32768</div><div class="eng">3.1 טוקנים/שנ׳ · 92% מהמטמון · 214MB מהכונן</div>';
     $('h4', pg).textContent = t;
-    $('.pg', pg).textContent = expFmt === 'pdf' ? 'עמוד 1 מתוך 2' : 'Word · עמוד 1 מתוך 2';
     box.appendChild(pg);
   }
   $$('#expFmt .fmt').forEach((b) => b.addEventListener('click', () => setFmt(b.dataset.fmt)));
@@ -4277,7 +4277,7 @@ api-server/   local API experiments</pre>
   $('#expGo').addEventListener('click', () => {
     const fmt = { md: 'Markdown', pdf: 'PDF', docx: 'Word' }[expFmt];
     closeSheet($('#exportSheet'));
-    toast(expWhat === 'all' ? 'כל השיחות יוצאו ל-' + fmt + ': 148 שיחות בקובץ ZIP אחד, בתיקיית ההורדות.' : expWhat === 'project' ? 'הפרויקט יוצא ל-' + fmt + ' ונשמר בתיקיית ההורדות.' : 'השיחה יוצאה ל-' + fmt + ' ונשמרה בתיקיית ההורדות.');
+    toast(expWhat === 'all' ? 'כל השיחות יוצאו ל-' + fmt + ': 148 שיחות ' + (expFmt === 'pdf' ? 'בקובץ אחד, כל שיחה בעמוד חדש' : 'בקובץ ZIP אחד') + ', בתיקיית ההורדות.' : expWhat === 'project' ? 'הפרויקט יוצא ל-' + fmt + ' ונשמר בתיקיית ההורדות.' : 'השיחה יוצאה ל-' + fmt + ' ונשמרה בתיקיית ההורדות.');
   });
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-export-all]'); if (b) openExport(null, b, 'all'); });
 
