@@ -123,14 +123,13 @@
 
 <Popover label={i18n.t('chat.modelMenu')} bind:open={chat.pickerOpen} onCloseFocus={menuClosed} onOpenFocus={openFocus}>
 	{#snippet trigger({ props })}
-		<!-- Names of models are English: the picture, the name and the tags run from left to right in every language. -->
+		<!-- Names of models are English, so the picture is at the left in every language. The name is in the middle, and the tags are only in the list. -->
 		<button {...props} class="model-chip" dir="ltr" title={i18n.t('chat.modelChip')}>
 			<span class={['face', entry && 'known']} aria-hidden="true">
 				{#if entry}<VendorMark vendor={vendorOf(entry)} image={makerImage(entry)} custom={userImage(entry)} />{/if}
 				<span class={['live-dot', active.state === 'loaded' ? '' : active.state === 'loading' ? 'busy' : 'off']}></span>
 			</span>
-			{#if active.state === 'loading'}<span class="chip-word">{i18n.t('chat.chipLoading')}</span>{/if}
-			<bdi>{current ? (entry ? nameOf(entry) : current) : i18n.t(active.state === 'none' ? 'chat.noModel' : 'chat.modelChecking')}</bdi>{#if entry}<span class="chip-tags"><ModelTags model={entry} name={nameOf(entry)} quant={names.quantOnPicker} capabilities={names.capabilities} /></span>{/if}<Icon name="down" />
+			<span class="chip-label">{#if active.state === 'loading'}<span class="chip-word">{i18n.t('chat.chipLoading')}</span>{/if}<bdi>{current ? (entry ? nameOf(entry) : current) : i18n.t(active.state === 'none' ? 'chat.noModel' : 'chat.modelChecking')}</bdi></span><Icon name="down" />
 		</button>
 	{/snippet}
 	{#if chat.needsModel && choices.length > 0}
@@ -180,7 +179,10 @@
 </Popover>
 
 <style>
-	.model-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding-inline: 10px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--layer); font-size: 13px; max-width: 440px; transition: background var(--m-fast); }
+	/* The two side columns are equal, so the name is in the middle of the button. */
+	.model-chip { display: inline-grid; grid-template-columns: minmax(20px, 1fr) minmax(0, auto) minmax(20px, 1fr); align-items: center; gap: 8px; height: 32px; padding-inline: 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--layer); font-size: 13px; transition: background var(--m-fast); }
+	.model-chip > :global(svg:last-child) { justify-self: end; }
+	.chip-label { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
 	.model-chip bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.model-chip:hover { background: var(--surface-2); }
 	.model-chip :global(svg.i) { width: 14px; height: 14px; color: var(--text-2); }
@@ -192,9 +194,8 @@
 	.menu-item .fit-label { font-weight: 500; }
 	.menu-item .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 	.menu-item .nm { margin-inline-end: 4px; }
-	.chip-tags { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 	/* The picture of the model, with the dot that says whether it is loaded on its corner. */
-	.face { position: relative; display: grid; place-items: center; flex: none; min-width: 8px; }
+	.face { position: relative; display: grid; place-items: center; justify-self: start; min-width: 8px; }
 	.face.known { width: 20px; height: 20px; }
 	.face.known :global(.vendor-mark) { width: 100%; height: 100%; }
 	.face.known .live-dot { position: absolute; inset-inline-end: -3px; inset-block-end: -2px; box-shadow: 0 0 0 2px var(--layer); }

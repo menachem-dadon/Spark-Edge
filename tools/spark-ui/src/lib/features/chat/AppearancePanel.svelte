@@ -35,11 +35,10 @@
 
 	const themeLabel: Record<ThemeChoice, 'theme.light' | 'theme.dark' | 'theme.system'> = { light: 'theme.light', dark: 'theme.dark', system: 'theme.system' };
 	const widthLabel: Record<ReadingWidth, 'ap.narrow' | 'ap.normal' | 'ap.wide'> = { 640: 'ap.narrow', 760: 'ap.normal', 920: 'ap.wide' };
-	const nameChoices: { key: keyof ModelNameOptions; label: 'ap.nameVendor' | 'ap.nameCaps' | 'ap.nameQuant' | 'ap.nameQuantPicker' | 'ap.nameOrg' | 'ap.nameTags' | 'ap.nameFull' }[] = [
+	const nameChoices: { key: keyof ModelNameOptions; label: 'ap.nameVendor' | 'ap.nameCaps' | 'ap.nameQuant' | 'ap.nameOrg' | 'ap.nameTags' | 'ap.nameFull' }[] = [
 		{ key: 'vendor', label: 'ap.nameVendor' },
 		{ key: 'capabilities', label: 'ap.nameCaps' },
 		{ key: 'quant', label: 'ap.nameQuant' },
-		{ key: 'quantOnPicker', label: 'ap.nameQuantPicker' },
 		{ key: 'org', label: 'ap.nameOrg' },
 		{ key: 'allTags', label: 'ap.nameTags' },
 		{ key: 'fullName', label: 'ap.nameFull' }

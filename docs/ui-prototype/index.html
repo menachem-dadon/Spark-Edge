@@ -264,13 +264,16 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .chat-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
 .chat-head { height: 52px; flex: none; display: flex; align-items: center; gap: 6px; padding-inline: 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .chat-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; padding-inline-start: 6px; }
-.model-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding-inline: 10px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--layer); font-size: 13px; transition: background var(--m-fast); }
+/* The two side columns are equal, so the name is in the middle of the button. */
+.model-chip { display: inline-grid; grid-template-columns: minmax(20px, 1fr) minmax(0, auto) minmax(20px, 1fr); align-items: center; gap: 8px; height: 32px; padding-inline: 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--layer); font-size: 13px; transition: background var(--m-fast); }
 .model-chip:hover { background: var(--surface-2); }
 /* The width does not follow the name, so the arrow and the unload button keep their place when a model loads or leaves. */
-.model-actions { flex: 0 1 400px; display: flex; align-items: stretch; min-width: 0; height: 32px; margin-inline-end: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--layer); }
+.model-actions { flex: 0 1 280px; display: flex; align-items: stretch; min-width: 0; height: 32px; margin-inline-end: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--layer); }
 .model-actions .menu-anchor { flex: 1; min-width: 0; }
 .model-actions .model-chip { width: 100%; min-width: 0; height: 100%; border: 0; background: none; }
-.model-actions .model-chip > svg:last-child { margin-inline-start: auto; }
+.model-chip > svg:last-child { justify-self: end; }
+.chip-label { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
+.chip-label bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .model-actions .model-chip:hover, .eject:hover:enabled { background: var(--surface-2); }
 .model-actions .model-chip { border-start-end-radius: 0; border-end-end-radius: 0; }
 .model-actions :focus-visible { outline-offset: -2px; }
@@ -673,8 +676,7 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 /* A model: the picture, the name and its tags run from left to right in every language. Each kind of tag has a soft color. */
 .menu-item .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .menu-item .nm { margin-inline-end: 4px; }
-.chip-tags { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-.face { position: relative; display: grid; place-items: center; flex: none; min-width: 8px; }
+.face { position: relative; display: grid; place-items: center; justify-self: start; min-width: 8px; }
 .face.known { width: 20px; height: 20px; }
 .face.known img { width: 100%; height: 100%; object-fit: contain; }
 .face.known .live-dot { position: absolute; inset-inline-end: -3px; bottom: -2px; box-shadow: 0 0 0 2px var(--layer); }
@@ -1158,7 +1160,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           <button class="icon-btn" id="headNewChat" aria-label="שיחה חדשה" title="שיחה חדשה (Ctrl+N)" hidden><svg class="i"><use href="#i-compose"/></svg></button>
           <h1 class="chat-title">תכנון זיכרון ל-Qwen4</h1>
           <div class="model-actions" dir="ltr"><div class="menu-anchor">
-            <button class="model-chip" id="modelChip" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelMenu" title="המודל שעונה עכשיו"><span class="face known" id="chipFace"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""><span class="live-dot" id="chipDot"></span></span><bdi id="chipName">Qwen4-35B-A3B</bdi><span class="chip-tags" id="chipTags"><span class="mtag quant">UD-IQ4_NL</span><span class="mtag pic reasoning" role="img" aria-label="חשיבה" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="mtag mtp">MTP</span></span><svg class="i"><use href="#i-down"/></svg></button>
+            <button class="model-chip" id="modelChip" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelMenu" title="המודל שעונה עכשיו"><span class="face known" id="chipFace"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""><span class="live-dot" id="chipDot"></span></span><span class="chip-label" id="chipLabel"><bdi id="chipName">Qwen4-35B-A3B</bdi></span><svg class="i"><use href="#i-down"/></svg></button>
             <div class="menu" id="modelMenu" role="dialog" aria-label="בחירת מודל לשיחה" hidden>
               <button class="menu-item" dir="ltr" aria-pressed="true" data-model="Qwen4-35B-A3B" data-loaded="1"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="line"><span class="nm"><bdi>Qwen4-35B-A3B</bdi></span><span class="mtag quant">UD-IQ4_NL</span><span class="mtag pic reasoning" role="img" aria-label="חשיבה" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="mtag mtp">MTP</span></span><span class="fit-label fit-ssd">דרך SSD · כ-3 טוקנים/שנ׳</span></span><span class="pill pill-live">טעון</span></button>
               <button class="menu-item" dir="ltr" aria-pressed="false" data-model="Qwen3.6-35B-A3B"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="line"><span class="nm"><bdi>Qwen3.6-35B-A3B</bdi></span><span class="mtag quant">Q4_K_M</span><span class="mtag pic reasoning" role="img" aria-label="חשיבה" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></span><span class="fit-label fit-ssd">דרך SSD · כ-2.5 טוקנים/שנ׳</span></span><span class="pill pill-off">כבוי</span></button>
@@ -1699,7 +1701,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             </div>
             <div class="sgroup-title" data-min="advanced">שמות המודלים<span class="badge-lvl">מתקדם</span></div>
             <div class="sgroup" data-min="advanced">
-              <div class="srow stack-row"><span class="srow-icon"><svg class="i"><use href="#i-models"/></svg></span><div><div class="srow-title">מה מוצג ליד שם המודל</div><div class="srow-desc">ברשימת המודלים ובבחירת המודל לשיחה.</div></div><div class="srow-ctrl"><div class="check-grid"><label class="check"><input type="checkbox" checked>קיבוץ לפי משפחה, למשל Qwen</label><label class="check"><input type="checkbox" checked>סמלי יכולות: ראייה, שמע, חשיבה, כלים</label><label class="check"><input type="checkbox" checked>סוג הכימות, למשל Q4_K_M (quantization)</label><label class="check"><input type="checkbox">הכימות והניחוש מראש גם על כפתור הבחירה</label><label class="check"><input type="checkbox">שם הארגון, למשל unsloth</label><label class="check"><input type="checkbox">כל התגיות, כולל כינויים (aliases)</label><label class="check"><input type="checkbox">השם המלא של הקובץ, במקום שם מקוצר</label></div></div></div>
+              <div class="srow stack-row"><span class="srow-icon"><svg class="i"><use href="#i-models"/></svg></span><div><div class="srow-title">מה מוצג ליד שם המודל</div><div class="srow-desc">ברשימת המודלים ובבחירת המודל לשיחה.</div></div><div class="srow-ctrl"><div class="check-grid"><label class="check"><input type="checkbox" checked>קיבוץ לפי משפחה, למשל Qwen</label><label class="check"><input type="checkbox" checked>סמלי יכולות: ראייה, שמע, חשיבה, כלים</label><label class="check"><input type="checkbox" checked>סוג הכימות, למשל Q4_K_M (quantization)</label><label class="check"><input type="checkbox">שם הארגון, למשל unsloth</label><label class="check"><input type="checkbox">כל התגיות, כולל כינויים (aliases)</label><label class="check"><input type="checkbox">השם המלא של הקובץ, במקום שם מקוצר</label></div></div></div>
             </div>
             <div class="sgroup-title" data-min="developer">מפתח<span class="badge-lvl">מפתח</span></div>
             <div class="sgroup" data-min="developer">
@@ -3242,12 +3244,11 @@ api-server/   local API experiments</pre>
     closeMenus(); chip.focus();
     toast(m + ' נטען.');
   }));
-  // The chip shows the picture, the name and the tags of the row that was chosen.
+  // The chip shows the picture and the name of the row that was chosen.
   function setChip(name) {
     $('#chipName').textContent = name;
     const row = $$('.menu-item', menu).find((item) => item.dataset.model === name);
     if (!row) return;
-    $('#chipTags').replaceChildren(...$$('.mtag', row).map((tag) => tag.cloneNode(true)));
     $('#chipFace img').src = $('.hex-tile img', row).src; $('#chipFace img').hidden = false; $('#chipFace').classList.add('known');
   }
   // One press ends the answer that is written and takes the model out of memory.
@@ -3255,7 +3256,6 @@ api-server/   local API experiments</pre>
     if (streaming) finish(document.querySelector('.msg-ai.streaming') || $('#streamMsg'), true);
     $$('.menu-item', menu).forEach((x) => { x.dataset.loaded = '0'; x.setAttribute('aria-pressed', 'false'); });
     $('#chipName').textContent = 'אין מודל טעון';
-    $('#chipTags').textContent = '';
     $('#chipFace img').hidden = true; $('#chipFace').classList.remove('known');
     $('#chipDot').style.background = 'var(--control-border)';
     $('#chipDot').style.boxShadow = 'none';

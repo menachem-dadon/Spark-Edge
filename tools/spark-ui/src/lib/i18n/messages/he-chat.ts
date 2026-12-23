@@ -433,7 +433,6 @@ export const heChat = {
 	'ap.nameVendor': 'קיבוץ לפי יוצר, למשל Google או Alibaba',
 	'ap.nameCaps': 'סמלי יכולות: ראייה, שמע, חשיבה, כלים',
 	'ap.nameQuant': 'סוג הכימות, למשל Q4_K_M (quantization)',
-	'ap.nameQuantPicker': 'הכימות והניחוש מראש גם על כפתור הבחירה',
 	'ap.nameOrg': 'שם הארגון, למשל unsloth',
 	'ap.nameTags': 'כל התגיות, כולל כינויים (aliases)',
 	'ap.nameFull': 'השם המלא של הקובץ, במקום שם מקוצר',

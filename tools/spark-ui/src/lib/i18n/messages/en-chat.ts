@@ -436,7 +436,6 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'ap.nameVendor': 'Group by maker, such as Google or Alibaba',
 	'ap.nameCaps': 'Capability icons: vision, audio, reasoning, tools',
 	'ap.nameQuant': 'The quantization type, such as Q4_K_M',
-	'ap.nameQuantPicker': 'Quantization and speculative decoding on the picker button too',
 	'ap.nameOrg': 'The organization, such as unsloth',
 	'ap.nameTags': 'All tags, including aliases',
 	'ap.nameFull': 'The full file name, instead of a short name',

@@ -11,8 +11,6 @@ export interface ModelNameOptions {
 	capabilities: boolean;
 	// The quantization, such as Q4_K_M.
 	quant: boolean;
-	// The quantization and speculative decoding also on the button of the picker.
-	quantOnPicker: boolean;
 	// The organization that published the file, such as unsloth.
 	org: boolean;
 	// Every tag, also the aliases of a model.
@@ -44,7 +42,7 @@ export const appearanceDefaults: Appearance = {
 	readingWidth: 760,
 	reduceMotion: false,
 	sidebarPinned: true,
-	names: { vendor: false, capabilities: true, quant: true, quantOnPicker: true, org: false, allTags: false, fullName: false },
+	names: { vendor: false, capabilities: true, quant: true, org: false, allTags: false, fullName: false },
 	customCss: ''
 };
 

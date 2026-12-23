@@ -63,22 +63,50 @@ test.describe('the head of the chat', () => {
 		});
 	}
 
-	test('names of models start at the left in Hebrew too, with a colored tag for each thing', async ({ page }) => {
+	test('the list of models starts at the left in Hebrew too, with a colored tag for each thing', async ({ page }) => {
 		await openApp(page, 'chat', { live: loaded });
 		const chip = page.locator('.chat-head .model-chip');
-		const x = async (selector: string) => (await chip.locator(selector).first().boundingBox())!.x;
-		expect(await x('.face')).toBeLessThan(await x('bdi'));
-		expect(await x('bdi')).toBeLessThan(await x('.mtag.quant'));
-		expect(await x('.mtag.quant')).toBeLessThan(await x('.mtag.tools'));
-		await expect(chip.locator('.mtag.quant')).toHaveText('Q4_K_M');
-		await expect(chip.locator('.mtag.tools')).toHaveAttribute('title', /.+/);
-		const colors = await chip.locator('.mtag').evaluateAll((tags) => tags.map((tag) => getComputedStyle(tag).backgroundColor));
-		expect(new Set(colors).size).toBe(colors.length);
+		await expect(chip).toContainText('Qwen3 30B A3B');
+		await expect(chip.locator('.mtag')).toHaveCount(0);
 		await chip.click();
 		const row = page.locator('.menu-item[data-model="qwen3-30b-a3b"]');
 		await expect(row).toHaveCSS('direction', 'ltr');
+		const x = async (selector: string) => (await row.locator(selector).first().boundingBox())!.x;
+		expect(await x('.hex-tile')).toBeLessThan(await x('.nm'));
+		expect(await x('.nm')).toBeLessThan(await x('.mtag.quant'));
 		await expect(row.locator('.mtag.quant')).toHaveText('Q4_K_M');
+		await expect(row.locator('.mtag.tools')).toHaveAttribute('title', /.+/);
+		const colors = await row.locator('.mtag').evaluateAll((tags) => tags.map((tag) => getComputedStyle(tag).backgroundColor));
+		expect(new Set(colors).size).toBe(colors.length);
 	});
+
+	for (const locale of ['he', 'en'] as const) {
+		test(`the text of the model button is in its middle, with a model and without one (${locale})`, async ({ page }) => {
+			await openApp(page, 'chat', { live: loaded, locale });
+			const chip = page.locator('.chat-head .model-chip');
+			// How far the middle of the text is from the middle of the button, and whether all of the text shows.
+			const look = () => chip.evaluate((button) => {
+				const text = button.querySelector('bdi')!;
+				const [outer, inner] = [button.getBoundingClientRect(), button.querySelector('.chip-label')!.getBoundingClientRect()];
+				return { off: Math.abs(outer.x + outer.width / 2 - inner.x - inner.width / 2), whole: text.scrollWidth <= text.clientWidth, width: Math.round(outer.width) };
+			});
+			await expect(chip).toContainText('Qwen3 30B A3B');
+			const full = await look();
+			expect(full.off).toBeLessThan(1);
+			expect(full.whole).toBe(true);
+			await page.locator('.eject').click();
+			await expect(chip).toHaveText(locale === 'he' ? 'אין מודל טעון' : 'No model loaded');
+			const empty = await look();
+			expect(empty.off).toBeLessThan(1);
+			expect(empty).toEqual({ ...full, off: empty.off });
+			// A long name keeps the button at its width and is cut inside it.
+			await chip.locator('bdi').evaluate((text) => (text.textContent = 'A very long name of a model that has no room in the button'));
+			const long = await look();
+			expect(long.width).toBe(full.width);
+			expect(long.whole).toBe(false);
+			expect(long.off).toBeLessThan(1);
+		});
+	}
 });
 
 test.describe('the message box', () => {

@@ -68,9 +68,8 @@
 	.chat-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; padding-inline-start: 6px; }
 	/* One frame for the name of the model and the button that unloads it, with a thin line between them. Its width does not
 	   follow the name, so the arrow and the unload button keep their place when a model loads or leaves. */
-	.model-actions { flex: 0 1 400px; display: flex; align-items: stretch; min-width: 0; height: 32px; margin-inline-end: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--layer); }
-	.model-actions :global(.model-chip) { flex: 1; min-width: 0; max-width: none; height: 100%; border: 0; background: none; }
-	.model-actions :global(.model-chip > svg:last-child) { margin-inline-start: auto; }
+	.model-actions { flex: 0 1 280px; display: flex; align-items: stretch; min-width: 0; height: 32px; margin-inline-end: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--layer); }
+	.model-actions :global(.model-chip) { flex: 1; min-width: 0; height: 100%; border: 0; background: none; }
 	.model-actions :global(.model-chip) { border-start-end-radius: 0; border-end-end-radius: 0; }
 	.model-actions :global(.model-chip:hover), .eject:hover:enabled { background: var(--surface-2); }
 	.model-actions :global(:focus-visible) { outline-offset: -2px; }
@@ -82,11 +81,8 @@
 	.eject.busy { cursor: default; }
 	.eject.busy :global(svg.i) { animation: spin 1s linear infinite; }
 	@keyframes spin { to { transform: rotate(360deg); } }
-	.model-actions :global(.model-chip bdi) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-	@media (max-width: 1100px) { .model-actions { flex-basis: 320px; } }
 	@media (max-width: 700px) {
 		.chat-head { gap: 4px; padding-inline: 6px; }
 		.model-actions { flex-basis: 220px; }
-		.model-actions :global(.chip-tags) { display: none; }
 	}
 </style>

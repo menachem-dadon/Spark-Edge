@@ -1048,7 +1048,8 @@ test.describe('the model picker with a long library (8.3.10)', () => {
 
 test.describe('the parameters of the conversation (8.3.11)', () => {
 	const inspector = (page: Page) => page.locator('.inspector');
-	const lastBody = async (page: Page) => ((await (await page.request.get('/api/test/chat')).json()) as { requests: { body: Record<string, unknown> }[] }).requests.at(-1)?.body ?? {};
+	// The last request that writes: after an answer the window also asks the engine to read ahead (n_predict 0).
+	const lastBody = async (page: Page) => ((await (await page.request.get('/api/test/chat')).json()) as { requests: { body: Record<string, unknown> }[] }).requests.filter(({ body }) => body.n_predict !== 0).at(-1)?.body ?? {};
 
 	async function openInspector(page: Page) {
 		const toggle = page.locator('.chat-head [data-toggle="inspector"]');
