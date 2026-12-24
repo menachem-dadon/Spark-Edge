@@ -6,35 +6,19 @@ export type SettingsPanel = 'general' | 'appearance' | 'chat' | 'voice' | 'stora
 export interface SettingsTopic {
 	id: SettingsPanel;
 	label: MessageKey;
-	// The settings in the topic, so the search finds the topic by any of them.
+	// More words that lead to the topic. Its settings are in setting-index.ts.
 	keywords: readonly MessageKey[];
 }
 
 export const settingPanels: readonly SettingsTopic[] = [
-	{
-		id: 'general',
-		label: 'settings.general',
-		keywords: ['cmd.level', 'general.language', 'general.level', 'general.startup', 'general.background', 'general.defaultModel', 'general.battery', 'general.onboarding', 'general.notifications', 'general.quickAsk']
-	},
-	{
-		id: 'appearance',
-		label: 'settings.appearance',
-		keywords: ['cmd.appearanceHint', 'ap.themeRow', 'ap.mica', 'ap.scale', 'ap.width', 'ap.motion', 'ap.tabs', 'ap.names', 'ap.css']
-	},
+	{ id: 'general', label: 'settings.general', keywords: ['cmd.level'] },
+	{ id: 'appearance', label: 'settings.appearance', keywords: ['cmd.appearanceHint'] },
 	{ id: 'chat', label: 'settings.chat', keywords: ['cmd.chatSettingsHint'] },
-	{ id: 'voice', label: 'settings.voice', keywords: ['cmd.voiceHint', 'voice.microphone', 'voice.model'] },
-	{
-		id: 'storage',
-		label: 'settings.storage',
-		keywords: ['storage.folders', 'storage.downloadFolder', 'storage.verify', 'storage.huggingface', 'storage.account', 'storage.diskCache', 'storage.diskCacheMax']
-	},
-	{ id: 'engine', label: 'settings.engine', keywords: ['engine.hardware', 'engine.measure', 'engine.engines', 'engine.default', 'engine.version', 'engine.priority', 'engine.reserve'] },
-	{
-		id: 'privacy',
-		label: 'settings.privacy',
-		keywords: ['cmd.privacyHint', 'data.transfer', 'data.transferDesc', 'data.backup', 'data.bin', 'data.old', 'data.settingsTransfer', 'data.retention', 'data.logContent', 'data.updates', 'data.deleteAll', 'data.reset']
-	},
-	{ id: 'keys', label: 'settings.keys', keywords: ['keys.palette', 'keys.newChat', 'keys.regenerate', 'keys.copyLast'] },
+	{ id: 'voice', label: 'settings.voice', keywords: ['cmd.voiceHint'] },
+	{ id: 'storage', label: 'settings.storage', keywords: ['cmd.storageHint', 'storage.folders'] },
+	{ id: 'engine', label: 'settings.engine', keywords: ['engine.hardware', 'engine.measure', 'engine.engines'] },
+	{ id: 'privacy', label: 'settings.privacy', keywords: ['cmd.privacyHint'] },
+	{ id: 'keys', label: 'settings.keys', keywords: [] },
 	{ id: 'about', label: 'settings.about', keywords: ['about.version', 'about.check', 'about.licenses'] }
 ];
 

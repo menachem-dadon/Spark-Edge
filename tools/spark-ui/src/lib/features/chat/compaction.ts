@@ -9,13 +9,21 @@ export const compactionRules = {
 	keptPercent: 20,
 	// After a request that did not fit, their sizes were guessed too low: at most the last one stays.
 	keptAfterOverflow: 1,
-	// The user asked for a summary of a short conversation: the last question and its answer stay.
+	// The user asked for a summary, and the usual steps leave too little for it: the last question and its answer stay.
 	keptByHand: 2,
-	// A summary by itself is worth its time only when it covers at least this share of the context.
-	leastPercent: 5
+	// By hand there is something to summarize from this many tokens in the old part, about two pages. A summary with its headings
+	// takes a few hundred.
+	leastTokens: 1000,
+	// The model is asked for a summary of at most this share of what it covers.
+	summaryPercent: 40,
+	// A summary stays only when the whole conversation, with its tools and files, becomes smaller by this share.
+	leastGain: 10,
+	// How long the model may think before it writes the summary.
+	thinking: 512
 } as const;
 
-// The text of llama.cpp. What the tools did is written by the program after the summary, so the model does not list it.
+// The text of llama.cpp, with two lines that small models need: they lost the name and the numbers of the user, and wrote this
+// request into the summary. What the tools did is written by the program after it, so the model does not list it.
 export const SUMMARY_PROMPT = `Summarize this conversation so it can continue seamlessly in a fresh context, for the assistant that will resume it. If it opens with an earlier summary, carry over everything in it that still holds. Use these sections, leaving out any that would be empty:
 
 ## Goal
@@ -28,7 +36,18 @@ export const SUMMARY_PROMPT = `Summarize this conversation so it can continue se
 ## Next steps
 ## Critical context
 
-The files, the searches and the commands of the tools are listed after the summary on their own: do not list them, but say what was learned from the ones that matter. Write in the language of the user. Be brief and concrete. Return ONLY the summary.`;
+The files, the searches and the commands of the tools are listed after the summary on their own: do not list them, but say what was learned from the ones that matter. The critical context has the name of the user, if they gave it, what they told about themselves, and every number and date that matters. This request is not a part of the conversation: write nothing about it or about the length of the summary. Write in the language of the user. Be brief and concrete. Return ONLY the summary.`;
+
+// The last words of the thinking when its time is over. Without them a small model goes on with its plan in the summary itself.
+export const THINKING_END = '\n\nNow I write only the summary itself.\n';
+
+// The question for a summary, with how long it may be: a short conversation needs a shorter one. A word takes one to three
+// tokens, by its language. The words of the user stay as they are.
+export function summaryQuestion(own: string, covered: number): string {
+	if (own.trim()) return own.trim();
+	const words = Math.max(60, Math.round((covered * compactionRules.summaryPercent) / 100 / 2.2 / 10) * 10);
+	return words < 1000 ? `${SUMMARY_PROMPT} At most ${words} words.` : SUMMARY_PROMPT;
+}
 
 export interface View {
 	system: ChatMessage[];
@@ -89,7 +108,17 @@ export interface PlanOptions {
 	pending: number;
 	most: number;
 	contextSize: number;
-	reason: 'full' | 'overflow' | 'hand';
+	reason: CompactReason;
+}
+
+export type CompactReason = 'full' | 'overflow' | 'hand';
+
+// How many tokens a summary has to cover, so that it makes a conversation of this size clearly smaller.
+export function leastCovered(total: number, reason: CompactReason): number {
+	if (reason === 'overflow') return 0;
+	const { leastTokens, summaryPercent, leastGain } = compactionRules;
+	const gain = Math.ceil((total * leastGain) / (100 - summaryPercent));
+	return reason === 'hand' ? Math.max(leastTokens, gain) : gain;
 }
 
 // How many messages of the path go into the summary, or null when there is nothing to summarize.
@@ -98,7 +127,6 @@ export function planCut(path: readonly ChatMessage[], { sizes, pending, most, co
 	const room = contextSize > 0 ? Math.floor((contextSize * compactionRules.keptPercent) / 100) : null;
 	let kept = keptSteps(read, most, room);
 	if (reason === 'overflow') kept = Math.max(0, Math.min(kept, compactionRules.keptAfterOverflow, read.length - 1));
-	if (reason === 'hand' && kept >= read.length) kept = compactionRules.keptByHand;
 	return cutAt(path, kept + pending);
 }
 
@@ -110,9 +138,15 @@ export function compactionThreshold(contextSize: number, percent: number, maxTok
 	return maxTokens && maxTokens > 0 && maxTokens < contextSize ? Math.min(budget, contextSize - maxTokens) : budget;
 }
 
-// The room for the text of a summary.
+// The room for a summary, with the thinking before it.
 export function summaryRoom(contextSize: number): number {
 	return contextSize > 0 ? Math.max(256, Math.min(4096, Math.floor(contextSize / 4))) : 4096;
+}
+
+// How the room is shared. A summary that is almost as long as what it covers is of no use, so it gets no room for that.
+export function summaryShare(room: number, covered: number): { text: number; thinking: number } {
+	const thinking = Math.min(compactionRules.thinking, Math.floor(room / 3));
+	return { thinking, text: Math.min(room - thinking, Math.max(256, Math.ceil(covered * 0.9))) };
 }
 
 // The tokens of the conversation by the numbers of the last answer. The numbers from before a summary do not count: after it,
@@ -255,6 +289,29 @@ export function partsOf(text: string, tokens: number): string[] {
 	return result;
 }
 
+// Where each summary shows: after the last message that was there when it was made, as the reader saw it then. The messages
+// between the ones it covers and that place stayed word for word. Without that message (another version of it is open), the time
+// of the summary tells the place.
+export interface CompactPlace {
+	message: string;
+	compact: Compaction;
+	kept: boolean;
+}
+
+export function compactPlaces(path: readonly ChatMessage[]): Map<string, CompactPlace[]> {
+	const places = new Map<string, CompactPlace[]>();
+	for (const [index, message] of path.entries()) {
+		const { compact } = message;
+		if (!compact) continue;
+		let at = path.findIndex((item) => item.id === compact.seen);
+		if (at < index) at = Math.max(index, path.findLastIndex((item) => item.created_at <= compact.created_at));
+		const after = path[at] ?? message;
+		const place = { message: message.id, compact, kept: path.slice(index + 1, at + 1).some((item) => item.role === 'user' || item.role === 'assistant') };
+		places.set(after.id, [...(places.get(after.id) ?? []), place]);
+	}
+	return places;
+}
+
 // A question after the conversation. Two messages of the user in a row break the template of some models, so the text goes
 // into the last one when it is of the user.
 export function withQuestion(messages: readonly ApiMessage[], text: string): ApiMessage[] {
@@ -265,22 +322,27 @@ export function withQuestion(messages: readonly ApiMessage[], text: string): Api
 }
 
 const work = { stream: true, return_progress: true, sse_ping_interval: 1, reasoning_format: 'auto', temperature: 0.3 } as const;
-const sameStart = ['model', 'reasoning_effort', 'thinking_budget_tokens', 'chat_template_kwargs'] as const;
+const sameStart = ['model', 'reasoning_effort', 'chat_template_kwargs'] as const;
+
+// The room of the request, and the part of it for thinking. The thinking comes apart from the text and is not kept.
+function roomFor(room: number, thinking: number): Record<string, unknown> {
+	return { max_tokens: room, thinking_budget_tokens: thinking, reasoning_budget_message: THINKING_END };
+}
 
 // The request for a summary: the same messages and tools as the next message of the conversation, and the question after them.
 // The engine has read almost all of it already, so only the question is new.
-export function summaryBody(conversation: Record<string, unknown>, prompt: string, room: number): Record<string, unknown> {
+export function summaryBody(conversation: Record<string, unknown>, prompt: string, room: number, thinking: number): Record<string, unknown> {
 	return {
 		...Object.fromEntries(sameStart.filter((key) => conversation[key] !== undefined).map((key) => [key, conversation[key]])),
 		messages: withQuestion(conversation.messages as ApiMessage[], prompt),
 		...(conversation.tools ? { tools: conversation.tools, tool_choice: 'none' } : {}),
 		...work,
-		max_tokens: room
+		...roomFor(room, thinking)
 	};
 }
 
 // The request for one part of a conversation that is too large: what the parts before it say, and the text of this one.
-export function partBody(model: string, earlier: string, part: string, prompt: string, room: number): Record<string, unknown> {
+export function partBody(model: string, earlier: string, part: string, prompt: string, room: number, thinking: number): Record<string, unknown> {
 	const content = [earlier && `Summary of the earlier part of a conversation:\n\n${earlier}`, `${earlier ? 'The conversation goes on' : 'A conversation'}:\n\n${part}`, prompt].filter(Boolean).join('\n\n---\n\n');
-	return { model, messages: [{ role: 'user', content }], thinking_budget_tokens: 0, chat_template_kwargs: { enable_thinking: false }, ...work, max_tokens: room };
+	return { model, messages: [{ role: 'user', content }], chat_template_kwargs: { enable_thinking: false }, ...work, ...roomFor(room, thinking) };
 }

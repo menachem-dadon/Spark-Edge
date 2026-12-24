@@ -9,25 +9,33 @@ const site = (title: string, body: string) => `<!doctype html>\n<html><head><tit
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>כוורת</title><circle id="c" cx="5" cy="5" r="4"/></svg>';
 const FLOW = 'flowchart TD\n A[Start] --> B[End]';
 const panel = (page: Page) => page.locator('.art-panel');
-const card = (page: Page, name: string) => page.locator('.art-card').filter({ hasText: name });
+// The frame of an artifact inside the message, and its button that opens it beside the conversation.
+const block = (page: Page, name: string) => page.locator('.msg-ai [data-made]').filter({ hasText: name });
+const card = (page: Page, name: string) => block(page, name).locator('[data-beside]');
+const full = (page: Page) => page.locator('.full');
 const inner = (page: Page) => page.frameLocator('.art-panel iframe');
 
 async function show(page: Page, texts: string[], options: Parameters<typeof open>[1] = {}): Promise<void> {
 	await open(page, options);
 	await go(page, `chat/${await store(page, 'דפים', texts)}`);
-	await expect(page.locator('.art-card').first()).toBeVisible();
+	await expect(page.locator('[data-beside]').first()).toBeVisible();
 }
 
 const three = ['בנה דף', `הנה:\n\n${fence('html', site('חנות', '<p id="p">one</p>'))}`, 'ועכשיו', `שיניתי:\n\n${fence('html', site('חנות', '<p id="p">two</p>'))}\n\n${fence('svg', SVG)}\n\n${fence('mermaid', FLOW)}`];
 
 test.describe('artifacts', () => {
-	test('a card opens the panel, with versions, code, copy and a file', async ({ page, context }) => {
+	test('the frame of a page opens the panel, with versions, code, copy and a file', async ({ page, context }) => {
 		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 		await show(page, three);
-		await expect(page.locator('.art-card')).toHaveCount(4);
-		await expect(page.locator('.art-card').first()).toContainText('גרסה 1 מתוך 2');
-		await expect(page.locator('.art-card').nth(1)).toContainText('2 גרסאות');
-		await page.locator('.art-card').nth(1).click();
+		// One frame for each one, which shows it and names it. Nothing stands under the text a second time.
+		await expect(page.locator('.msg-ai [data-made]')).toHaveCount(4);
+		await expect(page.locator('.msg-ai .codeblock, .msg-ai .mermaid-block')).toHaveCount(4);
+		await expect(block(page, 'חנות').first()).toContainText('HTML · גרסה 1 מתוך 2');
+		await expect(block(page, 'חנות').nth(1)).toContainText('HTML · גרסה 2 מתוך 2');
+		await expect(block(page, 'חנות').nth(1).locator('.page-view iframe')).toBeVisible();
+		await card(page, 'חנות').nth(1).click();
+		await expect(block(page, 'חנות').nth(1)).toHaveAttribute('data-made', 'open');
+		await expect(card(page, 'חנות').nth(1)).toHaveText('פתוח בצד');
 		await expect(panel(page)).toHaveAccessibleName('חנות');
 		await expect(panel(page).locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
 		await expect(inner(page).locator('#p')).toHaveText('two');
@@ -37,7 +45,7 @@ test.describe('artifacts', () => {
 		await expect(panel(page).getByRole('button', { name: 'הגרסה הבאה' })).toBeDisabled();
 		await panel(page).getByRole('button', { name: 'הגרסה הקודמת' }).click();
 		await expect(inner(page).locator('#p')).toHaveText('one');
-		await expect(page.locator('.art-card').first()).toHaveAttribute('aria-pressed', 'true');
+		await expect(card(page, 'חנות').first()).toHaveAttribute('aria-pressed', 'true');
 		await panel(page).getByRole('button', { name: 'קוד', exact: true }).click();
 		await expect(panel(page).locator('pre')).toContainText('<p id="p">one</p>');
 		await panel(page).getByRole('button', { name: 'העתקת הקוד' }).click();
@@ -52,8 +60,86 @@ test.describe('artifacts', () => {
 		expect(await axe(page)).toEqual([]);
 		await page.keyboard.press('Escape');
 		await expect(panel(page)).toHaveCount(0);
-		await expect(page.locator('.art-card').first()).toBeFocused();
+		await expect(composer(page)).toBeFocused();
+		await expect(card(page, 'חנות').first()).toHaveText('פתיחה בצד');
 		await expect(page.locator('.inspector')).toBeVisible();
+	});
+
+	test('a page takes the whole window under the title bar, and Esc goes back to the same place', async ({ page }) => {
+		await show(page, three);
+		await block(page, 'חנות').nth(1).getByRole('button', { name: 'מסך מלא' }).click();
+		await expect(full(page)).toHaveAccessibleName('חנות');
+		const frame = full(page).locator('iframe');
+		await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+		await expect(full(page).frameLocator('iframe').locator('#p')).toHaveText('two');
+		const sizes = await page.evaluate(() => {
+			const view = document.querySelector('.full')!.getBoundingClientRect();
+			const inner = document.querySelector('.full iframe')!.getBoundingClientRect();
+			return { left: view.left, right: innerWidth - view.right, bottom: innerHeight - view.bottom, top: view.top - document.querySelector('.titlebar')!.getBoundingClientRect().bottom, width: innerWidth - inner.width, height: view.height - inner.height };
+		});
+		expect(sizes).toMatchObject({ left: 0, right: 0, bottom: 0, top: 0, width: 0 });
+		expect(sizes.height).toBeLessThan(110);
+		expect(await axe(page)).toEqual([]);
+		// Esc works also after a press inside the page, whose keys stay in the frame.
+		await full(page).frameLocator('iframe').locator('#p').click();
+		await page.keyboard.press('Escape');
+		await expect(full(page)).toHaveCount(0);
+		await expect(block(page, 'חנות').nth(1)).toBeVisible();
+	});
+
+	test('a diagram in the whole window can be made larger, moved, and fitted again', async ({ page }) => {
+		await show(page, ['q', fence('mermaid', FLOW)]);
+		await page.locator('.mermaid-block svg').first().waitFor();
+		await page.locator('.mermaid-block').getByRole('button', { name: 'התרשים במסך מלא' }).click();
+		const art = full(page).locator('.full-art > svg');
+		const percent = async () => Number.parseInt(await full(page).locator('.percent').innerText(), 10);
+		const box = async () => (await art.boundingBox())!;
+		await expect(art).toBeVisible();
+		await expect(full(page).getByRole('button', { name: 'התאמה לחלון' })).toBeDisabled();
+		const stage = (await full(page).locator('.full-stage').boundingBox())!;
+		const fitted = await box();
+		expect(fitted.height).toBeLessThanOrEqual(stage.height);
+		expect(Math.abs(fitted.x + fitted.width / 2 - stage.x - stage.width / 2)).toBeLessThan(2);
+		const start = await percent();
+		await full(page).getByRole('button', { name: 'הגדלה' }).click();
+		expect(await percent()).toBeGreaterThan(start);
+		await page.keyboard.press('Escape');
+		await expect(full(page)).toHaveCount(0);
+		await page.locator('.mermaid-block').getByRole('button', { name: 'התרשים במסך מלא' }).click();
+		await expect(full(page).locator('.full-stage')).toBeFocused();
+		for (let press = 0; press < 5; press++) await page.keyboard.press('+');
+		const large = await box();
+		expect(large.width).toBeGreaterThan(fitted.width * 2.5);
+		// The wheel with Ctrl keeps the point under the pointer, and a drag moves the diagram.
+		const at = { x: stage.x + 300, y: stage.y + 200 };
+		const before = { x: (at.x - large.x) / large.width, y: (at.y - large.y) / large.height };
+		await page.mouse.move(at.x, at.y);
+		await page.keyboard.down('Control');
+		await page.mouse.wheel(0, 100);
+		await page.keyboard.up('Control');
+		const zoomed = await box();
+		expect(zoomed.width).toBeLessThan(large.width);
+		expect(Math.abs((at.y - zoomed.y) / zoomed.height - before.y)).toBeLessThan(0.02);
+		for (let press = 0; press < 3; press++) await page.keyboard.press('+');
+		const held = await box();
+		await page.mouse.down();
+		await page.mouse.move(at.x, at.y - 60);
+		await page.mouse.up();
+		expect(Math.abs((await box()).y - held.y + 60)).toBeLessThan(2);
+		await page.keyboard.press('0');
+		expect(Math.abs((await box()).width - fitted.width)).toBeLessThan(2);
+		expect(await axe(page)).toEqual([]);
+	});
+
+	test('a block inside a list or a quote has its frame, and code that is not an artifact stays as it was', async ({ page }) => {
+		await show(page, ['q', `1. First\n\n   ${fence('html', site('ברשימה', '<p id="p">x</p>')).replaceAll('\n', '\n   ')}\n\n> ${fence('svg', SVG).replaceAll('\n', '\n> ')}\n\n${fence('html', '<b>short</b>')}\n\n${fence('js', 'let a = 1;')}`]);
+		await expect(block(page, 'ברשימה')).toHaveCount(1);
+		await expect(block(page, 'כוורת')).toHaveCount(1);
+		await expect(page.locator('.msg-ai [data-made]')).toHaveCount(2);
+		await expect(page.locator('.msg-ai .codeblock')).toHaveCount(4);
+		await expect(page.locator('.msg-ai .codeblock').last().locator('.codeblock-head')).toContainText('js');
+		await card(page, 'ברשימה').click();
+		await expect(inner(page).locator('#p')).toHaveText('x');
 	});
 
 	test('a drawing runs in the closed frame, and the app draws a diagram', async ({ page }) => {
@@ -61,7 +147,7 @@ test.describe('artifacts', () => {
 		await card(page, 'כוורת').click();
 		await expect(panel(page).locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
 		await expect(inner(page).locator('#c')).toBeVisible();
-		await panel(page).getByRole('button', { name: 'הגדלה' }).click();
+		await panel(page).getByRole('button', { name: 'מסך מלא' }).click();
 		await expect(page.getByRole('dialog', { name: 'כוורת' }).locator('iframe')).toBeVisible();
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -79,9 +165,10 @@ test.describe('artifacts', () => {
 
 	test('a broken diagram says what is wrong, and its code stays', async ({ page }) => {
 		await show(page, ['q', fence('mermaid', 'flowchart TD\n A[Start --> B')]);
-		await page.locator('.art-card').click();
+		await expect(page.locator('.mermaid-block')).toContainText('Mermaid לא הצליח לקרוא');
+		await page.locator('[data-beside]').click();
 		await expect(panel(page).locator('.callout')).toContainText('Mermaid לא הצליח לקרוא');
-		await expect(panel(page).getByRole('button', { name: 'הגדלה' })).toBeDisabled();
+		await expect(panel(page).getByRole('button', { name: 'מסך מלא' })).toBeDisabled();
 		await panel(page).getByRole('button', { name: 'קוד', exact: true }).click();
 		await expect(panel(page).locator('pre')).toContainText('A[Start --> B');
 	});
@@ -125,7 +212,7 @@ test.describe('artifacts', () => {
 
 	test('a new version from the next answer shows at once, unless an older one is open', async ({ page }) => {
 		await show(page, three.slice(0, 2));
-		await page.locator('.art-card').click();
+		await page.locator('[data-beside]').click();
 		await expect(inner(page).locator('#p')).toHaveText('one');
 		await script(page, { chunk: 60, reply: fence('html', site('חנות', '<p id="p">next</p>')) });
 		await ask(page, 'שפר');
@@ -154,20 +241,20 @@ test.describe('artifacts', () => {
 		await page.setViewportSize({ width: 1000, height: 700 });
 		await show(page, three, { locale: 'en' });
 		await page.locator('.inspector .insp-head button').click();
-		await page.locator('.art-card').nth(1).click();
+		await page.locator('[data-beside]').nth(1).click();
 		await expect(page.locator('.conv-list')).toBeHidden();
 		await expect(page.locator('.chat-main')).toBeVisible();
 		await page.locator('[data-toggle="list"]').click();
 		await expect(panel(page)).toHaveCount(0);
 		await expect(page.locator('.conv-list')).toBeVisible();
 		await page.setViewportSize({ width: 700, height: 700 });
-		await page.locator('.art-card').nth(1).click();
+		await page.locator('[data-beside]').nth(1).click();
 		await expect(panel(page)).toHaveAttribute('role', 'dialog');
 		expect(await page.locator('.chat-main').evaluate((element: HTMLElement) => element.inert)).toBe(true);
 		const box = (await panel(page).boundingBox())!;
 		const chat = (await page.locator('.chat').boundingBox())!;
 		expect(Math.abs(box.width - chat.width)).toBeLessThan(2);
 		await page.keyboard.press('Escape');
-		await expect(page.locator('.art-card').nth(1)).toBeFocused();
+		await expect(composer(page)).toBeFocused();
 	});
 });

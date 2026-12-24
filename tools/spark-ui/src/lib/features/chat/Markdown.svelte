@@ -8,6 +8,7 @@
 	import { icons } from '$lib/design-system/icons';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
+	import { ARTIFACT_ICONS, drawingPage, matchBlocks, type MadeBlock } from './artifacts';
 	import type { MarkdownLabels } from './markdown';
 	import { needsMathNormalization } from './math-text';
 	import { diagramOf } from './mermaid';
@@ -22,9 +23,12 @@
 		// Long code blocks start limited in height, with a scroll inside (Settings > Chat > Full height off).
 		fold?: boolean;
 		followCode?: boolean;
+		// The code blocks that are pages, drawings or diagrams with a name, in the order of the text.
+		made?: readonly MadeBlock[];
+		onBeside?: (item: MadeBlock) => void;
 	}
 
-	let { text, breaks = true, streaming = false, fold = false, followCode = false }: Props = $props();
+	let { text, breaks = true, streaming = false, fold = false, followCode = false, made = [], onBeside }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const scope = useUiScope();
@@ -40,6 +44,7 @@
 	const diagramSources = new WeakMap<HTMLElement, string>();
 	const diagramJobs = new WeakMap<HTMLElement, symbol>();
 	const online = new Set<string>();
+	const madeItems = new WeakMap<HTMLElement, MadeBlock>();
 	const heights = new Map<string, number>();
 
 	function codeBlocks(nodes: ChildNode[]): HTMLElement[] {
@@ -206,6 +211,7 @@
 		element.dataset.ready = '';
 		decorate(codeBlocks(nodes), (active || drawnStreaming) && followCode ? updatedCode : undefined);
 		drawnStreaming = active;
+		markMade();
 		if (focus?.isConnected && document.activeElement !== focus) focus.focus({ preventScroll: true });
 	}
 
@@ -238,6 +244,93 @@
 			if (block.dataset.page && !block.hasAttribute('data-open') && !block.hasAttribute('data-ready')) setUpPage(block);
 			place(block, follow?.has(block));
 		}
+	}
+
+	const svgIcon = (path: string) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${path}</svg>`;
+
+	// The heads follow the artifacts of the conversation: a later answer adds a version, and one opens or closes beside it.
+	const madeKey = $derived(JSON.stringify(made.map(({ key, version, name, count, open }) => [key, version, name, count, open])));
+	$effect(() => {
+		void madeKey;
+		untrack(markMade);
+	});
+
+	function markMade() {
+		if (!root || (!made.length && !root.querySelector('[data-made]'))) return;
+		const blocks = [...root.querySelectorAll<HTMLElement>(CODE)].filter((block) => !block.hasAttribute('data-open') &&
+			(block.matches('.mermaid-block, [data-page]') || /^(?:text|xml|htm)$/.test(block.querySelector('.codeblock-head > span')?.textContent ?? '')));
+		const found = matchBlocks(blocks.map((block) => diagramSources.get(block) ?? codeOf(block)), made);
+		const wanted = new Map(blocks.map((block, index) => [block, found[index]]));
+		for (const block of root.querySelectorAll<HTMLElement>(CODE)) {
+			const item = wanted.get(block);
+			if (item) madeItems.set(block, item);
+			else if (!madeItems.delete(block)) continue;
+			drawHead(block);
+		}
+	}
+
+	// The head of an artifact: what it is, and a button that opens it beside the conversation. A code block has a head with its own
+	// buttons, and a diagram gets one. The small buttons lose their words, which stay as their names.
+	function drawHead(block: HTMLElement) {
+		const item = madeItems.get(block);
+		const diagram = block.matches('.mermaid-block');
+		let head = block.querySelector<HTMLElement>(':scope > .codeblock-head');
+		if (!item) {
+			delete block.dataset.made;
+			if (diagram) {
+				const zoom = head?.querySelector('[data-zoom]');
+				head?.remove();
+				if (zoom) block.append(zoom);
+			} else head?.querySelectorAll('.made, [data-beside]').forEach((part) => part.remove());
+			return;
+		}
+		if (!head) {
+			head = document.createElement('div');
+			head.className = 'codeblock-head';
+			block.prepend(head);
+		}
+		if (diagram) {
+			if (!head.querySelector('[data-copy]') && !block.querySelector('.diagram-actions')) head.append(diagramButton(i18n.t('chat.copy'), 'copy'));
+			const zoom = block.querySelector<HTMLElement>(':scope > [data-zoom]');
+			if (zoom) {
+				head.querySelector('[data-zoom]')?.remove();
+				head.prepend(zoom);
+			}
+		}
+		for (const button of head.querySelectorAll<HTMLElement>('[data-copy], [data-enlarge], [data-zoom]')) {
+			const label = button.textContent?.trim();
+			if (!label) continue;
+			button.setAttribute('aria-label', label);
+			button.title = label;
+			button.innerHTML = svgIcon(icons['copy' in button.dataset ? 'copy' : 'expand']);
+		}
+		let what = head.querySelector<HTMLElement>('.made');
+		if (!what) {
+			what = document.createElement('div');
+			what.className = 'made';
+			what.innerHTML = '<div class="made-tile"></div><bdi class="made-name"></bdi><div class="made-sub"></div>';
+			head.prepend(what);
+		}
+		let beside = head.querySelector<HTMLElement>('[data-beside]');
+		if (!beside) {
+			beside = document.createElement('button');
+			beside.setAttribute('type', 'button');
+			beside.className = 'btn btn-ghost btn-sm';
+			beside.dataset.beside = '';
+			head.append(beside);
+		}
+		const kind = item.type === 'mermaid' && item.name !== i18n.t('art.mermaidName') ? i18n.t('art.mermaidName') : i18n.t(`art.${item.type}`);
+		const text = i18n.t(item.open ? 'art.shown' : 'art.open');
+		head.dir = document.documentElement.dir || 'ltr';
+		what.children[0]!.innerHTML = svgIcon(icons[ARTIFACT_ICONS[item.type]]);
+		what.children[1]!.textContent = item.name;
+		what.children[2]!.textContent = item.count > 1 ? `${kind} · ${i18n.t('art.versionOf', { number: item.version + 1, count: item.count })}` : kind;
+		beside.innerHTML = svgIcon(icons.columns);
+		beside.append(text);
+		beside.setAttribute('aria-label', `${text}: ${item.name}`);
+		beside.setAttribute('aria-pressed', String(item.open));
+		block.dataset.made = item.open ? 'open' : '';
+		block.querySelector('.diagram-art')?.setAttribute('aria-label', item.name);
 	}
 
 	function readScroll(pre: HTMLElement) {
@@ -340,6 +433,7 @@
 		const pre = document.createElement('pre');
 		pre.textContent = source;
 		block.replaceChildren(wait, pre);
+		drawHead(block);
 	}
 
 	function diagramButton(label: string, action: 'zoom' | 'retryDiagram' | 'copy') {
@@ -351,7 +445,7 @@
 		if (icon) {
 			button.setAttribute('aria-label', label);
 			button.title = label;
-			button.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icon}</svg>`;
+			button.innerHTML = svgIcon(icon);
 		} else {
 			button.textContent = label;
 		}
@@ -372,6 +466,8 @@
 		if (issue !== 'incomplete') actions.append(diagramButton(i18n.t('chat.diagramRetry'), 'retryDiagram'));
 		head.append(note, actions);
 		block.prepend(head);
+		block.querySelector(':scope > .codeblock-head')?.remove();
+		drawHead(block);
 	}
 
 	async function drawDiagram(block: HTMLElement) {
@@ -395,6 +491,7 @@
 		const zoom = diagramButton(i18n.t('chat.diagramZoom'), 'zoom');
 		zoom.classList.add('diagram-zoom');
 		block.replaceChildren(art, zoom);
+		drawHead(block);
 	}
 
 	$effect(() => {
@@ -484,15 +581,21 @@
 		if (!element) return;
 		const click = (event: MouseEvent) => {
 			const target = event.target as HTMLElement;
-			const button = target.closest<HTMLElement>('[data-copy], [data-view], [data-enlarge], [data-fold], [data-allow-net], [data-zoom], [data-retry-diagram]');
+			const button = target.closest<HTMLElement>('[data-copy], [data-view], [data-enlarge], [data-fold], [data-allow-net], [data-zoom], [data-retry-diagram], [data-beside]');
 			if (!button) return;
 			if ('zoom' in button.dataset) {
-				const svg = button.closest('.mermaid-block')?.querySelector('svg')?.outerHTML;
-				if (svg) chat.viewer = { kind: 'diagram', svg };
+				const holder = button.closest<HTMLElement>('.mermaid-block');
+				const svg = holder?.querySelector('.diagram-art svg')?.outerHTML;
+				if (holder && svg) chat.viewer = { kind: 'diagram', svg, title: madeItems.get(holder)?.name };
 				return;
 			}
 			const block = button.closest<HTMLElement>(CODE);
 			if (!block) return;
+			const item = madeItems.get(block);
+			if ('beside' in button.dataset) {
+				if (item) onBeside?.(item);
+				return;
+			}
 			const code = diagramSources.get(block) ?? codeOf(block);
 			if ('retryDiagram' in button.dataset) {
 				resetDiagram(block, code);
@@ -514,7 +617,7 @@
 				return;
 			}
 			if ('enlarge' in button.dataset) {
-				chat.viewer = { kind: 'html', code, online: online.has(code) };
+				chat.viewer = { kind: 'html', code: (item?.type ?? block.dataset.page) === 'svg' ? drawingPage(code, true) : code, online: online.has(code), title: item?.name };
 				return;
 			}
 			if ('allowNet' in button.dataset) {
@@ -558,6 +661,21 @@
 	.md :global(.codeblock[data-folded="true"] pre) { max-height: var(--code-max); overflow-anchor: none; }
 	.md :global(.codeblock:not([data-long="true"]) [data-fold]), .md :global(.codeblock[data-view="page"] [data-fold]) { display: none; }
 	.md :global(.codeblock pre:focus-visible) { outline-offset: -2px; }
+	/* A page, a drawing or a diagram: its name and its version, its buttons, and how it looks, in one frame. */
+	.md :global([data-made]) { padding: 0; transition: border-color var(--m-fast) var(--ease); }
+	.md :global([data-made="open"]) { border-color: var(--accent); }
+	.md :global([data-made] > .codeblock-head) { flex-wrap: wrap; padding: 6px 8px; }
+	.md :global([data-made] > .codeblock-head > span) { margin: 0; }
+	.md :global([data-made] > .codeblock-head > span:not(.view-toggle)) { display: none; }
+	.md :global([data-made] > .codeblock-head > .btn:not([data-beside])) { width: 30px; padding-inline: 0; }
+	.md :global(.made) { flex: 1 1 200px; display: flex; align-items: center; gap: 8px; min-width: 0; text-align: start; }
+	.md :global(.made-tile) { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--surface); border: 1px solid var(--border); color: var(--accent); }
+	.md :global(.made-tile svg.i) { width: 15px; height: 15px; }
+	.md :global(.made-name) { min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.md :global(.made-sub) { flex: none; font-size: 12px; color: var(--text-2); }
+	.md :global([data-made] > .diagram-art) { padding: 12px; overflow: auto; }
+	.md :global([data-made] > .diagram-head), .md :global([data-made] > .diagram-wait) { margin: 0; padding: 10px 12px; }
+	.md :global(.mermaid-block[data-made] > pre) { padding: 0 12px 12px; }
 	.md :global(.mermaid-block) { position: relative; margin-block: 4px 12px; margin-inline: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: auto; text-align: center; }
 	.md :global(.mermaid-block pre) { margin: 0; text-align: start; direction: ltr; font: 12.5px/1.6 var(--font-mono); white-space: pre-wrap; }
 	.md :global(.diagram-art svg) { max-width: 100%; height: auto; }
@@ -583,6 +701,8 @@
 	.md :global(.btn) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding-inline: 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500; border: 1px solid transparent; background: transparent; color: var(--text); white-space: nowrap; }
 	.md :global(.btn svg.i) { width: 16px; height: 16px; }
 	.md :global(.btn:hover) { background: var(--fill-hover); }
+	.md :global(.btn[data-beside]) { color: var(--accent); }
+	.md :global(.btn[data-beside][aria-pressed="true"]) { background: var(--accent-soft); }
 	/* Code colors of highlight.js, in the token colors of the prototype. */
 	.md :global(.hljs-keyword), .md :global(.hljs-built_in), .md :global(.hljs-title) { color: var(--accent); }
 	.md :global(.hljs-string), .md :global(.hljs-attr), .md :global(.hljs-symbol) { color: var(--brand); }

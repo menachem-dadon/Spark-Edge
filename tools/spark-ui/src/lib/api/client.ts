@@ -190,7 +190,9 @@ export const api = {
 		request<{ text: string; language: string }>('/api/voice/transcribe?' + query({ model, language }), { method: 'POST', body: sound, headers: { 'Content-Type': 'audio/wav' }, signal }),
 	changeVoiceModel: (action: 'download' | 'cancel' | 'remove', model: string) => post<VoiceState>(`/api/voice/models/${action}`, { model }),
 	// The file that lets a model hear. It downloads into the folder of the model.
-	addHearing: (model: string) => post<DownloadsState>('/api/downloads/hearing', { model }),
+	addPart: (model: string) => post<DownloadsState>('/api/downloads/part', { model }),
+	// Asks Hugging Face, in the background, for the parts that the models of the library miss.
+	findParts: () => post<{ searching: number }>('/api/library/parts', {}),
 	// Changes the expert cache of a model that runs with a fixed size, before its next token and without loading it again.
 	resizeExpertCache: (model: string, cacheMib: number) => post<ModelProfileState>('/api/model-cache', { model, cache_mib: cacheMib }),
 	getModelTemplate: (model: string) => request<ModelTemplate>('/api/model-template?' + query({ model })),

@@ -95,15 +95,25 @@ const summaryCases: FrameCase[] = [
 	{ name: 'summary', theirs: '.compact-sum', ours: '.compact-sum', props: [...box, ...paint, 'margin-top'] }
 ];
 
+const fullCases: FrameCase[] = [
+	{ name: 'full window', theirs: '#full', ours: '.full', props: ['display', 'flex-direction', 'position', 'left', 'bottom', 'background-color'] },
+	{ name: 'full window head', theirs: '#full .full-head', ours: '.full-head', props: [...flex, 'height', ...box, 'border-bottom-width', 'background-color'] },
+	{ name: 'full window name', theirs: '#fullName', ours: '.full h2', props: [...text, 'color'] },
+	{ name: 'full window page', theirs: '#fullPage', ours: '.full-page', props: ['background-color', 'flex-grow'] },
+	{ name: 'full window foot', theirs: '#fullFoot', ours: '.full-foot', props: [...flex, ...box, ...paint, 'font-size', 'line-height'] }
+];
+
 const artifactCases: FrameCase[] = [
-	{ name: 'cards', theirs: '.art-cards', ours: '.art-cards', props: ['margin-top', 'margin-bottom'] },
-	{ name: 'card', theirs: '.art-card[data-art="icon"]', ours: '.art-card:nth-child(2)', props: [...flex, ...box, ...paint] },
-	{ name: 'open card', theirs: '.art-card[data-art="page"]', ours: '.art-card:nth-child(1)', props: ['border-top-color', 'background-color'] },
-	{ name: 'card tile', theirs: '.art-card .at', ours: '.art-card .at', props: ['width', 'height', ...box, ...paint] },
-	{ name: 'card tile icon', theirs: '.art-card .at svg', ours: '.art-card .at svg', props: ['width', 'height'] },
-	{ name: 'card name', theirs: '.art-card .nm', ours: '.art-card .nm', props: [...text, 'color', 'line-height'] },
-	{ name: 'card details', theirs: '.art-card .sub', ours: '.art-card .sub', props: [...text, 'color', 'line-height'] },
-	{ name: 'card action', theirs: '.art-card .go', ours: '.art-card .go', props: [...flex, ...text, 'color'] },
+	{ name: 'frame in the message', theirs: '.made-block[data-block="icon"]', ours: '.msg-ai [data-made=""]', props: ['margin-top', 'margin-bottom', ...box] },
+	{ name: 'open frame', theirs: '.made-block[data-block="page"]', ours: '.msg-ai [data-made="open"]', props: ['border-top-color'] },
+	{ name: 'frame head', theirs: '.made-block .codeblock-head', ours: '.msg-ai .codeblock-head', props: [...flex, 'flex-wrap', ...box, ...paint, 'border-bottom-width', 'border-bottom-color'] },
+	{ name: 'frame tile', theirs: '.made-tile', ours: '.made-tile', props: ['width', 'height', ...box, ...paint] },
+	{ name: 'frame tile icon', theirs: '.made-tile svg', ours: '.made-tile svg', props: ['width', 'height'] },
+	{ name: 'frame name', theirs: '.made-name', ours: '.made-name', props: [...text, 'color'] },
+	{ name: 'frame details', theirs: '.made-sub', ours: '.made-sub', props: [...text, 'color'] },
+	{ name: 'full screen button', theirs: '.made-block [data-full]', ours: '.msg-ai [data-enlarge]', props: ['width', 'height', ...box, 'color'] },
+	{ name: 'beside button', theirs: '.made-block[data-block="icon"] [data-art]', ours: '.msg-ai [data-made=""] [data-beside]', props: ['height', ...box, ...text, ...paint] },
+	{ name: 'open beside button', theirs: '.made-block[data-block="page"] [data-art]', ours: '.msg-ai [data-made="open"] [data-beside]', props: [...paint] },
 	{ name: 'panel', theirs: '#artPanel', ours: '.art-panel', props: ['display', 'flex-direction', 'width', 'background-color', 'border-inline-start-width', 'border-inline-start-color'] },
 	{ name: 'panel head', theirs: '#artPanel .art-head', ours: '.art-panel .art-head', props: [...flex, 'height', ...box, 'border-bottom-width', 'border-bottom-color', 'background-color'] },
 	{ name: 'panel tile', theirs: '#artIcon', ours: '.art-panel .at', props: ['width', 'height', ...box, ...paint] },
@@ -235,7 +245,7 @@ for (const theme of ['light', 'dark'] as const) {
 		const prototype = await openPrototype(context, theme);
 		// The files take more than half of the context, as in the prototype.
 		const id = await openProject(page, 'Spark Edge', { instructions: 'קצר.', files: [{ name: 'a.md', size: 1, text: 'word '.repeat(8000) }, { name: 'b.cpp', size: 1, text: 'word '.repeat(8000) }] });
-		await storeIn(page, 'שיחה', ['word '.repeat(300), 'word '.repeat(300), 'q', 'a'], { project: id });
+		await storeIn(page, 'שיחה', ['word '.repeat(2500), 'word '.repeat(2500), 'q', 'a'], { project: id });
 		await expect(page.locator('.ctx-meter')).toBeVisible();
 		await expect(page.locator(`${O} .sres`)).toBeVisible();
 		await prototype.locator('#projList [data-project]').first().click();
@@ -271,12 +281,18 @@ for (const theme of ['light', 'dark'] as const) {
 		await go(page, `chat/${id}`);
 		const prototype = await openPrototype(context, theme);
 		await prototype.locator('.conv', { hasText: 'דף נחיתה' }).first().click();
-		await prototype.locator('.art-card[data-art="page"]').click();
-		// The first answer has a card too, of the older version.
+		await prototype.locator('[data-art="page"]').click();
+		// The first answer has a frame too, of the older version.
 		await page.locator('.msg-ai').first().evaluate((element) => element.remove());
-		await page.locator('.art-card').first().click();
+		await page.locator('[data-beside]').first().click();
 		await expect(page.locator('.art-frame iframe')).toBeVisible();
 		expect(await compare(prototype, page, artifactCases)).toEqual([]);
+		await prototype.locator('#artFull').click();
+		await page.locator('.art-tools').getByRole('button', { name: 'מסך מלא' }).click();
+		await expect(page.locator('.full iframe')).toBeVisible();
+		expect(await compare(prototype, page, fullCases)).toEqual([]);
+		await page.keyboard.press('Escape');
+		await prototype.keyboard.press('Escape');
 
 		await menuOf(page, 'דף נחיתה');
 		await page.getByRole('menuitem', { name: 'ייצוא' }).click();

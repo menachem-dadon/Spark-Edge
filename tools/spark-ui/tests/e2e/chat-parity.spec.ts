@@ -160,8 +160,7 @@ async function compareSpots(prototype: Page, page: Page, spots: Spot[]): Promise
 }
 
 const chatSpots: Spot[] = [
-	{ name: 'microphone next to send', measure: 'gap', theirs: [`${C} .composer-row .icon-btn:has(use[href="#i-mic"])`, `${C} .send-btn`], ours: ['.composer-row .context-ring + .icon-btn', '.send-btn'] },
-	{ name: 'context ring next to the microphone', measure: 'gap', theirs: ['#ctxRing', `${C} .composer-row .icon-btn:has(use[href="#i-mic"])`], ours: ['.context-ring', '.composer-row .context-ring + .icon-btn'] },
+	{ name: 'context ring next to the send button', measure: 'gap', theirs: ['#ctxRing', `${C} .send-btn`], ours: ['.context-ring', '.send-btn'] },
 	{ name: 'settings button at the end of the head', measure: 'centers', theirs: [`${C} .chat-head`, '#inspToggle'], ours: ['.chat-head', '.chat-head [data-toggle="inspector"]'] },
 	{ name: 'list button at the start of the head', measure: 'centers', theirs: [`${C} .chat-head`, '#listToggle'], ours: ['.chat-head', '.chat-head [data-toggle="list"]'] },
 	{ name: 'list under the head', measure: 'below', theirs: [`${C} .chat-head`, `${C} .conv-list`], ours: ['.chat-head', '.conv-list'] },

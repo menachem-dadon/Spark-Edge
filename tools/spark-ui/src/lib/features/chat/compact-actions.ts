@@ -13,11 +13,10 @@ export function useCompact() {
 	const text = (tokens: number) => formatTokens(i18n.locale, tokens);
 
 	function report(result: CompactResult, done: MessageKey): void {
-		// A summary of a few short messages may be as long as they are.
-		if (result.kind === 'done' && done === 'compact.done' && result.after > result.before * 0.95) toast.show(i18n.t('compact.doneSmall'));
-		else if (result.kind === 'done') toast.show(i18n.t(done, { before: text(result.before), after: text(result.after) }));
+		if (result.kind === 'done') toast.show(i18n.t(done, { before: text(result.before), after: text(result.after) }));
 		else if (result.kind === 'busy') toast.show(i18n.t('compact.busy'), { tone: 'error' });
-		else if (result.kind === 'short') toast.show(i18n.t('compact.short'));
+		else if (result.kind === 'short') toast.show(i18n.t('compact.short', { covered: text(result.covered), least: text(result.least) }));
+		else if (result.kind === 'small') toast.show(i18n.t(done === 'compact.done' ? 'compact.small' : 'compact.smallAgain', { before: text(result.before), after: text(result.after) }));
 		else if (result.kind === 'stopped') toast.show(i18n.t('compact.stopped'));
 		else if (result.kind === 'failed') toast.show(i18n.t('compact.failed', { error: result.reason ? i18n.t(result.reason === 'cut' ? 'compact.cut' : 'compact.empty') : result.error }), { tone: 'error' });
 		// Without a model the list of models is open already, and says why.

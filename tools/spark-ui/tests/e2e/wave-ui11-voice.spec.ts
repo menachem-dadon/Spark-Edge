@@ -21,8 +21,13 @@ async function heard(page: Page) {
 	return requests;
 }
 
-async function openVoice(page: Page, { installed = [HEBREW], hears = false, ...options }: { installed?: string[]; hears?: boolean } & Parameters<typeof open>[1] = {}): Promise<void> {
+// "beside" puts the microphone next to the send button, so it is there with text in the box too.
+async function openVoice(page: Page, { installed = [HEBREW], hears = false, beside = false, ...options }: { installed?: string[]; hears?: boolean; beside?: boolean } & Parameters<typeof open>[1] = {}): Promise<void> {
 	await open(page, options);
+	if (beside) {
+		await page.request.post('/api/ui-preferences', { data: { values: { voice: { micButton: false } } } });
+		await expect(smallMic(page)).toBeVisible();
+	}
 	if (hears) {
 		await script(page, { audio: true });
 		// The model is asked again when it loads.
@@ -58,9 +63,9 @@ async function microphone(page: Page, kind: 'silent' | 'NotAllowedError' | 'NotF
 test.describe('dictation', () => {
 	test('one press records, the next one puts the words in the box, and nothing is sent', async ({ page }) => {
 		await openVoice(page);
-		// The send button is a microphone while the box is empty, and the small one keeps its place.
+		// The send button is a microphone while the box is empty, and the small one shows only while it records.
 		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
-		await expect(smallMic(page)).toBeHidden();
+		await expect(smallMic(page)).toHaveCount(0);
 		await record(page);
 		await expect(bar(page)).toContainText('הדיבור יהפוך לטקסט');
 		await expect(page.locator('.rec .meter .on').first()).toBeVisible();
@@ -79,8 +84,21 @@ test.describe('dictation', () => {
 		expect((await state(page)).requests).toHaveLength(0);
 	});
 
-	test('the words go where the cursor is', async ({ page }) => {
+	test('the context ring stands next to the send button, with text and without it', async ({ page }) => {
 		await openVoice(page);
+		const gap = async () => {
+			const [ring, send] = [(await page.locator('.context-ring').boundingBox())!, (await sendButton(page).boundingBox())!];
+			return Math.round(Math.max(ring.x, send.x) - Math.min(ring.x + ring.width, send.x + send.width));
+		};
+		expect(await gap()).toBe(6);
+		await composer(page).fill('טקסט');
+		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
+		await expect(smallMic(page)).toHaveCount(0);
+		expect(await gap()).toBe(6);
+	});
+
+	test('the words go where the cursor is', async ({ page }) => {
+		await openVoice(page, { beside: true });
 		await composer(page).fill('לפני אחרי');
 		await composer(page).evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(5, 5));
 		await expect(sendButton(page)).toHaveAccessibleName('שליחה');
@@ -132,7 +150,7 @@ test.describe('dictation', () => {
 	});
 
 	test('problems are explained, and the text in the box stays', async ({ page }) => {
-		await openVoice(page);
+		await openVoice(page, { beside: true });
 		await composer(page).fill('טקסט');
 		for (const [kind, text] of [['NotAllowedError', 'אין הרשאה למיקרופון'], ['NotFoundError', 'לא נמצא מיקרופון'], ['NotReadableError', 'המיקרופון לא נפתח']] as const) {
 			await microphone(page, kind);
@@ -200,9 +218,8 @@ for (const theme of ['light', 'dark'] as const) {
 	test(`the recording has the styles of the prototype, ${theme}`, async ({ page, context }) => {
 		await openVoice(page, { theme });
 		const prototype = await openPrototype(context, theme);
-		await composer(page).fill('א');
-		await record(page, smallMic(page));
-		await prototype.locator('#micBtn').click();
+		await record(page);
+		await prototype.evaluate(() => document.querySelector<HTMLElement>('#micBtn')?.click());
 		await page.mouse.move(0, 0);
 		await prototype.mouse.move(0, 0);
 		const theirs = await Promise.all(cases.map((item) => readFrame(prototype, item.theirs, item.props)));
@@ -338,27 +355,52 @@ test.describe('Settings > Voice', () => {
 	});
 });
 
-test.describe('a model that can learn to hear', () => {
-	const GEMMA = { id: 'gemma-4-e2b', display_name: 'Gemma 4 E2B', path: 'C:/Models/gemma/gemma-4-E2B-it.gguf', size_bytes: 3e9, favorite: false, available: true, missing: false, draft_only: false, hearing_bytes: 557 * 1024 * 1024, metadata: { architecture: 'gemma4' } };
+test.describe('a model that can learn to see and hear', () => {
+	const plain = (id: string, name: string, part?: { size_bytes: number; vision: boolean; audio: boolean }) => ({ id, display_name: name, path: `C:/Models/${id}/${id}.gguf`, size_bytes: 3e9, favorite: false, available: true, missing: false, draft_only: false, metadata: { architecture: 'gemma4' }, ...(part && { part }) });
+	const both = { size_bytes: 557 * 1024 * 1024, vision: true, audio: true };
+	const GEMMA = plain('gemma-4-e2b', 'Gemma 4 E2B', both);
+	const rowOf = (page: Page, id: string) => page.locator(`[data-model="${id}"]`);
 
 	test('gets a button in the library and on its page, and the download has a name', async ({ page }) => {
 		await openApp(page, 'models', { live: { library: { models: [GEMMA], revision: 5, catalog_revision: 5 } } });
-		const row = page.locator('[data-model="gemma-4-e2b"]');
-		await expect(row.getByRole('button', { name: 'הוספת שמיעה (557MB)' })).toBeVisible();
+		const row = rowOf(page, 'gemma-4-e2b');
+		await expect(row.getByRole('button', { name: 'הוספת ראייה ושמיעה (557MB)' })).toBeVisible();
+		await expect(row.locator('.add svg')).toHaveCount(2);
 		expect(await axe(page)).toEqual([]);
 		await go(page, 'models/gemma-4-e2b');
-		await expect(page.locator('.mcol')).toContainText('מוסיף גם ראיית תמונות');
-		await page.locator('.mcol').getByRole('button', { name: 'הוספת שמיעה (557MB)' }).click();
-		await expect(toast(page)).toContainText('ההורדה של השמיעה ל-Gemma 4 E2B התחילה');
+		await expect(page.locator('.mcol')).toContainText('לשלוח למודל תמונות והודעות קוליות');
+		await page.locator('.mcol').getByRole('button', { name: 'הוספת ראייה ושמיעה (557MB)' }).click();
+		await expect(toast(page)).toContainText('ההורדה של הראייה והשמיעה ל-Gemma 4 E2B התחילה');
 		await toast(page).getByRole('button', { name: 'להורדות' }).click();
-		await expect(page.locator('.dl-row')).toContainText('שמיעה ל-Gemma 4 E2B');
+		await expect(page.locator('.dl-row')).toContainText('ראייה ושמיעה ל-Gemma 4 E2B');
 		// The part is here: the model sees and hears.
-		const { hearing_bytes: _, ...known } = GEMMA;
+		const { part: _, ...known } = GEMMA;
 		await pushLive(page, { library: { models: [{ ...known, mmproj: 'C:/Models/gemma/mmproj.gguf', projector: { vision: true, audio: true } }], revision: 6, catalog_revision: 6 } });
 		await go(page, 'models');
 		await expect(row.locator('.cap')).toHaveText(['ראייה', 'שמע']);
-		await expect(row.getByRole('button', { name: /הוספת שמיעה/ })).toHaveCount(0);
+		await expect(row.getByRole('button', { name: /הוספת/ })).toHaveCount(0);
 		await go(page, 'models/gemma-4-e2b');
 		await expect(page.locator('.mcol')).toContainText('לטעון את רכיב הראייה והשמיעה');
+	});
+
+	// Note 11 of wave UI-12: a part that adds only sight, or only hearing, and a search that starts by itself.
+	test('the list asks for the missing parts once, and each button tells what the part adds', async ({ page }) => {
+		const asked: string[] = [];
+		page.on('request', (request) => request.url().endsWith('/api/library/parts') && asked.push(request.method()));
+		const models = [plain('qwen3-vl', 'Qwen3 VL'), plain('voxtral', 'Voxtral'), plain('falcon', 'Falcon')];
+		await openApp(page, 'models', { live: { library: { models, revision: 5, catalog_revision: 5 } } });
+		await expect(page.locator('[data-model]')).toHaveCount(3);
+		await expect(page.locator('.add')).toHaveCount(0);
+		expect(asked).toEqual(['POST']);
+		// The answers come with the library, and do not start the search again.
+		const found = [{ ...models[0]!, part: { size_bytes: 454 * 1024 * 1024, vision: true, audio: false } }, { ...models[1]!, part: { size_bytes: 800 * 1024 * 1024, vision: false, audio: true } }, models[2]!];
+		await pushLive(page, { library: { models: found, revision: 5, catalog_revision: 6 } });
+		await expect(rowOf(page, 'qwen3-vl').getByRole('button', { name: 'הוספת ראייה (454MB)' })).toBeVisible();
+		await expect(rowOf(page, 'voxtral').getByRole('button', { name: 'הוספת שמיעה (800MB)' })).toBeVisible();
+		await expect(rowOf(page, 'falcon').locator('.add')).toHaveCount(0);
+		await rowOf(page, 'qwen3-vl').getByRole('button', { name: /הוספת ראייה/ }).click();
+		await expect(toast(page)).toContainText('ההורדה של הראייה ל-Qwen3 VL התחילה');
+		await expect(rowOf(page, 'qwen3-vl').getByRole('button', { name: 'הראייה יורדת עכשיו' })).toBeVisible();
+		expect(asked).toEqual(['POST']);
 	});
 });

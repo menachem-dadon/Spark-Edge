@@ -12,8 +12,8 @@ using library_json = nlohmann::ordered_json;
 using model_files = std::map<std::filesystem::path, std::pair<std::filesystem::file_time_type, uintmax_t>>;
 model_files model_directory_snapshot(const std::filesystem::path & path);
 bool is_draft_model(const library_json & model);
-// The file (mmproj) that adds hearing and sight to a model that has none: {url, file, sha256, size_bytes}, or null. Known for
-// Gemma 4 E2B and E4B.
+// The file (mmproj) that adds hearing and sight to a model that has none: {url, file, sha256, size_bytes, vision, audio}, or null.
+// Known for Gemma 4 E2B and E4B. model-parts.h looks for the parts of the other models.
 library_json hearing_part(const library_json & model);
 // "embedding" or "rerank" for a model that compares texts and cannot chat, else an empty string.
 std::string model_purpose(const library_json & model);
@@ -26,8 +26,12 @@ std::string model_slug(const std::string & name);
 std::string clean_model_name(const library_json & metadata, const std::string & file_stem, const std::string & repo);
 // The repository name of a download folder ("models--org--repo" or "repo-GGUF"), or an empty string.
 std::string repo_of_path(const std::filesystem::path & path);
+// "owner/name" of the repository that a model came from, or an empty string.
+std::string source_repo_of_path(const std::filesystem::path & path);
 // The owner of the repository of a download folder, or an empty string.
 std::string owner_of_path(const std::filesystem::path & path);
+// Whether a file is a part of a model (mmproj) and not a model, as the engine tells it by the name.
+bool projector_file(const std::string & file_name);
 // The quantization label in a file name, such as Q4_K_M, or an empty string.
 std::string quant_of_name(const std::string & file_name);
 // The quantization label of a GGUF general.file_type value, or an empty string.

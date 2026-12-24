@@ -7,6 +7,7 @@
 	import AssistantMessage from './AssistantMessage.svelte';
 	import BranchNote from './BranchNote.svelte';
 	import CompactNote from './CompactNote.svelte';
+	import { compactPlaces } from './compaction';
 	import { useChat } from './chat.svelte';
 	import { bringIntoView, clearMarks, markMatches } from './find-marks';
 	import type { ChatSettings } from './settings';
@@ -38,6 +39,7 @@
 	const turns = $derived(turnsOf(path));
 	// The summary that the model reads now, if any. The ones before it are part of it.
 	const summarized = $derived(path.findLast((message) => message.compact)?.id);
+	const places = $derived(compactPlaces(path));
 	const lastAnswer = $derived(turns.findLast((turn) => turn.kind === 'answer'));
 	const growth = $derived(path.reduce((size, message) => size + message.content.length + (message.reasoning?.length ?? 0), path.length * 1000));
 
@@ -292,6 +294,10 @@
 	});
 </script>
 
+{#snippet notes(id: string)}
+	{#each places.get(id) ?? [] as place (place.message)}<CompactNote compact={place.compact} message={place.message} active={place.message === summarized} {busy} kept={place.kept} />{/each}
+{/snippet}
+
 <div class="msgs-wrap">
 	<div class={['msgs', atEnd && 'pinned']} bind:this={box} onscroll={onScroll} onwheel={onWheel} onpointerdown={onPointerDown} role="log" aria-label={i18n.t('chat.messages')} aria-live="off">
 		<div class="msgs-inner">
@@ -304,10 +310,10 @@
 				{#each shown as turn (keyOf(turn))}
 					{#if turn.kind === 'user'}
 						<UserMessage message={turn.message} versions={siblingsOf(conversation.messages, turn.message.id)} {settings} {busy} />
-						{#if turn.message.compact}<CompactNote compact={turn.message.compact} message={turn.message.id} active={turn.message.id === summarized} {busy} />{/if}
+						{@render notes(turn.message.id)}
 					{:else}
-						<AssistantMessage answer={turn} versions={siblingsOf(conversation.messages, turn.id)} {settings} {running} last={turn === lastAnswer} {busy} followCode={settings.autoScroll && atEnd} {summarized} />
-						{#if turn.last.compact}<CompactNote compact={turn.last.compact} message={turn.last.id} active={turn.last.id === summarized} {busy} />{/if}
+						<AssistantMessage answer={turn} versions={siblingsOf(conversation.messages, turn.id)} {settings} {running} last={turn === lastAnswer} {busy} followCode={settings.autoScroll && atEnd} {notes} noted={(id) => places.has(id)} />
+						{@render notes(turn.last.id)}
 					{/if}
 				{/each}
 				{#if space.after > 0}<div class="spacer" style:height="{space.after}px" aria-hidden="true"></div>{/if}

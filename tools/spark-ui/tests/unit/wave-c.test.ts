@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { formatNumber } from '$lib/format';
-import { messageMeta, sparkInstructions } from '$lib/features/chat/message-meta';
+import { isOldContext, messageMeta, sparkInstructions } from '$lib/features/chat/message-meta';
 import { readReasoningCapabilities, ReasoningTimer, reasoningMenu, reasoningRequest } from '$lib/features/chat/reasoning';
 import { buildPreEncode, buildRequest } from '$lib/features/chat/request';
 import { chatDefaults } from '$lib/features/chat/settings';
@@ -22,8 +22,8 @@ describe('Wave C request metadata', () => {
 		expect((after.messages as unknown[]).slice(0, 2)).toEqual(before.messages);
 		expect(after).toMatchObject({ messages: [
 			{ role: 'system', content: expect.stringContaining('Imported instructions') },
-			{ role: 'user', content: original.spark_meta + original.content },
-			{ role: 'user', content: later.spark_meta + later.content }
+			{ role: 'user', content: `First\n${original.spark_meta}` },
+			{ role: 'user', content: `Second\n${later.spark_meta}` }
 		], chat_template_kwargs: { spark_message_metadata: true } });
 		// The read-ahead ends with an empty message, so the templates that drop the thinking of an answer drop it here too.
 		const answer: ChatMessage = { ...user('a2', 'Answer'), role: 'assistant' };
@@ -42,16 +42,36 @@ describe('Wave C request metadata', () => {
 describe('the time and the instructions of the app', () => {
 	it('sends one short line with the time, and tells about the network only when it is off', () => {
 		const at = new Date(2026, 11, 22, 18, 7);
-		expect(messageMeta(at, true)).toBe('<now>Tue, 22 Dec 2026, 18:07</now>\n');
+		expect(messageMeta(at, true)).toBe('<now>Tue, 22 Dec 2026, 18:07</now>');
 		expect(messageMeta(at)).toBe(messageMeta(at, true));
-		expect(messageMeta(at, false)).toBe('<now>Tue, 22 Dec 2026, 18:07, offline</now>\n');
+		expect(messageMeta(at, false)).toBe('<now>Tue, 22 Dec 2026, 18:07, offline</now>');
+	});
+
+	it('says that the time of the last message counts, and writes the saved text of an older version again', () => {
+		const text = sparkInstructions('Gemma 4 E2B', '', '', '');
+		expect(text).toContain('answer from the <now> of the last message');
+		expect(isOldContext(text)).toBe(false);
+		expect(isOldContext('You are Gemma.\n<now> is the current time, hidden from the user. Never mention it.')).toBe(true);
+	});
+
+	it('puts the time at the end of a message, also of one from an older version and of one with a picture', async () => {
+		const stored = user('u', 'Hi', '<now>Tue, 22 Dec 2026, 18:07</now>\n');
+		const options = { model: 'm', vision: true, sparkContext: 'x' };
+		const line = '<now>Tue, 22 Dec 2026, 18:07</now>';
+		expect((await buildRequest([stored], chatDefaults, options, read)).messages).toEqual([{ role: 'system', content: 'x' }, { role: 'user', content: `Hi\n${line}` }]);
+		const picture = { ...stored, extra: [{ type: 'image', name: 'a.png', attachment: 'f1' }] } as ChatMessage;
+		const parts = ((await buildRequest([picture], chatDefaults, options, read)).messages as { content: unknown[] }[])[1]?.content;
+		expect(parts).toHaveLength(2);
+		expect(parts?.at(-1)).toEqual({ type: 'text', text: `Hi\n${line}` });
+		const alone = ((await buildRequest([{ ...picture, content: '' }], chatDefaults, options, read)).messages as { content: unknown[] }[])[1]?.content;
+		expect(alone?.at(-1)).toEqual({ type: 'text', text: line });
 	});
 
 	it('sends the longer block of an older chat as the short line', async () => {
 		const at = new Date(2026, 11, 20, 9, 30);
 		const old = { ...user('u', 'Hi', '<meta>\nLocal time: Sunday, 20/12/2026, 09:30 GMT+02:00 (Asia/Jerusalem)\nNetwork: online\n</meta>\n'), created_at: at.getTime() };
 		const body = await buildRequest([old], chatDefaults, { model: 'm', vision: false, sparkContext: 'x' }, read);
-		expect(body.messages).toEqual([{ role: 'system', content: 'x' }, { role: 'user', content: messageMeta(at) + 'Hi' }]);
+		expect(body.messages).toEqual([{ role: 'system', content: 'x' }, { role: 'user', content: `Hi\n${messageMeta(at)}` }]);
 	});
 
 	it('is English and short, and tells the locale only when the user wrote one', () => {
@@ -59,7 +79,7 @@ describe('the time and the instructions of the app', () => {
 		expect(text).toMatch(/^[\x20-\x7e\n]+$/);
 		expect(text).not.toContain('locale');
 		expect(text).toContain("language of the user's message");
-		expect(text.length).toBeLessThan(330);
+		expect(text.length).toBeLessThan(400);
 		expect(sparkInstructions('m', 'June 2025', 'Dana', 'he-IL')).toMatch(/cutoff: June 2025\.[^]*Dana[^]*he-IL/);
 	});
 });

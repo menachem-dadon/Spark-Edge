@@ -27,7 +27,7 @@
 	import { useChat } from './chat.svelte';
 	import { listingName, pastedName, pasteAsFile, prepareFile, type Capability, type FileProblem } from './files';
 	import { usedTokens } from './compaction';
-	import { composerField, focusComposer, menuClosed } from './focus';
+	import { composerField, focusComposer, menuClosed, returnFocus } from './focus';
 	import ContextRing from './ContextRing.svelte';
 	import GenStatus from './GenStatus.svelte';
 	import LiveMarkdown from './LiveMarkdown.svelte';
@@ -64,6 +64,9 @@
 	const toast = useToast();
 	const uid = $props.id();
 	const MENU_ITEMS = 5;
+	// Where the microphone stands. 'send': the send button is the microphone while the box is empty, and no other one shows.
+	// 'beside': it always shows next to the send button, for a send button that does something else in an empty box.
+	const MIC_PLACE = 'send' as 'send' | 'beside';
 	// The text and the files are in the store, so they are still here after a visit to another screen.
 	$effect(() => onFilesChanged?.(chat.draftFiles));
 	let preparing = $state(0);
@@ -133,7 +136,10 @@
 	const canSend = $derived(!empty && preparing === 0);
 	const recording = $derived(!compact && voice.phase !== 'idle');
 	// The send button is a microphone while there is nothing to send (15.22).
-	const speaks = $derived(!compact && !writing && !recording && empty && !preparing && voice.settings.micButton && (voice.available || can.audio));
+	const micInSend = $derived(MIC_PLACE === 'send' && voice.settings.micButton && (voice.available || can.audio));
+	const speaks = $derived(!compact && !writing && !recording && empty && !preparing && micInSend);
+	// A recording has its own button that ends it.
+	const micBeside = $derived(!compact && (recording || !micInSend));
 	const sendButton = $derived.by((): { icon: 'stop' | 'mic' | 'up'; label: MessageKey } => {
 		if (writing) return { icon: 'stop', label: running?.phase === 'compacting' ? 'compact.stop' : 'chat.stop' };
 		if (speaks) return { icon: 'mic', label: 'chat.mic' };
@@ -152,17 +158,19 @@
 		if (field) untrack(grow);
 	});
 
-	// The box takes the focus back at the end of an answer and after a stop (8.3.7).
+	// The box takes the focus back at the end of an answer and after a stop (8.3.7). A summary of the conversation that starts
+	// after the answer does not hold it.
 	let wasRunning = false;
+	let stopWaiting = () => {};
 	$effect(() => {
-		const now = writing;
+		const now = writing && running?.phase !== 'compacting';
 		untrack(() => {
-			if (wasRunning && !now) void tick().then(() => {
-				if (!document.activeElement?.closest('.msg-ai .codeblock, .msg-ai .mermaid-block')) focusComposer();
-			});
+			if (now) stopWaiting();
+			else if (wasRunning) void tick().then(() => (stopWaiting = returnFocus()));
 			wasRunning = now;
 		});
 	});
+	onDestroy(() => stopWaiting());
 
 	// One press anywhere in the box, its edges too, puts the focus in it. Buttons and chips keep their own press.
 	function boxPress(event: MouseEvent) {
@@ -579,7 +587,7 @@
 				{#if settings.liveMarkdown}<LiveMarkdown {field} text={chat.draftText} />{/if}
 			</div>
 			{#if recording}<RecordingBar onCancel={cancelSpeaking} />{/if}
-			<div class="composer-row">
+			<div class="composer-row" data-composer-row>
 				<Menu label={i18n.t('chat.attach')} onCloseFocus={menuClosed}>
 					{#snippet trigger({ props })}<IconButton {...props} icon="clip" label={i18n.t('chat.attach')} />{/snippet}
 					<MenuItem icon="clip" onSelect={() => picker?.click()}>{i18n.t('chat.attachFile')}</MenuItem>
@@ -613,8 +621,7 @@
 				<span class="spacer"></span>
 				{#if !compact}
 					{#if !comparison}<ContextRing {used} total={contextSize} />{/if}
-					<!-- While the send button is the microphone this one keeps its place, so nothing moves with the first letter. -->
-					<IconButton icon="mic" class={speaks ? 'away' : ''} label={i18n.t(recording ? 'voice.stop' : 'chat.mic')} title={i18n.t(recording ? 'voice.stop' : 'chat.mic')} pressed={recording} disabled={voice.phase === 'working'} data-mic onclick={() => void speak()} />
+					{#if micBeside}<IconButton icon="mic" label={i18n.t(recording ? 'voice.stop' : 'chat.mic')} title={i18n.t(recording ? 'voice.stop' : 'chat.mic')} pressed={recording} disabled={voice.phase === 'working'} data-mic onclick={() => void speak()} />{/if}
 				{/if}
 				<button class={['send-btn', writing && 'stop']} aria-label={i18n.t(sendButton.label)} title={speaks ? i18n.t('chat.mic') : undefined} onclick={press}><Icon name={sendButton.icon} /></button>
 			</div>
@@ -653,7 +660,6 @@
 	.chip:hover { background: var(--fill); color: var(--text); }
 	.chip :global(svg.i) { width: 15px; height: 15px; }
 	.spacer { flex: 1; }
-	.composer-row :global(.away) { visibility: hidden; }
 	.composer-row :global([data-mic][aria-pressed='true']) { background: var(--danger-soft); color: var(--danger); }
 	.send-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
 	.send-btn:hover { background: var(--action-hover); }

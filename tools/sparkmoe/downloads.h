@@ -35,8 +35,12 @@ public:
     downloads(const std::filesystem::path & data, std::function<void(const std::filesystem::path &)> imported);
     ~downloads();
     nlohmann::ordered_json dispatch(const std::string & action, const nlohmann::ordered_json & input);
-    // Downloads a part of a model that is already here (hearing_part), into the folder of the model.
+    // Downloads a part of a model that is already here (model-parts.h), into the folder of the model.
     void add_part(const nlohmann::ordered_json & part, const std::filesystem::path & model);
+    // Reads at most this many bytes from the start of an address of Hugging Face, with the account of the user (part_reader).
+    std::string read(const std::string & url, uint64_t limit);
+    // Whether the user lets this program go to Hugging Face.
+    bool connected() const;
 private:
     struct impl;
     std::unique_ptr<impl> state;

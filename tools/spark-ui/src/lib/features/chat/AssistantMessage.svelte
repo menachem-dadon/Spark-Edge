@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import ContextMenu from '$lib/design-system/components/ContextMenu.svelte';
@@ -17,7 +18,6 @@
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import AnswerPart from './AnswerPart.svelte';
 	import { CONTEXT_FULL, useChat, type Running } from './chat.svelte';
-	import CompactNote from './CompactNote.svelte';
 	import type { ChatSettings } from './settings';
 	import { finishOf, roundsOf, textOf, timingsOf, type Answer } from './turns';
 	import VersionNav from './VersionNav.svelte';
@@ -31,11 +31,12 @@
 		last: boolean;
 		busy: boolean;
 		followCode: boolean;
-		// The message with the summary that the model reads now.
-		summarized?: string;
+		// The summaries that were made at one message, and whether there are any.
+		notes: Snippet<[string]>;
+		noted: (message: string) => boolean;
 	}
 
-	let { answer, versions, settings, running, last, busy, followCode, summarized }: Props = $props();
+	let { answer, versions, settings, running, last, busy, followCode, notes, noted }: Props = $props();
 	const chat = useChat();
 	const tools = useTools();
 	const i18n = useI18n();
@@ -111,8 +112,7 @@
 	{#each answer.parts as part (part.message.id)}
 		<AnswerPart {part} {settings} {running} {raw} {followCode} editing={editing && part.message.id === edited} onEdited={() => (editing = false)} />
 		<!-- A summary in the middle of an answer, between its rounds of tools. One after the whole answer shows under it. -->
-		{@const at = [part.message, ...part.results].find((message) => message.compact && message.id !== answer.last.id)}
-		{#if at?.compact}<div class="mid"><CompactNote compact={at.compact} message={at.id} active={at.id === summarized} {busy} /></div>{/if}
+		{#each [part.message, ...part.results] as { id } (id)}{#if id !== answer.last.id && noted(id)}<div class="mid">{@render notes(id)}</div>{/if}{/each}
 	{/each}
 	{#if writing && running?.phase === 'limit'}
 		<div class="limit" role="group" aria-label={i18n.t('chat.statusLimit')}>

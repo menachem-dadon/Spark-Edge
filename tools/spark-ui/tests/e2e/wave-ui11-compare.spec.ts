@@ -114,8 +114,8 @@ test.describe('in turns', () => {
 		await finish(page);
 		const { requests } = await state(page);
 		expect(requests.map(({ body }) => body.model)).toEqual([FIRST, SECOND, SECOND, FIRST]);
-		// Each question carries its time in a line of its own.
-		const sent = (at: number) => requests[at]?.body.messages.filter((message) => message.role !== 'system').map((message) => message.content.split('\n').at(-1));
+		// Each question carries its time in a last line of its own.
+		const sent = (at: number) => requests[at]?.body.messages.filter((message) => message.role !== 'system').map((message) => message.content.split('\n')[0]);
 		expect(sent(2)).toEqual(['one', 'The second answer.', 'two']);
 		expect(sent(3)).toEqual(['one', 'The first answer.', 'two']);
 		await side(page, 1).getByText('שאלות קודמות: 1').click();

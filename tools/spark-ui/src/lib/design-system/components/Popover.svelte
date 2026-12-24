@@ -14,6 +14,8 @@
 		footer?: Snippet;
 		// Where the panel stands: from the end of the button, or in the middle under it.
 		align?: 'end' | 'center';
+		// The part that the panel stands under, when the button is only one side of it.
+		anchor?: HTMLElement | null;
 		// In pixels. A narrow window makes it smaller.
 		width?: number;
 		// Puts the focus somewhere else when the panel closes. True keeps it there; false gives it back to the button.
@@ -22,7 +24,7 @@
 		onOpenFocus?: () => void;
 	}
 
-	let { label, open = $bindable(false), trigger, children, footer, align = 'end', width = 360, onCloseFocus, onOpenFocus }: Props = $props();
+	let { label, open = $bindable(false), trigger, children, footer, align = 'end', anchor = null, width = 360, onCloseFocus, onOpenFocus }: Props = $props();
 	const scope = useUiScope();
 
 	function closeFocus(event: Event) {
@@ -47,7 +49,7 @@
 		{#snippet child({ props })}{@render trigger({ props })}{/snippet}
 	</Popover.Trigger>
 	<Popover.Portal to={scope.portal}>
-		<Popover.Content {align} sideOffset={6} collisionPadding={floatingPadding} aria-label={label} onOpenAutoFocus={openFocus} onCloseAutoFocus={closeFocus}>
+		<Popover.Content {align} customAnchor={anchor} sideOffset={6} collisionPadding={floatingPadding} aria-label={label} onOpenAutoFocus={openFocus} onCloseAutoFocus={closeFocus}>
 			<!-- The popover part mounts this only while the panel is open (and while it closes). -->
 			{#snippet child({ wrapperProps, props })}
 				<div {...wrapperProps}>

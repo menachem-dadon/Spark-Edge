@@ -126,10 +126,10 @@ test.describe('the message box', () => {
 		const end = page.locator('[data-end-thinking]');
 		await expect(end).toBeVisible();
 		expect((await spot(page, '.context-ring')).x).toBe(place.x);
-		// The button that ends the thinking is an icon as large as the microphone, right after the thinking level.
-		const mic = (await page.locator('.context-ring + .icon-btn').boundingBox())!;
+		// The button that ends the thinking is an icon as large as the others in the row, right after the thinking level.
+		const other = (await page.locator('.composer-row .icon-btn').first().boundingBox())!;
 		const box = (await end.boundingBox())!;
-		expect([box.width, box.height]).toEqual([mic.width, mic.height]);
+		expect([box.width, box.height]).toEqual([other.width, other.height]);
 		await expect(end).toHaveAttribute('title', 'סיום החשיבה ומעבר לתשובה');
 		await expect(page.locator('.composer-row .chip + [data-end-thinking]')).toHaveCount(1);
 		expect(await axe(page)).toEqual([]);
@@ -301,7 +301,7 @@ test.describe('what is sent to the model', () => {
 		}
 		const first = (await chatState(page)).requests[0]!.body;
 		expect(String(first.messages.find((message) => message.role === 'system')?.content)).toContain("Reply in the language of the user's message.");
-		expect(String(first.messages.at(-1)?.content)).toMatch(/^<now>[^<]+<\/now>\nHow much memory is free\?$/);
+		expect(String(first.messages.at(-1)?.content)).toMatch(/^How much memory is free\?\n<now>[^<]+<\/now>$/);
 	});
 
 	test('a model whose setting is "Never" gets the message as it was written', async ({ page }) => {

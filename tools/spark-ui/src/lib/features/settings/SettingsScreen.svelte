@@ -1,10 +1,16 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import type { IconName } from '$lib/design-system/icons';
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import LevelBadge from '$lib/design-system/components/LevelBadge.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
-	import type { MessageKey } from '$lib/i18n';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useToast } from '$lib/design-system/toast.svelte';
+	import { highlight } from '$lib/features/chat/groups';
+	import { foldSearch } from '$lib/features/chat/search';
+	import { useShell } from '$lib/features/shell/shell.svelte';
+	import { usePreferences } from '$lib/state/preferences.svelte';
+	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import AppearancePanel from '$lib/features/chat/AppearancePanel.svelte';
 	import ChatSettingsPanel from '$lib/features/chat/ChatSettingsPanel.svelte';
 	import AboutPanel from './AboutPanel.svelte';
@@ -13,7 +19,8 @@
 	import KeysPanel from './KeysPanel.svelte';
 	import PrivacyPanel from './PrivacyPanel.svelte';
 	import StoragePanel from './StoragePanel.svelte';
-	import { settingPanels, type SettingsPanel } from './panels';
+	import { settingPanels, type SettingsPanel, type SettingsTopic } from './panels';
+	import type { SettingEntry } from './setting-index';
 	import VoicePanel from './VoicePanel.svelte';
 
 	interface Props {
@@ -22,7 +29,12 @@
 
 	let { panel }: Props = $props();
 	const i18n = useI18n();
+	const level = useLevel();
+	const prefs = usePreferences();
+	const shell = useShell();
+	const toast = useToast();
 	let query = $state('');
+	let nav = $state<HTMLElement | null>(null);
 	let content = $state<HTMLElement | null>(null);
 
 	const icons: Record<SettingsPanel, IconName> = {
@@ -36,7 +48,12 @@
 		keys: 'keyboard',
 		about: 'info'
 	};
-	const shown = $derived(settingPanels.filter((item) => matches(item.id, item.label, item.keywords)));
+	let index = $state.raw<typeof import('./setting-index') | null>(null);
+	$effect(() => {
+		if (query.trim() && !index) void import('./setting-index').then((module) => (index = module));
+	});
+	const found = $derived(index?.findSettings(query) ?? []);
+	const shown = $derived(settingPanels.map((topic) => ({ topic, settings: found.filter((entry) => entry.panel === topic.id) })).filter(({ topic, settings }) => settings.length > 0 || matches(topic)));
 	const current = $derived(settingPanels.find((item) => item.id === panel) ?? settingPanels[1]);
 
 	// Another topic starts at its top (wave UI-8.2, note 22).
@@ -45,21 +62,90 @@
 		untrack(() => content?.scrollTo({ top: 0 }));
 	});
 
-	// A topic matches by its name or by the settings it holds.
-	function matches(id: SettingsPanel, label: MessageKey, keywords: readonly MessageKey[]): boolean {
-		const needle = query.trim().toLocaleLowerCase();
-		if (!needle) return true;
-		return [label, ...keywords].some((key) => i18n.t(key).toLocaleLowerCase().includes(needle)) || id.includes(needle);
+	function matches({ id, label, keywords }: SettingsTopic): boolean {
+		const needle = foldSearch(query.trim());
+		return !needle || [label, ...keywords].some((key) => foldSearch(i18n.t(key)).includes(needle)) || id.includes(needle);
+	}
+
+	// A setting that a search found, here or in the search window: its topic is open, so the screen goes to it and marks it.
+	$effect(() => {
+		const entry = shell.setting;
+		if (entry && entry.panel === current?.id) untrack(() => void reveal(entry));
+	});
+
+	function open(entry: SettingEntry) {
+		shell.setting = entry;
+		void goto(`#/settings/${entry.panel}`);
+	}
+
+	function rowOf(entry: SettingEntry): HTMLElement | undefined {
+		const group = i18n.t(entry.group);
+		const sections = [...(content?.querySelectorAll<HTMLElement>('section') ?? [])].filter((section) => section.querySelector('h3')?.textContent?.trim().startsWith(group));
+		const names = sections.flatMap((section) => [...section.querySelectorAll<HTMLElement>('.srow-title > :first-child, .krow > :first-child')]);
+		return names.find((name) => name.textContent?.trim() === i18n.t(entry.title))?.closest<HTMLElement>('.srow, .krow') ?? undefined;
+	}
+
+	async function reveal(entry: SettingEntry) {
+		shell.setting = null;
+		if (!level.atLeast(entry.min)) {
+			const { min } = entry;
+			const name = i18n.t(min === 'developer' ? 'level.developer' : 'level.advanced');
+			toast.show(i18n.t('settings.higherLevel', { name: i18n.t(entry.title), level: name }), {
+				action: {
+					label: i18n.t('settings.showLevel'),
+					run: () => void prefs.setLevel(min).then((saved) => (saved ? open(entry) : toast.show(i18n.t('general.levelSaveFailed'), { tone: 'error' })))
+				}
+			});
+			return;
+		}
+		// Some rows wait for an answer of the manager.
+		let row: HTMLElement | undefined;
+		for (let wait = 0; wait < 10 && !row; wait++) {
+			await (wait ? new Promise((next) => setTimeout(next, 100)) : tick());
+			row = rowOf(entry);
+		}
+		if (!row) {
+			toast.show(i18n.t('settings.notNow', { name: i18n.t(entry.title) }));
+			return;
+		}
+		row.scrollIntoView({ block: 'center' });
+		row.classList.add('pointed');
+		setTimeout(() => row.classList.remove('pointed'), 2600);
+		row.querySelector<HTMLElement>('input:not([disabled]), select, textarea, button:not([disabled]), a[href]')?.focus({ preventScroll: true });
+	}
+
+	// The arrows move between the field and what it found, and Enter in the field opens the first setting.
+	function searchKeys(event: KeyboardEvent) {
+		if (!query.trim() || event.isComposing) return;
+		const rows = [...(nav?.querySelectorAll<HTMLElement>('.search input, .snav-item, .snav-hit') ?? [])];
+		const at = rows.indexOf(document.activeElement as HTMLElement);
+		if (event.key === 'ArrowDown') rows[Math.min(rows.length - 1, at + 1)]?.focus();
+		else if (event.key === 'ArrowUp') rows[Math.max(0, at - 1)]?.focus();
+		else if (event.key === 'Enter' && at === 0) (nav?.querySelector<HTMLElement>('.snav-hit') ?? nav?.querySelector<HTMLElement>('.snav-item'))?.click();
+		else if (event.key === 'Escape') {
+			query = '';
+			rows[0]?.focus();
+		} else return;
+		event.preventDefault();
 	}
 </script>
 
 <div class="settings">
-	<nav class="snav" aria-label={i18n.t('settings.topics')}>
+	<!-- The keys work on the field, the topics and the settings inside. -->
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<nav class={['snav', query.trim() && 'searching']} aria-label={i18n.t('settings.topics')} bind:this={nav} onkeydown={searchKeys}>
 		<h1 class="page-title">{i18n.t('screen.settings')}</h1>
 		<TextField search placeholder={i18n.t('settings.search')} aria-label={i18n.t('settings.search')} bind:value={query} />
-		{#each shown as item (item.id)}
-			<a class="snav-item" href="#/settings/{item.id}" aria-current={item.id === current?.id ? 'page' : undefined}><Icon name={icons[item.id]} />{i18n.t(item.label)}</a>
+		{#each shown as { topic, settings } (topic.id)}
+			<a class="snav-item" href="#/settings/{topic.id}" aria-current={topic.id === current?.id ? 'page' : undefined}><Icon name={icons[topic.id]} />{i18n.t(topic.label)}</a>
+			{#each settings as entry (entry.title)}
+				<button class="snav-hit" onclick={() => open(entry)}>
+					<span>{#each highlight(i18n.t(entry.title), query) as part, at (at)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</span>
+					{#if entry.min !== 'basic' && !level.atLeast(entry.min)}<LevelBadge level={entry.min} />{/if}
+				</button>
+			{/each}
 		{/each}
+		<div class="sr-only" role="status">{query.trim() && index ? i18n.t('settings.found', { count: found.length }) : ''}</div>
 		{#if shown.length === 0}<p class="muted none">{i18n.t('settings.noResults')}</p>{/if}
 	</nav>
 	<!-- tabindex: the keyboard can scroll a topic with no controls in it (Keyboard, Voice). -->
@@ -100,6 +186,13 @@
 	.snav-item[aria-current="page"] :global(svg.i) { color: var(--accent); }
 	.snav-item[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: 0; top: 50%; width: 3px; height: 16px; translate: 0 -50%; border-radius: 3px; background: var(--accent); }
 	.none { font-size: 13px; margin: 8px 12px; }
+	/* The settings that the search found, under their topic. */
+	.snav-hit { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding-block: 5px; padding-inline: 40px 10px; border-radius: 8px; font-size: 13px; line-height: 1.45; color: var(--text-2); text-align: start; }
+	.snav-hit:hover, .snav-hit:focus-visible { background: var(--fill-hover); color: var(--text); }
+	.snav-hit :global(.badge-lvl) { flex: none; }
+	mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding-inline: 1px; }
+	.spanel :global(.pointed) { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); border-radius: 10px; }
+	.spanel :global(.srow), .spanel :global(.krow) { transition: background var(--m-panel) var(--ease), box-shadow var(--m-panel) var(--ease); }
 	/* The topic keeps the room of its scroll bar, so its heading stays in place in every topic (wave UI-8.2). The heading
 	   stays at the top while the settings scroll under it. */
 	.spanel { overflow: auto; scrollbar-gutter: stable; }
@@ -114,6 +207,8 @@
 		.snav .page-title { flex: none; margin-block: 0; margin-inline: 4px 12px; }
 		.snav-item { width: auto; height: 32px; padding-inline: 10px; flex: none; white-space: nowrap; }
 		.snav :global(.search) { display: block; flex: none; width: 200px; margin: 0 4px; }
+		.searching { flex-wrap: wrap; max-height: 45vh; overflow-y: auto; }
+		.snav-hit { width: auto; padding-inline: 10px; }
 		.spanel :global(.spanel-inner) { padding: 0 20px 40px; }
 		.spanel :global(.spanel-head) { margin-inline: -20px; padding-block-start: 20px; padding-inline: 20px; }
 	}

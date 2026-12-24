@@ -225,6 +225,16 @@ std::string repo_of_path(const std::filesystem::path & path) {
     return without_gguf(repository_of(path).second);
 }
 
+std::string source_repo_of_path(const std::filesystem::path & path) {
+    const auto [owner, name] = repository_of(path);
+    return owner.empty() || name.empty() ? std::string() : owner + "/" + name;
+}
+
+bool projector_file(const std::string & file_name) {
+    const auto slash = file_name.find_last_of("/\\");
+    return lower_ascii(file_name.substr(slash == std::string::npos ? 0 : slash + 1)).find("mmproj") != std::string::npos;
+}
+
 std::string owner_of_path(const std::filesystem::path & path) {
     return repository_of(path).first;
 }
@@ -588,7 +598,8 @@ library_json hearing_part(const library_json & model) {
     const auto width = metadata.value("embedding_length", library_json(nullptr));
     const auto part = [](const std::string & size, const std::string & revision, const std::string & sha256, uint64_t bytes) -> library_json {
         const auto file = "mmproj-gemma-4-" + size + "-it-Q8_0.gguf";
-        return {{"url", "https://huggingface.co/ggml-org/gemma-4-" + size + "-it-GGUF/resolve/" + revision + "/" + file}, {"file", file}, {"sha256", sha256}, {"size_bytes", bytes}};
+        return {{"url", "https://huggingface.co/ggml-org/gemma-4-" + size + "-it-GGUF/resolve/" + revision + "/" + file}, {"file", file}, {"sha256", sha256}, {"size_bytes", bytes},
+            {"vision", true}, {"audio", true}};
     };
     if (width == 1536) return part("E2B", "2a8538c2e2d4687953a86c422c7c623cfd022880", "042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429", 557368096);
     if (width == 2560) return part("E4B", "8903cb408c7df39cde2ed15fac397e6d7be92951", "9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34", 559874848);

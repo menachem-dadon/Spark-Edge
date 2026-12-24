@@ -117,8 +117,8 @@ export interface LibraryModel {
 	// The projector next to the model, when there is one, and what it adds: vision, sound or both.
 	mmproj?: string;
 	projector?: { vision: boolean; audio: boolean };
-	// The size of a file that lets this model hear, when Spark Edge can download it.
-	hearing_bytes?: number;
+	// A file on Hugging Face that lets this model see or hear, when it is here without one.
+	part?: { size_bytes: number; vision: boolean; audio: boolean };
 	mtp_model?: string;
 	// When a request last used the model in this session (Unix milliseconds), 0 when not yet.
 	last_used?: number;
@@ -176,8 +176,9 @@ export interface DownloadJob {
 	// Unix seconds.
 	created_at?: number;
 	completed_at?: number | null;
-	// The path of the model that this file joins.
+	// The path of the model that this file joins, and what it adds to it.
 	part_of?: string;
+	adds?: { vision: boolean; audio: boolean };
 }
 
 export interface DownloadsState {

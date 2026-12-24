@@ -20,10 +20,10 @@
 	import { openCompare } from '$lib/features/chat/new-chat';
 	import AppContextMenu from '$lib/features/shell/AppContextMenu.svelte';
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
+	import type { SettingEntry } from '$lib/features/settings/setting-index';
 	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
 	import CommandTrigger from '$lib/features/shell/CommandTrigger.svelte';
 	import { forChat } from '$lib/features/models/model-info';
-	import Onboarding from '$lib/features/onboarding/Onboarding.svelte';
 	import { examplePrompts } from '$lib/features/prompts/examples';
 	import { ProjectStore, setProjects } from '$lib/features/projects/projects.svelte';
 	import { PromptStore, setPrompts } from '$lib/features/prompts/prompts.svelte';
@@ -141,6 +141,11 @@
 	function openFound(id: string, query: string, message: string) {
 		chat.find.open(id, query, message);
 		void goto(`#/chat/${id}`);
+	}
+
+	function openSetting(entry: SettingEntry) {
+		shell.setting = entry;
+		void goto(`#/settings/${entry.panel}`);
 	}
 
 	// A prompt from the library goes to the message box, which takes the focus.
@@ -377,7 +382,7 @@
 		</main>
 		<EngineStrip />
 	</div>
-	<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} />
+	<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} showSetting={openSetting} />
 	<Late when={shell.promptsOpen} load={() => import('$lib/features/prompts/PromptLibrary.svelte')}>
 		{#snippet children({ default: PromptLibrary })}<PromptLibrary bind:open={shell.promptsOpen} onUse={usePrompt} onCloseFocus={promptsClosed} />{/snippet}
 	</Late>
@@ -390,7 +395,9 @@
 	<Late when={shell.exporting !== null} load={() => import('$lib/features/export/ExportSheet.svelte')}>
 		{#snippet children({ default: ExportSheet })}<ExportSheet />{/snippet}
 	</Late>
-	<Onboarding />
+	<Late when={shell.onboardingOpen} load={() => import('$lib/features/onboarding/Onboarding.svelte')}>
+		{#snippet children({ default: Onboarding })}<Onboarding />{/snippet}
+	</Late>
 {/if}
 <ToastHost {toaster} />
 <SwapDialog ask={swap} />

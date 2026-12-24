@@ -2,7 +2,7 @@
 // old UI does, so answers stay the same: attachments become content parts, and only chosen settings are sent.
 import type { ToolDefinition } from '$lib/features/tools/types';
 import { summaryText, viewOf } from './compaction';
-import { isOldMeta, messageMeta } from './message-meta';
+import { isOldMeta, messageMeta, withMeta } from './message-meta';
 import type { ChatSettings } from './settings';
 import type { reasoningRequest } from './reasoning';
 import type { Attachment, ChatMessage } from './types';
@@ -73,6 +73,13 @@ export async function contentOf(message: ChatMessage, read: FileReader, vision: 
 	const only = parts[0];
 	if (parts.length === 1 && only?.type === 'text') return only.text;
 	return parts;
+}
+
+// The time goes into the last text, as some templates join the parts of a message without a line between them.
+function withTime(content: string | ContentPart[], meta: string): string | ContentPart[] {
+	if (typeof content === 'string') return withMeta(content, meta);
+	const last = content.at(-1);
+	return last?.type === 'text' ? [...content.slice(0, -1), { type: 'text', text: withMeta(last.text, meta) }] : [...content, { type: 'text', text: withMeta('', meta) }];
 }
 
 // What the model gets in every conversation of a project.
@@ -167,7 +174,7 @@ export async function buildRequest(path: readonly ChatMessage[], settings: ChatS
 		let content = await contentOf(message, read, options.vision, options.hears);
 		if (options.sparkContext && message.role === 'user' && message.spark_meta) {
 			const meta = isOldMeta(message.spark_meta) ? messageMeta(new Date(message.created_at)) : message.spark_meta;
-			content = typeof content === 'string' ? meta + content : [{ type: 'text', text: meta }, ...content];
+			content = withTime(content, meta);
 		}
 		if (added && message.role === 'system' && !messages.some((item) => item.role === 'system') && typeof content === 'string') {
 			content += '\n\n' + added;

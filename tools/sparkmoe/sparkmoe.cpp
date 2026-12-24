@@ -4,6 +4,7 @@
 #include "httplib.h"
 #include "access-keys.h"
 #include "model-library.h"
+#include "model-parts.h"
 #include "model-artwork.h"
 #include "http-facade.h"
 #include "api-errors.h"
@@ -255,6 +256,8 @@ struct app_state {
     int64_t pending_import_ms = 0;
     std::unique_ptr<sparkmoe::memory_measurements> measurements;
     std::unique_ptr<sparkmoe::load_progress> load_times;
+    // The files on Hugging Face that add sight or hearing to the models of the library.
+    std::unique_ptr<sparkmoe::model_parts> parts;
     std::unordered_set<std::string> loaded_models;
     // The memory in MiB that each running model holds. Its own plan counts it as free, because a reload gives it back.
     std::map<std::string, uint64_t> model_memory;
@@ -1946,6 +1949,14 @@ std::filesystem::path user_model_image(const app_state & state, const std::strin
     return state.data_directory / "model-images" / (key + ".png");
 }
 
+// An mmproj joins every model of its folder, so it is offered only for a model that is alone there.
+bool alone_in_folder(const json & library, const json & model) {
+    const auto folder = native_path(model.value("path", "")).parent_path();
+    return std::count_if(library.begin(), library.end(), [&](const json & other) {
+        return !sparkmoe::is_draft_model(other) && native_path(other.value("path", "")).parent_path() == folder;
+    }) == 1;
+}
+
 json library_response_locked(app_state & state) {
     auto models = state.library;
     for (auto & model : models) {
@@ -1960,14 +1971,9 @@ json library_response_locked(app_state & state) {
         if (!image.empty() && std::filesystem::is_regular_file(image, artwork_error)) model["user_image"] = token;
         model["draft_only"] = sparkmoe::is_draft_model(model);
         model["purpose"] = sparkmoe::model_purpose(model);
-        // The part joins every model of its folder, so it is offered only for a model that is alone there.
-        const auto part = sparkmoe::hearing_part(model);
-        if (part.is_object() && model["available"] == true) {
-            const auto folder = native_path(model.value("path", "")).parent_path();
-            const auto together = std::count_if(state.library.begin(), state.library.end(), [&](const json & other) {
-                return !sparkmoe::is_draft_model(other) && native_path(other.value("path", "")).parent_path() == folder;
-            });
-            if (together == 1) model["hearing_bytes"] = part["size_bytes"];
+        const auto part = state.parts ? state.parts->known(model) : json(nullptr);
+        if (part.is_object() && model["available"] == true && alone_in_folder(state.library, model)) {
+            model["part"] = {{"size_bytes", part["size_bytes"]}, {"vision", part["vision"]}, {"audio", part["audio"]}};
         }
         // When a request last used the model in this session, in Unix milliseconds; 0 = not yet.
         const auto used = state.model_last_used.find(model["id"].get<std::string>());
@@ -5360,6 +5366,26 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         }
         if (state.active_requests == 0) reload_router_models(router);
     });
+    state.parts = std::make_unique<sparkmoe::model_parts>(state.data_directory / "model-parts.json", SPARKMOE_VERSION,
+        [&](const std::string & url, uint64_t limit) { return downloads.read(url, limit); });
+    // The searches read through downloads, so they end first.
+    struct parts_end { sparkmoe::model_parts & parts; ~parts_end() { parts.stop(); } } parts_end{*state.parts};
+    // The list of models asks for this when it opens. The answers come in the library, one by one.
+    server.Post("/api/library/parts", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            size_t searching = 0;
+            if (downloads.connected()) {
+                json models = json::array();
+                {
+                    std::lock_guard<std::mutex> lock(state.mutex);
+                    for (const auto & model : state.library) if (model_files_present(model) && alone_in_folder(state.library, model)) models.push_back(model);
+                }
+                searching = state.parts->search(models);
+            }
+            json_response(response, {{"searching", searching}});
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
     auto download_action = [&](const std::string & action, const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
@@ -5372,8 +5398,8 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     server.Post("/api/downloads", [&](const auto & request, auto & response) { download_action("add", request, response); });
     for (const std::string action : {"search", "catalog"}) server.Get("/api/downloads/" + action, [&, action](const auto & request, auto & response) { download_action(action, request, response); });
     for (const std::string action : {"pause", "resume", "remove"}) server.Post("/api/downloads/" + action, [&, action](const auto & request, auto & response) { download_action(action, request, response); });
-    // The file that lets a model hear, for a model that is here without it.
-    server.Post("/api/downloads/hearing", [&](const httplib::Request & request, httplib::Response & response) {
+    // The file that lets a model see or hear, for a model that is here without it.
+    server.Post("/api/downloads/part", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
             const auto id = json::parse(request.body).at("model").get<std::string>();
@@ -5384,8 +5410,8 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 const auto wanted = canonical_model(state, id);
                 for (const auto & row : library["models"]) if (row["id"] == wanted) model = row;
             }
-            if (!model.contains("hearing_bytes")) throw std::runtime_error("Spark Edge has no hearing part for this model.");
-            downloads.add_part(sparkmoe::hearing_part(model), native_path(model["path"].get<std::string>()));
+            if (!model.contains("part")) throw std::runtime_error("Spark Edge has no part to add to this model.");
+            downloads.add_part(state.parts->known(model), native_path(model["path"].get<std::string>()));
             json_response(response, downloads.dispatch("list", json::object()));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });

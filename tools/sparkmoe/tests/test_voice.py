@@ -173,20 +173,22 @@ def library(manager):
     return {Path(model["path"]).stem: model for model in manager.api("GET", "/api/library")["models"]}
 
 
-def test_a_model_that_can_get_hearing(own):
+def test_a_model_that_can_get_sight_and_hearing(own):
     models = library(own)
-    assert models["Gemma-Alone-Q4_K_M"]["hearing_bytes"] == 557368096
+    assert models["Gemma-Alone-Q4_K_M"]["part"] == {"size_bytes": 557368096, "vision": True, "audio": True}
     # The part joins every model of its folder, so it is not offered next to another model.
-    assert "hearing_bytes" not in models["Gemma-Together-Q4_K_M"] and "hearing_bytes" not in models["Other-Q4_K_M"]
+    assert "part" not in models["Gemma-Together-Q4_K_M"] and "part" not in models["Other-Q4_K_M"]
     listener = models["Listener-Q4_K_M"]
-    assert listener["projector"] == {"vision": False, "audio": True} and "hearing_bytes" not in listener
+    assert listener["projector"] == {"vision": False, "audio": True} and "part" not in listener
     plan = own.api("GET", "/api/model-profile?model=" + listener["id"])["recommendation"]
     assert plan["supports_vision"] is False and plan["supports_audio"] is True
-    refused = own.call("POST", "/api/downloads/hearing", {"model": models["Gemma-Together-Q4_K_M"]["id"]})
-    assert refused.status_code == 400 and "no hearing part" in refused.json()["error"]
+    refused = own.call("POST", "/api/downloads/part", {"model": models["Gemma-Together-Q4_K_M"]["id"]})
+    assert refused.status_code == 400 and "no part to add" in refused.json()["error"]
     own.api("POST", "/api/downloads/settings", {"huggingface": False})
     try:
-        refused = own.call("POST", "/api/downloads/hearing", {"model": models["Gemma-Alone-Q4_K_M"]["id"]})
+        # With Hugging Face off nothing is searched and nothing is downloaded.
+        assert own.api("POST", "/api/library/parts", {}) == {"searching": 0}
+        refused = own.call("POST", "/api/downloads/part", {"model": models["Gemma-Alone-Q4_K_M"]["id"]})
         assert refused.status_code == 400 and "Hugging Face" in refused.json()["error"]
         assert own.api("GET", "/api/downloads")["jobs"] == []
     finally:

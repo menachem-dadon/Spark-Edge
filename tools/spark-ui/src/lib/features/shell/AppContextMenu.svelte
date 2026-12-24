@@ -13,7 +13,7 @@
 	// (open, copy the link). Anywhere else there is no menu at all.
 	type Place =
 		| { kind: 'field'; field: TextField; start: number | null; end: number | null; writable: boolean; selected: boolean }
-		| { kind: 'text'; text: string }
+		| { kind: 'text'; text: string; from: EventTarget | null }
 		| { kind: 'link'; link: HTMLAnchorElement };
 
 	const scope = useUiScope();
@@ -34,7 +34,7 @@
 			return { kind: 'field', field, start, end, writable: !field.readOnly && !field.disabled, selected: selected && field.type !== 'password' };
 		}
 		const text = selectedTextAt(target);
-		if (text) return { kind: 'text', text };
+		if (text) return { kind: 'text', text, from: target };
 		const link = linkOf(target);
 		return link ? { kind: 'link', link } : null;
 	}
@@ -89,11 +89,13 @@
 		place.field.select();
 	}
 
-	// An optional parameter breaks the type stripping of Svelte here, so the note has a default.
-	async function copy(text: string, done = '') {
+	// An optional parameter breaks the type stripping of Svelte here, so the note has a default. The page hears of the copy of
+	// selected text as it does of Ctrl+C.
+	async function copy(text: string, done = '', from: EventTarget | null = null) {
 		try {
 			await navigator.clipboard.writeText(text);
 			if (done) toast.show(done);
+			from?.dispatchEvent(new ClipboardEvent('copy', { bubbles: true }));
 		} catch {
 			toast.show(i18n.t('ctx.copyFailed'), { tone: 'error' });
 		}
@@ -133,8 +135,8 @@
 							<MenuSeparator />
 							<MenuItem icon="select" disabled={place.field.value === ''} onSelect={selectAll}>{i18n.t('ctx.selectAll')}</MenuItem>
 						{:else if place?.kind === 'text'}
-							{@const text = place.text}
-							<MenuItem icon="copy" onSelect={() => void copy(text)}>{i18n.t('ctx.copy')}</MenuItem>
+							{@const { text, from } = place}
+							<MenuItem icon="copy" onSelect={() => void copy(text, '', from)}>{i18n.t('ctx.copy')}</MenuItem>
 						{:else if place?.kind === 'link'}
 							{@const link = place.link}
 							<MenuItem icon="external" onSelect={() => link.click()}>{i18n.t('ctx.openLink')}</MenuItem>

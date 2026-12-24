@@ -143,7 +143,9 @@ Speech becomes text on this computer, in a small program of its own (`spark-edge
 
 The model leaves the memory after 5 minutes without a recording. A failure in the program does not hurt the manager: the next recording starts it again.
 
-A model that can get hearing (Gemma 4 E2B or E4B, alone in its folder and without an mmproj) has `hearing_bytes` in `/api/library`. `POST /api/downloads/hearing` with `{"model": "<id>"}` downloads the mmproj into the folder of the model. The job in `/api/downloads` has the path of the model in `part_of`. A model with an mmproj has `projector`: `{"vision": true, "audio": true}`, as its file says.
+A model that is here without an mmproj, alone in its folder, can have `part` in `/api/library`: `{"size_bytes": 557368096, "vision": true, "audio": true}`. It is a file on Hugging Face that lets the model see, hear or both. `POST /api/downloads/part` with `{"model": "<id>"}` downloads it into the folder of the model and checks its SHA-256. The job in `/api/downloads` has the path of the model in `part_of`, and `adds` with `vision` and `audio`. A model with an mmproj has `projector`: `{"vision": true, "audio": true}`, as its file says.
+
+`POST /api/library/parts` starts the search for these files in the background and returns `{"searching": 3}`, the number of models that it looks for. The answers come in the library one by one. The search sends the name of a model to Hugging Face, with the account token when one is saved. A file is offered only when its repository has the same model (name, architecture and number of weights), the repository is open to all, the engine knows the type of the projector, and the width in the header of the file is the width of the model. A file that was found is asked about again after 30 days, and a model without one after 7 days or after an update of Spark Edge. With Hugging Face off nothing is sent and the answer is 0.
 
 ## Loading and unloading models
 

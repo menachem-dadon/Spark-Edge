@@ -3,6 +3,7 @@
 #include "downloads.h"
 #include "secrets.h"
 #include "model-library.h"
+#include "model-parts.h"
 #include "download.h"
 extern "C" {
 #include "hash/sha256/sha256.h"
@@ -172,12 +173,6 @@ std::string lowercase(std::string value) {
     std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return value;
 }
-bool projector_file(const std::string & name) {
-    const auto slash = name.rfind('/');
-    const auto base = lowercase(name.substr(slash == std::string::npos ? 0 : slash + 1));
-    return base.rfind("mmproj", 0) == 0 || base.find("-mmproj") != std::string::npos;
-}
-
 // A separate MTP file of a model: "mtp" or "nextn" as a word of the file name.
 bool mtp_file(const std::string & name) {
     static const std::regex pattern(R"((^|[-_./])(mtp|nextn)([-_.]|$))", std::regex::icase);
@@ -573,6 +568,19 @@ struct downloads::impl {
         if (!options.value("huggingface", true)) throw std::runtime_error(huggingface_off);
         return token;
     }
+    std::string read(const std::string & url, uint64_t limit) {
+        if (url.rfind("https://huggingface.co/", 0) != 0) throw std::runtime_error("This address is not on Hugging Face.");
+        std::string content;
+        get_https(url, "Accept-Encoding: identity\r\nRange: bytes=0-" + std::to_string(limit - 1) + "\r\n", [](int status, const auto &, const auto &, const auto &) {
+            if (status == 401 || status == 403 || status == 404 || status == 410) throw not_there("Hugging Face returned HTTP " + std::to_string(status) + ".");
+            if (status != 200 && status != 206) throw std::runtime_error("Hugging Face returned HTTP " + std::to_string(status) + ".");
+            return true;
+        }, [&](const char * bytes, size_t size) {
+            content.append(bytes, static_cast<size_t>(std::min<uint64_t>(size, limit - content.size())));
+            return content.size() < limit && !stopping;
+        }, key());
+        return content;
+    }
     json search(const std::string & query) {
         if (query.size() < 2 || query.size() > 160) throw std::runtime_error("Enter at least two characters to search.");
         const auto rows = remote_json("https://huggingface.co/api/models?filter=gguf&limit=20&sort=downloads&direction=-1&search=" + encode(query), key());
@@ -687,6 +695,11 @@ struct downloads::impl {
 
 downloads::downloads(const std::filesystem::path & data, std::function<void(const std::filesystem::path &)> callback) : state(std::make_unique<impl>(data, std::move(callback))) {}
 downloads::~downloads() = default;
+std::string downloads::read(const std::string & url, uint64_t limit) { return state->read(url, limit); }
+bool downloads::connected() const {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    return state->options.value("huggingface", true);
+}
 void downloads::add_part(const json & part, const std::filesystem::path & model) {
     std::lock_guard<std::mutex> lock(state->mutex);
     if (!state->options.value("huggingface", true)) throw std::runtime_error(huggingface_off);
@@ -705,7 +718,7 @@ void downloads::add_part(const json & part, const std::filesystem::path & model)
     if (state->jobs.size() >= 256) throw std::runtime_error("The download history is full. Remove finished downloads first.");
     const auto file = part.at("file").get<std::string>();
     state->jobs.push_back({{"id", "download-" + std::to_string(++state->sequence)}, {"url", url}, {"filename", file}, {"quant", quant_label(file)},
-        {"extra_urls", json::array()}, {"folder", model.parent_path().u8string()}, {"part_of", owner}, {"sha256", part.at("sha256")}, {"status", "queued"},
+        {"extra_urls", json::array()}, {"folder", model.parent_path().u8string()}, {"part_of", owner}, {"adds", {{"vision", part.at("vision")}, {"audio", part.at("audio")}}}, {"sha256", part.at("sha256")}, {"status", "queued"},
         {"downloaded_bytes", 0}, {"total_bytes", part.at("size_bytes")}, {"verified_bytes", 0}, {"bytes_per_second", 0}, {"verify", ""}, {"error", ""},
         {"error_code", ""}, {"path", ""}, {"created_at", unix_now()}, {"completed_at", nullptr}});
     try { state->save(); } catch (...) { state->jobs.erase(state->jobs.end() - 1); throw; }

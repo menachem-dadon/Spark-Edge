@@ -38,6 +38,9 @@
 		: i18n.t('chat.unloadNone')
 	);
 
+	// The list of models stands under the name and the unload button together: they look like one part.
+	let modelRow = $state<HTMLElement | null>(null);
+
 	async function unload() {
 		if (unloading) return;
 		// The button turns off with the model, so the focus moves to the message box first.
@@ -52,8 +55,8 @@
 	{#if !chat.listOpen}<IconButton icon="compose" label={i18n.t('chat.new')} title="{i18n.t('chat.new')} (Ctrl+N)" data-action="new-chat" onclick={() => openNewChat(chat)} />{/if}
 	<h1 class="chat-title"><bdi>{title}</bdi></h1>
 	<!-- Names of models are English, so this part reads from left to right in every language. -->
-	<div class="model-actions" dir="ltr">
-		<ModelPicker />
+	<div bind:this={modelRow} class="model-actions" dir="ltr">
+		<ModelPicker anchor={modelRow} />
 		<button type="button" class={['eject', unloading && 'busy']} data-action="unload" aria-label={unloadLabel} title={unloadLabel} disabled={!loaded && !loading} aria-disabled={unloading} onclick={() => void unload()}><Icon name={unloading ? 'refresh' : loading ? 'x' : 'eject'} /></button>
 	</div>
 	<IconButton icon="columns" label={i18n.t('chat.compare')} title={i18n.t('chat.compare')} data-action="compare" pressed={chat.compare.open !== null} onclick={() => openCompare(chat)} />

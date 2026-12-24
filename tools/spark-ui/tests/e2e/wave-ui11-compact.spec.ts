@@ -36,13 +36,14 @@ const compactNow = async (page: Page) => {
 
 test.describe('by hand', () => {
 	test('the note shows the summary, and the next message starts from it', async ({ page }) => {
-		await openWith(page, [long(400), long(400), 'last question', 'last answer'], { summary: '## Goal\n\nWrite a **book**.' });
+		await openWith(page, [long(500), long(500), 'last question', 'last answer'], { summary: '## Goal\n\nWrite a **book**.' });
 		await compactNow(page);
 		await expect(note(page)).toContainText('השיחה נדחסה.');
 		await expect(toast(page)).toContainText(/ההקשר בשימוש ירד מ-.+ ל-.+ טוקנים/);
-		// It stands between the messages that it covers and the last question.
-		const order = await page.locator('.msg-user, .msg-ai, .compact-note').evaluateAll((items) => items.map((item) => item.className.split(' ')[0]));
-		expect(order).toEqual(['msg-user', 'msg-ai', 'compact-note', 'msg-user', 'msg-ai']);
+		// It stands where the conversation was at that moment, after the messages that stayed word for word.
+		const order = () => page.locator('.msg-user, .msg-ai, .compact-note').evaluateAll((items) => items.map((item) => item.className.split(' ')[0]));
+		expect(await order()).toEqual(['msg-user', 'msg-ai', 'msg-user', 'msg-ai', 'compact-note']);
+		await expect(note(page)).toContainText('והאחרונות שבהן נשארו מילה במילה');
 		await note(page).getByRole('button', { name: 'הצגת הסיכום' }).click();
 		await expect(note(page).locator('.compact-sum strong')).toHaveText('book');
 		await note(page).getByRole('button', { name: 'הסתרת הסיכום' }).click();
@@ -50,6 +51,7 @@ test.describe('by hand', () => {
 		await ask(page, 'next');
 		await expect(answers(page)).toHaveCount(3);
 		await ready(page);
+		expect(await order()).toEqual(['msg-user', 'msg-ai', 'msg-user', 'msg-ai', 'compact-note', 'msg-user', 'msg-ai']);
 		const { requests } = await state(page);
 		const sent = talk(requests.at(-1));
 		expect(sent.map((message) => message.role)).toEqual(['user', 'assistant', 'user']);
@@ -57,7 +59,7 @@ test.describe('by hand', () => {
 	});
 
 	test('it can be written again and undone, and a reload keeps it', async ({ page }) => {
-		await openWith(page, [long(300), long(300), 'q', 'a'], { summary: 'first try' });
+		await openWith(page, [long(500), long(500), 'q', 'a'], { summary: 'first try' });
 		await compactNow(page);
 		await expect(note(page)).toBeVisible();
 		await page.reload();
@@ -76,7 +78,7 @@ test.describe('by hand', () => {
 	});
 
 	test('the user can stop it, and nothing changes', async ({ page }) => {
-		await openWith(page, [long(300), long(300), 'q', 'a'], { holdAt: 2 });
+		await openWith(page, [long(500), long(500), 'q', 'a'], { holdAt: 2 });
 		await compactNow(page);
 		await expect(status(page)).toContainText(/מסכם את השיחה: נכתבו \d+ טוקנים/);
 		await expect(answers(page).last().getByRole('button', { name: 'ענף חדש מהתשובה הזו' })).toBeVisible();
@@ -90,8 +92,10 @@ test.describe('by hand', () => {
 	test('says when there is nothing to summarize, when it failed, and when no model is loaded', async ({ page }) => {
 		await openWith(page, ['q', 'a']);
 		await compactNow(page);
-		await expect(toast(page)).toContainText('עוד אין מה לסכם');
-		const id = await store(page, 'אחרת', [long(300), long(300), 'q', 'a']);
+		await expect(toast(page)).toContainText('עוד אין מה לדחוס');
+		await expect(toast(page)).toContainText('דחיסה משתלמת מ-1K');
+		expect((await state(page)).requests).toHaveLength(0);
+		const id = await store(page, 'אחרת', [long(500), long(500), 'q', 'a']);
 		await script(page, { summaryFinish: 'length' });
 		await menuOf(page, 'אחרת');
 		await page.getByRole('menuitem', { name: 'דחיסת השיחה' }).click();
@@ -106,12 +110,26 @@ test.describe('by hand', () => {
 		await expect(page.locator('.ask[role=status]')).toContainText('כדי לסכם את השיחה צריך מודל טעון');
 	});
 
+	test('a summary that saves almost nothing is not kept', async ({ page }) => {
+		await openWith(page, [long(500), long(500), 'q', 'a'], { summary: long(950), chunk: 100 });
+		await compactNow(page);
+		await expect(toast(page)).toContainText('לא חסך מספיק מקום');
+		await expect(toast(page)).toContainText('השיחה לא השתנתה');
+		await expect(note(page)).toHaveCount(0);
+		await ready(page);
+		expect(await summarized(page)).toBeUndefined();
+	});
+
 	test('a second summary has the first one inside, and the older note says so', async ({ page }) => {
-		await openWith(page, [long(300), long(300), 'q1', 'a1', 'q2', 'a2'], { summary: 'one' });
+		await openWith(page, [long(500), long(500), 'q1', 'a1', long(500), long(500)], { summary: 'one' });
 		await compactNow(page);
 		await expect(note(page)).toHaveCount(1);
+		await script(page, { reply: long(500), chunk: 200 });
 		await ask(page, 'q3');
 		await expect(answers(page)).toHaveCount(4);
+		await ready(page);
+		await ask(page, 'q4');
+		await expect(answers(page)).toHaveCount(5);
 		await ready(page);
 		await script(page, { summary: 'two' });
 		await compactNow(page);
@@ -121,7 +139,6 @@ test.describe('by hand', () => {
 		await expect(note(page).last().getByRole('button', { name: 'ביטול הדחיסה' })).toBeVisible();
 		const asked = JSON.stringify((await state(page)).requests.filter(isSummary).at(-1)?.body.messages);
 		expect(asked).toContain('Summary of the earlier exchange');
-		expect(asked).not.toContain('word word');
 	});
 });
 
@@ -141,7 +158,7 @@ test.describe('by itself', () => {
 		const { requests } = await state(page);
 		expect(requests.map(isSummary)).toEqual([true, false]);
 		// The new message is sent as it is, after the summary.
-		expect(talk(requests[1])).toEqual([{ role: 'user', content: expect.stringMatching(/short summary\n\n(<now>.*<\/now>\n)?new question$/) }]);
+		expect(talk(requests[1])).toEqual([{ role: 'user', content: expect.stringMatching(/short summary\n\nnew question(\n<now>.*<\/now>)?$/) }]);
 		expect((await summarized(page))?.id).toBe('m1');
 	});
 
@@ -168,8 +185,11 @@ test.describe('by itself', () => {
 	test('after an answer that filled the context, so the next message does not wait', async ({ page }) => {
 		await openWith(page, [long(2200), long(2200)], { ...full, reply: long(1000), delayMs: 1, chunk: 200 });
 		await ask(page, 'new question');
+		// The reader pressed something in the meantime, so nothing has the focus.
+		await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 		await expect(note(page)).toBeVisible();
 		await ready(page);
+		await expect(composer(page)).toBeFocused();
 		expect((await state(page)).requests.map(isSummary)).toEqual([false, true]);
 	});
 
@@ -252,7 +272,7 @@ test.describe('when it does not fit', () => {
 
 for (const theme of ['light', 'dark'] as const) {
 	test(`no accessibility problems, ${theme}`, async ({ page }) => {
-		await openWith(page, [long(300), long(300), 'q', 'a'], { holdAt: 2, summary: '## Goal\n\n- one\n- two' }, { theme });
+		await openWith(page, [long(500), long(500), 'q', 'a'], { holdAt: 2, summary: '## Goal\n\n- one\n- two' }, { theme });
 		await compactNow(page);
 		await expect(status(page)).toContainText('מסכם');
 		expect(await axe(page)).toEqual([]);

@@ -69,6 +69,8 @@ export function quantOf(fileName: string): string {
 
 // What the projector next to a model adds. A projector from before the manager read this counts as vision.
 export const canSee = (model: LibraryModel | undefined): boolean => Boolean(model?.mmproj) && model?.projector?.vision !== false;
+// What a part adds to a model, for its words and its icon.
+export const partKind = (part: { vision: boolean; audio: boolean } | undefined): 'vision' | 'audio' | 'both' => (part?.vision && part.audio ? 'both' : part?.audio ? 'audio' : 'vision');
 export const canHear = (model: LibraryModel | undefined): boolean => Boolean(model?.mmproj) && model?.projector?.audio === true;
 
 export interface Capabilities {

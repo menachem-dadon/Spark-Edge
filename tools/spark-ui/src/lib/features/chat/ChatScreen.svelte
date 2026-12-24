@@ -19,7 +19,7 @@
 	import ConversationList from './ConversationList.svelte';
 	import ConversationTabs from './ConversationTabs.svelte';
 	import FindBar from './FindBar.svelte';
-	import { composerField, focusComposer, focusFind, focusListToggle, typesToComposer } from './focus';
+	import { composerField, copyDone, focusComposer, focusFind, focusListToggle, pressDone, typesToComposer } from './focus';
 	import Inspector from './Inspector.svelte';
 	import MessageList from './MessageList.svelte';
 	import { useModelAbilities } from './model-abilities.svelte';
@@ -178,8 +178,9 @@
 
 	// A press on an empty part of the conversation, out of the text and the buttons, puts the focus in the message box.
 	const EMPTY = '.chat-main, .msgs-wrap, .msgs, .msgs-inner, .spacer, [data-message], .new-chat, .composer-wrap, .composer-inner';
-	function emptyPress(event: MouseEvent) {
+	function mainPress(event: MouseEvent) {
 		if (event.button === 0 && event.target instanceof Element && event.target.matches(EMPTY)) focusComposer();
+		else pressDone(event);
 	}
 
 	function openAddress(wanted: string) {
@@ -320,7 +321,7 @@
 	<!-- The drop target is the whole conversation; the message box has its own button to choose files. -->
 	<!-- A press on an empty part is a mouse shortcut: the keyboard reaches the message box with Ctrl+L or by typing. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-	<div class="chat-main" inert={artifact !== null && narrow.current} ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={emptyPress}>
+	<div class="chat-main" inert={artifact !== null && narrow.current} ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={mainPress} oncopy={copyDone}>
 		{#if settings.tabs}<ConversationTabs />{/if}
 		{#if finding && chat.current?.id === id}<FindBar />{/if}
 		{#if comparison}

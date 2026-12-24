@@ -59,7 +59,7 @@ test.describe('Mermaid diagrams (8.3.2)', () => {
 			await page.goto(`/#/chat/${id}`);
 			const blocks = page.locator('.msg-ai .mermaid-block');
 			await expect(blocks).toHaveCount(4);
-			for (let index = 0; index < 4; index++) await expect(blocks.nth(index).locator('svg')).toBeVisible();
+			for (let index = 0; index < 4; index++) await expect(blocks.nth(index).locator('.diagram-art svg')).toBeVisible();
 			await expect(page.locator('.diagram-failed')).toHaveCount(0);
 			await expect(page.locator('.diagram-wait')).toHaveCount(0);
 			const expected = [['התחלה', 'האם זה עובד?', 'Done', 'לתקן', 'כן'], ['משתמש', 'Server', 'בקשה', 'תשובה'], ['Animal', 'Dog', 'יורש'], ['תוכנית', 'שלב', 'כתיבה', 'בדיקה']];
@@ -83,12 +83,12 @@ test.describe('Mermaid diagrams (8.3.2)', () => {
 		const block = answers(page).locator('.mermaid-block');
 		await expect(block.locator('.diagram-wait')).toHaveText('תרשים בהכנה...');
 		await expect(block.locator('pre')).toContainText('graph TD');
-		await expect(block.locator('svg')).toBeVisible();
+		await expect(block.locator('.diagram-art svg')).toBeVisible();
 		// The answer is still being written when the diagram shows.
 		await expect(sendButton(page)).toHaveAttribute('aria-label', 'עצירה');
 		expect((await diagramWords(page, 0)).words).toContain('ראשון');
 		await expect(answers(page)).toContainText('משפט 59', { timeout: 20_000 });
-		await expect(block.locator('svg')).toBeVisible();
+		await expect(block.locator('.diagram-art svg')).toBeVisible();
 	});
 
 	test('a new theme draws the diagram again in its colors', async ({ page }) => {
@@ -96,11 +96,11 @@ test.describe('Mermaid diagrams (8.3.2)', () => {
 		const id = await seed(page, 'תרשים', FLOW);
 		await page.goto(`/#/chat/${id}`);
 		const block = page.locator('.msg-ai .mermaid-block');
-		await expect(block.locator('svg')).toBeVisible({ timeout: 12_000 });
+		await expect(block.locator('.diagram-art svg')).toBeVisible({ timeout: 12_000 });
 		await expect(block).toHaveAttribute('data-drawn', 'default');
 		await page.request.post('/api/ui-preferences', { data: { values: { theme: 'dark' } } });
 		await expect(block).toHaveAttribute('data-drawn', 'dark');
-		await expect(block.locator('svg')).toBeVisible();
+		await expect(block.locator('.diagram-art svg')).toBeVisible();
 	});
 });
 
@@ -127,8 +127,8 @@ test.describe('HTML preview in the chat (8.3.3)', () => {
 		await expect(block.getByRole('button', { name: 'קוד' })).toHaveAttribute('aria-pressed', 'true');
 		await block.getByRole('button', { name: 'תצוגה מקדימה' }).click();
 		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('#out')).toHaveText('הקוד רץ 5');
-		await block.getByRole('button', { name: 'פתיחה בגדול' }).click();
-		const sheet = page.getByRole('dialog', { name: 'תצוגה מקדימה' });
+		await block.getByRole('button', { name: 'מסך מלא' }).click();
+		const sheet = page.getByRole('dialog', { name: 'דף HTML' });
 		await expect(sheet).toContainText('אין לו גישה לתוכנה');
 		await expect(sheet.frameLocator('iframe').locator('#out')).toHaveText('הקוד רץ 5');
 		expect(await axe(page)).toEqual([]);
@@ -414,6 +414,68 @@ test.describe('The focus of the message box (8.3.7)', () => {
 		expect(await selected()).toContain('שאלה שאפשר לסמן אותה');
 	});
 
+	test('selected text holds the focus only until it is copied or let go', async ({ page }) => {
+		await openChat(page);
+		await slowAnswer(page, 'שאלה לסימון');
+		const words = page.locator('.msg-user .bubble');
+		await words.dblclick();
+		await answerEnds(page);
+		await expect(composer(page)).not.toBeFocused();
+		// A copy ends it.
+		await page.keyboard.press('Control+c');
+		await expect(composer(page)).toBeFocused();
+		// So does a press that takes the selection away.
+		await slowAnswer(page, 'עוד שאלה');
+		await words.last().dblclick();
+		await answerEnds(page);
+		await expect(composer(page)).not.toBeFocused();
+		await answers(page).last().locator('p').first().click();
+		await expect(composer(page)).toBeFocused();
+	});
+
+	test('a slider of the panel and a button in the answer do not hold the focus', async ({ page }) => {
+		await openChat(page, { level: 'advanced' });
+		const toggle = page.locator('.chat-head [data-toggle="inspector"]');
+		if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
+		await slowAnswer(page);
+		await page.locator('.inspector input[type="range"]').first().click();
+		await expect(composer(page)).not.toBeFocused();
+		await answerEnds(page);
+		await expect(composer(page)).toBeFocused();
+		// A press of the mouse on a button of the conversation gives the focus back at once; the keyboard stays on it.
+		await answers(page).last().hover();
+		const copy = answers(page).last().getByRole('button', { name: 'העתקה' });
+		await copy.click();
+		await expect(composer(page)).toBeFocused();
+		await copy.focus();
+		await page.keyboard.press('Enter');
+		await page.waitForTimeout(200);
+		await expect(copy).toBeFocused();
+	});
+
+	test('a page inside an answer keeps the focus until a press out of it', async ({ page }) => {
+		await openChat(page);
+		await script(page, { reply: 'הנה:\n\n```html\n<!doctype html><html><body><p>page</p></body></html>\n```\n\nסוף התשובה עם עוד כמה מילים.', chunk: 3, delayMs: 60 });
+		await send(page, 'דף');
+		const frame = page.locator('.msg-ai iframe').first();
+		await expect(frame).toBeVisible();
+		await frame.click({ position: { x: 40, y: 30 } });
+		await answerEnds(page);
+		await expect(frame).toBeFocused();
+		await answers(page).locator('p').first().click();
+		await expect(composer(page)).toBeFocused();
+	});
+
+	test('a paste out of every field goes to the box', async ({ page }) => {
+		await openChat(page);
+		await send(page, 'שאלה');
+		await expect(answers(page)).toContainText('שלום!');
+		await answerEnds(page);
+		await blur(page);
+		await page.keyboard.press('Control+v');
+		await expect(composer(page)).toBeFocused();
+	});
+
 	test('the focus does not move from another field', async ({ page }) => {
 		await openChat(page);
 		await slowAnswer(page);
@@ -477,6 +539,19 @@ test.describe('The focus of the message box (8.3.7)', () => {
 			await expect(composer(page)).toBeFocused();
 		}
 	});
+});
+
+test('the list of models opens under the middle of the name and the unload button together', async ({ page }) => {
+	for (const locale of ['he', 'en'] as const) {
+		await openChat(page, { locale });
+		await page.locator('.chat-head .model-chip').click();
+		const middle = async (part: string) => {
+			const place = (await page.locator(part).boundingBox())!;
+			return place.x + place.width / 2;
+		};
+		await expect(page.getByRole('dialog').locator('[data-model]').first()).toBeVisible();
+		await expect.poll(async () => Math.abs((await middle('.chat-head .model-actions')) - (await middle('[data-popover-content]')))).toBeLessThan(1.5);
+	}
 });
 
 // The middle of a part, and whether a press there reaches it (nothing lies over it).
@@ -821,6 +896,8 @@ test.describe('Wave E rendering', () => {
 		const partial = await readClipboard();
 		expect(source.startsWith(partial)).toBe(true);
 		await expect(message).toHaveClass(/streaming/);
+		// The keyboard is on the button, so the end of the answer leaves it there.
+		await page.keyboard.press('Tab');
 		await fold.focus();
 		await expect.poll(async () => (await block.locator('pre').textContent())?.includes('line 500'), { timeout: 20_000 }).toBe(true);
 		await expect(page.locator('.msg-ai.streaming')).toHaveCount(0, { timeout: 20_000 });
@@ -853,12 +930,12 @@ test.describe('Wave E rendering', () => {
 			const id = await seed(page, label, diagrams.map(fence).join('\n\n'), undefined, { reasoning: fence(diagrams[0]!) });
 			await page.goto(`/#/chat/${id}`);
 			const visible = answers(page).locator('.body .mermaid-block');
-			await expect(visible.locator('svg')).toHaveCount(10, { timeout: 20_000 });
+			await expect(visible.locator('.diagram-art svg')).toHaveCount(10, { timeout: 20_000 });
 			for (const [index, diagram] of (await visible.all()).entries()) {
-				await expect(diagram.locator('svg')).toContainText(label);
-				expect(await diagram.locator('svg').evaluate((element) => element.getBoundingClientRect().height), `diagram ${index} ${label}`).toBeGreaterThan(20);
+				await expect(diagram.locator('.diagram-art svg')).toContainText(label);
+				expect(await diagram.locator('.diagram-art svg').evaluate((element) => element.getBoundingClientRect().height), `diagram ${index} ${label}`).toBeGreaterThan(20);
 			}
-			expect(await visible.first().locator('svg path[marker-end]').count()).toBeGreaterThan(0);
+			expect(await visible.first().locator('.diagram-art svg path[marker-end]').count()).toBeGreaterThan(0);
 			const hidden = answers(page).locator('.think-body');
 			await expect(hidden).toBeHidden();
 			await expect(hidden.locator('.diagram-art svg')).toHaveCount(1);
@@ -889,7 +966,8 @@ test.describe('Wave E rendering', () => {
 		const first = diagnosed.first();
 		const copy = first.getByRole('button', { name: 'העתקה' });
 		const retry = first.getByRole('button', { name: 'נסה שוב' });
-		const frame = (await first.boundingBox())!;
+		// The buttons stand in the row that says what is wrong, between the head of the diagram and its source.
+		const frame = (await first.locator('.diagram-head').boundingBox())!;
 		const source = (await first.locator('pre').boundingBox())!;
 		for (const button of [copy, retry]) {
 			await expect(button).toHaveText('');

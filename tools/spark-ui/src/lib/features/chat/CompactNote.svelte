@@ -7,7 +7,8 @@
 	import Markdown from './Markdown.svelte';
 	import type { Compaction } from './types';
 
-	// Where the summary of a conversation ends. The messages above it stay to read, and the model reads the summary instead.
+	// The moment that a conversation was summarized. The messages above it stay to read, and the model reads the summary in place
+	// of the old ones.
 	interface Props {
 		compact: Compaction;
 		// The message that has the summary.
@@ -15,9 +16,11 @@
 		// The model reads this summary. An older one is part of the newer.
 		active: boolean;
 		busy: boolean;
+		// The last messages before this place stayed word for word.
+		kept: boolean;
 	}
 
-	let { compact, message, active, busy }: Props = $props();
+	let { compact, message, active, busy, kept }: Props = $props();
 	const i18n = useI18n();
 	const actions = useCompact();
 	const uid = $props.id();
@@ -33,7 +36,7 @@
 <div class="compact-note" role="note" data-compact={message}>
 	<Icon name="layers" />
 	<div class="grow">
-		<b>{i18n.t('compact.title')}</b> {i18n.t(active ? 'compact.note' : 'compact.old')}
+		<b>{i18n.t('compact.title')}</b> {i18n.t(!active ? 'compact.old' : kept ? 'compact.noteKept' : 'compact.note')}
 		<span class="acts">
 			<LinkButton aria-expanded={open} aria-controls="{uid}-sum" onclick={() => (open = !open)}>{i18n.t(open ? 'compact.hide' : 'compact.show')}</LinkButton>
 			{#if active}

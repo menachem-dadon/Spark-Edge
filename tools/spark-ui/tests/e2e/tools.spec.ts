@@ -47,6 +47,8 @@ test.describe('tools in an answer', () => {
 		expect((await toolState(page)).calls).toHaveLength(0);
 		await card.getByRole('button', { name: 'אישור', exact: true }).click();
 		await expect(answers(page)).toContainText('הקובץ הועבר.');
+		// The button went away with the question. The end of the answer gives the focus back to the box.
+		await expect(page.locator('textarea[data-composer]')).toBeFocused();
 		expect((await toolState(page)).calls).toEqual([expect.objectContaining({ name: 'move_file', approved: true, arguments: { path: 'a.txt', to: 'b.txt' } })]);
 	});
 

@@ -20,6 +20,8 @@ export interface PreviewOptions {
 	onHeight?: (height: number) => void;
 	// The page tried to load something from the internet, and the policy stopped it.
 	onBlocked?: () => void;
+	// Esc inside the page, which the page itself did not use.
+	onEscape?: () => void;
 }
 
 interface Entry {
@@ -45,7 +47,7 @@ function receive(event: MessageEvent) {
 		const data: unknown = event.data;
 		if (!data || typeof data !== 'object') return;
 		const message = data as { type?: unknown; height?: unknown };
-		// The page itself can send these messages too: they only resize the frame or offer the network button.
+		// The page itself can send these messages too: they only resize the frame, offer the network button or close the view.
 		if (message.type === 'spark-preview-ready' && !entry.sent) {
 			entry.sent = true;
 			entry.frame.contentWindow?.postMessage({ html: entry.code }, '*');
@@ -53,6 +55,8 @@ function receive(event: MessageEvent) {
 			entry.options.onHeight?.(message.height);
 		} else if (message.type === 'spark-preview-blocked') {
 			entry.options.onBlocked?.();
+		} else if (message.type === 'spark-preview-escape') {
+			entry.options.onEscape?.();
 		}
 		return;
 	}

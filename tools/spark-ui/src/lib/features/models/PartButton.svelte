@@ -9,8 +9,9 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useModelActions } from './actions.svelte';
+	import { partKind } from './model-info';
 
-	// Downloads the file that lets a model hear (15.22), for a model that is here without it.
+	// Downloads the file that lets a model see or hear (15.22), for a model that is here without it.
 	interface Props {
 		model: LibraryModel;
 		// The button next to the abilities in the list of models.
@@ -24,13 +25,15 @@
 	const toast = useToast();
 	const actions = useModelActions();
 	const job = $derived(live.downloads?.jobs.find((item) => item.part_of === model.path && item.status !== 'completed'));
-	const label = $derived(i18n.t('model.addHearingSize', { size: formatBytes(i18n.locale, model.hearing_bytes ?? 0) }));
+	const kind = $derived(partKind(model.part));
+	const label = $derived(i18n.t(`model.add.${kind}Size`, { size: formatBytes(i18n.locale, model.part?.size_bytes ?? 0) }));
+	const busy = $derived(i18n.t(`model.add.${kind}Busy`));
 
 	async function add() {
 		if (job) return void goto('#/discover/downloads');
 		try {
-			live.apply('downloads', await api.addHearing(model.id));
-			toast.show(i18n.t('model.addHearingStarted', { model: model.display_name }), { action: { label: i18n.t('model.toDownloads'), run: () => void goto('#/discover/downloads') } });
+			live.apply('downloads', await api.addPart(model.id));
+			toast.show(i18n.t(`model.add.${kind}Started`, { model: model.display_name }), { action: { label: i18n.t('model.toDownloads'), run: () => void goto('#/discover/downloads') } });
 		} catch (reason) {
 			actions.error(reason);
 		}
@@ -38,13 +41,19 @@
 </script>
 
 {#if small}
-	<button type="button" class="add" title={job ? i18n.t('model.addHearingBusy') : label} aria-label={job ? i18n.t('model.addHearingBusy') : label} onclick={() => void add()}><Icon name={job ? 'download' : 'mic'} />{#if !job}<span class="plus" aria-hidden="true">+</span>{/if}</button>
+	<button type="button" class="add" title={job ? busy : label} aria-label={job ? busy : label} onclick={() => void add()}>
+		{#if job}<Icon name="download" />{:else}
+			{#if kind !== 'audio'}<Icon name="eye" />{/if}
+			{#if kind !== 'vision'}<Icon name="mic" />{/if}
+			<span class="plus" aria-hidden="true">+</span>
+		{/if}
+	</button>
 {:else}
-	<Button size="sm" icon="download" aria-describedby={describedby} onclick={() => void add()}>{job ? i18n.t('model.addHearingBusy') : label}</Button>
+	<Button size="sm" icon="download" aria-describedby={describedby} onclick={() => void add()}>{job ? busy : label}</Button>
 {/if}
 
 <style>
-	.add { position: relative; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--accent); border: 1px dashed var(--accent); }
+	.add { position: relative; min-width: 28px; height: 28px; padding-inline: 5px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; color: var(--accent); border: 1px dashed var(--accent); }
 	.add:hover { background: var(--accent-soft); }
 	.add :global(svg.i) { width: 15px; height: 15px; }
 	.plus { position: absolute; inset-block-start: 1px; inset-inline-end: 2px; font-size: 11px; font-weight: 700; line-height: 1; }

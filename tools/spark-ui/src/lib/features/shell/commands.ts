@@ -3,6 +3,7 @@ import type { IconName } from '$lib/design-system/icons';
 import type { MessageKey, Params } from '$lib/i18n';
 import type { LibraryModel, RuntimeModel } from '$lib/api/types';
 import { levelAtLeast, type Level, type ThemeChoice } from '$lib/state/preferences.svelte';
+import type { SettingEntry } from '$lib/features/settings/setting-index';
 import { visibleAreas, type AreaId } from './areas';
 
 export type CommandGroup = 'actions' | 'conversations' | 'projects' | 'models' | 'settings' | 'goto';
@@ -25,6 +26,8 @@ export interface Command {
 	// How many messages have the words.
 	matches?: number;
 	time?: number;
+	// It puts the focus somewhere by itself.
+	leaves?: boolean;
 }
 
 export interface FoundConversation {
@@ -90,6 +93,13 @@ export function conversationCommand(ctx: Pick<CommandContext, 't' | 'go'>, conve
 		time: conversation.updated_at,
 		run: () => (find && message && matches ? find(id, message) : ctx.go(`#/chat/${id}`))
 	};
+}
+
+// A setting that the search found, with its topic. The level is told when the setting does not show in the level of now.
+export function settingCommand(ctx: Pick<CommandContext, 't' | 'level'>, entry: SettingEntry, open: (entry: SettingEntry) => void): Command {
+	const topic = ctx.t(`settings.${entry.panel}`);
+	const level = entry.min === 'basic' || levelAtLeast(ctx.level, entry.min) ? '' : ctx.t(entry.min === 'developer' ? 'level.developer' : 'level.advanced');
+	return { id: `setting.${entry.title}`, group: 'settings', icon: 'settings', label: ctx.t(entry.title), hint: level ? `${topic}, ${ctx.t('settings.inLevel', { level })}` : topic, leaves: true, run: () => open(entry) };
 }
 
 export function buildCommands(ctx: CommandContext): Command[] {

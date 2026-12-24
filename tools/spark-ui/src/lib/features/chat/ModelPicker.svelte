@@ -25,6 +25,9 @@
 	// SEARCH_FROM models get a search field (8.3.10).
 	const SEARCH_FROM = 10;
 
+	// The part that the list stands under, when it is wider than the button.
+	let { anchor = null }: { anchor?: HTMLElement | null } = $props();
+
 	const chat = useChat();
 	const live = useLive();
 	const i18n = useI18n();
@@ -122,7 +125,7 @@
 	}
 </script>
 
-<Popover label={i18n.t('chat.modelMenu')} align="center" width={390} bind:open={chat.pickerOpen} onCloseFocus={menuClosed} onOpenFocus={openFocus}>
+<Popover label={i18n.t('chat.modelMenu')} align="center" {anchor} width={390} bind:open={chat.pickerOpen} onCloseFocus={menuClosed} onOpenFocus={openFocus}>
 	{#snippet trigger({ props })}
 		<!-- Names of models are English, so the picture is at the left in every language. The name is in the middle, and the tags are only in the list. -->
 		<button {...props} class="model-chip" dir="ltr" title={i18n.t('chat.modelChip')}>

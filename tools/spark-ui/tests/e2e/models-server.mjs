@@ -333,10 +333,12 @@ export function createModels({ live, publish, chat }) {
 				const job = { id: `job-${nextJob++}`, url, extra_urls: Array.isArray(body?.extra_urls) ? body.extra_urls : [], filename, quant: '', status: 'downloading', downloaded_bytes: 9.8 * GB, total_bytes: 15.7 * GB, verified_bytes: 0, bytes_per_second: 48 * MB, verify: '', error: '', path: '', created_at: Math.floor(Date.now() / 1000), completed_at: null };
 				return [200, publishDownloads((list) => [...list, job])];
 			}
-			case 'POST /api/downloads/hearing': {
+			case 'POST /api/library/parts':
+				return [200, { searching: 0 }];
+			case 'POST /api/downloads/part': {
 				const model = libraryModel(body?.model);
-				if (!model?.hearing_bytes) return [400, { error: 'Spark Edge has no hearing part for this model.' }];
-				const job = { id: `job-${nextJob++}`, url: 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/mmproj-gemma-4-E2B-it-Q8_0.gguf', extra_urls: [], filename: 'mmproj-gemma-4-E2B-it-Q8_0.gguf', quant: 'Q8_0', status: 'downloading', downloaded_bytes: 100 * MB, total_bytes: model.hearing_bytes, verified_bytes: 0, bytes_per_second: 48 * MB, verify: '', error: '', path: '', part_of: model.path, created_at: Math.floor(Date.now() / 1000), completed_at: null };
+				if (!model?.part) return [400, { error: 'Spark Edge has no part to add to this model.' }];
+				const job = { id: `job-${nextJob++}`, url: 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/mmproj-gemma-4-E2B-it-Q8_0.gguf', extra_urls: [], filename: 'mmproj-gemma-4-E2B-it-Q8_0.gguf', quant: 'Q8_0', status: 'downloading', downloaded_bytes: 100 * MB, total_bytes: model.part.size_bytes, verified_bytes: 0, bytes_per_second: 48 * MB, verify: '', error: '', path: '', part_of: model.path, adds: { vision: model.part.vision, audio: model.part.audio }, created_at: Math.floor(Date.now() / 1000), completed_at: null };
 				return [200, publishDownloads((list) => [...list, job])];
 			}
 			case 'POST /api/downloads/pause':

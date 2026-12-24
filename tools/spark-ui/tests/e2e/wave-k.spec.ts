@@ -211,7 +211,8 @@ test.describe('stopping a load', () => {
 
 test.describe('the list of models in the chat', () => {
 	for (const locale of ['he', 'en'] as const) {
-		test(`opens in the middle under its button, inside the window (${locale})`, async ({ page }) => {
+		// The name of the model and the button that unloads it look like one part, so the list stands under both.
+		test(`opens in the middle under the name and the unload button, inside the window (${locale})`, async ({ page }) => {
 			await openApp(page, 'chat', { locale, live: { models: models({ [QWEN]: 'loaded' }) } });
 			for (const width of [1440, 1100, 720]) {
 				await page.setViewportSize({ width, height: 800 });
@@ -219,8 +220,11 @@ test.describe('the list of models in the chat', () => {
 				const menu = page.locator('.menu[role="dialog"]');
 				await expect(menu).toBeVisible();
 				await page.waitForTimeout(250);
-				const [button, box] = [(await chip(page).boundingBox())!, (await menu.boundingBox())!];
-				expect(Math.abs(box.x + box.width / 2 - (button.x + button.width / 2))).toBeLessThanOrEqual(1.5);
+				const buttons = await page.locator('.model-actions button').evaluateAll((all) => all.map((button) => button.getBoundingClientRect()).filter((box) => box.width > 0).map(({ left, right }) => ({ left, right })));
+				expect(buttons).toHaveLength(2);
+				const middle = (Math.min(...buttons.map((button) => button.left)) + Math.max(...buttons.map((button) => button.right))) / 2;
+				const box = (await menu.boundingBox())!;
+				expect(Math.abs(box.x + box.width / 2 - middle)).toBeLessThanOrEqual(1.5);
 				expect(box.width).toBe(390);
 				await page.keyboard.press('Escape');
 				await expect(menu).toBeHidden();

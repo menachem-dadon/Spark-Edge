@@ -53,6 +53,12 @@ const keysCases: FrameCase[] = [
 	{ name: 'key', theirs: `${S} [data-panel="keys"] .keys kbd`, ours: '[data-panel="keys"] .keys kbd', props: ['font-family', 'font-size', ...box, ...paint, 'border-bottom-width'] }
 ];
 
+// The settings that the search found, under their topic.
+const searchCases: FrameCase[] = [
+	{ name: 'found', theirs: `${S} .snav-hit`, ours: '.snav-hit', props: ['display', 'align-items', 'min-height', 'padding-top', 'padding-bottom', 'padding-inline-start', 'padding-inline-end', 'border-top-left-radius', 'font-size', 'line-height', 'color', 'text-align'] },
+	{ name: 'found words', theirs: `${S} .snav-hit mark`, ours: '.snav-hit mark', props: ['background-color', 'color', 'border-top-left-radius', 'padding-inline-start'] }
+];
+
 const aboutCases: FrameCase[] = [
 	{ name: 'hero', theirs: `${S} [data-panel="about"] .about-hero`, ours: '[data-panel="about"] .about-hero', props: ['display', 'align-items', 'column-gap', ...box, 'background-color', 'margin-top'] },
 	{ name: 'mark', theirs: `${S} [data-panel="about"] .about-hero .brand-mark`, ours: '[data-panel="about"] .about-hero .brand-mark', props: ['width', 'height', 'background-color', 'box-shadow'] },
@@ -128,6 +134,12 @@ for (const theme of ['light', 'dark'] as const) {
 		const problems: string[] = [];
 		await topic(prototype, page, 'general');
 		problems.push(...(await compare(prototype, page, generalCases)));
+		const fields = [page.locator('.snav input'), prototype.locator(`${S} .snav input`)];
+		for (const field of fields) await field.fill('שפ');
+		await expect(page.locator('.snav-hit mark').first()).toBeVisible();
+		await expect(prototype.locator(`${S} .snav-hit mark`).first()).toBeVisible();
+		problems.push(...(await compare(prototype, page, searchCases)));
+		for (const field of fields) await field.fill('');
 		await topic(prototype, page, 'appearance');
 		problems.push(...(await compare(prototype, page, appearanceCases)));
 		await topic(prototype, page, 'engine');

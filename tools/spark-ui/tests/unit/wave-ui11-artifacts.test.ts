@@ -1,6 +1,6 @@
 // Wave UI-11, part 3: the pages, drawings and diagrams in the answers of a model.
 import { describe, expect, it } from 'vitest';
-import { artifactReader, artifactsIn, drawingPage } from '$lib/features/chat/artifacts';
+import { artifactReader, artifactsIn, drawingPage, matchBlocks } from '$lib/features/chat/artifacts';
 import type { ChatMessage } from '$lib/features/chat/types';
 import { fileStem } from '$lib/files';
 
@@ -9,6 +9,15 @@ const page = (title: string, body = 'x') => `<!doctype html>\n<html><head><title
 const drawing = (title: string, more = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><title>${title}</title>${more}</svg>`;
 const says = (id: string, content: string, role: ChatMessage['role'] = 'assistant'): ChatMessage => ({ id, parent: null, children: [], role, content, created_at: 1 });
 const found = (text: string) => artifactsIn(text).map(({ type, title }) => [type, title]);
+
+describe('the blocks of a message and its artifacts', () => {
+	it('go together in their order, also with the same code twice and with other spaces', () => {
+		const made = [{ code: 'a\n  b', id: 1 }, { code: 'c', id: 2 }, { code: 'c', id: 3 }];
+		expect(matchBlocks(['x', 'a\nb', 'c', 'y', 'c'], made).map((item) => item?.id)).toEqual([undefined, 1, 2, undefined, 3]);
+		expect(matchBlocks(['c'], made).map((item) => item?.id)).toEqual([2]);
+		expect(matchBlocks(['c'], [])).toEqual([undefined]);
+	});
+});
 
 describe('what counts as an artifact', () => {
 	it('a page, a drawing and a diagram, each with its own name', () => {

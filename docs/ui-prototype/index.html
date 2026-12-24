@@ -521,6 +521,11 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .snav-item[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: 0; top: 50%; width: 3px; height: 16px; translate: 0 -50%; border-radius: 3px; background: var(--accent); }
 .spanel { overflow: auto; scrollbar-gutter: stable; }
 .snav { scrollbar-gutter: stable; }
+/* The settings that the search found, under their topic (note 4 after wave UI-11). */
+.snav-hit { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding-block: 5px; padding-inline: 40px 10px; border-radius: 8px; font-size: 13px; line-height: 1.45; color: var(--text-2); text-align: start; }
+.snav-hit:hover, .snav-hit:focus-visible { background: var(--fill-hover); color: var(--text); }
+.snav-hit mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding-inline: 1px; }
+.spanel .pointed { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); border-radius: 10px; }
 .spanel-inner { max-width: 1000px; padding: 0 32px 56px; }
 /* The head of a topic stays at the top while its settings scroll (wave UI-8.2). */
 .spanel-head { position: sticky; top: 0; z-index: 2; margin-inline: -32px; padding-block: 28px 4px; padding-inline: 32px; background: var(--layer); }
@@ -961,16 +966,35 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 .drop > svg.i { width: 22px; height: 22px; color: var(--accent); }
 
 /* artifacts */
-.art-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; margin: 0 0 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--layer); text-align: start; transition: border-color var(--m-fast) var(--ease), background var(--m-fast) var(--ease); }
-.art-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-.art-card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.art-card .at, .art-head .at { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border); color: var(--accent); flex: none; }
-.art-card .at svg.i, .art-head .at svg.i { width: 18px; height: 18px; }
-.art-card .nm { font-weight: 600; font-size: 13.5px; line-height: 1.4; }
-.art-card .sub { font-size: 12px; color: var(--text-2); line-height: 1.4; }
-.art-card .go { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
-.art-card .go svg.i { width: 14px; height: 14px; }
-.art-cards { margin: 4px 0 12px; }
+.made-block { margin: 4px 0 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); transition: border-color var(--m-fast) var(--ease); }
+.made-block[data-made="open"] { border-color: var(--accent); }
+.made-block .codeblock-head { flex-wrap: wrap; justify-content: flex-start; gap: 4px; padding: 6px 8px; }
+.made-block .codeblock-head > .btn:not([data-art]) { width: 30px; padding-inline: 0; }
+.made { flex: 1 1 200px; display: flex; align-items: center; gap: 8px; min-width: 0; text-align: start; }
+.made-tile { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--surface); border: 1px solid var(--border); color: var(--accent); }
+.made-tile svg.i { width: 15px; height: 15px; }
+.made-name { min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.made-sub { flex: none; font-size: 12px; color: var(--text-2); }
+.made-block [data-art] { color: var(--accent); }
+.made-block [data-art][aria-pressed="true"] { background: var(--accent-soft); }
+.made-view { display: block; width: 100%; height: 220px; border: 0; background: #FFFFFF; }
+.made-art { padding: 12px; text-align: center; overflow: auto; }
+.made-art svg { max-width: 100%; height: auto; }
+.art-head .at { display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border); color: var(--accent); flex: none; }
+/* a page or a diagram over the whole window */
+.full { position: fixed; inset: var(--title-h) 0 0; z-index: 75; display: flex; flex-direction: column; background: var(--layer); color: var(--text); animation: fade var(--m-dialog) var(--ease); }
+.full[hidden], .full [hidden] { display: none; }
+.full-head { flex: none; height: 52px; display: flex; align-items: center; gap: 12px; padding-inline: 20px 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.full-head h2 { flex: 1; min-width: 0; margin: 0; font: 600 16px/1.3 var(--font-display); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.full .zoom { display: flex; align-items: center; gap: 4px; }
+.full .percent { min-width: 44px; text-align: center; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.full-stage { flex: 1; min-height: 0; overflow: auto; display: grid; padding: 24px; background: var(--surface); }
+.full-stage > div { margin: auto; }
+.full-stage svg { display: block; }
+.full-page { flex: 1; min-height: 0; background: #FFFFFF; }
+.full-page iframe { display: block; width: 100%; height: 100%; border: 0; }
+.full-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 20px; border-top: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--text-2); line-height: 1.5; }
+.full-foot svg.i { width: 14px; height: 14px; flex: none; }
 .art-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; grid-row: 1; grid-column: 4; border-inline-start: 1px solid var(--border); background: var(--layer); animation: fade var(--m-panel) var(--ease); }
 .art-head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding-inline: 14px 8px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .art-head .at { width: 30px; height: 30px; border-radius: 8px; }
@@ -1090,6 +1114,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 0 0-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 0 0-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 0 0-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 0 0-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 0 0 1.066-2.573c-.94-1.543.826-3.31 2.37-2.37c1 .608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-clip" viewBox="0 0 24 24"><path d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3L18 10a3 3 0 0 0-6-6l-6.5 6.5a4.5 4.5 0 0 0 9 9L21 13"/></symbol>
@@ -1423,7 +1448,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <span class="grow"></span>
             <button class="icon-btn sm" id="artCopy" aria-label="העתקת הקוד" title="העתקת הקוד"><svg class="i"><use href="#i-copy"/></svg></button>
             <button class="icon-btn sm" id="artSave" aria-label="שמירה כקובץ" title="שמירה כקובץ"><svg class="i"><use href="#i-download"/></svg></button>
-            <button class="icon-btn sm" data-toast="התוצר מוצג בגדול, באותה מסגרת סגורה." aria-label="הגדלה" title="הגדלה"><svg class="i"><use href="#i-expand"/></svg></button>
+            <button class="icon-btn sm" id="artFull" aria-label="מסך מלא" title="מסך מלא"><svg class="i"><use href="#i-expand"/></svg></button>
           </div>
           <div class="art-stage" role="tabpanel" data-tabpanel="art-view" aria-label="תצוגה" id="artView"></div>
           <div class="art-stage" role="tabpanel" data-tabpanel="art-code" aria-label="קוד" hidden><div class="codeblock"><div class="codeblock-head"><span id="artLang">html</span><button class="btn btn-ghost btn-sm" id="artCopy2"><svg class="i"><use href="#i-copy"/></svg>העתקה</button></div><pre id="artCode" tabindex="0" role="region" aria-label="הקוד של התוצר"></pre></div></div>
@@ -2779,6 +2804,15 @@ api-server/   local API experiments</pre>
   <button class="proto-btn" id="protoBtn" aria-expanded="false"><svg class="i" style="width:15px;height:15px"><use href="#i-settings"/></svg>אב-טיפוס</button>
 </div>
 
+<div class="full" id="full" role="dialog" aria-modal="true" aria-labelledby="fullName" hidden>
+  <div class="full-head"><h2 id="fullName"></h2>
+    <div class="zoom" id="fullZoom" role="group" aria-label="גודל התצוגה"><button class="icon-btn sm" id="fullOut" aria-label="הקטנה"><svg class="i"><use href="#i-minus"/></svg></button><bdi class="percent" id="fullPercent">100%</bdi><button class="icon-btn sm" id="fullIn" aria-label="הגדלה"><svg class="i"><use href="#i-plus"/></svg></button><button class="btn btn-ghost btn-sm" id="fullFit">התאמה לחלון</button></div>
+    <button class="icon-btn sm" id="fullClose" aria-label="סגירה"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="full-stage" id="fullStage" dir="ltr" tabindex="0"></div>
+  <div class="full-page" id="fullPage"></div>
+  <div class="full-foot" id="fullFoot"><svg class="i"><use href="#i-lock"/></svg>הדף רץ בתוך מסגרת סגורה (sandbox): הקוד שלו פועל, אבל אין לו גישה לתוכנה, לשיחות, לקבצים או לאינטרנט.</div>
+</div>
+
 <script>
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
@@ -2917,6 +2951,39 @@ api-server/   local API experiments</pre>
     $('.spanel').tabIndex = plain ? 0 : -1;
   }));
 
+  // The search looks in the name and the text of every setting, and a result opens its topic and points at the row.
+  const settingSearch = $('.snav .search input');
+  const settingHits = $$('.snav-item').map((topic) => {
+    const hits = document.createElement('div');
+    topic.after(hits);
+    return { topic, hits };
+  });
+  settingSearch.addEventListener('input', () => {
+    const term = settingSearch.value.trim();
+    settingHits.forEach(({ topic, hits }) => {
+      const rows = term ? [...document.querySelectorAll(`[data-panel="${topic.dataset.spanel}"] .srow`)].filter((row) => row.textContent.includes(term)) : [];
+      topic.hidden = Boolean(term) && !rows.length && !topic.textContent.includes(term);
+      hits.replaceChildren(...rows.map((row) => {
+        const name = row.querySelector('.srow-title').firstChild.textContent.trim();
+        const at = name.indexOf(term);
+        const hit = document.createElement('button');
+        const label = document.createElement('span');
+        const mark = document.createElement('mark');
+        mark.textContent = term;
+        label.append(...(at < 0 ? [name] : [name.slice(0, at), mark, name.slice(at + term.length)]));
+        hit.className = 'snav-hit';
+        hit.append(label);
+        hit.addEventListener('click', () => {
+          topic.click();
+          row.scrollIntoView({ block: 'center' });
+          row.classList.toggle('pointed', true);
+          setTimeout(() => row.classList.toggle('pointed', false), 2600);
+        });
+        return hit;
+      }));
+    });
+  });
+
   /* ---------- inspector ---------- */
   // The buttons of the two sides keep their place: only the icon and the hint change.
   function setSide(button, icon, open, name) {
@@ -2958,9 +3025,14 @@ api-server/   local API experiments</pre>
   const answer1 = 'כן. רכיב הראייה של Qwen4 תופס כ-861MB, ולכן Spark Edge מקטין מעט את מטמון המומחים כדי לפנות לו מקום. בפועל הכתיבה עלולה להיות איטית בכ-10%. אם שולחים תמונות רק לפעמים, אפשר לכבות את הרכיב בעמוד המודל, תחת "ראייה", ולהדליק אותו כשצריך. תמונה גדולה כמו הצילום הזה מוקטנת אוטומטית לפי מגבלת הטוקנים, והקידוד שלה ייקח במחשב הזה בערך 30 עד 60 שניות. בזמן הזה יופיע כאן "מקודד תמונה", ולא אחוז תקוע.';
   const answer2 = 'זו תשובת הדגמה של אב-הטיפוס. בממשק האמיתי התשובה תגיע מהמודל הטעון, ותחת כל תשובה יופיע כרטיס המנוע עם המהירות, הפגיעה במטמון והקריאה מהכונן.';
   const setSpeed = (v) => { $('#stripSpeed').textContent = v; $('#insSpeed').textContent = v; };
+  /* In an empty box the send button is the microphone. The other microphone shows only while it records, to end it (wave UI-12). */
+  const recordingNow = () => $('#micBtn').getAttribute('aria-pressed') === 'true';
+  const speaksNow = () => !streaming && !recordingNow() && !$('#composerInput').value.trim();
   function setSendMode(stop) {
-    sendBtn.innerHTML = `<svg class="i"><use href="#i-${stop ? 'stop' : 'up'}"/></svg>`;
-    sendBtn.setAttribute('aria-label', stop ? 'עצירה' : 'שליחה');
+    const speaks = !stop && speaksNow();
+    sendBtn.innerHTML = `<svg class="i"><use href="#i-${stop ? 'stop' : speaks ? 'mic' : 'up'}"/></svg>`;
+    sendBtn.setAttribute('aria-label', stop ? 'עצירה' : speaks ? 'הקלטת קול' : 'שליחה');
+    $('#micBtn').hidden = !recordingNow();
   }
   function engineCard(stopped) {
     const div = document.createElement('div');
@@ -3051,7 +3123,7 @@ api-server/   local API experiments</pre>
     if (streaming) { finish(document.querySelector('.msg-ai.streaming') || $('#streamMsg'), true); return; }
     const input = $('#composerInput');
     const text = input.value.trim();
-    if (!text) { input.focus(); return; }
+    if (!text) { if (recordingNow() || speaksNow()) $('#micBtn').click(); else input.focus(); return; }
     if (!$('#compareView').hidden) { input.value = ''; input.style.height = ''; runCompare(text, true); return; }
     if (!$('#projectView').hidden) pendingProj = curProj;
     if (!$('#newChatView').hidden || !$('#projectView').hidden) startNewConversation(text);
@@ -3063,6 +3135,9 @@ api-server/   local API experiments</pre>
   });
   $('#composerInput').addEventListener('input', (e) => { e.target.style.height = 'auto'; e.target.style.height = Math.min(200, e.target.scrollHeight) + 'px'; });
   $('#composerInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendBtn.click(); } });
+  /* The value also changes in code, so the button is read again after every press and key. */
+  for (const type of ['input', 'click', 'keyup']) document.addEventListener(type, () => setTimeout(() => setSendMode(streaming)));
+  setSendMode(false);
   $('#demoStream').addEventListener('click', restartDemo);
   $('#newChat').addEventListener('click', () => showNewChat());
   $('#headNewChat').addEventListener('click', () => showNewChat());
@@ -3727,11 +3802,25 @@ api-server/   local API experiments</pre>
     icon: { name: 'אייקון הכוורת', type: 'SVG', icon: 'photo', lang: 'svg', file: 'spark-hive.svg', versions: [ICON_SRC] },
     flow: { name: 'מה קורה כשמגיעה בקשה', type: 'Mermaid', icon: 'diagram', lang: 'mermaid', file: 'request-flow.mmd', versions: [FLOW_SRC], render: FLOW_SVG }
   };
-  const artCard = (id, name, sub, icon) => '<button class="art-card" data-art="' + id + '" aria-pressed="false"><span class="at"><svg class="i"><use href="#i-' + icon + '"/></svg></span><span><span class="nm">' + name + '</span><br><span class="sub">' + sub + '</span></span><span class="go">פתיחה<svg class="i flip-rtl"><use href="#i-next"/></svg></span></button>';
+  const miniBtn = (data, label, icon) => '<button class="btn btn-ghost btn-sm" ' + data + ' aria-label="' + label + '" title="' + label + '"><svg class="i"><use href="#i-' + icon + '"/></svg></button>';
+  const artBlock = (id, sub) => '<div class="made-block" data-block="' + id + '"><div class="codeblock-head"><div class="made"><div class="made-tile"><svg class="i"><use href="#i-' + ARTS[id].icon + '"/></svg></div><bdi class="made-name">' + ARTS[id].name + '</bdi><div class="made-sub">' + sub + '</div></div>' +
+    miniBtn('data-full="' + id + '"', 'מסך מלא', 'expand') + miniBtn('data-copy="הקוד הועתק."', 'העתקה', 'copy') +
+    '<button class="btn btn-ghost btn-sm" data-art="' + id + '" aria-pressed="false"><svg class="i"><use href="#i-columns"/></svg><span>פתיחה בצד</span></button></div><div data-made-view="' + id + '"></div></div>';
   const ART_CONV = '<div class="msg-user"><div class="bubble">תכין דף נחיתה קצר ל-Spark Edge, אייקון בסגנון הלוגו, ותרשים של מה שקורה כשמגיעה בקשה.</div></div>' +
-    '<div class="msg-ai"><p>הכנתי שלושה תוצרים. כל אחד נפתח בצד: אפשר לראות אותו, לעבור לקוד שלו ולשמור אותו כקובץ.</p><div class="art-cards">' +
-    artCard('page', 'דף נחיתה ל-Spark Edge', 'HTML · 2 גרסאות', 'code') + artCard('icon', 'אייקון הכוורת', 'SVG', 'photo') + artCard('flow', 'מה קורה כשמגיעה בקשה', 'תרשים Mermaid', 'diagram') +
-    '</div><p>בגרסה השנייה של הדף הכותרת קצרה יותר. את התרשים אפשר לערוך כטקסט, והוא מצויר מחדש.</p></div>';
+    '<div class="msg-ai"><p>הכנתי שלושה תוצרים. כל אחד מוצג כאן, ואפשר לפתוח אותו בצד או במסך מלא.</p>' +
+    artBlock('page', 'HTML · גרסה 2 מתוך 2') + artBlock('icon', 'SVG') + artBlock('flow', 'תרשים Mermaid') +
+    '<p>בגרסה השנייה של הדף הכותרת קצרה יותר. את התרשים אפשר לערוך כטקסט, והוא מצויר מחדש.</p></div>';
+  /* how each artifact looks, inside its frame in the message */
+  function drawMade() {
+    $$('[data-made-view]').forEach((box) => {
+      if (box.firstChild) return;
+      const a = ARTS[box.dataset.madeView], src = a.versions[a.versions.length - 1];
+      if (a.type === 'HTML') {
+        const f = document.createElement('iframe'); f.className = 'made-view'; f.setAttribute('sandbox', ''); f.title = a.name; f.srcdoc = src; box.appendChild(f);
+      } else { box.className = 'made-art'; box.innerHTML = a.render || src; }
+    });
+  }
+  new MutationObserver(drawMade).observe($('#msgsInner'), { childList: true });
 
   /* ---------- views inside the chat ---------- */
   const VIEWS = ['msgs', 'newChatView', 'compareView', 'projectView'];
@@ -4216,6 +4305,49 @@ api-server/   local API experiments</pre>
   $('#cmpEnd').addEventListener('click', () => showSavedConv());
 
   /* ---------- artifacts ---------- */
+  function markArt(id) {
+    $$('.made-block').forEach((block) => {
+      const on = block.dataset.block === id, b = $('[data-art]', block);
+      if (on) block.dataset.made = 'open'; else delete block.dataset.made;
+      b.setAttribute('aria-pressed', String(on)); $('span', b).textContent = on ? 'פתוח בצד' : 'פתיחה בצד';
+    });
+  }
+  /* the whole window, under the title bar: Esc goes back to the same place */
+  let fullScale = 1, fullFrom = null;
+  function sizeFull(next) {
+    const svg = $('#fullStage svg');
+    if (!svg) return;
+    const box = svg.viewBox.baseVal;
+    fullScale = Math.min(8, Math.max(.1, next));
+    svg.style.width = box.width * fullScale + 'px'; svg.style.height = box.height * fullScale + 'px';
+    $('#fullPercent').textContent = Math.round(fullScale * 100) + '%';
+  }
+  function fitFull() {
+    const stage = $('#fullStage'), svg = $('svg', stage);
+    if (svg) sizeFull(Math.min(2, (stage.clientWidth - 48) / svg.viewBox.baseVal.width, (stage.clientHeight - 48) / svg.viewBox.baseVal.height));
+  }
+  function openFull(id, version) {
+    const a = ARTS[id], page = a.type === 'HTML';
+    fullFrom = document.activeElement;
+    $('#fullName').textContent = a.name; $('#full').hidden = false;
+    $('#fullZoom').hidden = page; $('#fullStage').hidden = page; $('#fullPage').hidden = !page; $('#fullFoot').hidden = !page;
+    $('#fullStage').textContent = ''; $('#fullPage').textContent = '';
+    if (page) {
+      const f = document.createElement('iframe'); f.setAttribute('sandbox', ''); f.title = a.name; f.srcdoc = a.versions[version]; $('#fullPage').appendChild(f);
+      $('#fullClose').focus();
+    } else {
+      const d = document.createElement('div'); d.innerHTML = a.render || a.versions[version]; $('#fullStage').appendChild(d);
+      fitFull(); $('#fullStage').focus();
+    }
+  }
+  function closeFull() { $('#full').hidden = true; $('#fullPage').textContent = ''; if (fullFrom && fullFrom.isConnected) fullFrom.focus(); }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-full]'); if (b) openFull(b.dataset.full, ARTS[b.dataset.full].versions.length - 1); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#full').hidden) { e.stopImmediatePropagation(); closeFull(); } }, true);
+  $('#fullClose').addEventListener('click', closeFull);
+  $('#fullIn').addEventListener('click', () => sizeFull(fullScale * 1.25));
+  $('#fullOut').addEventListener('click', () => sizeFull(fullScale / 1.25));
+  $('#fullFit').addEventListener('click', fitFull);
+  $('#artFull').addEventListener('click', () => openFull(artCur, artVer));
   function openArt(id) {
     const a = ARTS[id];
     artCur = id; artVer = a.versions.length - 1;
@@ -4224,7 +4356,7 @@ api-server/   local API experiments</pre>
     $('#artName').textContent = a.name; $('#artType').textContent = a.type; $('#artLang').textContent = a.lang;
     $('#artIcon').innerHTML = '<svg class="i"><use href="#i-' + a.icon + '"/></svg>';
     tab('art-view', $('#artPanel'));
-    $$('.art-card').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.art === id)));
+    markArt(id);
     renderArt();
     $('#artPanel [data-tab="art-view"]').focus();
   }
@@ -4244,14 +4376,14 @@ api-server/   local API experiments</pre>
     const panel = document.getElementById('artPanel');
     if (!panel || panel.hidden) return;
     panel.hidden = true; $('#chat').classList.remove('art-open');
-    $$('.art-card').forEach((c) => c.setAttribute('aria-pressed', 'false'));
+    markArt('');
   }
   document.addEventListener('click', (e) => {
     const c = e.target.closest('[data-art]');
     if (!c) return;
     if (c.getAttribute('aria-pressed') === 'true') closeArt(); else openArt(c.dataset.art);
   });
-  $('#artClose').addEventListener('click', () => { const id = artCur; closeArt(); const c = $('.art-card[data-art="' + id + '"]'); if (c) c.focus(); });
+  $('#artClose').addEventListener('click', () => { closeArt(); $('#composerInput').focus(); });
   $('#artPrev').addEventListener('click', () => { artVer = Math.max(0, artVer - 1); renderArt(); });
   $('#artNext').addEventListener('click', () => { artVer = Math.min(ARTS[artCur].versions.length - 1, artVer + 1); renderArt(); });
   const copyArt = () => { try { navigator.clipboard.writeText($('#artCode').textContent).catch(() => {}); } catch (err) { /* file:// may block the clipboard */ } toast('הקוד של "' + ARTS[artCur].name + '" הועתק.'); };
@@ -4615,6 +4747,7 @@ api-server/   local API experiments</pre>
     mic.setAttribute('aria-pressed', String(on));
     mic.setAttribute('aria-label', on ? 'עצירת ההקלטה' : 'הקלטת קול');
     $('#recBar').hidden = !on;
+    setSendMode(streaming);
     if (on) return;
     if (canceled) { canceled = false; return; }
     const v = cin.value;

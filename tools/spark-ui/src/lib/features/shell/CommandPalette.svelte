@@ -4,8 +4,9 @@
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import { highlight, whenLabel } from '$lib/features/chat/groups';
 	import { foldSearch } from '$lib/features/chat/search';
-	import { useI18n, useUiScope } from '$lib/state/ui-scope';
-	import { conversationCommand, filterCommands, groupOrder, type Command, type CommandGroup, type FoundConversation } from './commands';
+	import type { SettingEntry } from '$lib/features/settings/setting-index';
+	import { useI18n, useLevel, useUiScope } from '$lib/state/ui-scope';
+	import { conversationCommand, filterCommands, groupOrder, settingCommand, type Command, type CommandGroup, type FoundConversation } from './commands';
 	import type { SearchIn } from './shell.svelte';
 
 	// The one search window (2.3, 3.5): commands, models, settings and places, and every conversation with its messages.
@@ -20,16 +21,20 @@
 		go: (href: string) => void;
 		// Opens a conversation at a message that has the words.
 		find: (id: string, query: string, message: string) => void;
+		// Opens the topic of a setting and marks the setting.
+		showSetting: (entry: SettingEntry) => void;
 	}
 
-	let { open = $bindable(false), searchIn = $bindable('all'), commands, conversations, search, go, find }: Props = $props();
+	let { open = $bindable(false), searchIn = $bindable('all'), commands, conversations, search, go, find, showSetting }: Props = $props();
 	const i18n = useI18n();
 	const scope = useUiScope();
+	const level = useLevel();
 	const listId = $props.id();
 	// With everything on, the conversations take a part of the window, and one more row opens the rest.
 	const FEW = 6;
 	// Without a search the window shows the newest conversations, not thousands of rows.
 	const MOST = 100;
+	const SETTINGS = 12;
 	let query = $state('');
 	let selected = $state(0);
 	let input = $state<HTMLInputElement | null>(null);
@@ -62,6 +67,11 @@
 			request.abort();
 		};
 	});
+	// The list of all the settings loads with the first search.
+	let index = $state.raw<typeof import('$lib/features/settings/setting-index') | null>(null);
+	$effect(() => {
+		if (open && term && !index) void import('$lib/features/settings/setting-index').then((module) => (index = module));
+	});
 	const answered = $derived(found?.term === term && !found.failed);
 	const newest = $derived([...conversations].sort((a, b) => (b.updated_at ?? 0) - (a.updated_at ?? 0)));
 	const matches = $derived.by(() => {
@@ -78,7 +88,8 @@
 		const few = rows.slice(0, FEW);
 		if (rows.length > FEW) few.push({ id: 'conversations.more', group: 'conversations', icon: 'search', label: i18n.t('palette.moreChats', { count: rows.length }), run: () => (searchIn = 'conversations') });
 		const others = filterCommands(commands.filter((command) => !command.id.startsWith('conv.')), query, groupLabel);
-		return groupOrder.flatMap((group) => [...others.filter((command) => command.group === group), ...(group === 'conversations' ? few : [])]);
+		const settings = (index?.findSettings(term) ?? []).slice(0, SETTINGS).map((entry) => settingCommand({ t: i18n.t, level: level.current }, entry, showSetting));
+		return groupOrder.flatMap((group) => [...others.filter((command) => command.group === group), ...(group === 'conversations' ? few : group === 'settings' ? settings : [])]);
 	});
 	const groups = $derived(groupOrder.map((group) => ({ group, items: results.filter((command) => command.group === group) })).filter((entry) => entry.items.length > 0));
 	const empty = $derived(searchIn === 'all' ? i18n.t('palette.empty') : !term ? i18n.t('chat.listEmpty') : !answered && !found?.failed ? i18n.t('palette.searching') : i18n.t('chat.searchNone', { query: term }));
@@ -117,8 +128,9 @@
 			input?.focus();
 			return;
 		}
-		// The conversation gives the focus to its bar with the words, so the window does not give it back.
-		leaves = Boolean(command.matches);
+		// The conversation gives the focus to its bar with the words, and the settings screen to the setting, so the window does
+		// not give it back.
+		leaves = Boolean(command.matches || command.leaves);
 		open = false;
 		command.run();
 	}

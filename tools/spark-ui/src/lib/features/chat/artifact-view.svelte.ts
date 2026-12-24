@@ -22,8 +22,8 @@ export class ArtifactView {
 		return artifact ? { artifact, version: Math.min(this.#open!.version, artifact.versions.length - 1) } : null;
 	}
 
-	show(place: ArtifactPlace): void {
-		this.#open = { ...place };
+	show({ key, version }: ArtifactPlace): void {
+		this.#open = { key, version };
 	}
 
 	close(): void {

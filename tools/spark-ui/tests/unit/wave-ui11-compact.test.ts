@@ -1,10 +1,10 @@
 // Wave UI-11, part 2: the summary of a long conversation. The rules follow the tests of llama.cpp (compaction.test.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-	activityOf, activityText, compactionThreshold, cutAt, endsAtContext, estimateBody, estimateMessages, estimateText, keptSteps, partsOf, planCut, stepSizes, stepStarts, SUMMARY_PROMPT,
-	summaryBody, summaryRoom, summaryText, usedTokens, viewOf, withQuestion
+	activityOf, activityText, compactionThreshold, compactPlaces, cutAt, endsAtContext, estimateBody, estimateMessages, estimateText, keptSteps, leastCovered, partsOf, planCut, stepSizes, stepStarts, SUMMARY_PROMPT,
+	summaryBody, summaryQuestion, summaryRoom, summaryShare, summaryText, usedTokens, viewOf, withQuestion
 } from '$lib/features/chat/compaction';
-import { byReason, checkFits, compact, ContextError, reasonOf, summarize, SummaryError, whenFull, type CompactWork } from '$lib/features/chat/compactor';
+import { byReason, checkFits, compact, compactAgain, ContextError, reasonOf, summarize, SummaryError, surelyShort, whenFull, type CompactWork, type Outcome } from '$lib/features/chat/compactor';
 import { buildRequest, projectText, type ApiMessage } from '$lib/features/chat/request';
 import { chatDefaults } from '$lib/features/chat/settings';
 import type { ChatMessage, Compaction } from '$lib/features/chat/types';
@@ -114,9 +114,42 @@ describe('the steps that stay', () => {
 		expect(planCut([message('u', 'user', 'x')], { sizes: [1], pending: 0, most: 10, contextSize: 100, reason: 'overflow' })).toBe(1);
 	});
 
-	it('summarizes a short conversation when the user asks, up to the last question', () => {
-		expect(plan([1, 1, 1, 1], { reason: 'hand' })).toBe(5);
-		expect(planCut(run().slice(0, 3), { sizes: [1, 1], pending: 0, most: 10, contextSize: 100, reason: 'hand' })).toBeNull();
+	it('needs enough in the old part, so that the whole becomes clearly smaller', () => {
+		// By hand about two pages, and more next to large tools or files. Alone, by the size of the conversation only.
+		expect(leastCovered(1500, 'hand')).toBe(1000);
+		expect(leastCovered(12_000, 'hand')).toBe(2000);
+		expect(leastCovered(1500, 'full')).toBe(250);
+		expect(leastCovered(1500, 'overflow')).toBe(0);
+	});
+
+	it('gives a summary room by what it covers, and asks for a shorter one of a short conversation', () => {
+		expect(summaryShare(4096, 1000)).toEqual({ thinking: 512, text: 900 });
+		expect(summaryShare(4096, 20_000)).toEqual({ thinking: 512, text: 3584 });
+		expect(summaryShare(600, 100)).toEqual({ thinking: 200, text: 256 });
+		expect(summaryQuestion('', 1100)).toBe(`${SUMMARY_PROMPT} At most 200 words.`);
+		expect(summaryQuestion('', 20_000)).toBe(SUMMARY_PROMPT);
+		expect(summaryQuestion(' Only names. ', 1100)).toBe('Only names.');
+	});
+});
+
+describe('the place of the note', () => {
+	const at = (path: ChatMessage[]) => [...compactPlaces(path)].map(([id, places]) => [id, places.map((place) => [place.message, place.kept])]);
+
+	it('is the moment of the summary, after the messages that stayed word for word', () => {
+		const path = run().map((item) => (item.id === 'u1' ? { ...item, compact: compaction('s', { seen: 'u2' }) } : item));
+		expect(at(path)).toEqual([['u2', [['u1', true]]]]);
+		expect(at(run().map((item) => (item.id === 'a2' ? { ...item, compact: compaction('s', { seen: 'a2' }) } : item)))).toEqual([['a2', [['a2', false]]]]);
+	});
+
+	it('goes by the time when another version of that message is open, and never before what it covers', () => {
+		const path = run().map((item, index) => ({ ...item, created_at: index * 10, ...(item.id === 'u1' ? { compact: compaction('s', { seen: 'gone', created_at: 45 }) } : {}) }));
+		expect(at(path)).toEqual([['t2', [['u1', true]]]]);
+		expect(at(run().map((item) => ({ ...item, created_at: 500, ...(item.id === 'u1' ? { compact: compaction('s') } : {}) })))).toEqual([['u1', [['u1', false]]]]);
+	});
+
+	it('has room for two summaries that were made at the same message', () => {
+		const path = run().map((item) => (item.id === 'u1' || item.id === 'a1' ? { ...item, compact: compaction(item.id, { seen: 'a2' }) } : item));
+		expect(at(path)).toEqual([['a2', [['u1', true], ['a1', true]]]]);
 	});
 });
 
@@ -188,8 +221,9 @@ describe('what the tools did', () => {
 describe('the request for a summary', () => {
 	it('is the conversation itself with a question after it, so the engine reads only the question', () => {
 		const body = { model: 'm', messages: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }], tools: [{ type: 'function' }], temperature: 1, chat_template_kwargs: { enable_thinking: true }, stop: ['x'] };
-		const summary = summaryBody(body, 'Summarize', 500);
-		expect(summary).toMatchObject({ messages: [...body.messages, { role: 'user', content: 'Summarize' }], tools: body.tools, tool_choice: 'none', chat_template_kwargs: body.chat_template_kwargs, max_tokens: 500, stream: true });
+		const summary = summaryBody({ ...body, thinking_budget_tokens: 0 }, 'Summarize', 500, 200);
+		expect(summary).toMatchObject({ messages: [...body.messages, { role: 'user', content: 'Summarize' }], tools: body.tools, tool_choice: 'none', chat_template_kwargs: body.chat_template_kwargs, max_tokens: 500, thinking_budget_tokens: 200, stream: true });
+		expect(summary.reasoning_budget_message).toContain('only the summary');
 		expect(summary).not.toHaveProperty('stop');
 		expect(withQuestion([{ role: 'user', content: 'a' }], 'q')).toEqual([{ role: 'user', content: 'a\n\nq' }]);
 		expect(withQuestion([{ role: 'user', content: [{ type: 'text', text: 'a' }] }], 'q')).toEqual([{ role: 'user', content: [{ type: 'text', text: 'a' }, { type: 'text', text: 'q' }] }]);
@@ -234,6 +268,7 @@ const work = (path: readonly ChatMessage[], extra: Partial<CompactWork> = {}): C
 	...extra
 });
 const talk = (sizes: readonly number[]) => sizes.map((size, index) => message(`m${index}`, index % 2 ? 'assistant' : 'user', 'x'.repeat(size * 3)));
+const summaryIn = (outcome: Outcome | null) => (outcome?.kind === 'summary' ? outcome : undefined);
 const prompts = (body: Record<string, unknown> | undefined) => JSON.stringify(body?.messages);
 
 describe('compacting a conversation', () => {
@@ -244,8 +279,9 @@ describe('compacting a conversation', () => {
 		expect(asked).toHaveLength(0);
 		const job = work(talk([1200, 1200, 400, 600]), { contextSize: 4000 });
 		const done = await whenFull(job);
-		expect(done).toMatchObject({ message: 'm2', compact: { summary: 'The summary', model: 'm', seen: 'm3' } });
-		expect(done?.compact.before).toBeGreaterThan(3200);
+		expect(done).toMatchObject({ kind: 'summary', message: 'm2', compact: { summary: 'The summary', model: 'm', seen: 'm3' } });
+		expect(summaryIn(done)?.compact.before).toBeGreaterThan(3200);
+		expect(summaryIn(done)?.compact.after).toBeLessThan(800);
 		expect(job.onStart).toHaveBeenCalledOnce();
 		expect(asked).toHaveLength(1);
 		// Less room than usual for the summary, as the conversation fills most of the context.
@@ -264,23 +300,64 @@ describe('compacting a conversation', () => {
 	});
 
 	it('does not work for a summary that would save almost nothing', async () => {
-		stub();
-		expect(await whenFull(work(talk([10, 10, 900]), { pending: 1 }))).toBeNull();
+		const asked = stub();
+		expect(await whenFull(work(talk([10, 10, 900]), { pending: 1 }))).toMatchObject({ kind: 'short' });
+		expect(asked).toHaveLength(0);
 	});
 
-	it('summarizes a short conversation by hand, and says when there is nothing to do', async () => {
+	it('summarizes by hand from two pages on, and before that says how much is missing without asking the model', async () => {
+		const asked = stub();
+		const large = { contextSize: 32_768 };
+		expect(await byReason(work(talk([400, 700, 5, 5]), large), 'hand')).toMatchObject({ kind: 'summary', message: 'm1' });
+		expect(asked).toHaveLength(1);
+		const short = await byReason(work(talk([200, 300, 5, 5]), large), 'hand');
+		expect(short).toEqual({ kind: 'short', covered: 516, least: 1000 });
+		expect(await byReason(work(talk([5, 5]), large), 'hand')).toMatchObject({ kind: 'short', covered: 0 });
+		expect(asked).toHaveLength(1);
+		// Known before a model loads.
+		expect(surelyShort(talk([200, 300, 5, 5]), chatDefaults)).toEqual({ kind: 'short', covered: 516, least: 1000 });
+		expect(surelyShort(talk([400, 700, 5, 5]), chatDefaults)).toBeNull();
+	});
+
+	it('keeps fewer steps by hand when the usual ones leave too little', async () => {
 		stub();
-		expect(await byReason(work(talk([5, 5, 5, 5])), 'hand')).toMatchObject({ message: 'm1' });
-		expect(await byReason(work(talk([5, 5])), 'hand')).toBeNull();
+		// All of it is less than a fifth of the context, so ten steps would stay.
+		expect(await byReason(work(talk([600, 600, 600, 600, 10, 10]), { contextSize: 32_768 }), 'hand')).toMatchObject({ message: 'm3' });
+	});
+
+	it('does not keep a summary that saves almost nothing', async () => {
+		const path = talk([600, 600, 5, 5]);
+		stub({ reply: 'x'.repeat(3300) });
+		expect(await byReason(work(path, { contextSize: 32_768 }), 'hand')).toMatchObject({ kind: 'small', before: expect.any(Number), after: expect.any(Number) });
+		expect(path.every((item) => !item.compact)).toBe(true);
+		// The count of the engine decides when it has one.
+		stub({ tokens: 1300 });
+		expect(await byReason(work(path, { contextSize: 32_768 }), 'hand')).toEqual({ kind: 'small', before: 1300, after: 1300 });
+	});
+
+	it('writes a summary again by the same rules, from the messages and not from the old one', async () => {
+		const path = talk([600, 600, 5, 5]).map((item) => (item.id === 'm1' ? { ...item, compact: compaction('older words', { seen: 'm3', before: 9 }) } : item));
+		const asked = stub({ reply: 'better' });
+		expect(await compactAgain(work(path, { contextSize: 32_768 }), 'm1')).toMatchObject({ kind: 'summary', message: 'm1', compact: { summary: 'better', seen: 'm3', before: 9, created_at: 100 } });
+		expect(prompts(asked[0])).not.toContain('older words');
+		stub({ reply: 'x'.repeat(3300) });
+		expect(await compactAgain(work(path, { contextSize: 32_768 }), 'm1')).toMatchObject({ kind: 'small' });
+	});
+
+	it('lets the model think for a while, and keeps only the text', async () => {
+		const asked = stub();
+		await byReason(work(talk([600, 600, 5, 5]), { contextSize: 32_768 }), 'hand');
+		expect(asked[0]).toMatchObject({ thinking_budget_tokens: 512, max_tokens: expect.any(Number) });
+		expect(asked[0]?.max_tokens).toBeLessThan(1216 + 512);
 	});
 
 	it('reads a conversation that is larger than the context in parts, each with the summary before it', async () => {
 		let count = 0;
 		const asked = stub({ reply: () => `summary ${++count}` });
 		const job = work(talk([900, 900, 5, 5]));
-		const done = await compact(job, 'overflow', { tokens: 1810, ratio: 1, exact: false });
+		const done = await compact(job, 'overflow', { tokens: 1810, guess: 1810, ratio: 1, exact: false });
 		expect(asked.length).toBeGreaterThan(3);
-		expect(done?.compact.summary).toBe(`summary ${asked.length}`);
+		expect(summaryIn(done)?.compact.summary).toBe(`summary ${asked.length}`);
 		expect(prompts(asked[0])).not.toContain('Summary of the earlier part');
 		expect(prompts(asked[1])).toContain('summary 1');
 		for (const body of asked) expect(estimateBody(body) + summaryRoom(1000)).toBeLessThanOrEqual(1100);
@@ -289,14 +366,14 @@ describe('compacting a conversation', () => {
 
 	it('goes on in parts when the engine says that the whole does not fit', async () => {
 		const asked = stub({ refuse: 1, tokens: 100 });
-		expect(await summarize(talk([200, 200]), work(talk([200, 200])))).toBe('The summary');
+		expect(await summarize(talk([200, 200]), work(talk([200, 200])), 416)).toBe('The summary');
 		expect(prompts(asked[0])).toContain('A conversation:');
 	});
 
 	it('carries the earlier summary and the tools into the new one', async () => {
 		const asked = stub();
-		const path = run().map((item) => (item.id === 'u1' ? { ...item, compact: compaction('older words', { tools: [{ name: 'read', count: 1, values: ['z.txt'] }] }) } : item));
-		const done = await byReason(work(path), 'hand');
+		const path = run().map((item) => (item.id === 'u1' ? { ...item, compact: compaction('older words', { tools: [{ name: 'read', count: 1, values: ['z.txt'] }] }) } : item.id === 't1' ? { ...item, content: 'x'.repeat(3600) } : item));
+		const done = summaryIn(await byReason(work(path, { contextSize: 32_768 }), 'hand'));
 		expect(done?.message).toBe('t2');
 		expect(done?.compact.tools).toEqual([{ name: 'read', count: 3, values: ['z.txt', 'a.txt', 'b.txt'] }]);
 		expect(prompts(asked[0])).toContain('older words');
@@ -305,14 +382,14 @@ describe('compacting a conversation', () => {
 
 	it('uses the words of the user for the question', async () => {
 		const asked = stub();
-		await byReason(work(talk([5, 5, 5, 5]), { settings: { ...chatDefaults, compactPrompt: ' Only names. ' } }), 'hand');
+		await byReason(work(talk([600, 600, 5, 5]), { contextSize: 32_768, settings: { ...chatDefaults, compactPrompt: ' Only names. ' } }), 'hand');
 		expect((asked[0]?.messages as ApiMessage[]).at(-1)?.content).toBe('Only names.');
 	});
 
 	it('keeps no summary that was cut, is empty, or broke in the middle', async () => {
 		const reason = async (options: Parameters<typeof stub>[0]) => {
 			stub(options);
-			const error: unknown = await byReason(work(talk([5, 5, 5, 5])), 'hand').catch((caught: unknown) => caught);
+			const error: unknown = await byReason(work(talk([600, 600, 5, 5]), { contextSize: 32_768 }), 'hand').catch((caught: unknown) => caught);
 			expect(error).toBeInstanceOf(SummaryError);
 			return (error as SummaryError).reason;
 		};
@@ -325,7 +402,7 @@ describe('compacting a conversation', () => {
 		stub();
 		const stop = new AbortController();
 		stop.abort();
-		await expect(byReason(work(talk([5, 5, 5, 5]), { signal: stop.signal }), 'hand')).rejects.toThrow();
+		await expect(byReason(work(talk([600, 600, 5, 5]), { contextSize: 32_768, signal: stop.signal }), 'hand')).rejects.toThrow();
 	});
 });
 

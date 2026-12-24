@@ -11,11 +11,11 @@
 	import { formatBytes } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
 	import ExpertCacheRow from './ExpertCacheRow.svelte';
-	import HearingButton from './HearingButton.svelte';
+	import PartButton from './PartButton.svelte';
 	import NumberInput from './NumberInput.svelte';
 	import OptionalNumber from '$lib/features/chat/OptionalNumber.svelte';
 	import { budgetLevels, type BudgetLevel } from '$lib/features/chat/reasoning';
-	import { capabilitiesOf, isMoe, type Fit } from './model-info';
+	import { capabilitiesOf, isMoe, partKind, type Fit } from './model-info';
 	import { fileNameOf } from './model-names';
 	import { contextLabel, contextOptions, draftMethods, ngramMethods, ngramValue, ngramWrite, specChoiceOf, specChoices, specFiles, specMethodOf, speculativeList, speculativeSave, type NgramField, type SpecChoice } from './profile';
 
@@ -431,10 +431,11 @@
 	</SettingRow>
 </SettingGroup>
 
-{#if model.hearing_bytes}
-	<SettingGroup title={i18n.t('group.audio')}>
-		<SettingRow icon="mic" title={i18n.t('model.addHearing')} description={i18n.t('model.addHearingDesc', { size: formatBytes(i18n.locale, model.hearing_bytes) })}>
-			{#snippet control({ descId })}<HearingButton {model} describedby={descId} />{/snippet}
+{#if model.part}
+	{@const kind = partKind(model.part)}
+	<SettingGroup title={i18n.t(`group.${kind}`)}>
+		<SettingRow icon={kind === 'audio' ? 'mic' : 'eye'} title={i18n.t(`model.add.${kind}`)} description={i18n.t(`model.add.${kind}Desc`, { size: formatBytes(i18n.locale, model.part.size_bytes) })}>
+			{#snippet control({ descId })}<PartButton {model} describedby={descId} />{/snippet}
 		</SettingRow>
 	</SettingGroup>
 {/if}

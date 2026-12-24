@@ -11,7 +11,7 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
-	import { forChat, quantOf } from './model-info';
+	import { forChat, partKind, quantOf } from './model-info';
 	import { vendorOf } from './vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { downloadName, modelPageOf, timeLeft } from './downloads';
@@ -71,7 +71,7 @@
 	function nameOf(job: DownloadJob): string {
 		if (!job.part_of) return downloadName(job.filename);
 		const model = live.library?.models.find((item) => item.path === job.part_of);
-		return i18n.t('downloads.hearing', { model: model?.display_name ?? downloadName(job.part_of) });
+		return i18n.t(`downloads.part.${partKind(job.adds)}`, { model: model?.display_name ?? downloadName(job.part_of) });
 	}
 
 	function libraryModel(job: DownloadJob) {

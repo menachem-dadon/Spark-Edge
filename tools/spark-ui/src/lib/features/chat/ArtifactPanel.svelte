@@ -78,7 +78,7 @@
 
 	function frame(html: string, network: boolean, title: string): Attachment<HTMLElement> {
 		return (node) => {
-			const element = createPreview(html, { online: network, title, onBlocked: () => (blocked = code) });
+			const element = createPreview(html, { online: network, title, onBlocked: () => (blocked = code), onEscape: () => void close() });
 			node.append(element);
 			return () => removePreview(element);
 		};
@@ -88,14 +88,11 @@
 		chat.artifacts.show({ key: artifact.key, version: next });
 	}
 
-	// The focus goes back to the card of the version that was open.
+	// The focus goes to the message box, as after every part of the chat that closes.
 	async function close() {
-		const cards = [...document.querySelectorAll<HTMLElement>(`[data-art="${CSS.escape(artifact.key)}"]`)];
-		const card = cards.find((item) => item.ariaPressed === 'true') ?? cards.at(-1);
 		chat.artifacts.close();
 		await tick();
-		if (card?.isConnected) card.focus();
-		else focusComposer();
+		focusComposer();
 	}
 
 	function keydown(event: KeyboardEvent) {
@@ -116,7 +113,7 @@
 	}
 
 	function enlarge() {
-		if (type !== 'mermaid') chat.viewer = { kind: 'html', code: page, online, title: name };
+		if (type !== 'mermaid') chat.viewer = { kind: 'html', code: type === 'svg' ? drawingPage(code, true) : code, online, title: name };
 		else if (diagram && 'svg' in diagram) chat.viewer = { kind: 'diagram', svg: diagram.svg, title: name };
 	}
 </script>

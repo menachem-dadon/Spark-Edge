@@ -115,7 +115,7 @@
 		{:else if !answer}
 			<p class="empty">{@render named('compare.empty', { model: nameOf(side.model) || i18n.t('compare.thisModel') })}</p>
 		{:else}
-			<AnswerPart part={{ message: answer, results: [] }} {settings} running={side.running ?? undefined} raw={false} editing={false} followCode={false} cards={false} onEdited={() => undefined} />
+			<AnswerPart part={{ message: answer, results: [] }} {settings} running={side.running ?? undefined} raw={false} editing={false} followCode={false} beside={false} onEdited={() => undefined} />
 			{#if failure}<div class="cmp-wait err" role="alert"><Icon name="alert" /><span dir="auto">{failure}</span></div>{/if}
 			{#if ended && answer.finish === 'aborted' && !answer.content}<div class="cmp-wait"><Icon name="stop" /><span>{i18n.t('compare.notWritten')}</span></div>{/if}
 		{/if}
@@ -124,7 +124,7 @@
 				<summary>{i18n.t('compare.earlier', { count: earlier.filter((message) => message.role === 'user').length })}</summary>
 				{#each earlier as message (message.id)}
 					{#if message.role === 'user'}<p class="asked" dir="auto">{message.content}</p>
-					{:else}<AnswerPart part={{ message, results: [] }} {settings} running={undefined} raw={false} editing={false} followCode={false} cards={false} onEdited={() => undefined} />{/if}
+					{:else}<AnswerPart part={{ message, results: [] }} {settings} running={undefined} raw={false} editing={false} followCode={false} beside={false} onEdited={() => undefined} />{/if}
 				{/each}
 			</details>
 		{/if}

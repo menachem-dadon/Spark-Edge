@@ -22,6 +22,10 @@
 		document.addEventListener('securitypolicyviolation', (violation) => {
 			if (/^https?:/i.test(String(violation.blockedURI || ''))) post({ type: 'spark-preview-blocked' });
 		});
+		// The keys of the reader stay inside the frame, so Esc is told to the app, unless the page used it.
+		addEventListener('keydown', (event) => {
+			if (event.key === 'Escape' && !event.defaultPrevented) post({ type: 'spark-preview-escape' });
+		});
 		let last = -1;
 		const report = () => {
 			const height = Math.ceil(Math.max(document.documentElement.getBoundingClientRect().height, document.body ? document.body.scrollHeight : 0));

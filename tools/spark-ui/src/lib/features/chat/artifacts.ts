@@ -38,9 +38,34 @@ interface Found {
 	code: string;
 }
 
-// A drawing in the middle of a page of its own, so it runs in the same closed frame as a page.
-export function drawingPage(code: string): string {
-	return `<!doctype html><style>html,body{height:100%;margin:0}body{display:grid;place-items:center;padding:20px;box-sizing:border-box}svg{max-width:100%;max-height:100%}svg:not([width]){width:min(100%,600px)}</style>${code.replace(/^\s*<\?xml[^>]*>|<!doctype[^>]*>/gi, '')}`;
+// A drawing in the middle of a page of its own, so it runs in the same closed frame as a page. fill: it takes all of the frame.
+export function drawingPage(code: string, fill = false): string {
+	const size = fill ? 'svg[viewBox]{width:100%;height:100%}' : 'svg:not([width]){width:min(100%,600px)}';
+	return `<!doctype html><style>html,body{height:100%;margin:0}body{display:grid;place-items:center;padding:20px;box-sizing:border-box}svg{max-width:100%;max-height:100%}${size}</style>${code.replace(/^\s*<\?xml[^>]*>|<!doctype[^>]*>/gi, '')}`;
+}
+
+// What the code block of an artifact shows in its head.
+export interface MadeBlock extends ArtifactPlace {
+	type: ArtifactType;
+	name: string;
+	code: string;
+	// How many versions it has.
+	count: number;
+	// It shows beside the conversation now.
+	open: boolean;
+}
+
+// Which artifact each code block of a message is, in the order of the message. The page keeps the code of a block inside a list
+// or a quote with other spaces, so spaces alone do not make a difference.
+export function matchBlocks<Item extends { code: string }>(blocks: readonly string[], made: readonly Item[]): (Item | undefined)[] {
+	const same = (one: string, other: string) => one === other || one.replace(/\s+/g, ' ').trim() === other.replace(/\s+/g, ' ').trim();
+	let next = 0;
+	return blocks.map((code) => {
+		const at = made.findIndex((item, index) => index >= next && same(code, item.code));
+		if (at < 0) return undefined;
+		next = at + 1;
+		return made[at];
+	});
 }
 
 const OPEN = /^([ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*)(`{3,}|~{3,})[ \t]*([^\s`]*)[^`]*$/;

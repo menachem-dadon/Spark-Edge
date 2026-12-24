@@ -118,7 +118,7 @@ test.describe('writing and answers', () => {
 		const sent = await state(page);
 		expect(sent.requests[0]?.body.stream).toBe(true);
 		expect(sent.requests[0]?.body.model).toBe('qwen3-30b-a3b');
-		expect(sent.requests[0]?.body.messages.at(-1)).toEqual({ role: 'user', content: expect.stringMatching(/^<now>[^<]+<\/now>\nמה שלומך היום\?$/) });
+		expect(sent.requests[0]?.body.messages.at(-1)).toEqual({ role: 'user', content: expect.stringMatching(/^מה שלומך היום\?\n<now>[^<]+<\/now>$/) });
 		await expect.poll(async () => (await state(page)).conversations[0]?.messages.length).toBe(2);
 	});
 
@@ -390,14 +390,14 @@ test.describe('files and code', () => {
 		// The page shows inside the message in place of its code.
 		await expect(block.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
 		await expect(page.frameLocator('.msg-ai .page-view iframe').locator('b')).toHaveText('שלום');
-		await block.getByRole('button', { name: 'פתיחה בגדול' }).click();
+		await block.getByRole('button', { name: 'מסך מלא' }).click();
 		const preview = page.getByRole('dialog', { name: 'תצוגה מקדימה' });
 		await expect(preview.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
 		await expect(preview).toContainText('אין לו גישה לתוכנה');
 		await preview.getByRole('button', { name: 'סגירה' }).click();
-		await expect(answers(page).locator('.mermaid-block svg')).toBeVisible();
-		await answers(page).getByRole('button', { name: 'הגדלת התרשים' }).click();
-		await expect(page.getByRole('dialog', { name: 'תרשים' }).locator('svg').first()).toBeVisible();
+		await expect(answers(page).locator('.diagram-art svg')).toBeVisible();
+		await answers(page).getByRole('button', { name: 'התרשים במסך מלא' }).click();
+		await expect(page.getByRole('dialog', { name: 'תרשים Mermaid' }).locator('svg').first()).toBeVisible();
 	});
 });
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
-	import ArtifactCards from './ArtifactCards.svelte';
+	import type { MadeBlock } from './artifacts';
 	import { useChat, type Running } from './chat.svelte';
 	import Markdown from './Markdown.svelte';
 	import MessageEditor from './MessageEditor.svelte';
@@ -17,12 +17,12 @@
 		raw: boolean;
 		editing: boolean;
 		followCode: boolean;
-		// The cards of pages and drawings. A comparison has no place to open them.
-		cards?: boolean;
+		// Pages, drawings and diagrams open beside the conversation. A comparison has no place for them.
+		beside?: boolean;
 		onEdited: () => void;
 	}
 
-	let { part, settings, running, raw, editing, followCode, cards = true, onEdited }: Props = $props();
+	let { part, settings, running, raw, editing, followCode, beside = true, onEdited }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	// null: the thinking follows the setting (open while it is written); a click decides from then on.
@@ -31,6 +31,18 @@
 
 	const message = $derived(part.message);
 	const active = $derived(running?.message === message.id);
+	const view = chat.artifacts;
+	// The pages, drawings and diagrams of the message: the head of each one has its name, its version and a button that opens it
+	// beside the conversation (15.17).
+	const made = $derived.by((): MadeBlock[] => {
+		const shown = view.shown;
+		return !beside ? [] : (view.found.places.get(message.id) ?? []).flatMap(({ key, version }) => {
+			const artifact = view.found.all.get(key);
+			if (!artifact) return [];
+			const { type, title, versions } = artifact;
+			return [{ key, version, type, name: title || i18n.t(`art.${type}Name`), code: versions[version]?.code ?? '', count: versions.length, open: shown?.artifact.key === key && shown.version === version }];
+		});
+	});
 	const writing = $derived(active && running !== undefined && !['tools', 'approval', 'limit'].includes(running.phase));
 	const thinking = $derived(active && running?.phase === 'thinking');
 	const showThink = $derived(thinkOpen ?? (writing && settings.showThinking && !message.content));
@@ -66,8 +78,7 @@
 {:else if raw && message.content}
 	<pre class="raw" data-part={message.id}>{message.content}</pre>
 {:else if message.content}
-	<div class="body" data-part={message.id}><Markdown text={message.content} streaming={writing} fold={!settings.fullHeight} {followCode} /></div>
-	{#if cards}<ArtifactCards message={message.id} />{/if}
+	<div class="body" data-part={message.id}><Markdown text={message.content} streaming={writing} fold={!settings.fullHeight} {followCode} {made} onBeside={(item) => (item.open ? view.close() : view.show(item))} /></div>
 {/if}
 {#each message.tool_calls ?? [] as call, index (index)}
 	<ToolCard {call} result={part.results.find((item) => item.tool_call_id === call.id)} {active} full={settings.fullHeight} />

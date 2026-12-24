@@ -15,14 +15,14 @@ import type { ToolsStore } from '$lib/features/tools/tools.svelte';
 import type { LiveState } from '$lib/state/live.svelte';
 import * as engine from './engine';
 import type { ProjectStore } from '$lib/features/projects/projects.svelte';
-import { activityOf, endsAtContext, viewOf } from './compaction';
-import { byReason, checkFits, CONTEXT_CODE, ContextError, reasonOf, sizeAfter, summarize, SummaryError, whenFull, type CompactWork, type ContextReason, type Summarized } from './compactor';
+import { endsAtContext } from './compaction';
+import { byReason, checkFits, compactAgain, CONTEXT_CODE, ContextError, reasonOf, SummaryError, surelyShort, whenFull, type CompactWork, type ContextReason, type Outcome } from './compactor';
 import { branchOf, copyOf, type NewConversation } from './copies';
 import { ArtifactView } from './artifact-view.svelte';
 import { FindState } from './find.svelte';
 import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles, readOldDatabase, type OldData, type PendingFile } from './import';
 import { buildPreEncode, buildRequest } from './request';
-import { isOldMeta, messageMeta, sparkInstructions } from './message-meta';
+import { isOldContext, messageMeta, sparkInstructions } from './message-meta';
 import { ReasoningTimer, reasoningRequest } from './reasoning';
 import { chatDefaults, effectiveSettings, importOldSettings, readSettings, type ChatSettings, type ConversationKey } from './settings';
 import { applyEvent, driveBytes, measureDrive, newRunning, type Running } from './running';
@@ -32,7 +32,7 @@ import { readChat, readSse, textChunks, type StreamEvent } from './stream';
 import { argumentsOf, infoOf, isOpen, longestResult, notRun, resultsAfter, runCall, withIds, type ToolKit } from './tool-run';
 import { helperTitleBody, ownTitleBody, titlePrompt, writeTitle } from './title';
 import { appendMessage, leafOf, newId, pathTo, openingWords, switchVersion, titleFrom } from './tree';
-import type { Attachment, CallState, ChatMessage, Compaction, Conversation, ConversationSummary } from './types';
+import type { Attachment, CallState, ChatMessage, Conversation, ConversationSummary } from './types';
 
 export type { Phase, Running } from './running';
 
@@ -45,7 +45,7 @@ type Step = { kind: 'write'; message: string; continueLast: boolean } | { kind: 
 export type Notice = { kind: 'otherWindow' } | { kind: 'approval'; conversation: string; name: string } | { kind: 'alwaysFailed'; error: string } | { kind: 'compactFailed'; reason?: SummaryError['reason']; error: string };
 
 // What came out of a summary that the user asked for. short: nothing to summarize yet. model: no model is loaded.
-export type CompactResult = { kind: 'done'; before: number; after: number } | { kind: 'busy' | 'short' | 'model' | 'stopped' } | { kind: 'failed'; reason?: SummaryError['reason']; error: string };
+export type CompactResult = { kind: 'done'; before: number; after: number } | Exclude<Outcome, { kind: 'summary' }> | { kind: 'busy' | 'model' | 'stopped' } | { kind: 'failed'; reason?: SummaryError['reason']; error: string };
 
 export interface ChatError {
 	kind: 'engine' | 'unavailable' | 'save' | 'import' | 'context';
@@ -77,7 +77,7 @@ const IMPORT_VERSION = 2;
 // Each file of the copy stays well under the 64 MiB that the manager takes in one request.
 const BACKUP_PART_BYTES = 48 * 1024 * 1024;
 
-// What the one viewer of the chat screen shows: an HTML preview, an enlarged diagram, or an attached file.
+// What the one viewer of the chat screen shows: a page or a diagram over the whole window, or an attached file.
 export type Viewer = { kind: 'html'; code: string; online?: boolean; title?: string } | { kind: 'diagram'; svg: string; title?: string } | { kind: 'file'; attachment: Attachment };
 
 export interface Draft {
@@ -1209,7 +1209,7 @@ export class ChatStore {
 		return {
 			model, settings, path, pending, contextSize: props?.contextSize ?? 0, signal: controller.signal,
 			body: (messages) => {
-				const key = messages.map((message) => `${message.id}${message.compact?.created_at ?? ''}`).join();
+				const key = messages.map((message) => `${message.id}${message.compact?.summary ?? ''}`).join();
 				if (built?.key !== key) built = { key, body: this.#quietBody(conversation, messages, model, settings, kit) };
 				return built.body;
 			},
@@ -1229,17 +1229,17 @@ export class ChatStore {
 		};
 	}
 
-	// Runs a summary and puts it on its message. One that failed or that the user stopped changes nothing.
-	async #compact(conversation: Conversation, running: Running, work: CompactWork, make: (work: CompactWork) => Promise<Summarized | null>): Promise<Compaction | null> {
+	// Runs a summary and puts it on its message. One that failed, that the user stopped or that saves no room changes nothing.
+	async #compact(conversation: Conversation, running: Running, work: CompactWork, make: (work: CompactWork) => Promise<Outcome | null>): Promise<Outcome | null> {
 		try {
 			const result = await make(work);
-			const message = conversation.messages.find((item) => item.id === result?.message);
-			if (!result || !message) return null;
+			// The same summary would be written again at the next round of this answer.
+			if (result?.kind === 'small') running.noSummary = true;
+			const message = result?.kind === 'summary' ? conversation.messages.find((item) => item.id === result.message) : undefined;
+			if (result?.kind !== 'summary' || !message) return result;
 			message.compact = result.compact;
-			// The new size is only for the numbers on the screen, so it never holds the message back for long.
-			message.compact.after = await sizeAfter(work, pathTo(conversation.messages, work.path.at(-1)?.id ?? null));
 			void this.save(conversation);
-			return message.compact;
+			return result;
 		} finally {
 			delete running.compacting;
 		}
@@ -1260,7 +1260,7 @@ export class ChatStore {
 		if (step.continueLast && message) delete message.timings;
 		let done = false;
 		try {
-			if (!running.noSummary) done = (await this.#compact(conversation, running, work, whenFull)) !== null;
+			if (!running.noSummary) done = ['summary', 'small'].includes((await this.#compact(conversation, running, work, whenFull))?.kind ?? '');
 		} catch (reason) {
 			this.#compactFailed(running, work, reason);
 			done = true;
@@ -1281,7 +1281,7 @@ export class ChatStore {
 		const project = kit.project !== undefined;
 		const work = await this.#compactWork(conversation, running, pathTo(conversation.messages, overflow && !step.continueLast ? message.parent : message.id), 1, settings, kit);
 		try {
-			if (settings.autoCompact && !again && (await this.#compact(conversation, running, work, (value) => byReason(value, 'overflow')))) return { kind: 'write', message: message.id, continueLast: overflow ? step.continueLast : true };
+			if (settings.autoCompact && !again && (await this.#compact(conversation, running, work, (value) => byReason(value, 'overflow')))?.kind === 'summary') return { kind: 'write', message: message.id, continueLast: overflow ? step.continueLast : true };
 		} catch (reason) {
 			this.#compactFailed(running, work, reason);
 		}
@@ -1307,12 +1307,14 @@ export class ChatStore {
 	}
 
 	// Work on the summaries of a conversation that the user asked for. It may be another one than the open one.
-	async #byHand(id: string, run: (conversation: Conversation, running: Running, kit: ToolKit, settings: ChatSettings) => Promise<Compaction | null>): Promise<CompactResult> {
+	async #byHand(id: string, run: (conversation: Conversation, running: Running, kit: ToolKit, settings: ChatSettings) => Promise<Outcome | null>, early?: (conversation: Conversation, settings: ChatSettings) => Outcome | null): Promise<CompactResult> {
 		if (this.isWriting(id)) return { kind: 'busy' };
 		const target = this.#target('compact');
 		if (!target) return { kind: 'model' };
 		const { model } = target;
 		const conversation = this.#cache.get(id) ?? (await this.#reload(id));
+		const known = early?.(conversation, effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings));
+		if (known && known.kind !== 'summary') return known;
 		const release = await this.lock(id);
 		if (!release) return { kind: 'busy' };
 		this.#preEncode?.abort();
@@ -1326,7 +1328,8 @@ export class ChatStore {
 			signal.throwIfAborted();
 			const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
 			const done = await run(conversation, running, await this.#kit(conversation, model, signal), settings);
-			return done ? { kind: 'done', before: done.before ?? 0, after: done.after ?? 0 } : { kind: 'short' };
+			if (!done) return { kind: 'short', covered: 0, least: 0 };
+			return done.kind === 'summary' ? { kind: 'done', before: done.compact.before ?? 0, after: done.compact.after ?? 0 } : done;
 		} catch (reason) {
 			return signal.aborted || (reason instanceof DOMException && reason.name === 'AbortError') ? { kind: 'stopped' } : { kind: 'failed', ...summaryProblem(reason) };
 		} finally {
@@ -1336,27 +1339,23 @@ export class ChatStore {
 	}
 
 	compactNow(id: string): Promise<CompactResult> {
-		return this.#byHand(id, async (conversation, running, kit, settings) => {
-			const work = await this.#compactWork(conversation, running, pathTo(conversation.messages, conversation.current), 0, settings, kit);
-			return this.#compact(conversation, running, work, (value) => byReason(value, 'hand'));
-		});
+		return this.#byHand(
+			id,
+			async (conversation, running, kit, settings) => {
+				const work = await this.#compactWork(conversation, running, pathTo(conversation.messages, conversation.current), 0, settings, kit);
+				return this.#compact(conversation, running, work, (value) => byReason(value, 'hand'));
+			},
+			(conversation, settings) => surelyShort(pathTo(conversation.messages, conversation.current), settings)
+		);
 	}
 
 	// Writes the summary of the same messages again.
 	async compactAgain(messageId: string): Promise<CompactResult> {
 		const id = this.current?.id;
-		if (!id) return { kind: 'short' };
+		if (!id) return { kind: 'stopped' };
 		return this.#byHand(id, async (conversation, running, kit, settings) => {
-			const old = conversation.messages.find((item) => item.id === messageId)?.compact;
-			if (!old) return null;
-			const covered = pathTo(conversation.messages, messageId).map((message) => (message.id === messageId ? { ...message, compact: undefined } : message));
 			const work = await this.#compactWork(conversation, running, pathTo(conversation.messages, conversation.current), 0, settings, kit);
-			return this.#compact(conversation, running, work, async (value) => {
-				value.onStart();
-				const view = viewOf(covered);
-				const tools = activityOf(view.messages, view.compact?.tools);
-				return { message: messageId, compact: { ...old, summary: await summarize(covered, value), ...(tools.length ? { tools } : {}), model: value.model } };
-			});
+			return this.#compact(conversation, running, work, (value) => compactAgain(value, messageId));
 		});
 	}
 
@@ -1630,7 +1629,7 @@ export class ChatStore {
 		if (!kit.context || !path.some((message) => message.role === 'user' && message.spark_meta)) return;
 		const contexts = (conversation.settings.sparkContexts ?? {}) as Record<string, unknown>;
 		const saved = Object.hasOwn(contexts, model) ? contexts[model] : undefined;
-		if (typeof saved === 'string' && !isOldMeta(saved)) return saved;
+		if (typeof saved === 'string' && !isOldContext(saved)) return saved;
 		const name = this.live.library?.models.find((item) => item.id === model)?.auto_name || model;
 		const context = sparkInstructions(name, kit.knowledgeCutoff ?? '', settings.metaUser, settings.metaLocale);
 		conversation.settings.sparkContexts = { ...contexts, [model]: context };
