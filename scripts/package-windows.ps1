@@ -122,14 +122,14 @@ foreach ($relative in (& git -C $repo ls-files '*LICENSE*' '*COPYING*')) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
     Copy-Item -LiteralPath (Join-Path $repo $relative) -Destination $target
 }
-if (-not $UiNodeModulesDir) { $UiNodeModulesDir = Join-Path $repo 'tools/ui/node_modules' }
-if (-not (Test-Path -LiteralPath $UiNodeModulesDir)) { throw 'Build the chat UI first so its dependency notices can be staged' }
+if (-not $UiNodeModulesDir) { $UiNodeModulesDir = Join-Path $repo 'tools/spark-ui/node_modules' }
+if (-not (Test-Path -LiteralPath $UiNodeModulesDir)) { throw 'Build the UI first so its dependency notices can be staged' }
 $uiModules = (Resolve-Path -LiteralPath $UiNodeModulesDir).Path
 Get-ChildItem -LiteralPath $uiModules -File -Recurse | Where-Object {
     $_.Name -match '^(LICENSE|LICENCE|COPYING|NOTICE)([.-]|$)'
 } | ForEach-Object {
     $relative = $_.FullName.Substring($uiModules.Length).TrimStart([char[]]'\/')
-    $target = Join-Path (Join-Path $stage 'licenses/chat-ui') $relative
+    $target = Join-Path (Join-Path $stage 'licenses/ui') $relative
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
     Copy-Item -LiteralPath $_.FullName -Destination $target
 }

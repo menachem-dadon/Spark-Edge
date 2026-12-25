@@ -46,6 +46,10 @@ ChangesAssociations=yes
 Name: "hebrew"; MessagesFile: "compiler:Languages\Hebrew.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[InstallDelete]
+; the licenses of the old llama.cpp UI, which is not in the program any more
+Type: filesandordirs; Name: "{app}\licenses\chat-ui"
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifdef WebView2Bootstrapper

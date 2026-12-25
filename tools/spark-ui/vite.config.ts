@@ -37,9 +37,9 @@ function sparkErrors(): Plugin {
 }
 
 // The symbolic math library for the code box (nerdamer, MIT, with big-integer and decimal.js). Its source, with the license,
-// is in tools/ui/src/lib/vendors. It becomes one file, nerdamer.js, that loads only when a tool needs it.
+// is in the vendors folder. It becomes one file, nerdamer.js, that loads only when a tool needs it.
 function sparkMath(): Plugin {
-	const vendors = fileURLToPath(new URL('../ui/src/lib/vendors', import.meta.url));
+	const vendors = fileURLToPath(new URL('./vendors', import.meta.url));
 	let bundle: Promise<string> | undefined;
 	const text = () =>
 		(bundle ??= build({

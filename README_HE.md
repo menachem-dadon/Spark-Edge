@@ -83,7 +83,7 @@ pwsh scripts/build-windows.ps1 -Variant avx2 -RunTests
 - `src/moe-paging/`: האלגוריתם, המטמון, קריאת הקבצים והסטטיסטיקות.
 - `tools/sparkmoe/`: מנהל הרקע, Router, פרופילים ולוגים.
 - `tools/sparkmoe-iobench/`: כלי בדיקת הכונן.
-- `tools/ui/src/routes/sparkmoe/`: קטגוריית Spark Edge בתוך ממשק llama.cpp.
+- `tools/spark-ui/`: הממשק של Spark Edge.
 - `scripts/` ו-`packaging/`: בנייה, חבילות ומתקין.
 - `assets/branding/`: אייקון התוכנה, הצ'אט ונכסי ה-PWA.
 

@@ -6,6 +6,10 @@ Keep `WebView2Loader.dll` beside `SparkMoE.exe` when extracting a desktop ZIP. T
 
 For a recovery launch, set `SPARKMOE_BROWSER_ONLY=1` in the launching process. This skips WebView2 and retains the same manager interface at `http://127.0.0.1:7272/`. Do not delete the WebView2 profile to switch modes. Browser and desktop profiles are separate; use the chat export/import controls to transfer conversations.
 
+## The model server or a model keeps crashing
+
+Spark Edge starts a crashed server or model again by itself. After three crashes in ten minutes it stops, so that it does not crash in a loop. For a model, open its page: **Careful load** uses a small context without expert streaming, MTP and the graphics card, and **Back to the settings that worked** undoes a change of its settings. When the careful load works, change one setting at a time. The reason is in **Activity > Logs > Events**, filtered to warnings and errors.
+
 ## The server exits during the first prompt on Windows
 
 Current Windows AVX2 builds avoid passing 256-bit lookup vectors across the MinGW function boundary used by the Q4_0, IQ4_NL, and MXFP4 repack kernels. Older builds could load a model successfully and then exit with `0xC0000005` only when inference used more than one worker thread. This was a CPU stack-alignment failure, not an out-of-memory condition or a damaged GGUF.
@@ -24,9 +28,9 @@ Explicit mode recognizes standard routed gate, up, down, and fused gate-up `.wei
 
 The GGUF probably does not contain a compatible MTP head, or its MTP tensors do not match the target model. Disable MTP and confirm normal inference first. MTP is optional and can be slower even when it initializes correctly.
 
-## The Spark Edge page cannot reach the manager
+## llama-server.exe shows no page in the browser
 
-Start `SparkMoE.exe` rather than `llama-server.exe` directly. The Spark Edge page connects only to the manager port (`127.0.0.1:7272` by default) and only from the configured loopback Web UI origin. A server started directly from the CLI has no manager process, persistent profile store, or session-log API.
+Start `SparkMoE.exe` rather than `llama-server.exe` directly. Only the manager has the interface, at `http://127.0.0.1:7272/` by default; the server is built without a page of its own. A server started directly from the CLI has no manager process, persistent profile store, or session-log API.
 
 ## Cache budget is too small
 
@@ -56,7 +60,7 @@ Keep `SparkMoE.exe` and `llama-server.exe` in the same folder. On MinGW packages
 
 ## No CMD window appears
 
-This is expected. The Windows launcher is a GUI process and starts the Router and model children with no console window. Open **Spark Edge -> Logs & diagnostics** in the Web UI for the same complete output. Full session files are stored under `%LOCALAPPDATA%\SparkMoE\logs`.
+This is expected. The Windows launcher is a GUI process and starts the Router and model children with no console window. Open **Activity > Logs** for the same complete output. Full session files are stored under `%LOCALAPPDATA%\SparkMoE\logs`.
 
 ## WebUI build fails in a Unicode path
 

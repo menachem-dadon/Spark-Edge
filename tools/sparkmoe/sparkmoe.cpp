@@ -30,7 +30,6 @@
 #include "memory-measure.h"
 #include "request-log.h"
 #include "supervisor.h"
-#include "ui.h"
 #include "windows-shell.h"
 #include "zip-store.h"
 #include <nlohmann/json.hpp>
@@ -342,8 +341,6 @@ struct app_state {
     // Wakes the background jobs (backup, update check, old logs) after their settings changed. Set by run_manager.
     std::function<void()> maintenance_wakeup;
     std::function<void()> open_ui;
-    std::function<void()> open_main_ui;
-    std::function<void()> open_legacy_ui;
     // Opens the window at a place of the UI, for example "/#/models".
     std::function<void(const std::string &)> open_route;
     // Shows the small window for a quick question. toggle: hides it when the user works in it.
@@ -2735,7 +2732,6 @@ constexpr UINT tray_command_quick = 1006;
 constexpr UINT tray_notice_message = WM_APP + 2;
 constexpr UINT tray_hotkey_message = WM_APP + 3;
 constexpr int tray_hotkey_id = 1;
-constexpr UINT tray_command_legacy = 1005;
 
 // Ends the HTTP server, so the application exits. An open event stream keeps a server thread busy, so the streams end first.
 void stop_http_server(app_state & state, httplib::Server & server) {
@@ -2973,7 +2969,7 @@ private:
     std::optional<int> ask_about_requests() {
         const int count = state_.active_requests;
         if (count <= 0) return 0;
-        const std::wstring text = state_.hebrew ? (count == 1 ? L"בקשה אחת עדיין פעילה." : std::to_wstring(count) + L" בקשות עדיין פעילות.") + L" לחכות שתסתיים, עד " + std::to_wstring(drain_seconds) +
+        const std::wstring text = state_.hebrew ? (count == 1 ? L"בקשה אחת עדיין פעילה. לחכות שתסתיים, עד " : std::to_wstring(count) + L" בקשות עדיין פעילות. לחכות שיסתיימו, עד ") + std::to_wstring(drain_seconds) +
             L" שניות?\n\nכן: לחכות.  לא: לעצור עכשיו." : std::to_wstring(count) + (count == 1 ? L" request is" : L" requests are") + L" still running. Wait up to " + std::to_wstring(drain_seconds) +
             L" seconds for the end?\n\nYes: wait.  No: stop now.";
         const int choice = MessageBoxW(window_, text.c_str(), L"Spark Edge", MB_YESNOCANCEL | MB_ICONQUESTION | MB_TASKMODAL | (state_.hebrew ? MB_RTLREADING | MB_RIGHT : 0));
@@ -3007,8 +3003,6 @@ private:
         }
         AppendMenuW(menu, MF_STRING | MF_DEFAULT, tray_command_open, state_.hebrew ? L"פתיחת Spark Edge" : L"Open Spark Edge");
         AppendMenuW(menu, MF_STRING, tray_command_quick, state_.hebrew ? L"שאלה מהירה" : L"Quick question");
-        // "The old interface", until it is removed one version after wave UI-9.
-        AppendMenuW(menu, MF_STRING, tray_command_legacy, state_.hebrew ? L"\u05d4\u05de\u05de\u05e9\u05e7 \u05d4\u05d9\u05e9\u05df" : L"Old interface");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         const std::wstring status = value.running ?
             L"Router: Running on port " + std::to_wstring(value.port) : L"Router: Stopped";
@@ -3033,10 +3027,7 @@ private:
     void handle_command(UINT command) {
         switch (command) {
             case tray_command_open:
-                if (state_.open_main_ui) state_.open_main_ui();
-                break;
-            case tray_command_legacy:
-                if (state_.open_legacy_ui) state_.open_legacy_ui();
+                open_ui();
                 break;
             case tray_command_quick:
                 if (state_.quick_ask) state_.quick_ask(false);
@@ -8269,7 +8260,6 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         }
         set_cors_headers(request, response);
         if (request.method == "GET" && sparkmoe::serve_spark_ui(request, response)) return;
-        if (request.method == "GET" && sparkmoe::serve_legacy_ui(request, response)) return;
         if (request.path.rfind("/api/", 0) == 0) { json_response(response, {{"error", "Unknown management endpoint."}}, 404); return; }
         auto token = request_token(request);
         // A program that cannot send a key has it in its address: /connect/<key>/v1/...
@@ -8283,20 +8273,12 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             const auto target_end = request.target.find('/', prefix.size());
             direct->target = target_end == std::string::npos ? "/" : request.target.substr(target_end);
         }
-        // The old UI under /legacy/ asks for the API next to its own page.
-        const std::string legacy_prefix = "/legacy/";
-        std::optional<httplib::Request> legacy;
-        if (!direct && request.path.rfind(legacy_prefix, 0) == 0) {
-            legacy = request;
-            legacy->path = request.path.substr(legacy_prefix.size() - 1);
-            legacy->target = request.target.rfind(legacy_prefix, 0) == 0 ? request.target.substr(legacy_prefix.size() - 1) : legacy->path;
-        }
         const auto grant = state.access->check(token);
         if (direct && !grant) { refuse_key(request, response); return; }
         // With a key, programs on this computer must show it too. A health check says nothing about the models.
         const bool health = request.method == "GET" && (request.path == "/health" || request.path == "/v1/health");
         if (!grant && state.access->required() && !health && !from_own_page(request)) { refuse_key(request, response); return; }
-        forward(direct ? *direct : legacy ? *legacy : request, response, grant, false);
+        forward(direct ? *direct : request, response, grant, false);
     };
     server.Get(R"(/.*)", proxy);
     server.Post(R"(/.*)", proxy);
@@ -8322,9 +8304,6 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     };
     state.open_ui = [&]() { if (!waits_for_window("") && (!desktop_ready || !desktop.show())) open_browser(manager_port(), initial_route); };
     state.open_route = [&](const std::string & route) { if (!waits_for_window(route) && (!desktop_ready || !desktop.show_page(route))) open_browser(manager_port(), route); };
-    // The Open item of the tray menu shows the UI, also when the window is on the old UI.
-    state.open_main_ui = [&]() { state.open_route(initial_route); };
-    state.open_legacy_ui = [&]() { state.open_route("/legacy/"); };
     state.quick_ask = [&](bool toggle) {
         const std::string route = "/#/quick";
         std::lock_guard<std::mutex> lock(quick_mutex);

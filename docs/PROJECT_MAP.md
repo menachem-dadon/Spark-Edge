@@ -89,15 +89,17 @@ tools/sparkmoe/
 | קובץ | תפקיד |
 | --- | --- |
 | `sparkmoe.cpp` | יישום `SparkMoE.exe`: Router נסתר, הגדרות מתמידות, פרופילים לפי מודל, לכידת לוג מלאה ו-API מקומי. |
-| `http-facade.cpp` | הגשת הממשק: החדש (`tools/spark-ui`) ב-`/`, הפניה מ-`/next/` ל-`/`, והישן (`tools/ui`) ב-`/legacy/` לגרסה אחת. |
-| `desktop-window.cpp` | החלון של Windows (WebView2): Mica, שורת כותרת, ומעבר בין הממשק ב-`/` לישן ב-`/legacy/`. |
+| `http-facade.cpp` | הגשת הממשק (`tools/spark-ui`) ב-`/`, הפניה מהכתובות הישנות `/next/` ו-`/legacy/`, והעברת הבקשות למנוע. |
+| `supervisor.cpp` | מפקח (supervisor): סופר קריסות, קובע כמה לחכות לפני ניסיון נוסף ומתי להפסיק לנסות. |
+| `event-log.cpp` | יומן האירועים: שורות JSON עם רמה, רכיב, מודל ומספר בקשה, וניקוי של קבצים ישנים. |
+| `desktop-window.cpp` | החלון של Windows (WebView2): Mica ושורת כותרת. |
 | `launch-request.cpp` | מה Windows ביקש כשהפעיל את התוכנה: קובץ `.gguf`, תפריט הסייר, רשימת קפיצה וקישור `spark-edge://`. |
 | `desktop-notices.cpp` | מה להודיע (מודל נטען, הורדה הסתיימה, סוכן סיים) ומה להציג בפס שעל כפתור שורת המשימות. |
 | `windows-shell.cpp` | הקריאות ל-Windows עצמו: הודעה, פס, רשימת קפיצה ומקש הקיצור של "שאלה מהירה". |
 | `CMakeLists.txt` | בונה את `SparkMoE.exe` כיישום GUI ב-Windows ומטמיע בו את אייקון התוכנה. |
 | `sparkmoe.rc.in` | קישור `assets/branding/spark-edge.ico` לתוך קובץ ה-EXE ב-Windows. |
 
-המנהל אינו מבצע inference. הוא מפעיל את `llama-server` במצב Router, מגיש את הממשק (החדש ב-`/`, הישן ב-`/legacy/`), פותח את החלון או את הדפדפן, וכותב `config.json`, `model-profiles.ini` ולוגים תחת תיקיית נתוני המשתמש.
+המנהל אינו מבצע inference. הוא מפעיל את `llama-server` במצב Router, מגיש את הממשק ב-`/`, מפעיל שוב שרת או מודל שקרסו, פותח את החלון או את הדפדפן, וכותב `config.json`, `model-profiles.ini` ולוגים תחת תיקיית נתוני המשתמש.
 
 ### 3. הממשק של Spark Edge
 
@@ -107,26 +109,7 @@ tools/spark-ui/
 
 אפליקציית Svelte 5 שמוטמעת ב-`SparkMoE.exe` ומוגשת ב-`/` (מגל UI-9). התוכנית והמבנה: [UI_REDESIGN_PLAN_HE.md](UI_REDESIGN_PLAN_HE.md), פרק 7. בדיקות: `npm run test:unit` (vitest) ו-`npm run test:e2e` (Playwright עם Edge, כולל axe).
 
-### 4. הממשק הישן: הגדרות Spark Edge בתוך ממשק הצ'אט של llama.cpp
-
-מגל UI-9 הוא מוגש ב-`/legacy/` לגרסה אחת, ואחר כך נמחק (פרק 7.5 בתוכנית הממשק). עד אז הוא קפוא: רק תיקונים קריטיים. המסך וה-service נמצאים כאן:
-
-```text
-tools/ui/src/routes/sparkmoe/+page.svelte
-tools/ui/src/lib/services/sparkmoe.service.ts
-```
-
-הקבצים הבאים הם נקודות חיבור קטנות בתוך ממשק upstream:
-
-```text
-tools/ui/src/lib/constants/routes.constants.ts
-tools/ui/src/lib/constants/ui.constants.ts
-tools/ui/src/lib/components/app/navigation/SidebarNavigation/SidebarNavigation.svelte
-```
-
-הקטגוריה מדברת עם מנהל Spark Edge ב-`127.0.0.1:7272` עבור תצורה ולוגים, ועם ה-Router הרגיל עבור מודלים ומדדי runtime. הגדרות llama.cpp הרגילות נשארות במבנה upstream.
-
-### 5. כלי בדיקת ביצועי הכונן
+### 4. כלי בדיקת ביצועי הכונן
 
 ```text
 tools/sparkmoe-iobench/
@@ -134,7 +117,7 @@ tools/sparkmoe-iobench/
 
 `sparkmoe-iobench.exe` מודד קריאה רציפה ואקראית בקובץ בדיקה. הוא משמש לאבחון הכונן ואינו מבטיח מהירות יצירת tokens של מודל.
 
-### 6. הגדרות מוכנות
+### 5. הגדרות מוכנות
 
 ```text
 config/presets/
@@ -144,7 +127,7 @@ config/presets/
 - `balanced.json`: איזון בין RAM, cache ומהירות.
 - `os-paging.json`: הסתמכות על mmap ועל מנהל הזיכרון של מערכת ההפעלה.
 
-### 7. בנייה, אריזה ומתקין
+### 6. בנייה, אריזה ומתקין
 
 ```text
 scripts/build-windows.ps1
@@ -161,7 +144,7 @@ packaging/windows/SparkMoE.iss
 | `build-installer.ps1` | מפעיל Inno Setup ויוצר מתקין `*-setup.exe`. |
 | `SparkMoE.iss` | מגדיר התקנה קבועה, Start menu, קיצור דרך, PATH, uninstall ואייקון. |
 
-### 8. מיתוג
+### 7. מיתוג
 
 ```text
 assets/branding/spark-edge.png
@@ -173,7 +156,7 @@ assets/branding/spark-edge.ico
 - אפשר להחליף את שני הקבצים בלי לשנות קוד. יש לשמור על השמות המדויקים ולבנות מחדש.
 - הוראות גדלים ופורמטים נמצאות ב-`assets/branding/README.md`.
 
-### 9. בדיקות ייחודיות
+### 8. בדיקות ייחודיות
 
 ```text
 tests/test-moe-paging.cpp
@@ -205,7 +188,7 @@ tests/test-moe-paging.cpp
 | `src/models/` | מימושי ארכיטקטורות המודלים. | כאשר מודל חדש אינו נטען או דורש graph חדש. |
 | `common/` | parsing של command line, chat templates, sampling, downloads ולוגים. | כאשר מוסיפים flag או משנים התנהגות משותפת. |
 | `tools/server/` | שרת HTTP תואם OpenAI. | לשינוי API או inference server. |
-| `tools/ui/` | ממשק הצ'אט הישן של llama.cpp, ב-`/legacy/` לגרסה אחת אחרי גל UI-9. | רק לתיקון קריטי, עד שהוא נמחק. |
+| `ui/` | ממשק הצ'אט של llama.cpp. הוא נשאר בשביל סנכרון עם upstream, ולא נבנה ולא נכנס לתוכנה. | אין צורך. הממשק של Spark Edge הוא `tools/spark-ui/`. |
 | `convert_hf_to_gguf.py`, `convert_*.py`, `gguf-py/` | המרת מודלים ל-GGUF. | רק להמרת מודל או metadata חדש. |
 | `examples/`, `pocs/` | דוגמאות וניסויים של upstream. | בדרך כלל אין צורך. |
 | `models/` | tokenizer fixtures וקבצים קטנים לבדיקות. | בעת בדיקות tokenizer. אלה אינם המודלים הגדולים של המשתמש. |
@@ -235,9 +218,9 @@ tests/test-moe-paging.cpp
 ```text
 build*/
 artifacts/release/
-tools/ui/node_modules/
-tools/ui/.svelte-kit/
-tools/ui/dist/
+tools/spark-ui/node_modules/
+tools/spark-ui/.svelte-kit/
+tools/spark-ui/dist/
 *.exe
 *.dll
 *.zip

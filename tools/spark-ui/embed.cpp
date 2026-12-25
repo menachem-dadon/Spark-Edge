@@ -1,8 +1,8 @@
-// spark-ui-embed: writes spark-ui.cpp and spark-ui.h, which keep the built files of the new
-// Spark Edge UI (tools/spark-ui) as C arrays, so SparkMoE can serve them under /next/.
+// spark-ui-embed: writes spark-ui.cpp and spark-ui.h, which keep the built files of the
+// Spark Edge UI (tools/spark-ui) as C arrays, so SparkMoE can serve them.
 //
-// Based on tools/ui/embed.cpp from llama.cpp (MIT license). The names start with spark_ui_,
-// so the two UIs can be linked into one program.
+// Based on the former tools/ui/embed.cpp of llama.cpp (MIT license). The names start with spark_ui_,
+// so they do not clash with the UI library of llama-server.
 //
 // Usage:
 //   spark-ui-embed <out_cpp> <out_h> [<asset_dir>]

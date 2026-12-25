@@ -277,7 +277,7 @@ Ctrl+N שיחה חדשה, Ctrl+K חיפוש ופקודות, Ctrl+, הגדרות,
 
 - יעד CMake חדש שמשתמש באותו כלי הטמעה (`embed.cpp`) ומטמיע את הממשק החדש ב-`SparkMoE.exe`.
 - עד ההחלפה: `tools/ui` קפוא. רק תיקונים קריטיים, בלי יכולות חדשות.
-- אחרי ההחלפה ועוד גרסה אחת: מחיקת `tools/ui`, בניית `llama-server.exe` בלי ממשק, ועדכון `UPSTREAM_INTEGRATION.md`, `PROJECT_MAP.md`, `USER_GUIDE.md` והאריזה.
+- אחרי ההחלפה ועוד גרסה אחת: מחיקת `tools/ui`, בניית `llama-server.exe` בלי ממשק, ועדכון `UPSTREAM_INTEGRATION.md`, `PROJECT_MAP.md`, `USER_GUIDE.md` והאריזה. **בוצע ב-25 בדצמבר 2026**, יחד עם גלים 4 ו-5: [WAVES_4_5_PLAN_HE.md](WAVES_4_5_PLAN_HE.md). הייבוא של השיחות מהממשק הישן נשאר.
 
 ---
 

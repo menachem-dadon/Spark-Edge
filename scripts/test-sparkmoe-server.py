@@ -502,6 +502,8 @@ def run_manager(binary_dir, root, log_dir):
             assert all(model["status"]["value"] == "unloaded" for model in stopped_models), "stopped engine reports loaded models"
 
             assert (root / "manager-state" / "config.json").is_file()
+            # the answer comes after the lines so far are in the file
+            request(base, "/api/logs/events?limit=1")
             assert list((root / "manager-state" / "logs").glob("session-*.log"))
             config_path = root / "manager-state" / "config.json"
             saved_config = json.loads(config_path.read_text(encoding="utf-8"))

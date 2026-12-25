@@ -19,6 +19,7 @@
 	},
 	"devDependencies": {
 		"@fontsource-variable/heebo": "5.3.1",
+		"@modelcontextprotocol/sdk": "1.30.0",
 		"@playwright/test": "1.56.1",
 		"@sveltejs/adapter-static": "3.0.10",
 		"@sveltejs/kit": "2.70.2",

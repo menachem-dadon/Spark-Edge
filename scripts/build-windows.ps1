@@ -9,7 +9,7 @@ param(
     [switch]$RunTests,
     [switch]$BrowserOnly,
     [switch]$EngineOnly,
-    # Install the npm packages and build the old UI again, also when nothing in them changed.
+    # Install the npm packages again, also when nothing in them changed.
     [switch]$Fresh,
     [ValidateRange(1, 64)][int]$Jobs = 2
 )
@@ -47,7 +47,7 @@ if ($env:OS -eq 'Windows_NT') {
 
 if (-not $EngineOnly) {
     $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
-    if (-not $npm) { throw 'Node.js 22 and npm are required to build the Spark Edge chat UI' }
+    if (-not $npm) { throw 'Node.js 22 and npm are required to build the Spark Edge UI' }
     $npmPath = $npm.Source
     if ($env:NODE_TLS_REJECT_UNAUTHORIZED -eq '0') { Remove-Item Env:NODE_TLS_REJECT_UNAUTHORIZED }
     $env:NODE_USE_SYSTEM_CA = '1'
@@ -60,7 +60,7 @@ if (-not $EngineOnly) {
         $lines = foreach ($path in $Paths) { "$path " + [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes((Join-Path $PWD.ProviderPath $path)))) }
         [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($lines -join "`n"))).Replace('-', '')
     }
-    # Runs in the folder of a UI. "npm ci" deletes node_modules, and the stamp in it, so a stopped install runs again.
+    # Runs in the folder of the UI. "npm ci" deletes node_modules, and the stamp in it, so a stopped install runs again.
     function Install-Packages([string]$Name) {
         $stamp = 'node_modules/.spark-edge-packages'
         $wanted = "$nodeVersion " + (Get-FilesHash 'package.json', 'package-lock.json')
@@ -73,37 +73,16 @@ if (-not $EngineOnly) {
         Set-Content -LiteralPath $stamp -Value $wanted -Encoding ascii
     }
 
-    # The old UI, served under /legacy/. It changes only with an upstream update.
-    Push-Location (Join-Path $repo 'tools/ui')
-    try {
-        $sources = @(& git -c core.quotePath=false ls-files --cached --others --exclude-standard -- . | Where-Object { Test-Path -LiteralPath $_ } | Sort-Object -Unique)
-        if ($LASTEXITCODE -or -not $sources) { throw 'The files of the old UI could not be listed' }
-        $stamp = 'node_modules/.spark-edge-build'
-        $source = "$nodeVersion " + (Get-FilesHash $sources)
-        $built = { if (Test-Path 'dist/index.html') { "$source " + (Get-FilesHash @(Get-ChildItem 'dist' -Recurse -File | Resolve-Path -Relative | Sort-Object)) } }
-        if (-not $Fresh -and (Test-Path $stamp) -and (Get-Content -LiteralPath $stamp -Raw).Trim() -eq (& $built)) {
-            Write-Host 'The old UI did not change, its check and build are skipped'
-        } else {
-            Install-Packages 'the old UI'
-            & $npmPath run check
-            if ($LASTEXITCODE) { throw "Chat UI check failed with exit code $LASTEXITCODE" }
-            & $npmPath run build
-            if ($LASTEXITCODE) { throw "Chat UI build failed with exit code $LASTEXITCODE" }
-            Set-Content -LiteralPath $stamp -Value (& $built) -Encoding ascii
-        }
-    } finally {
-        Pop-Location
-    }
     # The UI, served under / (tools/spark-ui).
     Push-Location (Join-Path $repo 'tools/spark-ui')
     try {
-        Install-Packages 'the new UI'
+        Install-Packages 'the UI'
         & $npmPath run check
-        if ($LASTEXITCODE) { throw "New UI check failed with exit code $LASTEXITCODE" }
+        if ($LASTEXITCODE) { throw "UI check failed with exit code $LASTEXITCODE" }
         & $npmPath run test:unit
-        if ($LASTEXITCODE) { throw "New UI unit tests failed with exit code $LASTEXITCODE" }
+        if ($LASTEXITCODE) { throw "UI unit tests failed with exit code $LASTEXITCODE" }
         & $npmPath run build
-        if ($LASTEXITCODE) { throw "New UI build failed with exit code $LASTEXITCODE" }
+        if ($LASTEXITCODE) { throw "UI build failed with exit code $LASTEXITCODE" }
     } finally {
         Pop-Location
     }

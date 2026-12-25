@@ -35,13 +35,13 @@ Documentation replacements and branding account for much of this count.
 | Benchmark | `tools/llama-bench/llama-bench.cpp` | Paging options and observable cache/I/O metrics |
 | CMake/build | `CMakeLists.txt`, `src/CMakeLists.txt`, `ggml/src/CMakeLists.txt`, `tools/CMakeLists.txt`, `tools/server/CMakeLists.txt`, `tests/CMakeLists.txt` | Spark Edge targets and Windows build compatibility |
 | CPU compatibility | `ggml/src/ggml-cpu/arch/x86/repack.cpp` | Avoid passing AVX vectors across the MinGW helper ABI |
-| Chat UI | `tools/ui/.env.example`, `tools/ui/package.json`, `tools/ui/package-lock.json`, PWA/branding files, `tools/ui/src/lib/constants/routes.constants.ts`, `tools/ui/src/lib/constants/ui.constants.ts`, `tools/ui/src/lib/components/app/navigation/SidebarNavigation/SidebarNavigation.svelte`, `tools/ui/src/routes/search/+page.svelte` | Existing branding plus the Spark Edge sidebar integration |
+| Chat UI | none | The llama.cpp chat UI (`ui/`) stays as upstream has it and is not built in. The old copy in `tools/ui` was removed in December 2026. Spark Edge has its own UI in `tools/spark-ui` |
 | Other | `.gitignore`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md` | Fork documentation and generated-artifact hygiene |
 
 Spark Edge core is `src/moe-paging/`: the model index, file readers, bounded
 per-layer cache, paging manager and statistics. These algorithms are independent
 of the integration hooks. The hidden launcher/Router supervisor (`tools/sparkmoe/`), I/O tool,
-branding, presets, packaging, scripts, paging tests and dedicated Web page are
+branding, presets, packaging, scripts, paging tests and UI (`tools/spark-ui/`) are
 also part of Spark Edge. Preserve their existing behavior and licensing.
 
 ## Refresh strategy

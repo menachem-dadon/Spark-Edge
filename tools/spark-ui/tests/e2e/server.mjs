@@ -239,7 +239,7 @@ createServer(async (req, res) => {
 		return send(res, 404, { error: 'Not found' });
 	}
 	if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/models/') || url.pathname.startsWith('/sparkmoe/')) {
-		if (!['GET /api/events', 'GET /api/application', 'POST /api/application', 'GET /api/ui-preferences', 'POST /api/ui-preferences', 'GET /api/status', 'POST /api/open/take'].includes(route) && !url.pathname.startsWith('/api/test/') || ['POST /api/test/browse', 'POST /api/test/plan', 'POST /api/test/compare', 'POST /api/test/load-time'].includes(route)) {
+		if (!['GET /api/events', 'GET /api/application', 'POST /api/application', 'GET /api/ui-preferences', 'POST /api/ui-preferences', 'GET /api/status', 'POST /api/restart', 'POST /api/open/take'].includes(route) && !url.pathname.startsWith('/api/test/') || ['POST /api/test/browse', 'POST /api/test/plan', 'POST /api/test/compare', 'POST /api/test/load-time'].includes(route)) {
 			const body = req.method === 'GET' ? {} : await readBody(req);
 			const answer = await models.handle(req.method, url, body);
 			if (answer) return send(res, answer[0], answer[1]);

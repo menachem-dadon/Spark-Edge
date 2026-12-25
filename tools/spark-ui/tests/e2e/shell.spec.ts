@@ -207,6 +207,7 @@ test.describe('command palette', () => {
 		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('הפעלה מחדש');
 		await page.keyboard.press('Enter');
 		await expect(page.locator('.toast')).toContainText('שרת המודלים מופעל מחדש.');
+		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
 		await page.request.post('/api/test/busy', { data: { busy: true } });
 		await page.keyboard.press('Control+k');
 		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('הפעלה מחדש');

@@ -36,7 +36,7 @@ The normal OpenAI-compatible `/v1/chat/completions` and `/v1/responses` endpoint
 
 ## Local manager API
 
-The manager serves the interface (`tools/spark-ui`) at `/`, so a GET for a path that is not one of its files goes on to the routes below and to the Router. `/next` and `/next/<path>` answer 308 to `/<path>` (the preview address before wave UI-9). The previous interface (`tools/ui`) is at `/legacy/` for one more version: its files come from there, and its API requests under `/legacy/` go to the same route without the prefix. `/sw.js` is a service worker that removes the copy of the old interface that its own service worker kept at `/`, and then itself.
+The manager serves the interface (`tools/spark-ui`) at `/`, so a GET for a path that is not one of its files goes on to the routes below and to the Router. `/next/<path>` and `/legacy/<path>`, the addresses of a preview and of the old llama.cpp UI, answer 308 to `/<path>`. `/sw.js` and `/legacy/sw.js` are a service worker that removes the copies the old UI kept, and then itself.
 
 The hidden manager exposes a loopback-only API on `127.0.0.1:7272` (18080 in earlier builds: a saved 18080 moves to 7272 once, and a port that the user chose stays). `manager_port` in `/api/config` changes the port at the next `/api/restart`; `endpoint.json` in the data folder has the port in use. `SPARKMOE_MANAGER_PORT` in the environment wins over the saved port.
 
@@ -44,8 +44,8 @@ The hidden manager exposes a loopback-only API on `127.0.0.1:7272` (18080 in ear
 - `POST /api/config` to persist the manager port, the Router port (0, the default, takes a free one), models directory, automatic loading, `models-max`, `background_model`, `prompt_disk_cache` and `prompt_disk_cache_gib`, then restart the Router
 - `GET /api/prompt-disk-cache` for the folder, the number and the size (`used_mib`) of the saved prompts on disk; `POST /api/prompt-disk-cache/clear` removes them
 - `GET`, `POST`, and `DELETE /api/model-profile?model=<id>` for persistent per-model process profiles
-- `POST /api/browse-model-directory`, `/api/start`, `/api/stop`, `/api/restart`, `/api/shutdown`
-- `GET /api/log-sessions`, `/api/logs`, and `/api/logs/download` for complete persistent session logs
+- `POST /api/browse-model-directory`, `/api/start`, `/api/stop`, `/api/restart`, `/api/shutdown`, `/api/drain`, `/api/models/recover`. See [Crashes and an orderly stop](#crashes-and-an-orderly-stop)
+- `GET /api/log-sessions`, `/api/logs`, and `/api/logs/download` for complete persistent session logs, and `/api/logs/events` for the events. See [The log of events](#the-log-of-events)
 - `GET /api/diagnostics/bundle` for a ZIP file with the settings, the hardware, the live numbers, the list of requests and the last three session logs. It has no text of conversations and no keys, and the user folder is written as `%USERPROFILE%`
 - `GET /api/requests?limit=<n>` for the newest generation requests, and `POST /api/activity/reset` to start the engine counters and the charts from zero
 - `GET /api/access`, `POST /api/access/keys`, `/api/access/keys/remove`, and `/api/access/network` for the access keys
@@ -88,6 +88,24 @@ The answer also has `memory_reserve_auto_mib` (the automatic value for this comp
 - `POST /api/settings/reset` with `{"confirm":"reset"}` puts back the settings of a new installation. Conversations, model files and folders, ports, MCP servers, agents, access keys, the Hugging Face account, the language and the engine stay. It returns `restart` when the model server settings changed.
 
 Engines: `GET /api/engines` also has `choice`: `auto` (the newest installed engine that fits this computer, also after the next download) or `manual`, and `automatic`, the engine that `auto` runs now. `POST /api/engines/apply` with `{"id":"auto"}` turns the automatic choice on. Its 409 answers have `code`: `requests-active` while requests run, or `engine-rolled-back` with `active` when the new engine did not start and the previous one runs again.
+
+## Crashes and an orderly stop
+
+The manager checks the Router every half second and starts it again after an exit that nobody asked for, with the models that were loaded. It waits 1, 2, 4 and up to 60 seconds between tries. After three crashes in ten minutes it stops trying (`safe_mode`) until `POST /api/start`. Each model has a count of its own, so one broken model does not stop the others. A Router that answers no health check three times in a row, while no request runs and no model works, counts as crashed too.
+
+- `GET /api/status` has `phase`: `ready`, `starting`, `stopped`, `exited`, `backoff` (waits before the next try, until `retry_at_ms`), `safe_mode` or `draining`, and `crash_count`, `last_crash_at`, `last_exit_code`, `crashed_models` and `draining` (`{action, deadline_ms}`).
+- A request that arrives during `backoff` waits, with keepalive. In `safe_mode` it gets 503 `SE-ENGINE-SAFE-MODE`, and for a model in safe mode `SE-LOAD-SAFE-MODE`.
+- `POST /api/stop`, `/api/restart` and `/api/shutdown` with `{"wait_seconds": N}` wait for the running answers and refuse new requests with 503 `SE-ENGINE-DRAINING` and `Retry-After`. With `{"now": true}` they end the answers. `/api/stop` and `/api/restart` with neither answer 409 `active-requests` while requests run. Other 409 codes: `already-stopping`, `cancelled` and `port-in-use`.
+- `POST /api/drain` with `{"now": true}` ends the wait at once, and with `{"cancel": true}` takes the stop back.
+- A model row of `GET /models` has `sparkmoe.crashes` (`{count, safe_mode, at_ms, exit_code, known_good}`) after a crash. `POST /api/models/recover` with `{"model": "<id>", "how": "careful"}` loads it without expert streaming, MTP and the graphics card and with a context of 4096, and `"how": "known-good"` goes back to the last settings that worked: 60 seconds loaded and one good answer.
+
+## The log of events
+
+The manager writes its events as JSON lines to `spark-edge-<date>.jsonl` in the log folder, at most 20 MB a file. `log_total_mib` and `log_level` (`error`, `warn`, `info`, `debug`, `trace`) in `/api/application` change the size of all the files and what is written, without a restart. The events have no text of conversations and no keys. They can have paths of this computer, for example the file of a backup.
+
+- `GET /api/logs/events?level=<l>&component=<c>&model=<id>&rid=<id>&text=<t>&limit=<n>` returns `{revision, events, complete}`. An event has `ts`, `lvl`, `cmp` (the part), `evt` (the name), `msg`, and `rid` and `model` when they are known.
+- Every generation request has an id: `X-Request-Id` of the client when it is valid, else a new one. The manager sends it to the engine, returns it in the answer, also with an error, and keeps it in the list of requests and in the events.
+- `log_content_until_ms` is the time at which the engine stops writing the text of requests to its own log. The switch in **Settings > Privacy and data** sets it to 24 hours.
 
 ## Access keys and other computers
 

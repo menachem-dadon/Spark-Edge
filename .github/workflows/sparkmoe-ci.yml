@@ -96,27 +96,12 @@ jobs:
           test -f LICENSE-SPARKMOE-NONCOMMERCIAL.md
           test -f assets/branding/spark-edge.png
           test -f assets/branding/spark-edge.ico
-          test -f tools/ui/src/routes/sparkmoe/+page.svelte
+          test -f tools/spark-ui/src/routes/+layout.ts
           ! git grep -nE 'hf_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}'
           ! git ls-files | grep -E '(^|/)(build[^/]*/|node_modules/|artifacts/release/)'
           git diff --check
 
-  chat-ui:
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: tools/ui
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: tools/ui/package-lock.json
-      - run: npm ci
-      - run: npm run check
-
-  next-ui:
+  spark-ui:
     runs-on: ubuntu-24.04
     defaults:
       run:

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 #include "http-facade.h"
-#include "ui.h"
 #include "spark-ui.h"
 #include <algorithm>
 #include <chrono>
@@ -20,12 +19,12 @@ std::string redirect_target(const std::string & target, size_t prefix_size, cons
     return base + (start == std::string::npos ? "" : rest.substr(start));
 }
 
-// Before wave UI-9 the old UI was at / with a service worker that kept a copy of it. This one takes its place:
-// it removes the copy and itself, and loads the open pages again from the manager.
+// The old llama.cpp UI was at / and later at /legacy/, with a service worker that kept a copy of it. This one takes its place:
+// it removes the copies and itself, and loads the open pages again from the manager.
 const char * const retired_service_worker = R"js(self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
 	event.waitUntil((async () => {
-		for (const key of await caches.keys()) if (!key.includes('/legacy/')) await caches.delete(key);
+		for (const key of await caches.keys()) await caches.delete(key);
 		await self.registration.unregister();
 		for (const client of await self.clients.matchAll({ type: 'window' })) client.navigate(client.url);
 	})());
@@ -33,53 +32,21 @@ self.addEventListener('activate', (event) => {
 )js";
 }
 
-bool serve_legacy_ui(const httplib::Request & request, httplib::Response & response) {
-    if (request.path == "/legacy") {
-        response.status = 308;
-        response.set_header("Location", redirect_target(request.target, 7, "/legacy/"));
-        return true;
-    }
-    static const std::string prefix = "/legacy/";
-    if (request.path.compare(0, prefix.size(), prefix) != 0) return false;
-    const std::string name = request.path.size() == prefix.size() ? "index.html" : request.path.substr(prefix.size());
-    const auto * asset = llama_ui_find_asset(name);
-    if (!asset) return false;
-    const bool refresh = name == "index.html" || name == "sw.js" || name.find("manifest") != std::string::npos || name == "version.json";
-    response.set_header("Cache-Control", refresh ? "no-cache" : "public, max-age=31536000, immutable");
-    response.set_header("ETag", asset->etag);
-    response.set_header("X-Content-Type-Options", "nosniff");
-    response.set_header("Referrer-Policy", "same-origin");
-    if (name == "index.html") {
-        response.set_header("Cross-Origin-Embedder-Policy", "require-corp");
-        response.set_header("Cross-Origin-Opener-Policy", "same-origin");
-    }
-    if (request.get_header_value("If-None-Match") == asset->etag) { response.status = 304; return true; }
-    if (llama_ui_use_gzip()) {
-        if (request.get_header_value("Accept-Encoding").find("gzip") == std::string::npos) {
-            response.status = 406;
-            response.set_content("This interface requires gzip support.", "text/plain");
-            return true;
-        }
-        response.set_header("Content-Encoding", "gzip");
-        response.set_header("Vary", "Accept-Encoding");
-    }
-    response.set_content(reinterpret_cast<const char *>(asset->data), asset->size, asset->type);
-    return true;
-}
-
 const char * const preview_policy_offline = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const char * const preview_policy_online = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src https:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
 bool serve_spark_ui(const httplib::Request & request, httplib::Response & response) {
-    // Saved addresses from before wave UI-9, when the UI was under /next/.
-    if (request.path == "/next" || request.path.compare(0, 6, "/next/") == 0) {
-        response.status = 308;
-        response.set_header("Location", redirect_target(request.target, 5, "/"));
-        return true;
-    }
-    if (request.path == "/sw.js") {
+    // A browser takes a service worker only from its own address, so this one is not a redirect.
+    if (request.path == "/sw.js" || request.path == "/legacy/sw.js") {
         response.set_header("Cache-Control", "no-cache");
         response.set_content(retired_service_worker, "text/javascript; charset=utf-8");
+        return true;
+    }
+    // Saved addresses: /next/ was this UI before wave UI-9, /legacy/ the old UI after it.
+    for (const std::string old : {"/next", "/legacy"}) {
+        if (request.path != old && request.path.compare(0, old.size() + 1, old + "/") != 0) continue;
+        response.status = 308;
+        response.set_header("Location", redirect_target(request.target, old.size(), "/"));
         return true;
     }
     // The routes of the UI are after the # in the address, so every file has an exact name.

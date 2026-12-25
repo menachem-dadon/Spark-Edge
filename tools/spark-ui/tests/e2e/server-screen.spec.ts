@@ -9,8 +9,8 @@ const key = { id: 'k1', name: 'Phone', hint: 'sk-spark-...a41f', created_ms: Dat
 test.describe('the state of the server', () => {
 	test('what runs, who is connected and where to go from there', async ({ page }) => {
 		await open(page, 'server');
-		await expect(page.locator('[data-state="ready"]')).toContainText('השרת פועל ומוכן לבקשות');
-		await expect(page.locator('[data-state="ready"]')).toContainText('פועל כבר 3 שעות ו-12 דקות');
+		await expect(page.locator('.card[data-state="ready"]')).toContainText('השרת פועל ומוכן לבקשות');
+		await expect(page.locator('.card[data-state="ready"]')).toContainText('פועל כבר 3 שעות ו-12 דקות');
 		await expect(page.locator('[data-stat="active"]')).toHaveText('1');
 		await expect(page.locator('[data-stat="loaded"]')).toHaveText('2 מתוך 3');
 		await expect(page.locator('[data-stat="today"]')).toHaveText('148');
@@ -26,7 +26,7 @@ test.describe('the state of the server', () => {
 	test('a stop waits for the running answers, and the user can cancel or not wait', async ({ page }) => {
 		await open(page, 'server');
 		const stop = page.getByRole('button', { name: 'עצירה', exact: true });
-		const waiting = page.locator('[data-state="draining"]');
+		const waiting = page.locator('.card[data-state="draining"]');
 		await stop.click();
 		await expect(waiting).toContainText('מחכים לסיום הבקשות הפעילות');
 		await expect(waiting).toContainText(/נשארו בקשה אחת\. אם הן לא יסתיימו תוך \d+ שניות, הן ייקטעו\./);
@@ -35,7 +35,7 @@ test.describe('the state of the server', () => {
 		expect(await axe(page)).toEqual([]);
 		await waiting.getByRole('button', { name: 'ביטול' }).click();
 		await expect(toast(page)).toContainText('בוטל. השרת ממשיך לפעול.');
-		await expect(page.locator('[data-state="ready"]')).toBeVisible();
+		await expect(page.locator('.card[data-state="ready"]')).toBeVisible();
 		await stop.click();
 		await waiting.getByRole('button', { name: 'לעצור עכשיו' }).click();
 		await expect(page.locator('.card[data-state="stopped"]')).toBeVisible();
@@ -44,7 +44,7 @@ test.describe('the state of the server', () => {
 	test('a stop that waits ends with the last answer, and the server starts again', async ({ page }) => {
 		await open(page, 'server');
 		await page.getByRole('button', { name: 'עצירה', exact: true }).click();
-		await expect(page.locator('[data-state="draining"]')).toBeVisible();
+		await expect(page.locator('.card[data-state="draining"]')).toBeVisible();
 		await page.request.post('/api/test/agents', { data: { active: [], connected: [] } });
 		await expect(page.locator('.card[data-state="stopped"]')).toContainText('הבקשה הבאה, מהשיחה או מתוכנה מחוברת, תפעיל אותו שוב.');
 		await expect(page.locator('[data-card="clients"]')).toContainText('עוד אף תוכנה לא ביקשה תשובה.');
@@ -55,12 +55,12 @@ test.describe('the state of the server', () => {
 
 	test('a crashed server comes back by itself, and after three crashes it waits for the user', async ({ page }) => {
 		await open(page, 'server', { status: { phase: 'backoff', running: false, server_ready: false, crash_count: 1 } });
-		await expect(page.locator('[data-state="recovering"]')).toContainText('השרת קרס, ועולה שוב מעצמו');
+		await expect(page.locator('.card[data-state="recovering"]')).toContainText('השרת קרס, ועולה שוב מעצמו');
 		const status = await (await page.request.get('/api/status')).json();
 		await pushLive(page, { status: { ...status, phase: 'ready', running: true, server_ready: true, crash_count: 2 } });
-		await expect(page.locator('[data-state="ready"]')).toContainText('השרת קרס פעמיים בעשר הדקות האחרונות, ועלה שוב מעצמו.');
+		await expect(page.locator('.card[data-state="ready"]')).toContainText('השרת קרס פעמיים בעשר הדקות האחרונות, ועלה שוב מעצמו.');
 		await pushLive(page, { status: { ...status, phase: 'safe_mode', running: false, server_ready: false, crash_count: 3, last_error: 'out of memory' } });
-		const card = page.locator('[data-state="safe"]');
+		const card = page.locator('.card[data-state="safe"]');
 		await expect(card).toContainText('השרת קרס שלוש פעמים ומחכה לכם');
 		await expect(card).toContainText('out of memory');
 		expect(await axe(page)).toEqual([]);
@@ -259,7 +259,7 @@ test.describe('the network and the keys', () => {
 test('the screen works in English, in the dark theme and in a narrow window', async ({ page }) => {
 	await page.setViewportSize(narrow);
 	await open(page, 'server', { locale: 'en', theme: 'dark', level: 'developer', manager: { access: { keys: [key] } } });
-	await expect(page.locator('[data-state="ready"]')).toContainText('3 hours and 12 minutes');
+	await expect(page.locator('.card[data-state="ready"]')).toContainText('3 hours and 12 minutes');
 	await expect(row(page, 'Internal engine port')).toBeVisible();
 	expect(await fits(page)).toBe(true);
 	expect(await axe(page)).toEqual([]);

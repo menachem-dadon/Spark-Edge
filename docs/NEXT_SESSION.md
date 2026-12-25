@@ -1,6 +1,6 @@
 # Spark Edge: start here in a new conversation
 
-Updated 2026-12-08. This document replaces the need to reload the long research
+Updated 2026-12-25. This document replaces the need to reload the long research
 and implementation conversation. Verify `git status` before doing new work.
 
 For a separate Qwen3.8 Flash-Next research conversation, use the advisory
@@ -9,6 +9,7 @@ earlier findings and open questions without prescribing the new design.
 
 ## December 2026: where to start
 
+- Update 2026-12-25: the UI track (waves UI-1 to UI-13), waves 4 and 5 of 0.6 ([WAVES_4_5_PLAN_HE.md](WAVES_4_5_PLAN_HE.md)) and the removal of the old llama.cpp UI are done. The user postponed gate 0.6: do not start it unasked. The checks in the real window that wait for the user are in [UI_WINDOW_CHECKS_HE.md](UI_WINDOW_CHECKS_HE.md). The next version in the master plan is 0.7. The lines below are history.
 - Update 2026-12-23: the December fix plan (waves A to K) and wave UI-10 (Windows integration, [UI10_PLAN_HE.md](UI10_PLAN_HE.md)) are done. Next is UI-11 (advanced chat), then waves 4 and 5 of 0.6. The line below is the history before it.
 - Update 2026-12-22: before the UI track continues (UI-10), finish the December fix plan [FIXES_PLAN_DEC2026_HE.md](FIXES_PLAN_DEC2026_HE.md). Codex executed waves B, C, E, F, G and H while Claude was away. Waves C and I (audit fixes) passed the full gate and are on `main`, and the installed app was replaced with that build; wave A, planned again by Claude Code, passed the full gate, is on `main` (branch `plan/fixes-wave-a-model-control`) and is installed; wave D (expert cache size, first-run models) passed the full gate, is on `main` (branch `plan/fixes-wave-d-cache-picks`) and is installed; the UI track (UI-10) is next. Status in [UPGRADE_PROGRESS.md](UPGRADE_PROGRESS.md).
 - Spark Edge 0.5.1-alpha runs on llama.cpp master `7258196bf` (2026-12-05), recorded in `UPSTREAM_BASE.txt`. Updater refs: backup `sparkmoe-backup/20261206-030942-31467e`, candidate branch `codex/upstream-20261206-030942-31467e`.

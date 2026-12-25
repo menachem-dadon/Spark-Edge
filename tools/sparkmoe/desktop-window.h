@@ -37,8 +37,7 @@ public:
     // Call start and stop from the owner thread. Callbacks must not join this window's thread.
     bool start(options config);
     bool show();
-    // Shows the window with a page of the manager, for example "/legacy/". The UI (under /) and the old UI
-    // (under /legacy/) are two sections: a page in the section of route stays as it is, so its state is kept.
+    // Shows the window with a page of the manager. For "/" an open page stays as it is, so its state is kept.
     // A route with a place in the UI, for example "/#/models", always goes there.
     bool show_page(const std::string & route);
     // The shortcut of the small window: shows it, or hides it when the user works in it.

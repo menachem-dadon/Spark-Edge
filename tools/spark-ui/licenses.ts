@@ -34,7 +34,7 @@ export function licenseIn(folder: string): string {
 // The parts that the UI build cannot see: the manager and the engine, the icons drawn into the code, and the math library.
 // repo is the root of the repository, ui the folder of this file.
 export function fixedParts(repo: string, ui: string): LicensePart[] {
-	const vendors = join(repo, 'tools', 'ui', 'src', 'lib', 'vendors');
+	const vendors = join(ui, 'vendors');
 	const sherpa = JSON.parse(read(join(repo, 'packaging', 'windows', 'sherpa-onnx.json'))) as { version: string; onnxruntime: string };
 	return [
 		{ name: 'Spark Edge', license: 'PolyForm-Noncommercial-1.0.0', url: 'https://polyformproject.org/licenses/noncommercial/1.0.0', text: read(join(repo, 'LICENSE-SPARKMOE-NONCOMMERCIAL.md')) },

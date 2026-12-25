@@ -134,16 +134,6 @@ struct desktop_window::implementation {
         return candidate.compare(0, 8, L"https://") == 0 || candidate.compare(0, 7, L"http://") == 0;
     }
 
-    // True for an address of the UI: every page of the manager but the old UI under /legacy/.
-    bool new_ui(const std::wstring & candidate) const {
-        const auto path = manager_path(candidate);
-        if (!path) return false;
-        const std::wstring prefix = L"/legacy";
-        const bool legacy = path->compare(0, prefix.size(), prefix) == 0 &&
-            (path->size() == prefix.size() || (*path)[prefix.size()] == L'/' || (*path)[prefix.size()] == L'?' || (*path)[prefix.size()] == L'#');
-        return !legacy;
-    }
-
     void open_external(const std::wstring & candidate) {
         if (external(candidate)) {
             ShellExecuteW(window.load(), L"open", candidate.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
@@ -396,6 +386,8 @@ struct desktop_window::implementation {
         if (FAILED(result)) { return result; }
         settings->put_AreDevToolsEnabled(FALSE);
         settings->put_IsStatusBarEnabled(FALSE);
+        // The UI has a right-click menu of its own (wave UI-8.2), so the window shows none of Edge.
+        settings->put_AreDefaultContextMenusEnabled(FALSE);
         // A sideways swipe on the touchpad must not leave the screen, as it does in a browser.
         ComPtr<ICoreWebView2Settings6> gestures;
         if (SUCCEEDED(settings.As(&gestures))) { gestures->put_IsSwipeNavigationEnabled(FALSE); }
@@ -444,14 +436,6 @@ struct desktop_window::implementation {
                 args->get_IsUserInitiated(&user_initiated);
                 if (user_initiated) { open_external(candidate); }
                 log("blocked navigation outside manager origin");
-            } else if (new_ui(candidate)) {
-                // The UI has a right-click menu of its own (wave UI-8.2), so the window shows none of Edge.
-                settings->put_AreDefaultContextMenusEnabled(FALSE);
-            } else {
-                settings->put_AreDefaultContextMenusEnabled(TRUE);
-                // Mica and the theme belong to the page of the UI. The old UI uses the plain window.
-                if (mica) backdrop(false);
-                if (page_theme >= 0) { page_theme = -1; theme(); }
             }
             return S_OK;
         }).Get(), &token);
@@ -638,7 +622,7 @@ struct desktop_window::implementation {
                     CoTaskMemFree(raw);
                     const std::wstring target = self->origin + route;
                     const bool place = route.find(L'#') != std::wstring::npos && current != target;
-                    if (place || self->new_ui(current) != self->new_ui(target)) self->webview->Navigate(target.c_str());
+                    if (place || !self->trusted(current)) self->webview->Navigate(target.c_str());
                 }
                 [[fallthrough]];
             }

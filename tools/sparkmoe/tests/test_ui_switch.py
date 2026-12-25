@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
-"""Since wave UI-9 the UI (tools/spark-ui) is served under /, the old UI (tools/ui) under /legacy/ for one more version,
-and the addresses under /next/ go to the same place under /."""
+"""The UI (tools/spark-ui) is served under /. Addresses under /next/ (before wave UI-9) and /legacy/ (the old llama.cpp UI)
+go to the same place under /."""
 import http.client
 import json
 import re
@@ -104,39 +104,29 @@ def test_unknown_file_is_not_the_ui(manager):
 
 
 def test_old_addresses_go_to_the_ui(manager):
-    # Saved links from the time the UI was under /next/ keep working. The part after # stays in the browser.
+    # Saved links to /next/ and to the old UI keep working. The part after # stays in the browser.
     for path, target in (("/next", "/"), ("/next/", "/"), ("/next?x=1", "/?x=1"), ("/next/preview.html?net=1", "/preview.html?net=1"),
-                         ("/next/_app/immutable/a.js", "/_app/immutable/a.js")):
+                         ("/next/_app/immutable/a.js", "/_app/immutable/a.js"),
+                         ("/legacy", "/"), ("/legacy/", "/"), ("/legacy/?x=1", "/?x=1")):
         response = get(manager, path)
         assert response.status == 308, path
         assert response.headers["Location"] == target, path
     # Never to another site: //host would leave the manager.
-    location = get(manager, "/next//example.com/x").headers["Location"]
-    assert location == "/example.com/x", location
-
-
-def test_legacy_ui(manager):
-    response = get(manager, "/legacy")
-    assert response.status == 308
-    assert response.headers["Location"] == "/legacy/"
-    # The old UI can be stored compressed, and then it is sent only to clients that accept gzip.
-    old = get(manager, "/legacy/", {"Accept-Encoding": "gzip"})
-    assert old.status == 200
-    assert old.headers["Cross-Origin-Opener-Policy"] == "same-origin"
-    assert old.body != get(manager, "/").body
-    # Its pages ask for the API next to themselves: under /legacy/ the request reaches the same place.
-    for path in ("/props", "/v1/models", "/health"):
-        assert get(manager, "/legacy" + path).status == get(manager, path).status, path
+    for old in ("/next", "/legacy"):
+        location = get(manager, old + "//example.com/x").headers["Location"]
+        assert location == "/example.com/x", location
+    # Only the whole name counts.
+    assert get(manager, "/legacy-notes").status != 308
 
 
 def test_service_worker_of_the_old_ui_is_retired(manager):
-    # The old UI had a service worker at /, with a copy of its page. Its update removes the copy and itself.
-    response = get(manager, "/sw.js")
-    assert response.status == 200
-    assert response.headers["Content-Type"].startswith("text/javascript")
-    assert response.headers["Cache-Control"] == "no-cache"
-    assert "skipWaiting" in response.text and "unregister()" in response.text and "caches.delete" in response.text
-    assert "'/legacy/'" in response.text
+    # The old UI had a service worker at / and then at /legacy/, with a copy of its page. Its update removes the copy and itself.
+    for path in ("/sw.js", "/legacy/sw.js"):
+        response = get(manager, path)
+        assert response.status == 200, path
+        assert response.headers["Content-Type"].startswith("text/javascript")
+        assert response.headers["Cache-Control"] == "no-cache"
+        assert "skipWaiting" in response.text and "unregister()" in response.text and "caches.delete" in response.text
 
 
 def test_legacy_conversations_backup(manager):

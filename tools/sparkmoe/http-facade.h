@@ -38,9 +38,7 @@ struct proxy_options {
     std::function<spark_error()> cut;
 };
 
-// The old UI (tools/ui) under /legacy/, for one version after wave UI-9. Returns false for a path that is not one of its files.
-bool serve_legacy_ui(const httplib::Request & request, httplib::Response & response);
-// The UI (tools/spark-ui) under /, and a redirect from /next/. Returns false for a path that is not one of its files.
+// The UI (tools/spark-ui) under /, and a redirect from /next/ and /legacy/. Returns false for a path that is not one of its files.
 bool serve_spark_ui(const httplib::Request & request, httplib::Response & response);
 void proxy_request(const httplib::Request & request, httplib::Response & response, int port, const proxy_options & options = {});
 }

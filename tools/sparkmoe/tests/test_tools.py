@@ -17,7 +17,7 @@ from harness import Manager, NO_WINDOW, wait_until
 from test_conversations import Events, chat
 
 HERE = Path(__file__).parent
-SDK = HERE.parents[1] / "ui" / "node_modules" / "@modelcontextprotocol" / "sdk"
+SDK = HERE.parents[1] / "spark-ui" / "node_modules" / "@modelcontextprotocol" / "sdk"
 NODE = shutil.which("node")
 
 
@@ -317,7 +317,7 @@ def test_mcp_mistakes_are_told(manager, tools):
     assert server["command"] == 'npx -y "a package"' and server["enabled"] is False and server["status"] == "off"
 
 
-@pytest.mark.skipif(not NODE or not SDK.is_dir(), reason="needs node and the packages of tools/ui")
+@pytest.mark.skipif(not NODE or not SDK.is_dir(), reason="needs node and the packages of tools/spark-ui")
 @pytest.mark.parametrize("mode", ["stdio", "http", "sse"])
 def test_official_mcp_library(manager, tools, mode):
     """The client works with a server that the official library made, in each of the three kinds of connection."""

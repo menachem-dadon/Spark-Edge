@@ -269,36 +269,6 @@
           "CREATE_NO_WINDOW",
           "--models-preset",
           "/api/model-profile"
-        ],
-        "tools/ui/src/lib/constants/ui.constants.ts": [
-          "tooltip: 'Spark Edge'"
-        ],
-        "tools/ui/src/lib/components/app/navigation/SidebarNavigation/SidebarNavigation.svelte": [
-          "ROUTES.SPARKMOE"
-        ],
-        "tools/ui/src/lib/constants/routes.constants.ts": [
-          "SPARKMOE: '#/sparkmoe'"
-        ],
-        "tools/ui/src/lib/services/sparkmoe.service.ts": [
-          "class SparkMoeService"
-        ],
-        "tools/ui/src/lib/services/chat.service.ts": [
-          "requestBody.reasoning_effort = reasoningEffort"
-        ],
-        "tools/ui/src/lib/types/api.d.ts": [
-          "thinking_budget_tokens?: number"
-        ],
-        "tools/ui/src/routes/sparkmoe/+page.svelte": [
-          "Models",
-          "SparkMoeModelSettings",
-          "SparkMoeConnections",
-          "SparkMoeDownloads",
-          "Logs and diagnostics"
-        ],
-        "tools/ui/src/lib/components/app/settings/SparkMoeModelSettings.svelte": [
-          "Context and batching",
-          "speculativeMethods",
-          "sparkMoeProfileStore"
         ]
       }
     },
