@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
-// Finds the file (mmproj) that adds sight or hearing to a model that is here without it, on Hugging Face.
+// Finds what a model of the library misses on Hugging Face: the file (mmproj) that adds sight or hearing, and the sampling values
+// that its maker recommends.
 #pragma once
 #include <condition_variable>
 #include <cstdint>
@@ -37,42 +38,62 @@ part_json part_abilities(const std::string & start, uint64_t bytes, int64_t widt
 // {url, file, sha256, size_bytes, vision, audio, repo}, or null when Hugging Face has no part that fits.
 part_json find_part(const part_json & wish, const part_reader & read);
 
-// The parts of all the models of the library. Several searches run at the same time, and the answers stay on the disk, so the
-// next start asks only for what is new.
+// What to look for: {names, repo, base_repos, architecture, params}, or null for a model that needs no search: it is not for a
+// chat, its file has the values, or this program knows them.
+part_json values_wish(const part_json & model);
+
+// The sampling values that the maker published with the model (generation_config.json): {repo, values}, or null.
+part_json find_values(const part_json & wish, const part_reader & read);
+
+// What Hugging Face has for the models of the library: parts and recommended sampling values. Several searches run at the same
+// time. The answers stay on the disk by the file and not by its place, so a model is searched once, also after it moves.
 class model_parts {
 public:
-    // release is the version of this program: a new one can know parts that the old one did not.
-    model_parts(std::filesystem::path file, std::string release, part_reader read);
+    model_parts(std::filesystem::path file, part_reader read);
     ~model_parts();
     model_parts(const model_parts &) = delete;
     model_parts & operator=(const model_parts &) = delete;
     // The part that is known for the model now, or null.
     part_json known(const part_json & model) const;
-    // Starts a search for every model of the list that has no fresh answer. Returns how many searches wait or run.
-    size_t search(const part_json & models);
+    // {source, repo, values}: the sampling values that the maker recommends, or null. source is "file", "list" or "hub".
+    part_json values(const part_json & model) const;
+    // Starts a search for every model of the list that misses an answer. A model with "shared_folder" gets no part, as an mmproj
+    // joins every model of its folder. A search that failed waits longer after each failure, and now ends that wait. Returns how
+    // many searches wait or run.
+    size_t search(const part_json & models, bool now = false);
+    // Forgets the answers for one model and searches again.
+    size_t search_again(const part_json & model);
     size_t searching() const;
+    bool searching(const part_json & model) const;
+    // When a search that failed is due, in Unix seconds, or 0.
+    int64_t retry_at() const;
     void wait() const;
     void stop();
 private:
     struct answer {
         int64_t checked = 0;
-        std::string release;
-        part_json part;
+        // A search that found nothing is an answer too: it has a null.
+        bool has_part = false, has_values = false;
+        part_json part, values;
     };
     struct task {
         std::string key;
-        part_json wish;
+        part_json part, values;
     };
-    static std::string key_of(const part_json & model);
+    struct failure {
+        int count = 0;
+        int64_t next = 0;
+    };
+    bool queue_locked(const part_json & model, bool now);
+    void start_locked();
     void work();
     void save_locked();
     std::filesystem::path file_;
-    std::string release_;
     part_reader read_;
     mutable std::mutex mutex_;
     mutable std::condition_variable idle_;
     std::map<std::string, answer> answers_;
-    std::map<std::string, int64_t> failed_;
+    std::map<std::string, failure> failed_;
     std::deque<task> waiting_;
     std::set<std::string> running_;
     std::vector<std::thread> workers_;

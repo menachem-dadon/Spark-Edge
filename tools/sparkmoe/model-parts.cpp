@@ -2,6 +2,7 @@
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 #include "model-parts.h"
 #include "model-library.h"
+#include "sampling-values.h"
 #include "gguf.h"
 #include "../mtmd/mtmd-impl.h"
 #include <algorithm>
@@ -14,7 +15,7 @@
 namespace sparkmoe {
 using json = part_json;
 namespace {
-constexpr int64_t day = 24 * 60 * 60;
+constexpr size_t most_answers = 2000;
 constexpr uint64_t listing_limit = 8 * 1024 * 1024;
 constexpr size_t searches_at_once = 6;
 // How many repositories and files are opened for one model. They come in the order of their use, so the first one mostly fits.
@@ -177,6 +178,25 @@ json part_of_repo(const std::string & repo, const json & wish, const part_reader
     return nullptr;
 }
 
+// The names of a wish, for same_name.
+std::vector<std::string> name_keys(const json & wish) {
+    std::vector<std::string> keys;
+    for (const auto & name : wish["names"]) keys.push_back(name_key(name.get<std::string>()));
+    return keys;
+}
+
+// The names that a repository of this model can have: from its file, and from the settings in it.
+json model_names(const json & model) {
+    json names = json::array();
+    for (const auto & text : {model_file_stem(std::filesystem::u8path(text_of(model, "path"))), text_of(member(model, "metadata"), "name")}) {
+        const auto name = plain_name(text);
+        const bool known = std::any_of(names.begin(), names.end(), [&](const json & other) { return name_key(other.get<std::string>()) == name_key(name); });
+        // A name such as "model" would find everything.
+        if (name_key(name).size() >= 5 && name.size() <= 120 && name_key(name) != "model" && !known) names.push_back(name);
+    }
+    return names;
+}
+
 json listing(const std::string & query, const part_reader & read) {
     const auto rows = json::parse(read("https://huggingface.co/api/models?" + query + "&sort=downloads&direction=-1&limit=20"
         "&expand%5B%5D=siblings&expand%5B%5D=gguf&expand%5B%5D=gated&expand%5B%5D=cardData", listing_limit));
@@ -190,15 +210,8 @@ json part_wish(const json & model) {
     const auto architecture = text_of(metadata, "architecture");
     const auto width = number_of(metadata, "embedding_length");
     if (width <= 0 || !seeing_architectures().count(architecture)) return nullptr;
-    const auto path = std::filesystem::u8path(text_of(model, "path"));
-    json names = json::array();
-    for (const auto & text : {model_file_stem(path), text_of(metadata, "name")}) {
-        const auto name = plain_name(text);
-        const bool known = std::any_of(names.begin(), names.end(), [&](const json & other) { return name_key(other.get<std::string>()) == name_key(name); });
-        // A name such as "model" would find everything.
-        if (name_key(name).size() >= 5 && name.size() <= 120 && name_key(name) != "model" && !known) names.push_back(name);
-    }
-    const auto repo = source_repo_of_path(path);
+    const auto names = model_names(model);
+    const auto repo = source_repo_of_path(std::filesystem::u8path(text_of(model, "path")));
     if (names.empty() && !valid_repo(repo)) return nullptr;
     return {{"architecture", architecture}, {"width", width}, {"params", number_of(metadata, "params") + number_of(metadata, "ple_params")},
         {"names", names}, {"repo", valid_repo(repo) ? repo : std::string()}};
@@ -268,8 +281,7 @@ json find_part(const json & wish, const part_reader & read) {
         add_bases(card);
     }
     // Repositories with the name of the model.
-    std::vector<std::string> keys;
-    for (const auto & name : wish["names"]) keys.push_back(name_key(name.get<std::string>()));
+    const auto keys = name_keys(wish);
     if (bases.empty()) {
         for (const auto & name : wish["names"]) {
             bool found = false;
@@ -317,11 +329,124 @@ json find_part(const json & wish, const part_reader & read) {
     return nullptr;
 }
 
-std::string model_parts::key_of(const json & model) {
-    return text_of(model, "path") + "|" + std::to_string(number_of(model, "size_bytes"));
+namespace {
+// Models without generation_config.json. The values come from the card of each model, read by a person: the set for general use with
+// thinking, as this program turns thinking on when the template can.
+json listed_values(const json & model) {
+    const auto metadata = member(model, "metadata");
+    if (text_of(metadata, "architecture") != "qwen35") return nullptr;
+    const json qwen = {{"temperature", 1.0}, {"top_k", 20}, {"top_p", 0.95}, {"min_p", 0.0}, {"repeat_penalty", 1.0}, {"presence_penalty", 1.5}};
+    const auto names = model_names(model);
+    for (const char * repo : {"Qwen/Qwen3.5-0.8B", "Qwen/Qwen3.5-2B", "Qwen/Qwen3.5-4B", "Qwen/Qwen3.5-9B"}) {
+        for (const auto & name : names) if (name_key(std::string(repo).substr(5)) == name_key(name.get<std::string>())) return {{"repo", repo}, {"values", qwen}};
+    }
+    return nullptr;
 }
 
-model_parts::model_parts(std::filesystem::path file, std::string release, part_reader read) : file_(std::move(file)), release_(std::move(release)), read_(std::move(read)) {
+bool has_file(const json & row, const std::string & wanted) {
+    const auto files = member(row, "siblings");
+    return files.is_array() && std::any_of(files.begin(), files.end(), [&](const json & file) { return text_of(file, "rfilename") == wanted; });
+}
+
+// The answers of one search, so the values do not ask again what the part asked.
+part_reader remembering(const part_reader & read) {
+    const auto seen = std::make_shared<std::map<std::string, std::string>>();
+    return [seen, &read](const std::string & url, uint64_t limit) {
+        const auto key = url + "|" + std::to_string(limit);
+        const auto found = seen->find(key);
+        return found != seen->end() ? found->second : seen->emplace(key, read(url, limit)).first->second;
+    };
+}
+}
+
+json values_wish(const json & model) {
+    if (!model_purpose(model).empty() || is_draft_model(model)) return nullptr;
+    const auto metadata = member(model, "metadata");
+    if (text_of(metadata, "architecture").empty() || !member(metadata, "sampling").empty() || !listed_values(model).is_null()) return nullptr;
+    const auto names = model_names(model);
+    const auto repo = source_repo_of_path(std::filesystem::u8path(text_of(model, "path")));
+    auto bases = member(metadata, "base_repos");
+    if (!bases.is_array()) bases = json::array();
+    if (names.empty() && !valid_repo(repo)) return nullptr;
+    return {{"names", names}, {"repo", valid_repo(repo) ? repo : std::string()}, {"base_repos", bases}, {"architecture", metadata["architecture"]},
+        {"params", number_of(metadata, "params") + number_of(metadata, "ple_params")}};
+}
+
+json find_values(const json & wish, const part_reader & read) {
+    const std::string file = "generation_config.json";
+    const auto keys = name_keys(wish);
+    std::set<std::string> opened;
+    const auto card = [&](const std::string & repo) -> json {
+        try { return json::parse(read("https://huggingface.co/api/models/" + repo + "?blobs=true", listing_limit)); } catch (const not_there &) { return nullptr; }
+    };
+    const auto values_of = [&](const std::string & repo, const json & row) -> json {
+        static const std::regex commit("[0-9a-f]{40}");
+        const auto revision = text_of(row, "sha");
+        if (!open_to_all(row) || !has_file(row, file) || !std::regex_match(revision, commit)) return nullptr;
+        std::string text;
+        try { text = read("https://huggingface.co/" + repo + "/resolve/" + revision + "/" + file, 64 * 1024); } catch (const not_there &) { return nullptr; }
+        const auto config = json::parse(text, nullptr, false);
+        if (!config.is_object()) return nullptr;
+        json found = json::object();
+        for (const auto & [from, to] : std::initializer_list<std::pair<const char *, const char *>>{{"temperature", "temperature"}, {"top_k", "top_k"}, {"top_p", "top_p"}, {"min_p", "min_p"},
+                {"typical_p", "typ_p"}, {"repetition_penalty", "repeat_penalty"}, {"presence_penalty", "presence_penalty"}, {"frequency_penalty", "frequency_penalty"}}) {
+            if (config.contains(from)) found[to] = config[from];
+        }
+        const auto values = clean_sampling(found);
+        return values.empty() ? json(nullptr) : json{{"repo", repo}, {"values", values}};
+    };
+    const auto open = [&](const std::string & repo) -> json {
+        return valid_repo(repo) && opened.insert(repo).second ? values_of(repo, card(repo)) : json(nullptr);
+    };
+    std::vector<std::string> bases;
+    const auto add_base = [&](const std::string & base) {
+        if (bases.size() < 2 && valid_repo(base) && std::find(bases.begin(), bases.end(), base) == bases.end()) bases.push_back(base);
+    };
+    // The repository that the file came from, and the model that it was made from.
+    const auto repo = text_of(wish, "repo");
+    if (!repo.empty()) {
+        opened.insert(repo);
+        const auto row = card(repo);
+        auto found = values_of(repo, row);
+        if (!found.is_null()) return found;
+        for (const auto & base : bases_of(row)) add_base(base);
+    }
+    // Repositories with the name of the model.
+    if (bases.empty()) {
+        for (const auto & name : wish["names"]) {
+            for (const auto & row : listing("filter=gguf&search=" + encoded(name.get<std::string>()), read)) {
+                const auto from = bases_of(row);
+                const auto named = std::find_if(from.begin(), from.end(), [&](const std::string & base) { return same_name(base, keys); });
+                if ((named == from.end() && !same_name(text_of(row, "id"), keys)) || !same_model(row, wish)) continue;
+                if (named != from.end()) add_base(*named);
+                else for (const auto & base : from) add_base(base);
+            }
+            if (!bases.empty()) break;
+        }
+    }
+    // The file can name the model that it was made from, or only the one that its maker started from. The name tells which.
+    for (const auto & base : wish["base_repos"]) if (base.is_string() && same_name(base.get<std::string>(), keys)) add_base(base.get<std::string>());
+    for (const auto & base : bases) {
+        auto found = open(base);
+        if (!found.is_null()) return found;
+    }
+    // The maker asks for an account. A copy with the same name has the same file.
+    for (const auto & base : bases) {
+        const std::vector<std::string> name = {name_key(plain_name(base.substr(base.find('/') + 1)))};
+        int tried = 0;
+        for (const auto & row : listing("search=" + encoded(base.substr(base.find('/') + 1)), read)) {
+            const auto id = text_of(row, "id");
+            const auto from = bases_of(row);
+            if (!same_name(id, name) || std::find(from.begin(), from.end(), base) == from.end() || !has_file(row, file) || !open_to_all(row)) continue;
+            if (tried++ >= most_repositories) break;
+            auto found = open(id);
+            if (!found.is_null()) return found;
+        }
+    }
+    return nullptr;
+}
+
+model_parts::model_parts(std::filesystem::path file, part_reader read) : file_(std::move(file)), read_(std::move(read)) {
     std::ifstream input(file_, std::ios::binary);
     if (!input) return;
     const auto saved = json::parse(input, nullptr, false);
@@ -329,11 +454,23 @@ model_parts::model_parts(std::filesystem::path file, std::string release, part_r
     if (!models.is_object()) return;
     static const std::regex hash("[0-9a-f]{64}");
     for (const auto & [key, row] : models.items()) {
-        answer value{number_of(row, "checked"), text_of(row, "release"), member(row, "part")};
+        answer value;
+        value.checked = number_of(row, "checked");
+        value.part = member(row, "part");
+        value.values = member(row, "values");
         const bool whole = text_of(value.part, "url").rfind("https://huggingface.co/", 0) == 0 && std::regex_match(text_of(value.part, "sha256"), hash) &&
             number_of(value.part, "size_bytes") > 0 && member(value.part, "vision").is_boolean() && member(value.part, "audio").is_boolean() &&
             projector_file(text_of(value.part, "file"));
-        if (value.checked > 0 && (value.part.is_null() || whole)) answers_[key] = std::move(value);
+        value.has_part = row.is_object() && row.contains("part") && (value.part.is_null() || whole);
+        if (value.values.is_object()) {
+            const auto values = clean_sampling(member(value.values, "values"));
+            const auto repo = text_of(value.values, "repo");
+            value.has_values = !values.empty() && valid_repo(repo);
+            value.values = {{"repo", repo}, {"values", values}};
+        } else value.has_values = row.is_object() && row.contains("values") && value.values.is_null();
+        if (!value.has_part) value.part = nullptr;
+        if (!value.has_values) value.values = nullptr;
+        if (value.checked > 0 && (value.has_part || value.has_values)) answers_[key] = std::move(value);
     }
 }
 
@@ -344,40 +481,82 @@ json model_parts::known(const json & model) const {
     const auto fixed = hearing_part(model);
     if (fixed.is_object()) return fixed;
     std::lock_guard<std::mutex> lock(mutex_);
-    const auto found = answers_.find(key_of(model));
+    const auto found = answers_.find(model_key(model));
     return found == answers_.end() ? json(nullptr) : found->second.part;
 }
 
-size_t model_parts::search(const json & models) {
+json model_parts::values(const json & model) const {
+    if (!model_purpose(model).empty() || is_draft_model(model)) return nullptr;
+    const auto own = member(member(model, "metadata"), "sampling");
+    if (own.is_object() && !own.empty()) return {{"source", "file"}, {"repo", nullptr}, {"values", own}};
+    const auto listed = listed_values(model);
+    if (listed.is_object()) return {{"source", "list"}, {"repo", listed["repo"]}, {"values", listed["values"]}};
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto found = answers_.find(model_key(model));
+    if (found == answers_.end() || !found->second.values.is_object()) return nullptr;
+    return {{"source", "hub"}, {"repo", found->second.values["repo"]}, {"values", found->second.values["values"]}};
+}
+
+// Puts a model in the line when it misses an answer. Returns whether an answer moved to the key of the file.
+bool model_parts::queue_locked(const json & model, bool now) {
+    const auto key = model_key(model);
+    if (running_.count(key)) return false;
+    auto answered = answers_.find(key);
+    bool moved = false;
+    if (answered == answers_.end()) {
+        // Earlier versions kept the answer by the place of the file.
+        const auto old = answers_.find(text_of(model, "path") + "|" + std::to_string(number_of(model, "size_bytes")));
+        if (old != answers_.end()) {
+            auto value = std::move(old->second);
+            answers_.erase(old);
+            answered = answers_.emplace(key, std::move(value)).first;
+            moved = true;
+        }
+    }
+    const bool part = answered == answers_.end() || !answered->second.has_part, values = answered == answers_.end() || !answered->second.has_values;
+    if (!part && !values) return moved;
+    const auto failed = failed_.find(key);
+    if (!now && failed != failed_.end() && unix_now() < failed->second.next) return moved;
+    task next{key, nullptr, nullptr};
+    if (part && !hearing_part(model).is_object() && !(model.contains("shared_folder") && model["shared_folder"] == true)) next.part = part_wish(model);
+    if (values) next.values = values_wish(model);
+    if (next.part.is_null() && next.values.is_null()) return moved;
+    running_.insert(key);
+    waiting_.push_back(std::move(next));
+    return moved;
+}
+
+void model_parts::start_locked() {
+    while (active_ < std::min(searches_at_once, running_.size())) {
+        ++active_;
+        workers_.emplace_back([this]() { work(); });
+    }
+}
+
+size_t model_parts::search(const json & models, bool now) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (stopping_) return 0;
     if (active_ == 0) {
         for (auto & worker : workers_) worker.join();
         workers_.clear();
     }
-    const auto now = unix_now();
-    std::set<std::string> here;
-    for (const auto & model : models) {
-        const auto key = key_of(model);
-        here.insert(key);
-        if (hearing_part(model).is_object() || running_.count(key)) continue;
-        const auto answered = answers_.find(key);
-        if (answered != answers_.end()) {
-            const auto & last = answered->second;
-            const auto age = now - last.checked;
-            if (age >= 0 && (last.part.is_object() ? age < 30 * day : age < 7 * day && last.release == release_)) continue;
-        }
-        const auto failed = failed_.find(key);
-        if (failed != failed_.end() && now - failed->second < 10 * 60) continue;
-        auto wish = part_wish(model);
-        if (wish.is_null()) continue;
-        running_.insert(key);
-        waiting_.push_back({key, std::move(wish)});
-    }
-    for (auto entry = answers_.begin(); entry != answers_.end();) entry = here.count(entry->first) ? std::next(entry) : answers_.erase(entry);
-    while (active_ < std::min(searches_at_once, running_.size())) {
-        ++active_;
-        workers_.emplace_back([this]() { work(); });
+    bool moved = false;
+    for (const auto & model : models) moved = queue_locked(model, now) || moved;
+    if (moved) { try { save_locked(); } catch (const std::exception &) {} }
+    start_locked();
+    return running_.size();
+}
+
+size_t model_parts::search_again(const json & model) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (stopping_) return 0;
+    const auto key = model_key(model);
+    if (!running_.count(key)) {
+        // The old answer stays until the new one comes, so a search without a network loses nothing.
+        const auto found = answers_.find(key);
+        if (found != answers_.end()) found->second.has_part = found->second.has_values = false;
+        queue_locked(model, true);
+        start_locked();
     }
     return running_.size();
 }
@@ -388,30 +567,64 @@ void model_parts::work() {
         const auto next = std::move(waiting_.front());
         waiting_.pop_front();
         lock.unlock();
-        json part = nullptr;
-        bool answered = true;
-        try { part = find_part(next.wish, read_); } catch (const std::exception &) { answered = false; }
+        const auto read = remembering(read_);
+        json part = nullptr, values = nullptr;
+        bool part_done = next.part.is_object(), values_done = next.values.is_object(), whole = true;
+        if (part_done) { try { part = find_part(next.part, read); } catch (const std::exception &) { part_done = whole = false; } }
+        // Without a network the second search would only wait for another failure.
+        if (values_done && !whole) values_done = false;
+        if (values_done) { try { values = find_values(next.values, read); } catch (const std::exception &) { values_done = whole = false; } }
         lock.lock();
         running_.erase(next.key);
-        if (answered) {
-            failed_.erase(next.key);
-            answers_[next.key] = {unix_now(), release_, std::move(part)};
+        if (part_done || values_done) {
+            auto & answer = answers_[next.key];
+            answer.checked = unix_now();
+            if (part_done) { answer.has_part = true; answer.part = std::move(part); }
+            if (values_done) { answer.has_values = true; answer.values = std::move(values); }
             try { save_locked(); } catch (const std::exception &) {}
-        } else failed_[next.key] = unix_now();
+        }
+        if (whole) failed_.erase(next.key);
+        else {
+            static const int64_t waits[] = {60, 5 * 60, 30 * 60, 2 * 60 * 60, 6 * 60 * 60, 24 * 60 * 60};
+            auto & failure = failed_[next.key];
+            failure.next = unix_now() + waits[std::min<size_t>(failure.count, std::size(waits) - 1)];
+            ++failure.count;
+        }
     }
     --active_;
     idle_.notify_all();
 }
 
 void model_parts::save_locked() {
+    // An answer of a model that is not here stays, as its drive can come back. Only the oldest ones make room.
+    while (answers_.size() > most_answers) {
+        answers_.erase(std::min_element(answers_.begin(), answers_.end(), [](const auto & left, const auto & right) { return left.second.checked < right.second.checked; }));
+    }
     json models = json::object();
-    for (const auto & [key, value] : answers_) models[key] = {{"checked", value.checked}, {"release", value.release}, {"part", value.part}};
+    for (const auto & [key, value] : answers_) {
+        json row = {{"checked", value.checked}};
+        if (value.has_part || value.part.is_object()) row["part"] = value.part;
+        if (value.has_values || value.values.is_object()) row["values"] = value.values;
+        models[key] = std::move(row);
+    }
     atomic_write(file_, json({{"models", models}}).dump(1), false);
 }
 
 size_t model_parts::searching() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return running_.size();
+}
+
+bool model_parts::searching(const json & model) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return running_.count(model_key(model)) > 0;
+}
+
+int64_t model_parts::retry_at() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    int64_t next = 0;
+    for (const auto & [key, failure] : failed_) if (!running_.count(key) && (!next || failure.next < next)) next = failure.next;
+    return next;
 }
 
 void model_parts::wait() const {

@@ -9967,6 +9967,14 @@ static void test_reasoning_effort_caps() {
     assert_effort_rejected("models/templates/deepseek-ai-DeepSeek-V4.jinja", {});
     assert_effort_rejected("models/templates/openai-gpt-oss-120b.jinja", {});
     assert_effort_rejected("models/templates/Cohere2MoE.jinja", {});
+
+    auto assert_effort_default = [](const std::string & path, const std::string & expected) {
+        auto tmpls = read_templates(path);
+        assert_equals(expected, common_chat_templates_get_caps(tmpls.get()).at("reasoning_effort_default").get<std::string>());
+    };
+
+    assert_effort_default("models/templates/openai-gpt-oss-120b.jinja", "medium");
+    assert_effort_default("models/templates/Qwen-Qwen3-0.6B.jinja", "");
 }
 
 static void test_msg_diffs_compute() {

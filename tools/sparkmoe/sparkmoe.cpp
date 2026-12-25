@@ -17,6 +17,7 @@
 #include "projects.h"
 #include "voice.h"
 #include "prompts.h"
+#include "sampling-profiles.h"
 #include "mcp-hub.h"
 #include "tool-center.h"
 #include "downloads.h"
@@ -1117,7 +1118,11 @@ void write_preset_locked(app_state & state) {
             output << "mmproj = " << projector << '\n';
             if (profile.image_max_tokens > 0) output << "image-max-tokens = " << profile.image_max_tokens << '\n';
         }
+        // A model that compares texts answers only in this mode, and every text must fit in one batch.
+        const auto purpose = sparkmoe::model_purpose(model);
+        if (!purpose.empty()) profile.batch_size = profile.ubatch_size = std::max({profile.batch_size, profile.ubatch_size, 2048});
         write_profile(output, profile);
+        if (!purpose.empty()) output << (purpose == "rerank" ? "reranking" : "embeddings") << " = true\n";
         // Both the router and the engine of the model read this option, and an older engine package does not know it.
         if (fixed_cache(profile) && profile.cache_policy == "hybrid" && sparkmoe::engine_has_fixed_cache(model_engine_path(state, {})) &&
                 sparkmoe::engine_has_fixed_cache(model_engine_path(state, profile))) {
@@ -1975,6 +1980,8 @@ json library_response_locked(app_state & state) {
         if (part.is_object() && model["available"] == true && alone_in_folder(state.library, model)) {
             model["part"] = {{"size_bytes", part["size_bytes"]}, {"vision", part["vision"]}, {"audio", part["audio"]}};
         }
+        // The sampling values that the maker recommends: {source, repo, values}, or null.
+        model["sampling"] = state.parts ? state.parts->values(model) : json(nullptr);
         // When a request last used the model in this session, in Unix milliseconds; 0 = not yet.
         const auto used = state.model_last_used.find(model["id"].get<std::string>());
         model["last_used"] = used == state.model_last_used.end() ? 0 : used->second;
@@ -3609,6 +3616,15 @@ json pair_fit_locked(const app_state & state, const std::string & first, const s
         {"size_mib", size}, {"free_mib", std::max<int64_t>(0, free)}, {"missing_mib", std::max<int64_t>(0, least_free - free)}, {"estimate", plan["estimate"]}};
 }
 
+// A model that compares texts (embedding, rerank) does not load for a chat. The engine loads it for /v1/embeddings and /v1/rerank.
+void require_chat_model(app_state & state, const std::string & requested) {
+    std::lock_guard<std::mutex> lock(state.mutex);
+    const auto id = canonical_model(state, requested);
+    for (const auto & model : state.library) {
+        if (model["id"] == id && !sparkmoe::model_purpose(model).empty()) throw sparkmoe::spark_error("SE-REQ-MODEL-NOT-CHAT", {{"model", id}});
+    }
+}
+
 // request: a generation request; the router loads the model when the request reaches it.
 // start: load the model if it is not running.
 // apply: also reload a running model whose saved settings changed.
@@ -3733,9 +3749,11 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
 // Loads the second model of a comparison next to the first one. The user chose it, after pair_fit_locked told what it takes.
 // Call with operation_mutex held, after the comparison before it ended.
 void load_pair(app_state & state, const std::string & first, const std::string & second) {
+    require_chat_model(state, second);
     int port;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
+        if (std::none_of(state.library.begin(), state.library.end(), [&](const auto & model) { return model["id"] == second; })) throw sparkmoe::spark_error("SE-REQ-MODEL-NOT-FOUND", {{"model", second}});
         const json fit = pair_fit_locked(state, first, second);
         if (fit["fit"] == "none") throw sparkmoe::spark_error("SE-LOAD-NO-ROOM", {{"model", second}, {"missing_mib", fit["missing_mib"]}});
         port = state.applied_router.port;
@@ -4932,8 +4950,9 @@ void clean_recycle_bin(app_state & state, sparkmoe::conversation_store & convers
     }
 }
 
-// Writes a backup of the conversations, the prompts and the projects to the chosen folder and keeps the newest seven.
-void run_backup(app_state & state, const sparkmoe::conversation_store & conversations, const sparkmoe::prompt_store & prompts, const sparkmoe::project_store & projects) {
+// Writes a backup of the conversations, the prompts, the projects and the sampling profiles to the chosen folder and keeps the newest seven.
+void run_backup(app_state & state, const sparkmoe::conversation_store & conversations, const sparkmoe::prompt_store & prompts, const sparkmoe::project_store & projects,
+        const sparkmoe::sampling_profile_store & sampling) {
     std::filesystem::path folder;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
@@ -4951,6 +4970,9 @@ void run_backup(app_state & state, const sparkmoe::conversation_store & conversa
             const json library = prompts.list();
             for (const auto & prompt : library["prompts"]) more.push_back({{"type", "prompt"}, {"prompt", prompt}});
             for (auto & project : projects.all()) more.push_back({{"type", "project"}, {"project", std::move(project)}});
+            const json saved = sampling.list();
+            for (const auto & profile : saved["profiles"]) more.push_back({{"type", "sampling-profile"}, {"profile", profile}});
+            for (const auto & [key, record] : saved["models"].items()) more.push_back({{"type", "model-sampling"}, {"key", key}, {"profile", record}});
             conversations.backup(partial, more);
             std::filesystem::rename(partial, folder / name);
         } catch (...) {
@@ -5366,23 +5388,33 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         }
         if (state.active_requests == 0) reload_router_models(router);
     });
-    state.parts = std::make_unique<sparkmoe::model_parts>(state.data_directory / "model-parts.json", SPARKMOE_VERSION,
+    state.parts = std::make_unique<sparkmoe::model_parts>(state.data_directory / "model-parts.json",
         [&](const std::string & url, uint64_t limit) { return downloads.read(url, limit); });
     // The searches read through downloads, so they end first.
     struct parts_end { sparkmoe::model_parts & parts; ~parts_end() { parts.stop(); } } parts_end{*state.parts};
-    // The list of models asks for this when it opens. The answers come in the library, one by one.
+    // The models that Hugging Face can have something for. The answers come in the library, one by one.
+    const auto models_to_search = [&]() {
+        json models = json::array();
+        std::lock_guard<std::mutex> lock(state.mutex);
+        for (const auto & model : state.library) {
+            if (!model_files_present(model)) continue;
+            models.push_back(model);
+            models.back()["shared_folder"] = !alone_in_folder(state.library, model);
+        }
+        return models;
+    };
+    // The search runs by itself (model_watcher). The list of models asks too when it opens, so a search that failed runs again at
+    // once. With a model: forgets what is known about it and searches again.
     server.Post("/api/library/parts", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
+            const auto id = request.body.empty() ? std::string() : json::parse(request.body).value("model", std::string());
             size_t searching = 0;
             if (downloads.connected()) {
-                json models = json::array();
-                {
-                    std::lock_guard<std::mutex> lock(state.mutex);
-                    for (const auto & model : state.library) if (model_files_present(model) && alone_in_folder(state.library, model)) models.push_back(model);
-                }
-                searching = state.parts->search(models);
-            }
+                const auto models = models_to_search();
+                if (id.empty()) searching = state.parts->search(models, true);
+                else for (const auto & model : models) if (model["id"] == id) searching = state.parts->search_again(model);
+            } else if (!id.empty()) throw std::runtime_error("The connection to Hugging Face is off in the settings.");
             json_response(response, {{"searching", searching}});
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
@@ -5411,7 +5443,20 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 for (const auto & row : library["models"]) if (row["id"] == wanted) model = row;
             }
             if (!model.contains("part")) throw std::runtime_error("Spark Edge has no part to add to this model.");
-            downloads.add_part(state.parts->known(model), native_path(model["path"].get<std::string>()));
+            auto part = state.parts->known(model);
+            bool gone = false;
+            // Without a network the download itself waits and tries again.
+            try { downloads.read(part["url"].get<std::string>(), 4); }
+            catch (const sparkmoe::not_there &) { gone = true; }
+            catch (const std::exception &) {}
+            if (gone) {
+                // The file left Hugging Face since the search, so another one is searched for this model only.
+                state.parts->search_again(model);
+                for (int attempt = 0; attempt < 300 && state.parts->searching(model); ++attempt) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                part = state.parts->known(model);
+                if (!part.is_object() || state.parts->searching(model)) throw std::runtime_error("The file is no longer on Hugging Face, and no other one fits this model.");
+            }
+            downloads.add_part(part, native_path(model["path"].get<std::string>()));
             json_response(response, downloads.dispatch("list", json::object()));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
@@ -5518,6 +5563,59 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     server.Delete(R"(/api/prompts/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
         prompt_action(request, response, [&]() {
             prompts.remove(request.matches[1]);
+            return json{{"ok", true}};
+        });
+    });
+    // The sampling profiles of the chat. A window gets the records of models by their ids in the library.
+    sparkmoe::sampling_profile_store sampling(state.data_directory);
+    const auto sampling_action = [&](const httplib::Request & request, httplib::Response & response, const std::function<json()> & action) {
+        if (!authorize(request, response)) return;
+        conversation_action(response, [&]() {
+            const auto result = action();
+            events.publish("sampling", {{"revision", sampling.revision()}});
+            return result;
+        }, false);
+    };
+    server.Get("/api/sampling-profiles", [&](const httplib::Request & request, httplib::Response & response) {
+        sampling_action(request, response, [&]() {
+            auto result = sampling.list();
+            json models = json::object();
+            std::lock_guard<std::mutex> lock(state.mutex);
+            for (const auto & model : state.library) {
+                const auto record = result["models"].find(sparkmoe::model_key(model));
+                if (record != result["models"].end()) models[model["id"].get<std::string>()] = *record;
+            }
+            result["models"] = std::move(models);
+            return result;
+        });
+    });
+    server.Post("/api/sampling-profiles", [&](const httplib::Request & request, httplib::Response & response) {
+        sampling_action(request, response, [&]() { return sampling.create(json::parse(request.body)); });
+    });
+    // {model, profile, revision}: what the user saved for one model. A null profile brings the values of its maker back. A backup
+    // names the file of the model ("key"), as the model can have another id here.
+    server.Put("/api/sampling-profiles/model", [&](const httplib::Request & request, httplib::Response & response) {
+        sampling_action(request, response, [&]() {
+            const auto input = json::parse(request.body);
+            auto key = input.value("key", std::string());
+            if (key.empty()) {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                const auto id = canonical_model(state, input.at("model").get<std::string>());
+                for (const auto & model : state.library) if (model["id"] == id) key = sparkmoe::model_key(model);
+                if (key.empty()) throw sparkmoe::conversation_error(404, "The model is not in the library.");
+            }
+            return json{{"profile", sampling.save_model(key, input.at("profile"), input.value("revision", int64_t{0}))}};
+        });
+    });
+    server.Put(R"(/api/sampling-profiles/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        sampling_action(request, response, [&]() {
+            const auto input = json::parse(request.body);
+            return sampling.save(request.matches[1], input, revision_of(input));
+        });
+    });
+    server.Delete(R"(/api/sampling-profiles/([A-Za-z0-9_-]+))", [&](const httplib::Request & request, httplib::Response & response) {
+        sampling_action(request, response, [&]() {
+            sampling.remove(request.matches[1]);
             return json{{"ok", true}};
         });
     });
@@ -6082,6 +6180,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         }
         // The agent opens while the model loads; its first request waits and gets the load progress.
         context.start_model = [&](const std::string & id) {
+            require_chat_model(state, id);
             std::lock_guard<std::mutex> operation(state.operation_mutex);
             prepare_model(state, id, prepare_mode::start);
         };
@@ -7345,6 +7444,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 if (model.empty() && state.library.size() == 1) model = state.library[0]["id"].get<std::string>();
                 model = canonical_model(state, model);
             }
+            require_chat_model(state, model);
             if (request.path == "/models/load") {
                 // The user chose the second model of a comparison for itself, so it loads again with its full plan.
                 bool compared;
@@ -7677,7 +7777,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                         now - state.maintenance["update"].value("checked_ms", int64_t(0)) >= day_ms &&
                         std::chrono::steady_clock::now() - started >= std::chrono::minutes(2);
                 }
-                if (backup) run_backup(state, conversations, prompts, projects);
+                if (backup) run_backup(state, conversations, prompts, projects, sampling);
                 if (update) check_for_update(state);
             } catch (const std::exception & error) {
                 append_log(state, std::string("A daily job failed: ") + error.what());
@@ -7696,6 +7796,10 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         // every model is measured for the settings of this revision
         uint64_t measured_revision = 0;
         unsigned prune_tick = 0;
+        // Hugging Face is asked about new models a moment after the start, so the application opens first. Tests turn it off.
+        const bool search_parts = std::getenv("SPARKMOE_NO_UPDATE_CHECK") == nullptr;
+        const auto started = std::chrono::steady_clock::now();
+        std::optional<uint64_t> searched_catalog;
         std::unique_lock<std::mutex> wait(watcher_mutex);
         while (!watcher_wakeup.wait_for(wait, std::chrono::seconds(1), [&]() { return stop_watcher; })) {
             wait.unlock();
@@ -7729,6 +7833,16 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 uint64_t revision;
                 { std::lock_guard<std::mutex> lock(state.mutex); revision = state.revision; }
                 if (state.active_requests == 0 && revision != measured_revision && !measure_next_model(state)) measured_revision = revision;
+                if (!downloads.connected()) searched_catalog.reset();
+                else if (search_parts && std::chrono::steady_clock::now() - started >= std::chrono::seconds(8)) {
+                    uint64_t catalog;
+                    { std::lock_guard<std::mutex> lock(state.mutex); catalog = state.catalog_revision; }
+                    const auto retry = state.parts->retry_at();
+                    if (searched_catalog != catalog || (retry && retry * 1000 <= now_ms())) {
+                        searched_catalog = catalog;
+                        state.parts->search(models_to_search());
+                    }
+                }
             } catch (const std::exception & error) {
                 if (last_error != error.what()) append_log(state, std::string("Model folder refresh failed: ") + error.what());
                 last_error = error.what();
@@ -7858,6 +7972,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 events.publish("conversations", {{"revision", conversations.revision()}});
                 events.publish("prompts", {{"revision", prompts.revision()}});
                 events.publish("projects", {{"revision", projects.revision()}});
+                events.publish("sampling", {{"revision", sampling.revision()}});
                 events.publish("mcp", mcp_servers->list());
                 events.publish("voice", voice.status());
                 events.publish("access", access_json());

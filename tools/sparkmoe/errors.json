@@ -21,6 +21,14 @@
     "en": "The model '{model}' is not in the Spark Edge library.",
     "he": "המודל '{model}' לא נמצא בספרייה של Spark Edge."
   },
+  "SE-REQ-MODEL-NOT-CHAT": {
+    "http": 400,
+    "openai_type": "invalid_request_error",
+    "openai_code": "model_not_supported",
+    "anthropic_type": "invalid_request_error",
+    "en": "The model '{model}' compares texts and cannot chat. Programs use it through /v1/embeddings or /v1/rerank.",
+    "he": "המודל '{model}' משווה בין טקסטים ולא יכול לשוחח. תוכנות משתמשות בו דרך /v1/embeddings או /v1/rerank."
+  },
   "SE-REQ-NOT-FOUND": {
     "http": 404,
     "openai_type": "invalid_request_error",

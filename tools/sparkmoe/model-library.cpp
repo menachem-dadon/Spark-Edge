@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 #include "model-library.h"
+#include "sampling-values.h"
 #include "preset.h"
 #include "gguf.h"
 
@@ -381,6 +382,20 @@ int64_t tensor_layer(const std::string & name) {
     return layer;
 }
 
+// Tells one file from another without reading all of it (FNV-1a of the start). The start holds the name and the settings of the model.
+std::string file_fingerprint(std::ifstream & input) {
+    std::string start(256 * 1024, '\0');
+    input.clear();
+    input.seekg(0);
+    input.read(start.data(), static_cast<std::streamsize>(start.size()));
+    start.resize(static_cast<size_t>(input.gcount()));
+    uint64_t hash = 14695981039346656037ull;
+    for (unsigned char c : start) hash = (hash ^ c) * 1099511628211ull;
+    char text[17];
+    std::snprintf(text, sizeof(text), "%016llx", static_cast<unsigned long long>(hash));
+    return text;
+}
+
 library_json inspect_file(const std::filesystem::path & path, weight_layout & layout) {
     library_json result = library_json::object();
     std::ifstream input(path, std::ios::binary);
@@ -446,6 +461,27 @@ library_json inspect_file(const std::filesystem::path & path, weight_layout & la
         result[entry] = value(arch + "." + entry);
     }
     result["split_count"] = value("split.count");
+    result["fingerprint"] = file_fingerprint(input);
+    // The values that the maker recommends, from generation_config.json at the time of the conversion.
+    {
+        library_json values = library_json::object();
+        for (const auto & [from, to] : std::initializer_list<std::pair<const char *, const char *>>{{"temp", "temperature"}, {"top_k", "top_k"}, {"top_p", "top_p"},
+                {"min_p", "min_p"}, {"xtc_probability", "xtc_probability"}, {"xtc_threshold", "xtc_threshold"}, {"penalty_repeat", "repeat_penalty"}, {"penalty_last_n", "repeat_last_n"}}) {
+            const auto number = value(std::string("general.sampling.") + from);
+            if (!number.is_null()) values[to] = number;
+        }
+        result["sampling"] = clean_sampling(values);
+    }
+    // The repositories that the file says it was made from.
+    {
+        library_json repos = library_json::array();
+        for (int i = 0; i < 4; ++i) {
+            const auto url = value("general.base_model." + std::to_string(i) + ".repo_url");
+            const std::string site = "https://huggingface.co/";
+            if (url.is_string() && url.get<std::string>().rfind(site, 0) == 0) repos.push_back(url.get<std::string>().substr(site.size()));
+        }
+        result["base_repos"] = repos;
+    }
     // The speculative decoding type a draft file runs with, as the engine finds it (src/models/dflash.cpp).
     if (arch == "eagle3") result["draft_variant"] = "draft-eagle3";
     else if (arch == "dflash") {
@@ -552,6 +588,13 @@ model_files model_directory_snapshot(const std::filesystem::path & path) {
         entry.increment(error);
     }
     return files;
+}
+
+std::string model_key(const library_json & model) {
+    const auto metadata = model.value("metadata", library_json::object());
+    const auto print = metadata.is_object() ? metadata.value("fingerprint", library_json(nullptr)) : library_json(nullptr);
+    const auto size = model.value("size_bytes", library_json(nullptr));
+    return (print.is_string() ? print.get<std::string>() : model.value("path", std::string())) + "|" + (size.is_number_integer() ? std::to_string(size.get<int64_t>()) : "0");
 }
 
 std::string model_purpose(const library_json & model) {

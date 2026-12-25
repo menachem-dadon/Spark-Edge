@@ -51,6 +51,8 @@ The hidden manager exposes a loopback-only API on `127.0.0.1:7272` (18080 in ear
 - `GET /api/access`, `POST /api/access/keys`, `/api/access/keys/remove`, and `/api/access/network` for the access keys
 - `GET /api/connections` and `POST /api/connections/{preview,configure,launch,remove,test}` for agents. See [INTEGRATIONS.md](INTEGRATIONS.md)
 - `POST /api/legacy-ui/backup[?part=<n>]` with a JSON list in the export format of the old UI (`[{conv, messages}]`) writes it as `backups/legacy-ui-conversations-<date>[-<n>].json` in the data folder and returns `{path, folder, name, conversations, bytes}`. The UI calls it before it moves the conversations of the old UI (wave UI-9). Only JSON lists, at most 64 MiB a request; a larger database comes in numbered parts. `POST /api/reveal` can show that folder.
+- `/api/sampling-profiles` for the sampling profiles of the chat. See [Sampling profiles](#sampling-profiles)
+- `POST /api/library/parts` with `{}` searches Hugging Face for what models of the library miss (sight and hearing, and the sampling values of the maker) and returns `{searching}`. The search also runs by itself after the start and after a new model, and what it found stays in `model-parts.json`. With `{model}` it forgets what is known about that model and searches again; with the connection to Hugging Face off the answer is 400.
 - `GET /api/application` and `POST /api/application` for the application settings, `GET /api/hardware` and `POST /api/hardware/measure`, `POST /api/updates/check`, `GET /api/about`, `POST /api/conversations/delete-all`, and `POST /api/settings/{export,import,import/apply,reset}`. See [Settings, hardware and backups](#settings-hardware-and-backups)
 
 The directory browser uses the native Windows folder picker, opens at the saved models directory, and uses the foreground browser as its owner so it stays in front. With `{"purpose":"backup"}` it asks for the folder of the conversation backups instead. `/api/stop` keeps the manager alive; `/api/shutdown` exits the complete application after its response is sent. Requests with a browser `Origin` header are accepted only from the manager or the current/previous configured loopback Web UI port.
@@ -156,6 +158,21 @@ A generation request loads the model that it names when the model does not run, 
 - `POST /models/unload` with `{"model"}` answers when the model is out of memory. While a request uses the model the error is `SE-BUSY-ACTIVE-REQUESTS`.
   - `"wait": true` gives requests that end now, such as an answer that its window just stopped, up to 5 seconds. When something else still uses the model the error is `SE-BUSY-UNLOAD` with `busy_model`, `kind` (`chat`, `agent` or `api`), `name` and `requests`: at once for an agent or a program, after the 5 seconds for another window. Background work does not hold the unload longer than that.
   - `"stop": true` ends every request of the model and unloads it.
+
+- A model that compares texts (`purpose` in `GET /api/library` is `embedding` or `rerank`) does not load for a chat: `/models/load`, `/api/compare` and a generation request that names it answer 400 `SE-REQ-MODEL-NOT-CHAT`. It loads by itself for `/v1/embeddings` or `/v1/rerank`, with a batch of at least 2048 tokens so that a whole text fits.
+
+## Sampling profiles
+
+A sampling profile holds the values that decide how the next word is chosen. A window sends them with each request of the chat, and requests of other programs do not get them. A model in `GET /api/library` has `sampling`: the values that its maker recommends as `{source, repo, values}`, or null. `source` is `file` (`general.sampling.*` in the GGUF file), `list` (a model card that Spark Edge knows) or `hub` (`generation_config.json` of the original model on Hugging Face).
+
+The names of the values are the ones of a chat request: `temperature`, `top_k`, `top_p`, `min_p`, `repeat_penalty`, `repeat_last_n`, `presence_penalty`, `frequency_penalty`, the DRY and XTC values, `typ_p`, `dynatemp_range`, `dynatemp_exponent`, `samplers` and `seed`. A value that is not valid gets 400.
+
+- `GET /api/sampling-profiles` returns `{profiles, models, revision}`: the profiles of the user, and by model ID what the user saved for a model.
+- `POST /api/sampling-profiles` with `{name, values}` makes a profile. With the `id` of a deleted one it comes back. A name that another profile has gets 422.
+- `PUT /api/sampling-profiles/<id>` with `{name, values, revision}`, and `DELETE /api/sampling-profiles/<id>`. When another window saved first, the answer is 409 and nothing changes.
+- `PUT /api/sampling-profiles/model` with `{model, profile, revision}` saves the profile of one model and returns `{profile}`. `profile` is `{own, name, values}`: with `own` false the values stand over the ones of the maker, and with `own` true the profile stands alone and has a name. Null brings the values of the maker back. A backup names the model by its file, with `key` in place of `model`. `revision` is 0 when nothing is saved for the model.
+
+The profiles are in `sampling-profiles.json` in the data folder and in the daily backup, as lines of the types `sampling-profile` and `model-sampling`. The topic `sampling` of `/api/events` has the revision.
 
 ## Prompt disk cache
 

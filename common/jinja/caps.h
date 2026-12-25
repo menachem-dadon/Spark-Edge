@@ -25,6 +25,9 @@ struct caps {
     // reasoning effort levels the template renders distinctly, from lowest to highest
     std::vector<std::string> reasoning_effort_levels;
 
+    // the level the template takes when the request names none, empty when it matches no level
+    std::string reasoning_effort_default;
+
     // reasoning effort levels the template raises on
     std::vector<std::string> reasoning_effort_rejected;
 

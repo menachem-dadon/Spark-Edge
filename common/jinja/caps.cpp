@@ -666,6 +666,12 @@ caps caps_get(jinja::program & prog) {
         if (!result.reasoning_effort_levels.empty()) {
             result.reasoning_effort_rejected = rejected;
         }
+
+        // the render without a level is the render of the default level
+        const auto plain = std::find(renders.begin(), renders.end(), enabled.value_or(""));
+        if (plain != renders.end()) {
+            result.reasoning_effort_default = result.reasoning_effort_levels[plain - renders.begin()];
+        }
         std::optional<std::string> prefix;
         for (const auto & rendered : renders) {
             const auto position = rendered.find(reasoning_user);

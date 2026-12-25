@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
-// The conversation store of the new UI: saving with revisions, search, the recycle bin and attached files. The prompt library and the projects too.
+// The conversation store of the new UI: saving with revisions, search, the recycle bin and attached files. The prompt library, the projects and the sampling profiles too.
 #include "conversations.h"
 #include "projects.h"
 #include "prompts.h"
+#include "sampling-profiles.h"
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -258,6 +259,62 @@ static void test_projects(const std::filesystem::path & folder) {
     }
 }
 
+static void test_sampling_profiles(const std::filesystem::path & folder) {
+    std::filesystem::create_directories(folder);
+    const auto profile = [](const std::string & name, const json & values) { return json{{"name", name}, {"values", values}}; };
+    json exact, story;
+    {
+        sparkmoe::sampling_profile_store store(folder);
+        CHECK(store.list()["profiles"].empty() && store.list()["models"].empty() && !std::filesystem::exists(folder / "sampling-profiles.json"));
+        const auto start = store.revision();
+        story = store.create(profile(" Story ", {{"temperature", 1.2f}, {"top_k", 40.0}, {"samplers", "top_k;temperature"}}));
+        CHECK(story["name"] == "Story" && story["values"]["temperature"] == 1.2 && story["values"]["top_k"].is_number_integer() && story["revision"] == 1 && store.revision() == start + 1);
+        exact = store.create(profile("Exact", json::object()));
+        CHECK(store.list()["profiles"][0]["id"] == exact["id"]);
+        // One name for one profile, in any case.
+        CHECK(status_of([&] { store.create(profile("story", json::object())); }) == 422);
+        CHECK(store.save(exact["id"], profile("Exact", {{"temperature", 0}}), 1)["revision"] == 2);
+        CHECK(status_of([&] { store.save(exact["id"], profile("Exact", json::object()), 1); }) == 409);
+        CHECK(status_of([&] { store.save("missing", profile("x", json::object()), 1); }) == 404);
+        for (const auto & bad : {profile("", json::object()), profile("x", {{"temperature", -1}}), profile("x", {{"temperature", "hot"}}), profile("x", {{"top_k", 1.5}}), profile("x", {{"max_tokens", 5}}),
+                 profile("x", json::array()), json{{"name", 1}}, json::array(), json{{"id", "../x"}, {"name", "x"}}}) {
+            CHECK(status_of([&] { store.create(bad); }) == 400);
+        }
+        // A deletion that is undone brings the same profile back.
+        store.remove(story["id"]);
+        CHECK(status_of([&] { store.remove(story["id"]); }) == 404);
+        CHECK(store.create(story) == story);
+        CHECK(status_of([&] { store.create(story); }) == 409);
+
+        // What the user changed for a model over the values of its maker, and a profile that the user made for a model.
+        const auto changed = store.save_model("abc|100", {{"values", {{"top_p", 0.9}}}}, 0);
+        CHECK(changed["own"] == false && changed["name"].is_null() && changed["values"]["top_p"] == 0.9);
+        CHECK(status_of([&] { store.save_model("abc|100", {{"values", json::object()}}, 0); }) == 409);
+        const auto own = store.save_model("abc|100", {{"own", true}, {"name", "Mine"}, {"values", {{"top_p", 0.8}}}}, changed["revision"]);
+        CHECK(own["own"] == true && own["name"] == "Mine" && own["revision"] > changed["revision"]);
+        CHECK(status_of([&] { store.save_model("abc|100", {{"own", true}, {"values", json::object()}}, own["revision"]); }) == 400);
+        CHECK(store.save_model("abc|100", nullptr, own["revision"]).is_null() && store.list()["models"].empty());
+        // An old window cannot write over a record that was removed and made again.
+        const auto again = store.save_model("abc|100", {{"values", {{"min_p", 0.1}}}}, 0);
+        CHECK(again["revision"] > own["revision"]);
+        CHECK(store.save_model("none|1", nullptr, 0).is_null());
+        CHECK(status_of([&] { store.save_model("", nullptr, 0); }) == 400);
+    }
+    {
+        sparkmoe::sampling_profile_store store(folder);
+        const auto listed = store.list();
+        CHECK(listed["profiles"].size() == 2 && listed["profiles"][1] == story && listed["profiles"][0]["revision"] == 2 && listed["models"]["abc|100"]["values"]["min_p"] == 0.1);
+    }
+    std::ofstream(folder / "sampling-profiles.json", std::ios::trunc) << "{\"profiles\":[{\"id\":\"a\"}]}";
+    {
+        sparkmoe::sampling_profile_store store(folder);
+        CHECK(store.list()["profiles"].empty() && store.list()["models"].empty());
+        bool found = false;
+        for (const auto & entry : std::filesystem::directory_iterator(folder)) if (entry.path().filename().string().rfind("sampling-profiles.json.damaged-", 0) == 0) found = true;
+        CHECK(found);
+    }
+}
+
 int main() {
     const auto folder = std::filesystem::temp_directory_path() / "spark-edge-test-conversations";
     std::filesystem::remove_all(folder);
@@ -267,6 +324,7 @@ int main() {
     test_recycle_bin(folder / "bin");
     test_prompts(folder / "prompts");
     test_projects(folder / "projects");
+    test_sampling_profiles(folder / "sampling");
     {
         sparkmoe::conversation_store store(folder);
         CHECK(store.list()["conversations"].empty());
