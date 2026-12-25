@@ -29,6 +29,7 @@ struct request_info {
     std::string model;
     std::string conversation; // the conversation of the app, when there is one
     bool stream = false;
+    std::string request_id;   // X-Request-Id, also in the log
 };
 
 // Metadata of the generation requests: who, when, how long and how many tokens. Never the text of a request or an answer.

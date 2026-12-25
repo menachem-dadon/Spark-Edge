@@ -119,9 +119,9 @@ export const requests = () => {
 			{ source: claude, request: 9, last_ms: Date.now() }
 		],
 		requests: [
-			request(8, 216, { prompt_ms: 3800, generation_ms: 52500, duration_ms: 57000, queue_ms: 700, input_tokens: 1284, cached_tokens: 1232, output_tokens: 168, tokens_per_second: 3.2, drive_bytes: 188 * MB }),
+			request(8, 216, { request_id: 'req_00000000000000a8', prompt_ms: 3800, generation_ms: 52500, duration_ms: 57000, queue_ms: 700, input_tokens: 1284, cached_tokens: 1232, output_tokens: 168, tokens_per_second: 3.2, drive_bytes: 188 * MB }),
 			request(7, 218, { source: { kind: 'helper', id: '', name: '', network: false }, conversation: 'conv-1', model: 'qwen3.5-2b', prompt_ms: 400, generation_ms: 330, duration_ms: 1000, input_tokens: 310, output_tokens: 9, tokens_per_second: 27.4 }),
-			request(6, 1210, { state: 'error', source: { kind: 'agent', id: 'codex', name: 'Codex CLI', network: false }, protocol: 'responses', duration_ms: 12000, queue_ms: 12000, input_tokens: 22950, error: 'SE-CTX-EXCEEDED' }),
+			request(6, 1210, { request_id: 'req_00000000000000a6', state: 'error', source: { kind: 'agent', id: 'codex', name: 'Codex CLI', network: false }, protocol: 'responses', duration_ms: 12000, queue_ms: 12000, input_tokens: 22950, error: 'SE-CTX-EXCEEDED' }),
 			request(5, 2000, { state: 'stopped', source: { kind: 'api', id: 'curl', name: 'curl', network: true }, prompt_ms: 900, generation_ms: 31000, duration_ms: 33000, load_ms: 1100, input_tokens: 24, output_tokens: 96, tokens_per_second: 3 })
 		]
 	};

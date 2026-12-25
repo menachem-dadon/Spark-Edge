@@ -152,9 +152,68 @@ test.describe('the requests', () => {
 	});
 });
 
-test.describe('the logs', () => {
+// The whole text of the engine, the second view of the logs.
+const fullText = (page: Page) => page.getByRole('button', { name: 'הטקסט המלא' }).click();
+
+test.describe('the events of the log', () => {
+	const list = (page: Page) => page.getByRole('log', { name: 'אירועים ביומן' });
+
+	test('say in words what happened, mark the errors, and grow while they are open', async ({ page }) => {
+		await open(page, 'activity/logs');
+		await expect(list(page).locator('[data-event]')).toHaveCount(5);
+		const crash = list(page).locator('[data-event="engine.crashed"]');
+		await expect(crash).toHaveClass(/error/);
+		await expect(crash).toContainText('שגיאה');
+		await expect(crash).toContainText('שרת המודלים קרס');
+		await expect(crash).toContainText('exit_code: 5');
+		await expect(list(page).locator('[data-event="request.completed"]')).toContainText('Qwen4-35B-A3B');
+		expect(await axe(page)).toEqual([]);
+		await page.request.post('/api/test/agents', { data: { event: { lvl: 'warn', cmp: 'model', evt: 'model.load_failed', msg: 'no memory' } } });
+		await expect(list(page).locator('[data-event]')).toHaveCount(6);
+		await expect(list(page).locator('[data-event]').first()).toContainText('טעינת המודל נכשלה');
+	});
+
+	test('are filtered by severity, part, model and text', async ({ page }) => {
+		await open(page, 'activity/logs');
+		const rows = list(page).locator('[data-event]');
+		await page.getByText('אזהרות', { exact: true }).click();
+		await expect(rows).toHaveCount(2);
+		await page.getByText('הכול', { exact: true }).click();
+		await page.getByRole('combobox', { name: 'סינון לפי רכיב' }).selectOption({ label: 'הגדרות' });
+		await expect(rows).toHaveCount(1);
+		await page.getByRole('combobox', { name: 'סינון לפי רכיב' }).selectOption({ label: 'כל הרכיבים' });
+		await page.getByRole('combobox', { name: 'סינון לפי מודל' }).selectOption({ label: 'Qwen4-35B-A3B' });
+		await expect(rows).toHaveCount(2);
+		await page.getByRole('combobox', { name: 'סינון לפי מודל' }).selectOption({ label: 'כל המודלים' });
+		const search = page.getByRole('searchbox', { name: 'חיפוש באירועים' }).or(page.getByRole('textbox', { name: 'חיפוש באירועים' }));
+		await search.fill('ICON');
+		await expect(rows).toHaveCount(1);
+		await search.fill('nothing like this');
+		await expect(list(page)).toContainText('אין אירועים שמתאימים לסינון.');
+	});
+
+	test('a request leads to its own events, and back to all of them', async ({ page }) => {
+		await open(page, 'activity/requests');
+		await request(page, 6).getByRole('button').click();
+		const detail = page.locator('#request-6');
+		await expect(detail).toContainText('req_00000000000000a6');
+		await detail.getByRole('button', { name: 'לאירועים שלה ביומן' }).click();
+		await expect(page).toHaveURL(/#\/activity\/logs$/);
+		await expect(list(page).locator('[data-event]')).toHaveCount(1);
+		await expect(list(page).locator('[data-event]')).toContainText('בקשה נכשלה');
+		await expect(page.locator('[data-request-filter]')).toContainText('req_00000000000000a6');
+		expect(await axe(page)).toEqual([]);
+		await page.getByRole('button', { name: 'להציג את כולם' }).click();
+		await expect(list(page).locator('[data-event]')).toHaveCount(5);
+		await list(page).getByRole('button', { name: 'req_00000000000000a8' }).click();
+		await expect(list(page).locator('[data-event]')).toHaveCount(1);
+	});
+});
+
+test.describe('the text of the log', () => {
 	test('are read line by line, filtered, and grow while they are open', async ({ page }) => {
 		await open(page, 'activity/logs');
+		await fullText(page);
 		const view = page.getByRole('log', { name: 'יומן המנוע' });
 		await expect(view.locator('.ll')).toHaveCount(5);
 		await expect(view.locator('.ll.err')).toContainText('21:45:38');
@@ -171,6 +230,7 @@ test.describe('the logs', () => {
 
 	test('an older session, the download and the folder', async ({ page }) => {
 		await open(page, 'activity/logs');
+		await fullText(page);
 		const view = page.getByRole('log', { name: 'יומן המנוע' });
 		await expect(view.locator('.ll')).toHaveCount(5);
 		const download = page.waitForEvent('download');

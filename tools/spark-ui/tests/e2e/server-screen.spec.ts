@@ -23,19 +23,52 @@ test.describe('the state of the server', () => {
 		await expect(page).toHaveURL(/#\/activity\/requests$/);
 	});
 
-	test('stops only when nobody works, and starts again', async ({ page }) => {
+	test('a stop waits for the running answers, and the user can cancel or not wait', async ({ page }) => {
+		await open(page, 'server');
+		const stop = page.getByRole('button', { name: 'עצירה', exact: true });
+		const waiting = page.locator('[data-state="draining"]');
+		await stop.click();
+		await expect(waiting).toContainText('מחכים לסיום הבקשות הפעילות');
+		await expect(waiting).toContainText(/נשארו בקשה אחת\. אם הן לא יסתיימו תוך \d+ שניות, הן ייקטעו\./);
+		expect((await callsTo(page, '/api/stop')).at(-1)?.body).toEqual({ wait_seconds: 30 });
+		await expect(stop).toBeDisabled();
+		expect(await axe(page)).toEqual([]);
+		await waiting.getByRole('button', { name: 'ביטול' }).click();
+		await expect(toast(page)).toContainText('בוטל. השרת ממשיך לפעול.');
+		await expect(page.locator('[data-state="ready"]')).toBeVisible();
+		await stop.click();
+		await waiting.getByRole('button', { name: 'לעצור עכשיו' }).click();
+		await expect(page.locator('.card[data-state="stopped"]')).toBeVisible();
+	});
+
+	test('a stop that waits ends with the last answer, and the server starts again', async ({ page }) => {
 		await open(page, 'server');
 		await page.getByRole('button', { name: 'עצירה', exact: true }).click();
-		await expect(toast(page)).toContainText('יש עכשיו בקשות פעילות.');
-		await expect(page.locator('[data-state="ready"]')).toBeVisible();
+		await expect(page.locator('[data-state="draining"]')).toBeVisible();
 		await page.request.post('/api/test/agents', { data: { active: [], connected: [] } });
-		await expect(page.locator('[data-stat="active"]')).toHaveText('0');
-		await page.getByRole('button', { name: 'עצירה', exact: true }).click();
 		await expect(page.locator('.card[data-state="stopped"]')).toContainText('הבקשה הבאה, מהשיחה או מתוכנה מחוברת, תפעיל אותו שוב.');
 		await expect(page.locator('[data-card="clients"]')).toContainText('עוד אף תוכנה לא ביקשה תשובה.');
 		expect(await axe(page)).toEqual([]);
 		await page.getByRole('main').getByRole('button', { name: 'הפעלה', exact: true }).click();
 		await expect(said(page)).toContainText('מתחיל');
+	});
+
+	test('a crashed server comes back by itself, and after three crashes it waits for the user', async ({ page }) => {
+		await open(page, 'server', { status: { phase: 'backoff', running: false, server_ready: false, crash_count: 1 } });
+		await expect(page.locator('[data-state="recovering"]')).toContainText('השרת קרס, ועולה שוב מעצמו');
+		const status = await (await page.request.get('/api/status')).json();
+		await pushLive(page, { status: { ...status, phase: 'ready', running: true, server_ready: true, crash_count: 2 } });
+		await expect(page.locator('[data-state="ready"]')).toContainText('השרת קרס פעמיים בעשר הדקות האחרונות, ועלה שוב מעצמו.');
+		await pushLive(page, { status: { ...status, phase: 'safe_mode', running: false, server_ready: false, crash_count: 3, last_error: 'out of memory' } });
+		const card = page.locator('[data-state="safe"]');
+		await expect(card).toContainText('השרת קרס שלוש פעמים ומחכה לכם');
+		await expect(card).toContainText('out of memory');
+		expect(await axe(page)).toEqual([]);
+		await card.getByRole('button', { name: 'הפעלה', exact: true }).click();
+		await expect(said(page)).toContainText('מתחיל');
+		await pushLive(page, { status: { ...status, phase: 'safe_mode', running: false, server_ready: false, crash_count: 3 } });
+		await card.getByRole('link', { name: 'לפתוח את היומן' }).click();
+		await expect(page).toHaveURL(/#\/activity\/logs$/);
 	});
 
 	test('a crash shows what the engine said', async ({ page }) => {

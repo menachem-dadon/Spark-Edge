@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { localeInfo } from '$lib/i18n';
+import { en } from '$lib/i18n/messages/en';
+import { he } from '$lib/i18n/messages/he';
 import { settingCommand } from '$lib/features/shell/commands';
 import { panelOf, settingPanels } from '$lib/features/settings/panels';
 import { findSettings, settingEntries } from '$lib/features/settings/setting-index';
@@ -22,8 +23,8 @@ describe('settings topics', () => {
 	it('every name and search word has a text in both languages', () => {
 		for (const item of settingPanels) {
 			for (const key of [item.label, ...item.keywords]) {
-				expect(localeInfo.he.messages[key], key).toBeTruthy();
-				expect(localeInfo.en.messages[key], key).toBeTruthy();
+				expect(he[key], key).toBeTruthy();
+				expect(en[key], key).toBeTruthy();
 			}
 		}
 	});

@@ -1,7 +1,7 @@
 // What the engine strip shows, worked out from the live state. Plain functions, so the tests can check every case.
-import type { LibraryModel, LiveMetrics, LoadFailure, LoadProgress, ManagerStatus, ModelMetrics, RuntimeModel } from '$lib/api/types';
+import type { LibraryModel, LiveMetrics, LoadFailure, LoadProgress, ManagerStatus, ModelCrashes, ModelMetrics, RuntimeModel } from '$lib/api/types';
 
-export type EngineState = 'offline' | 'starting' | 'stopped' | 'idle' | 'loading' | 'reloading' | 'loaded' | 'generating' | 'failed';
+export type EngineState = 'offline' | 'starting' | 'recovering' | 'draining' | 'safe' | 'stopped' | 'idle' | 'loading' | 'reloading' | 'loaded' | 'generating' | 'failed';
 
 export interface EngineView {
 	state: EngineState;
@@ -21,6 +21,9 @@ export interface EngineView {
 	otherLoaded: number;
 	// Why the load failed, for the "failed" state.
 	failure?: LoadFailure;
+	crashes?: ModelCrashes;
+	// Requests that a stop waits for, for the "draining" state.
+	waiting?: number;
 }
 
 // The share of the load that the stages after the main model take, each (the same split as the chat UI).
@@ -62,7 +65,10 @@ export function engineView(input: {
 }): EngineView {
 	const { status, models, metrics } = input;
 	if (!input.online || !status) return { state: 'offline', otherLoaded: 0 };
+	if (status.phase === 'draining') return { state: 'draining', waiting: status.active_requests, otherLoaded: 0 };
+	if (status.phase === 'backoff' || (status.phase === 'starting' && (status.crash_count ?? 0) > 0)) return { state: 'recovering', otherLoaded: 0 };
 	if (status.phase === 'starting') return { state: 'starting', otherLoaded: 0 };
+	if (status.phase === 'safe_mode') return { state: 'safe', otherLoaded: 0 };
 	if (status.phase !== 'ready') return { state: 'stopped', otherLoaded: 0 };
 	const memory = metrics?.memory;
 	const base = memory && memory.total_bytes > 0 ? { memoryUsedBytes: memory.total_bytes - memory.available_bytes, memoryTotalBytes: memory.total_bytes } : {};
@@ -90,6 +96,7 @@ export function engineView(input: {
 		tier: state === 'failed' ? undefined : tierOf(row, live),
 		otherLoaded: loaded.filter((model) => model !== chosen).length,
 		failure: state === 'failed' ? chosen.sparkmoe?.failure : undefined,
+		crashes: state === 'failed' ? chosen.sparkmoe?.crashes : undefined,
 		...base
 	};
 }

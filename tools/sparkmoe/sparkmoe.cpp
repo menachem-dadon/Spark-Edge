@@ -23,11 +23,13 @@
 #include "downloads.h"
 #include "engine-packages.h"
 #include "event-hub.h"
+#include "event-log.h"
 #include "hardware.h"
 #include "launch-request.h"
 #include "load-progress.h"
 #include "memory-measure.h"
 #include "request-log.h"
+#include "supervisor.h"
 #include "ui.h"
 #include "windows-shell.h"
 #include "zip-store.h"
@@ -218,6 +220,8 @@ struct model_profile {
     bool memory_measured = false;
     // Not saved: the small plan of a model that runs next to another one: a short context and no prompt cache.
     bool compact = false;
+    // Not saved: the careful load after crashes: no expert streaming, no draft methods, no graphics card and a short context.
+    bool careful = false;
 };
 
 // Settings saved before this revision can hold old defaults (migrate_defaults lists them).
@@ -227,7 +231,7 @@ constexpr int defaults_revision = 5;
 json default_application() {
     return {{"background_mode", true}, {"launch_at_login", false}, {"default_model", ""}, {"last_loaded_model", ""}, {"locale", "he"}, {"keepalive_seconds", 30},
         {"power_saving_on_battery", false}, {"process_priority", "high"}, {"memory_reserve_mib", 0}, {"backup_enabled", false}, {"backup_directory", ""},
-        {"log_retention_days", 7}, {"trash_days", 30}, {"log_content", false}, {"update_check", true},
+        {"log_retention_days", 7}, {"log_total_mib", 200}, {"log_level", "info"}, {"log_content", false}, {"trash_days", 30}, {"update_check", true},
         {"notifications", true}, {"quick_ask_keys", "Ctrl+Shift+Space"}, {"recent_models", json::array()}};
 }
 
@@ -273,13 +277,38 @@ struct app_state {
     json last_model_status = json::array();
     // Why the last load of each model failed in this run of the engine (load_failure_reason), with "key" = model and engine port of that load.
     std::map<std::string, json> model_failures;
+    // What to do after a crash of the model server or of a model process (watch_engine).
+    sparkmoe::crash_guard crashes;
+    int64_t last_crash_ms = 0;
+    // A start sets it and a stop that was asked for clears it, so a model server that ends while it is set has crashed.
+    bool engine_wanted = false;
+    // The model server crashed and the supervisor did not count it yet, with the models that ran.
+    bool engine_crashed = false;
+    std::vector<std::string> crashed_with;
+    // When the crashed model server starts again, or 0.
+    int64_t engine_retry_ms = 0;
+    // The models that load again after their process crashed: when, and the restore_generation of the crash.
+    std::map<std::string, std::pair<int64_t, uint64_t>> model_retries;
+    // The crash of each model that was counted last, as "key" in model_failures.
+    std::map<std::string, std::string> counted_crashes;
+    // The models that the user loads carefully after crashes (model_profile::careful), until a normal load.
+    std::unordered_set<std::string> careful_models;
+    std::unique_ptr<sparkmoe::known_good> known_good;
+    // A stop, a restart or an exit that waits for the running requests. Empty action: none.
+    struct { std::string action; int64_t deadline_ms = 0; bool now = false, cancelled = false; } drain;
+    std::condition_variable drain_wakeup;
+    // When the user asked to stop each model, or the model server (an empty name), so an answer that ends in the middle says why.
+    std::map<std::string, int64_t> stops_asked;
     // The model whose load failed last, until the next action on models. The engine strip shows only this failure.
     std::string last_failure;
     // The models that ran when the model server stopped, the main one first. The restore worker loads them again after the next start.
     std::vector<std::string> restore_models;
+    std::vector<std::string> restore_left;   // of the restore that runs now: the models that did not load yet
     bool restore_pending = false;
     // Changes with every new start and every action on models, so a restore that runs stops between two models.
     uint64_t restore_generation = 0;
+    // When the list of models was read last from the router.
+    int64_t models_read_ms = 0;
     // True while the restore worker calls prepare_model. Guarded by operation_mutex.
     bool restoring = false;
     // The model that the restore worker loads now, for the engine strip.
@@ -334,6 +363,7 @@ struct app_state {
     std::filesystem::path preset_path;
     std::filesystem::path logs_directory;
     std::filesystem::path log_path;
+    std::unique_ptr<sparkmoe::event_log> log;
     std::string log_session;
     std::string last_error;
     std::string configuration_warning;
@@ -491,15 +521,23 @@ std::filesystem::path native_path(const std::string & path) {
 #endif
 }
 
-void append_log(app_state & state, const std::string & message) {
+using sparkmoe::log_level;
+
+// A line in the session log, next to the lines of the engine.
+void session_line(app_state & state, const std::string & message) {
     std::lock_guard<std::mutex> lock(state.log_mutex);
-    if (state.log_path.empty()) {
-        return;
-    }
-    std::ofstream output(state.log_path, std::ios::binary | std::ios::app);
-    if (output) {
-        output << '[' << timestamp_string(false) << "] Spark Edge: " << message << '\n';
-    }
+    if (state.log && !state.log_path.empty()) state.log->line(state.log_path, '[' + timestamp_string(false) + "] Spark Edge: " + message);
+}
+
+// One event of the manager: a line in its own log (event-log.h), and also in the session log unless it is only a detail.
+// Never waits for the drive. Never the text of a request or an answer: that goes only to session_line.
+void log_event(app_state & state, log_level level, const std::string & component, const std::string & event, const std::string & message, json fields = json::object()) {
+    if (level <= log_level::info) session_line(state, message);
+    if (state.log) state.log->write(level, component, event, message, std::move(fields));
+}
+
+void append_log(app_state & state, const std::string & message) {
+    log_event(state, log_level::info, "manager", "message", message);
 }
 
 json router_config_json(const router_config & config) {
@@ -1083,7 +1121,7 @@ void write_preset_locked(app_state & state) {
                 validate_ini_value(entry->second);
             } catch (const std::exception & error) {
                 entry->second.clear();
-                append_log(state, std::string("Cannot use engine ") + id + ": " + error.what());
+                log_event(state, log_level::warn, "engine", "engine.unusable", std::string("Cannot use engine ") + id + ": " + error.what(), {{"engine", id}});
             }
         }
         return entry->second;
@@ -1110,7 +1148,7 @@ void write_preset_locked(app_state & state) {
         auto profile = applied == state.applied_profiles.end() ? resolved_profile(state, id) : applied->second;
         use_paired_mtp_file(profile, model);
         if (drop_unsupported_mtp(profile.speculative_types, profile.mtp_enabled, profile.mtp_model, model)) {
-            append_log(state, "The model " + id + " has no MTP layers and no MTP file, so it loads without MTP speculative decoding.");
+            log_event(state, log_level::warn, "model", "model.no_mtp", "The model " + id + " has no MTP layers and no MTP file, so it loads without MTP speculative decoding.", {{"model", id}});
         }
         const auto projector = model.value("mmproj", std::string());
         if (!projector.empty() && profile.vision) {
@@ -1650,6 +1688,24 @@ json model_recommendation(const app_state & state, const std::string & id, const
     return result;
 }
 
+// The parts that crash most are off, and the model needs less memory. The weights stay in the file, so a large model still loads.
+void make_careful(model_profile & profile) {
+    profile.careful = true;
+    profile.mode = "os";
+    profile.cache = profile.slots = 0;
+    profile.overlap = profile.prefetch = "off";
+    profile.dense_residency = "auto";
+    profile.cpu_repack = "off";
+    profile.gpu_layers = 0;
+    profile.gpu_expert_cache_mib = 0;
+    profile.speculative_types.clear();
+    profile.mtp_enabled = false;
+    profile.mtp_model.clear();
+    profile.ctx_size = profile.ctx_size > 0 ? std::min(profile.ctx_size, 4096) : 4096;
+    profile.cache_ram_mib = 0;
+    profile.parallel = 1;
+}
+
 model_profile resolved_profile(const app_state & state, const std::string & id, bool compact) {
     model_profile profile = profile_from_json(recipe_locked(state, id), state.default_profile);
     profile.compact = compact;
@@ -1674,6 +1730,7 @@ model_profile resolved_profile(const app_state & state, const std::string & id, 
     }
     profile.memory_measured = recommendation["memory_source"] == "measured";
     profile.compact = recommendation["compact"].get<bool>();
+    if (state.careful_models.count(id)) make_careful(profile);
     return profile;
 }
 
@@ -2024,6 +2081,26 @@ void join_log_thread_locked(app_state & state) {
     }
 }
 
+// The models that run in a reading of the router, the main one first and then the ones used last. They load again after a restart.
+std::vector<std::string> running_models_locked(const app_state & state, const json & runtime);
+
+// A restore that still runs did not load all of its models yet.
+void add_restore_left_locked(const app_state & state, std::vector<std::string> & models) {
+    for (const auto * list : {&state.restore_left, &state.restore_models}) {
+        for (const auto & id : *list) if (std::find(models.begin(), models.end(), id) == models.end()) models.push_back(id);
+    }
+}
+
+// The model server ended without a stop that was asked for. The supervisor counts it and starts it again (watch_engine).
+void note_engine_exit_locked(app_state & state) {
+    if (!state.engine_wanted) return;
+    state.engine_wanted = false;
+    state.engine_crashed = true;
+    state.last_crash_ms = now_ms();
+    state.crashed_with = running_models_locked(state, state.last_model_status);
+    add_restore_left_locked(state, state.crashed_with);
+}
+
 bool process_running_locked(app_state & state) {
 #if defined(_WIN32)
     if (!state.process) {
@@ -2060,6 +2137,7 @@ bool process_running_locked(app_state & state) {
     state.pid = -1;
 #endif
     join_log_thread_locked(state);
+    note_engine_exit_locked(state);
     return false;
 }
 
@@ -2069,8 +2147,12 @@ void begin_log_session_locked(app_state & state) {
     for (int suffix = 1; std::filesystem::exists(state.logs_directory / state.log_session); ++suffix) {
         state.log_session = stem + "-" + std::to_string(suffix) + ".log";
     }
-    state.log_path = state.logs_directory / state.log_session;
-    std::ofstream output(state.log_path, std::ios::binary | std::ios::trunc);
+    const auto path = state.logs_directory / state.log_session;
+    {
+        std::lock_guard<std::mutex> lock(state.log_mutex);
+        state.log_path = path;
+    }
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
     if (!output) {
         throw std::runtime_error("cannot create the Spark Edge session log");
     }
@@ -2097,6 +2179,12 @@ void start_router_locked(app_state & state) {
     state.has_exit_code = false;
     state.model_failures.clear();
     state.last_failure.clear();
+    state.last_model_status = json::array();
+    state.model_retries.clear();
+    state.counted_crashes.clear();
+    state.engine_crashed = false;
+    state.crashed_with.clear();
+    state.engine_retry_ms = 0;
     // a start that does not come from a restart or a start button forgets the models of the last stop
     state.restore_models.clear();
     state.restore_pending = false;
@@ -2221,11 +2309,25 @@ void start_router_locked(app_state & state) {
     });
 #endif
     state.started_at_ms = now_ms();
+    state.engine_wanted = true;
+    log_event(state, log_level::info, "engine", "engine.started", "The model server starts on port " + std::to_string(state.applied_router.port), {{"port", state.applied_router.port}, {"engine", state.engine_id}, {"session", state.log_session}});
+}
+
+// The user started the model server, so the crashes before it do not count any more.
+void forgive_crashes_locked(app_state & state) {
+    state.crashes = {};
+    state.engine_crashed = false;
+    state.crashed_with.clear();
 }
 
 void save_conversations_before_stop(app_state & state);
 
 void stop_router_locked(app_state & state) {
+    // what ends from here on was asked for, also a restart that still waits
+    state.engine_wanted = false;
+    state.engine_crashed = false;
+    state.engine_retry_ms = 0;
+    state.model_retries.clear();
     if (!process_running_locked(state)) {
         return;
     }
@@ -2258,6 +2360,22 @@ void stop_router_locked(app_state & state) {
 #endif
     join_log_thread_locked(state);
     state.started_at_ms = 0;
+    // its exit code says nothing, as it was ended by force
+    state.has_exit_code = false;
+}
+
+// Ends a model server that hangs. It counts as a crash, so the supervisor starts it again.
+void kill_router_locked(app_state & state) {
+    if (!process_running_locked(state)) return;
+#if defined(_WIN32)
+    if (state.job) TerminateJobObject(state.job, 1);
+    else TerminateProcess(state.process, 1);
+    WaitForSingleObject(state.process, 5000);
+#else
+    kill(state.pid, SIGKILL);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+#endif
+    process_running_locked(state);
 }
 
 bool router_ready_locked(const app_state & state) {
@@ -2320,7 +2438,14 @@ json status_json(app_state & state) {
     std::lock_guard<std::mutex> lock(state.mutex);
     const bool running = process_running_locked(state);
     const bool ready = running && router_ready_locked(state);
-    const std::string phase = ready ? "ready" : running ? "starting" : state.has_exit_code ? "exited" : "stopped";
+    const bool safe = state.crashes.safe_mode(sparkmoe::crash_guard::server);
+    const std::string phase = !state.drain.action.empty() ? "draining" : ready ? "ready" : running ? "starting" : safe ? "safe_mode" :
+        state.engine_crashed || state.engine_retry_ms ? "backoff" : state.has_exit_code ? "exited" : "stopped";
+    json crashed = json::array();
+    for (const auto & [model, record] : state.crashes.records()) {
+        if (model.empty() || !state.crashes.count(model, now_ms())) continue;
+        crashed.push_back({{"model", model}, {"count", state.crashes.count(model, now_ms())}, {"safe_mode", record.safe}, {"at_ms", record.times.back()}, {"exit_code", record.exit_code}});
+    }
     return {
         {"running", running},
         {"server_ready", ready},
@@ -2339,6 +2464,12 @@ json status_json(app_state & state) {
         {"last_error", state.last_error},
         {"configuration_warning", state.configuration_warning},
         {"last_exit_code", state.has_exit_code ? json(state.last_exit_code) : json(nullptr)},
+        {"safe_mode", safe},
+        {"crash_count", state.crashes.count(sparkmoe::crash_guard::server, now_ms())},
+        {"last_crash_at", state.last_crash_ms ? json(state.last_crash_ms) : json(nullptr)},
+        {"retry_at_ms", state.engine_retry_ms ? json(state.engine_retry_ms) : json(nullptr)},
+        {"crashed_models", crashed},
+        {"draining", state.drain.action.empty() ? json(nullptr) : json{{"action", state.drain.action}, {"deadline_ms", state.drain.deadline_ms}}},
         {"log_session", state.log_session},
         {"config", router_config_json(state.router)},
         {"power", {{"on_battery", state.on_battery.load()}, {"saving_on_battery", state.power_saving_on_battery.load()},
@@ -2506,6 +2637,90 @@ void open_browser(int port, const std::string & route = "/") {
 #endif
 }
 
+// A stop, a restart or an exit lets the requests that run now end first. New requests are refused while an object of this exists.
+class request_drain {
+public:
+    // now: do not wait. Throws when another stop waits already.
+    request_drain(app_state & state, const std::string & action, int wait_seconds, bool now) : state_(state) {
+        std::unique_lock<std::mutex> lock(state.mutex);
+        if (!state.drain.action.empty()) throw std::runtime_error("The model server is already stopping.");
+        state.drain.action = action;
+        state.drain.deadline_ms = now_ms() + int64_t(1000) * wait_seconds;
+        state.drain.now = now;
+        state.drain.cancelled = false;
+        const auto ended = [&]() { return state.active_requests <= 0 || state.drain.now || state.drain.cancelled; };
+        if (!ended()) {
+            const int count = state.active_requests;
+            lock.unlock();
+            log_event(state, log_level::info, "engine", "engine.draining", "Waiting for " + std::to_string(count) + " active request(s) before the " + action, {{"requests", count}, {"action", action}});
+            lock.lock();
+        }
+        state.drain_wakeup.wait_for(lock, std::chrono::seconds(wait_seconds), ended);
+        cancelled = state.drain.cancelled;
+        // the requests that are left end in the middle, and their answers say that it was asked for
+        if (!cancelled) state.stops_asked[""] = now_ms();
+    }
+    ~request_drain() {
+        std::lock_guard<std::mutex> lock(state_.mutex);
+        state_.drain = {};
+    }
+    request_drain(const request_drain &) = delete;
+    request_drain & operator=(const request_drain &) = delete;
+    bool cancelled = false;
+
+private:
+    app_state & state_;
+};
+
+// Ends or cancels the wait of a request_drain. Returns false when nothing waits.
+bool end_drain(app_state & state, bool cancel) {
+    std::lock_guard<std::mutex> lock(state.mutex);
+    if (state.drain.action.empty()) return false;
+    (cancel ? state.drain.cancelled : state.drain.now) = true;
+    state.drain_wakeup.notify_all();
+    return true;
+}
+
+// How long a stop waits for the running requests when the user does not choose.
+constexpr int drain_seconds = 30;
+
+std::vector<std::string> models_to_restore(app_state & state);
+
+// Stops the model server. The models save their conversations first, and load again after the next start.
+void stop_engine(app_state & state) {
+    std::lock_guard<std::mutex> operation(state.operation_mutex);
+    auto restore = models_to_restore(state);
+    save_conversations_before_stop(state);
+    std::lock_guard<std::mutex> lock(state.mutex);
+    // the server crashed a moment ago, or is in safe mode
+    if (restore.empty()) restore = std::move(state.crashed_with);
+    add_restore_left_locked(state, restore);
+    stop_router_locked(state);
+    state.last_failure.clear();
+    // kept for the next start
+    state.restore_models = std::move(restore);
+    state.restore_pending = false;
+    ++state.restore_generation;
+}
+
+// The user starts the model server. The models that ran before the stop, or before the crash, load again.
+void start_engine(app_state & state, bool restart = false) {
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (!restart && !state.drain.action.empty()) throw std::runtime_error("The model server is stopping now.");
+        if (process_running_locked(state)) throw std::runtime_error("The model server is already running.");
+        auto restore = std::move(state.restore_models);
+        if (restore.empty()) restore = std::move(state.crashed_with);
+        // a model that crashed again and again waits for the user
+        restore.erase(std::remove_if(restore.begin(), restore.end(), [&](const std::string & id) { return state.crashes.safe_mode(id); }), restore.end());
+        state.crashes.forgive(sparkmoe::crash_guard::server);
+        start_router_locked(state);
+        state.restore_models = std::move(restore);
+        state.restore_pending = !state.restore_models.empty();
+    }
+    state.restore_wakeup.notify_all();
+}
+
 #if defined(_WIN32)
 constexpr int sparkmoe_icon_resource = 101;
 constexpr int sparkmoe_tray_dark_icon_resource = 102;
@@ -2562,6 +2777,9 @@ public:
         if (thread_.joinable()) {
             thread_.join();
         }
+        if (stop_thread_.joinable()) {
+            stop_thread_.join();
+        }
     }
 
     // A short notice of Windows. A click on it opens the route, or the window as it is.
@@ -2585,6 +2803,8 @@ public:
 
 private:
     static constexpr const wchar_t * window_class_name = L"SparkMoE.NotificationArea";
+    std::thread stop_thread_;
+    std::atomic<bool> stopping_{false};
 
     struct notice {
         std::wstring title, text;
@@ -2731,7 +2951,7 @@ private:
             std::lock_guard<std::mutex> lock(state_.mutex);
             state_.last_error = message;
         }
-        append_log(state_, message);
+        log_event(state_, log_level::error, "manager", "tray.error", message);
         MessageBoxW(window_, utf8_to_wide(message).c_str(), L"Spark Edge", MB_OK | MB_ICONERROR | MB_TASKMODAL);
     }
 
@@ -2741,10 +2961,7 @@ private:
 
     void start_router() {
         try {
-            {
-                std::lock_guard<std::mutex> lock(state_.mutex);
-                start_router_locked(state_);
-            }
+            start_engine(state_);
             append_log(state_, "Router started from the notification area");
         } catch (const std::exception & error) {
             show_error(std::string("Router start failed: ") + error.what());
@@ -2752,30 +2969,34 @@ private:
         update_tooltip();
     }
 
-    void stop_router() {
-        std::lock_guard<std::mutex> operation(state_.operation_mutex);
-        if (state_.active_requests > 0) {
-            show_error(state_.hebrew ? "שרת המודלים עדיין מטפל בבקשה." : "The model server is still handling a request.");
-            return;
-        }
-        save_conversations_before_stop(state_);
-        {
-            std::lock_guard<std::mutex> lock(state_.mutex);
-            stop_router_locked(state_);
-        }
-        append_log(state_, "Router stopped from the notification area");
-        update_tooltip();
+    // How a stop treats the requests that run now: seconds to wait, 0 to end them, or nothing when the user changed their mind.
+    std::optional<int> ask_about_requests() {
+        const int count = state_.active_requests;
+        if (count <= 0) return 0;
+        const std::wstring text = state_.hebrew ? (count == 1 ? L"בקשה אחת עדיין פעילה." : std::to_wstring(count) + L" בקשות עדיין פעילות.") + L" לחכות שתסתיים, עד " + std::to_wstring(drain_seconds) +
+            L" שניות?\n\nכן: לחכות.  לא: לעצור עכשיו." : std::to_wstring(count) + (count == 1 ? L" request is" : L" requests are") + L" still running. Wait up to " + std::to_wstring(drain_seconds) +
+            L" seconds for the end?\n\nYes: wait.  No: stop now.";
+        const int choice = MessageBoxW(window_, text.c_str(), L"Spark Edge", MB_YESNOCANCEL | MB_ICONQUESTION | MB_TASKMODAL | (state_.hebrew ? MB_RTLREADING | MB_RIGHT : 0));
+        if (choice == IDYES) return drain_seconds;
+        return choice == IDNO ? std::optional<int>(0) : std::nullopt;
     }
 
-    void exit_application() {
-        append_log(state_, "Spark Edge exit requested from the notification area");
-        save_conversations_before_stop(state_);
-        {
-            std::lock_guard<std::mutex> lock(state_.mutex);
-            stop_router_locked(state_);
-        }
-        stop_http_server(state_, server_);
-        DestroyWindow(window_);
+    // The wait can take a while, so it has a thread of its own and the icon stays alive.
+    void end_engine(bool exit) {
+        const auto wait = ask_about_requests();
+        if (!wait || stopping_.exchange(true)) return;
+        if (stop_thread_.joinable()) stop_thread_.join();
+        append_log(state_, exit ? "Spark Edge exit requested from the notification area" : "Router stop requested from the notification area");
+        stop_thread_ = std::thread([this, exit, seconds = *wait]() {
+            try {
+                request_drain drain(state_, exit ? "exit" : "stop", seconds, seconds == 0);
+                if (!drain.cancelled) {
+                    stop_engine(state_);
+                    if (exit) stop_http_server(state_, server_);
+                }
+            } catch (const std::exception & error) { log_event(state_, log_level::error, "engine", "engine.stop_failed", std::string("Router stop failed: ") + error.what()); }
+            stopping_ = false;
+        });
     }
 
     void show_menu() {
@@ -2824,10 +3045,10 @@ private:
                 start_router();
                 break;
             case tray_command_stop:
-                stop_router();
+                end_engine(false);
                 break;
             case tray_command_exit:
-                exit_application();
+                end_engine(true);
                 break;
         }
     }
@@ -3000,13 +3221,30 @@ bool origin_allowed(const httplib::Request & request, app_state & state) {
     return std::find(allowed.begin(), allowed.end(), origin) != allowed.end();
 }
 
+// A random token in hexadecimal.
+std::string random_hex(size_t bytes) {
+    std::random_device device;
+    std::ostringstream output;
+    for (size_t i = 0; i < bytes; ++i) output << std::hex << std::setw(2) << std::setfill('0') << (device() & 0xff);
+    return output.str();
+}
+
+// The id of a request: the one that the program sent, when it is only safe characters, or a new one. It is in the answer, in the
+// request list and in the log, and it goes on to the engine.
+std::string request_id(const httplib::Request & request) {
+    const auto sent = request.get_header_value("X-Request-Id");
+    if (!sent.empty() && sent.size() <= 128 && std::all_of(sent.begin(), sent.end(), [](unsigned char c) { return (c < 128 && std::isalnum(c)) || c == '-' || c == '_' || c == '.' || c == ':'; })) return sent;
+    return "req_" + random_hex(8);
+}
+
 void set_cors_headers(const httplib::Request & request, httplib::Response & response) {
     const std::string origin = request_origin(request);
     if (!origin.empty()) {
         response.set_header("Access-Control-Allow-Origin", origin);
         response.set_header("Vary", "Origin");
     }
-    response.set_header("Access-Control-Allow-Headers", "Content-Type");
+    response.set_header("Access-Control-Allow-Headers", "Content-Type, X-Request-Id");
+    response.set_header("Access-Control-Expose-Headers", "X-Request-Id");
     response.set_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
 }
 
@@ -3157,7 +3395,7 @@ bool prune_missing_models_locked(app_state & state) {
         if (state.application.value("default_model", "") == id) { state.application["default_model"] = ""; reset_default = true; }
         if (state.application.value("last_loaded_model", "") == id) state.application["last_loaded_model"] = "";
         if (state.router.background_model == id) { state.router.background_model.clear(); reset_helper = true; }
-        append_log(state, "The file of the model " + id + " was deleted, so the model left the library. Its settings are kept for 30 days.");
+        log_event(state, log_level::info, "model", "model.removed", "The file of the model " + id + " was deleted, so the model left the library. Its settings are kept for 30 days.", {{"model", id}});
         names.push_back(name);
         model = state.library.erase(model);
         changed = true;
@@ -3273,7 +3511,7 @@ void save_conversations_before_stop(app_state & state) {
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
-    append_log(state, "The models did not stop in time, the server stops without saving their conversations");
+    log_event(state, log_level::warn, "engine", "engine.save_timeout", "The models did not stop in time, the server stops without saving their conversations");
 }
 
 bool model_failed(const json & models, const std::string & id) {
@@ -3319,7 +3557,7 @@ struct request_lease {
     ~request_lease() {
         std::lock_guard<std::mutex> lock(state.mutex);
         if (--state.model_requests[model] <= 0) state.model_requests.erase(model);
-        --state.active_requests;
+        if (--state.active_requests <= 0) state.drain_wakeup.notify_all();
     }
     request_lease(const request_lease &) = delete;
     request_lease & operator=(const request_lease &) = delete;
@@ -3445,7 +3683,7 @@ void free_slot_for_choice(app_state & state, const router_config & router, const
             throw sparkmoe::spark_error("SE-BUSY-SWAP", {{"model", id}, {"busy_model", answering}, {"kind", source.value("kind", "chat")},
                 {"name", source.value("name", "")}, {"requests", sources.size()}});
         }
-        append_log(state, "The model " + victim + " stops so that " + id + " can load");
+        log_event(state, log_level::info, "model", "model.swapped", "The model " + victim + " stops so that " + id + " can load", {{"model", victim}, {"next_model", id}});
         httplib::Client client("127.0.0.1", router.port);
         client.set_connection_timeout(1);
         client.set_read_timeout(30);
@@ -3513,6 +3751,10 @@ void unload_model(app_state & state, const std::string & requested, bool wait, b
             if (ready) {
                 // the window stops a load that failed or ended a moment earlier: nothing is left to unload
                 if (wait && !model_running(model_status(router_models(port), id))) return;
+                {
+                    std::lock_guard<std::mutex> lock(state.mutex);
+                    state.stops_asked[id] = now_ms();
+                }
                 httplib::Client client("127.0.0.1", port);
                 client.set_connection_timeout(1);
                 client.set_read_timeout(30);
@@ -3636,17 +3878,28 @@ enum class prepare_mode { request, start, apply };
 bool prepare_model(app_state & state, const std::string & requested, prepare_mode mode, bool replace = false, bool running_only = false) {
     std::string id;
     router_config router;
+    const bool by_user = mode != prepare_mode::request && !state.restoring;
     {
         std::lock_guard<std::mutex> lock(state.mutex);
+        if (!state.drain.action.empty()) throw sparkmoe::spark_error("SE-ENGINE-DRAINING");
         id = canonical_model(state, requested);
         // a new action on models: the strip stops showing the failure of an earlier load
         if (mode != prepare_mode::request || state.last_failure != id) state.last_failure.clear();
         // and a restore that still runs leaves the models to the user
-        if (mode != prepare_mode::request && !state.restoring) ++state.restore_generation;
+        if (by_user) {
+            ++state.restore_generation;
+            state.crashes.forgive(id);
+        }
         const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == id; });
         if (model == state.library.end() || sparkmoe::is_draft_model(*model)) throw sparkmoe::spark_error("SE-REQ-MODEL-NOT-FOUND", {{"model", requested}});
         if (model->contains("error") || !model_files_present(*model)) throw sparkmoe::spark_error("SE-LOAD-FILES-MISSING", {{"model", id}});
-        if (!process_running_locked(state)) start_router_locked(state);
+        if (!process_running_locked(state)) {
+            if (by_user) forgive_crashes_locked(state);
+            else if (state.crashes.safe_mode(sparkmoe::crash_guard::server)) throw sparkmoe::spark_error("SE-ENGINE-SAFE-MODE");
+            // the supervisor starts it again in a moment, and the request waits for it
+            else if (state.engine_crashed || state.engine_retry_ms) return false;
+            start_router_locked(state);
+        }
         router = state.applied_router;
     }
     httplib::Client client("127.0.0.1", router.port);
@@ -3656,6 +3909,14 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
         const auto health = client.Get("/health");
         if (health && health->status == 200) break;
         if (attempt == 99) throw sparkmoe::spark_error("SE-ENGINE-STARTING");
+        {
+            // It ended: the supervisor needs operation_mutex to start it again.
+            std::lock_guard<std::mutex> lock(state.mutex);
+            if (!process_running_locked(state)) {
+                if (mode == prepare_mode::request) return false;
+                throw sparkmoe::spark_error("SE-ENGINE-UNAVAILABLE");
+            }
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     const auto runtime = router_models(router.port);
@@ -3663,6 +3924,10 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
     const bool running = model_running(status);
     if (mode == prepare_mode::request && !running && running_only) throw sparkmoe::spark_error("SE-REQ-MODEL-NOT-LOADED", {{"model", id}});
     if (mode == prepare_mode::request && !running && !router.models_autoload) throw sparkmoe::spark_error("SE-REQ-AUTOLOAD-DISABLED");
+    if (!running && !by_user) {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (state.crashes.safe_mode(id)) throw sparkmoe::spark_error("SE-LOAD-SAFE-MODE", {{"model", id}});
+    }
     if (!running) measure_model(state, id);
     if (!running || mode == prepare_mode::apply) note_model_memory(state, id);
     bool pending;
@@ -3671,19 +3936,20 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
         std::lock_guard<std::mutex> lock(state.mutex);
         if (!running) {
             state.live_cache.erase(id);
+            state.stops_asked.erase(id);
             // it loads with all of its threads
             state.cpu_shares.erase(id);
         }
         pending = !state.applied_recipes.count(id) || applied_recipe_locked(state, id) != recipe_locked(state, id);
         // A model that is not running loads with its measured memory plan. Only its own preset section changes, so running models are untouched.
-        // The same holds for the small plan of a comparison, and for the full plan after it.
-        if (!pending && !running) {
+        // The same holds for the small plan of a comparison, for a careful load, and for the full plan after them.
+        if (!pending) {
             const auto & applied = state.applied_profiles.at(id);
             const auto next = resolved_profile(state, id);
-            remeasured = (!applied.memory_measured && next.memory_measured) || applied.compact != next.compact;
+            remeasured = applied.careful != next.careful || (!running && ((!applied.memory_measured && next.memory_measured) || applied.compact != next.compact));
         }
     }
-    if (running && (mode != prepare_mode::apply || !pending)) return true;
+    if (running && (mode != prepare_mode::apply || (!pending && !remeasured))) return true;
     if (!running && mode != prepare_mode::request) free_slot_for_choice(state, router, id, runtime, replace, false);
     if (!running && !make_room(state, router, id, mode == prepare_mode::request ? runtime : router_models(router.port))) {
         if (mode == prepare_mode::request) return false;
@@ -3691,7 +3957,7 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
     }
     if (mode == prepare_mode::request && !pending && !remeasured) return true;
     // Loading a model with its applied settings leaves the other models alone. Applying new settings reloads the presets, which restarts every running model whose preset changed, including through [*].
-    if (pending && state.active_requests > 0) {
+    if ((pending || (running && remeasured)) && state.active_requests > 0) {
         if (mode == prepare_mode::request) return false;
         throw sparkmoe::spark_error("SE-BUSY-ACTIVE-REQUESTS");
     }
@@ -3817,29 +4083,35 @@ void watch_pair(app_state & state) {
     else share_processor(state);
 }
 
-// The models that run now, the main one first, so they load again after a restart. Call without state.mutex.
-std::vector<std::string> models_to_restore(app_state & state) {
-    int port;
-    std::string main;
-    std::string compared;
-    {
-        std::lock_guard<std::mutex> lock(state.mutex);
-        if (!process_running_locked(state)) return {};
-        port = state.applied_router.port;
-        // a model that runs only for a comparison does not come back
-        if (state.pair.loaded) compared = state.pair.second;
-        main = state.application.value("last_loaded_model", std::string{});
-    }
-    const auto runtime = router_models(port);
+std::vector<std::string> running_models_locked(const app_state & state, const json & runtime) {
     std::vector<std::string> result;
     if (!runtime.is_array()) return result;
     for (const auto & row : runtime) {
         const auto id = row.value("id", std::string{});
-        if (id.empty() || id == compared || !model_running(model_status(runtime, id))) continue;
-        if (id == main) result.insert(result.begin(), id);
-        else result.push_back(id);
+        // a model that runs only for a comparison does not come back
+        if (id.empty() || (state.pair.loaded && id == state.pair.second) || !model_running(model_status(runtime, id))) continue;
+        result.push_back(id);
     }
+    const auto main = state.application.value("last_loaded_model", std::string{});
+    const auto used = [&](const std::string & id) {
+        const auto found = state.model_last_used.find(id);
+        return found == state.model_last_used.end() ? int64_t(0) : found->second;
+    };
+    std::stable_sort(result.begin(), result.end(), [&](const auto & a, const auto & b) { return a == main ? b != main : b != main && used(a) > used(b); });
     return result;
+}
+
+// The models that run now, so they load again after a restart. Call without state.mutex.
+std::vector<std::string> models_to_restore(app_state & state) {
+    int port;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (!process_running_locked(state)) return {};
+        port = state.applied_router.port;
+    }
+    const auto runtime = router_models(port);
+    std::lock_guard<std::mutex> lock(state.mutex);
+    return running_models_locked(state, runtime);
 }
 
 // Loads the saved models one after the other, as the engine switch does. Stops when the generation changes: a new start, or the user acts on models.
@@ -3847,7 +4119,7 @@ void restore_models(app_state & state, const std::vector<std::string> & models, 
     for (int attempt = 0; attempt < 120; ++attempt) {
         {
             std::lock_guard<std::mutex> lock(state.mutex);
-            if (state.restore_generation != generation || !process_running_locked(state) || router_ready_locked(state)) break;
+            if (state.restore_generation != generation || !process_running_locked(state) || (state.drain.action.empty() && router_ready_locked(state))) break;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
@@ -3871,7 +4143,7 @@ void restore_models(app_state & state, const std::vector<std::string> & models, 
                 catch (...) { state.restoring = false; throw; }
                 state.restoring = false;
             }
-            append_log(state, "Loading the model " + id + " again after the model server started");
+            log_event(state, log_level::info, "model", "model.restored", "Loading the model " + id + " again after the model server started", {{"model", id}});
             // a large model can take minutes to load
             for (int attempt = 0; attempt < 1800; ++attempt) {
                 const auto status = model_status(router_models(port), id);
@@ -3883,11 +4155,14 @@ void restore_models(app_state & state, const std::vector<std::string> & models, 
                 std::this_thread::sleep_for(std::chrono::milliseconds(500));
             }
         } catch (const std::exception & error) {
-            append_log(state, "The model " + id + " did not load again after the model server started: " + error.what());
+            log_event(state, log_level::warn, "model", "model.restore_failed", "The model " + id + " did not load again after the model server started: " + error.what(), {{"model", id}});
         }
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (state.restore_generation == generation && process_running_locked(state)) state.restore_left.erase(std::remove(state.restore_left.begin(), state.restore_left.end(), id), state.restore_left.end());
     }
     std::lock_guard<std::mutex> lock(state.mutex);
     state.reloading.clear();
+    state.restore_left.clear();
 }
 
 // Waits without holding operation_mutex while settings wait for active requests to finish. Runs on the proxy transfer thread, so keepalive covers the wait.
@@ -3898,15 +4173,15 @@ std::shared_ptr<request_lease> admit_request(app_state & state, const std::strin
         {
             std::lock_guard<std::mutex> operation(state.operation_mutex);
             if (prepare_model(state, model, prepare_mode::request, false, running_only)) {
-                if (reported) append_log(state, "A request for model " + model + " starts after it waited");
+                if (reported) log_event(state, log_level::info, "gateway", "request.waited", "A request for model " + model + " starts after it waited", {{"model", model}});
                 return std::make_shared<request_lease>(state, model);
             }
         }
         // The session log shows a request that waits before it reaches the model server, with what it waits for.
         if (!reported && std::chrono::steady_clock::now() - start > std::chrono::seconds(30)) {
             reported = true;
-            append_log(state, "A request for model " + model + " is waiting: its new settings need a reload, or no model slot is free, while " +
-                std::to_string(state.active_requests.load()) + " request(s) are active");
+            log_event(state, log_level::info, "gateway", "request.waiting", "A request for model " + model + " is waiting: its new settings need a reload, or no model slot is free, while " +
+                std::to_string(state.active_requests.load()) + " request(s) are active", {{"model", model}});
         }
         if (stopped()) throw std::runtime_error("The client closed the connection.");
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
@@ -3988,6 +4263,52 @@ std::string argument_value(const json & arguments, const std::string & name) {
     return {};
 }
 
+// The user asked a moment ago to stop this model, or the model server.
+bool stop_asked_locked(const app_state & state, const std::string & model) {
+    // a model has this long to write its conversations to the drive before it is ended by force
+    constexpr int64_t recent_ms = (prompt_disk_stop_timeout + 15) * 1000;
+    const auto asked = [&](const std::string & name) {
+        const auto found = state.stops_asked.find(name);
+        return found != state.stops_asked.end() && now_ms() - found->second < recent_ms ? found->second : int64_t(0);
+    };
+    if (asked(model)) return true;
+    // a server that started again since then can crash for itself
+    const int64_t server = asked("");
+    return server && (state.started_at_ms < server || now_ms() - state.started_at_ms < 3000);
+}
+
+// A process of a loaded model that ended by itself. It counts once, and the model loads again after a short wait (watch_engine).
+// An engine from upstream does not tell a crash from a failed load, so there a failed model that was loaded before counts.
+void record_crashes_locked(app_state & state, const json & runtime, const json & before) {
+    for (const auto & row : runtime) {
+        const json status = row.value("status", json::object());
+        if (!status.value("failed", false)) continue;
+        const auto id = row.value("id", std::string());
+        const auto earlier = model_status(before, id);
+        if (!status.value("crashed", false) && ((earlier != "loaded" && earlier != "sleeping") || stop_asked_locked(state, id))) continue;
+        const auto port = argument_value(status.value("args", json::array()), "--port");
+        const auto key = id + "@" + port;
+        if (state.counted_crashes[id] == key) continue;
+        state.counted_crashes[id] = key;
+        const int exit_code = status.value("exit_code", 0);
+        const int64_t now = now_ms();
+        state.last_crash_ms = now;
+        const auto wait = state.crashes.crashed(id, exit_code, now);
+        auto & reason = state.model_failures[id];
+        reason = load_failure_reason(state.log_path, port, exit_code);
+        reason["key"] = key;
+        reason["crashed"] = true;
+        state.last_failure = id;
+        // a model that ran only for a comparison does not come back
+        const bool compared = state.pair.loaded && id == state.pair.second;
+        if (wait && !compared) state.model_retries[id] = {now + *wait, state.restore_generation};
+        log_event(state, log_level::error, "model", "model.crashed", "The process of the model " + id + " crashed (exit code " + std::to_string(exit_code) + ", crash " + std::to_string(state.crashes.count(id, now)) + " of " +
+            std::to_string(sparkmoe::crash_guard::limit) + "). " + (!wait ? "It does not load by itself any more: safe mode" : compared ? "It ran only for a comparison" :
+            "It loads again in " + std::to_string(*wait / 1000) + " s"),
+            {{"model", id}, {"exit_code", exit_code}, {"crashes", state.crashes.count(id, now)}, {"safe_mode", !wait}});
+    }
+}
+
 // A failed load that the manager has not seen yet gets its reason from the log, and becomes the failure that the engine strip shows.
 void record_failures_locked(app_state & state, const json & runtime) {
     for (const auto & row : runtime) {
@@ -4001,8 +4322,35 @@ void record_failures_locked(app_state & state, const json & runtime) {
         known = load_failure_reason(state.log_path, port, status.value("exit_code", 0));
         known["key"] = key;
         state.last_failure = id;
-        append_log(state, "The model " + id + " did not load (" + known.value("code", "other") + "): " + known.value("text", ""));
+        log_event(state, log_level::error, "model", "model.load_failed", "The model " + id + " did not load (" + known.value("code", "other") + "): " + known.value("text", ""), {{"model", id}, {"reason", known.value("code", "other")}});
     }
+}
+
+// What a new list of models from the router means: crashes, failed loads, how far each load is and which settings work.
+void follow_models_locked(app_state & state, const json & runtime) {
+    const json before = std::exchange(state.last_model_status, runtime);
+    state.models_read_ms = now_ms();
+    record_crashes_locked(state, runtime, before);
+    record_failures_locked(state, runtime);
+    track_loads(state, runtime);
+    for (const auto & row : runtime) {
+        const auto id = row.value("id", std::string());
+        const auto status = model_status(runtime, id);
+        const auto applied = state.applied_recipes.find(id);
+        const auto profile = state.applied_profiles.find(id);
+        const bool careful = profile != state.applied_profiles.end() && profile->second.careful;
+        if ((status == "loaded" || status == "sleeping") && applied != state.applied_recipes.end() && !careful) state.known_good->loaded(id, applied->second, now_ms());
+        else state.known_good->ended(id);
+    }
+}
+
+// The last settings of a model that worked, as a full recipe, when they are not the settings of now. Null when there are none.
+json earlier_good_recipe_locked(const app_state & state, const std::string & id) {
+    const json saved = state.known_good->settings(id);
+    if (!saved.is_object()) return nullptr;
+    // a setting from a later version has its default value in the saved ones
+    const json recipe = profile_json(profile_from_json(saved, state.default_profile));
+    return recipe == profile_json(profile_from_json(recipe_locked(state, id), state.default_profile)) ? json(nullptr) : recipe;
 }
 
 json public_models(app_state & state, bool detailed) {
@@ -4014,9 +4362,7 @@ json public_models(app_state & state, bool detailed) {
     if (stale) {
         runtime = state.last_model_status;
     } else {
-        state.last_model_status = runtime.is_array() ? runtime : json::array();
-        record_failures_locked(state, state.last_model_status);
-        track_loads(state, state.last_model_status);
+        follow_models_locked(state, runtime.is_array() ? runtime : json::array());
     }
     const auto library = library_response_locked(state).at("models");
     // a model that only compares texts is never the one that the chat goes back to
@@ -4069,10 +4415,155 @@ json public_models(app_state & state, bool detailed) {
                 reason.erase("key");
                 model["sparkmoe"]["failure"] = std::move(reason);
             }
+            const auto crashes = state.crashes.records().find(id);
+            if (const int count = state.crashes.count(id, now_ms())) {
+                model["sparkmoe"]["crashes"] = {{"count", count}, {"safe_mode", crashes->second.safe}, {"at_ms", crashes->second.times.back()}, {"exit_code", crashes->second.exit_code},
+                    {"known_good", !earlier_good_recipe_locked(state, id).is_null()}};
+            }
+            if (const auto applied = state.applied_profiles.find(id); applied != state.applied_profiles.end() && applied->second.careful && model_running(model["status"].value("value", ""))) model["sparkmoe"]["careful"] = true;
         }
         result.push_back(std::move(model));
     }
     return {{"object", "list"}, {"data", result}, {"models", result}, {"status_stale", stale}};
+}
+
+// What the supervisor keeps between two looks at the model server.
+struct engine_watch {
+    sparkmoe::health_watch health;
+    // The start of the model server that answered already. Before that it still starts.
+    int64_t ready_start = 0;
+};
+
+// A model server gets ready within seconds. On a slow drive it can take longer, but not this long.
+constexpr int64_t start_limit_ms = 120000;
+
+// A loaded model works now, or is too busy to say. Asked at the model process itself, as the router does not answer.
+bool models_work(const json & runtime) {
+    for (const auto & row : runtime) {
+        const auto status = row.value("status", json::object());
+        if (status.value("value", "") != "loaded") continue;
+        const auto port = argument_value(status.value("args", json::array()), "--port");
+        if (port.empty()) continue;
+        httplib::Client client("127.0.0.1", std::atoi(port.c_str()));
+        client.set_connection_timeout(1);
+        client.set_read_timeout(2);
+        const auto answer = client.Get("/slots");
+        if (!answer) {
+            if (answer.error() == httplib::Error::Read) return true;
+            continue;
+        }
+        const auto slots = json::parse(answer->body, nullptr, false);
+        for (const auto & slot : slots.is_array() ? slots : json::array()) if (slot.is_object() && slot.value("is_processing", false)) return true;
+    }
+    return false;
+}
+
+// The supervisor: one look at the model server, twice a second. A model server that ended by itself starts again after a short wait,
+// with the models that ran, and so does a single model. After three crashes in ten minutes it stops trying: safe mode.
+void watch_engine(app_state & state, engine_watch & watch) {
+    const int64_t now = now_ms();
+    bool running, start = false, reload = false;
+    int64_t started;
+    int port;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        running = process_running_locked(state);
+        if (state.engine_crashed) {
+            state.engine_crashed = false;
+            const auto wait = state.crashes.crashed(sparkmoe::crash_guard::server, state.last_exit_code, now);
+            state.engine_retry_ms = wait ? now + *wait : 0;
+            log_event(state, log_level::error, "engine", "engine.crashed", "The model server crashed (exit code " + std::to_string(state.last_exit_code) + ", crash " + std::to_string(state.crashes.count(sparkmoe::crash_guard::server, now)) + " of " +
+                std::to_string(sparkmoe::crash_guard::limit) + "). " + (wait ? "It starts again in " + std::to_string(*wait / 1000) + " s" : std::string("It does not start by itself any more: safe mode")),
+                {{"exit_code", state.last_exit_code}, {"crashes", state.crashes.count(sparkmoe::crash_guard::server, now)}, {"safe_mode", !wait}});
+        }
+        start = !running && state.engine_retry_ms && now >= state.engine_retry_ms;
+        started = state.started_at_ms;
+        port = state.applied_router.port;
+    }
+    if (start) {
+        std::unique_lock<std::mutex> operation(state.operation_mutex, std::try_to_lock);
+        if (!operation.owns_lock()) return;
+        std::lock_guard<std::mutex> lock(state.mutex);
+        // the user started or stopped it in the meantime
+        if (!state.engine_retry_ms || process_running_locked(state)) return;
+        auto models = std::move(state.crashed_with);
+        models.erase(std::remove_if(models.begin(), models.end(), [&](const std::string & id) { return state.crashes.safe_mode(id); }), models.end());
+        try {
+            start_router_locked(state);
+            log_event(state, log_level::info, "engine", "engine.restarted", "The model server started again after a crash");
+            state.restore_models = std::move(models);
+            state.restore_pending = !state.restore_models.empty();
+        } catch (const std::exception & error) {
+            state.last_error = error.what();
+            state.crashed_with = std::move(models);
+            const auto wait = state.crashes.crashed(sparkmoe::crash_guard::server, -1, now);
+            state.engine_retry_ms = wait ? now + *wait : 0;
+            log_event(state, log_level::error, "engine", "engine.start_failed", std::string("The model server did not start again: ") + error.what());
+        }
+        state.restore_wakeup.notify_all();
+        return;
+    }
+    if (!running) return;
+    const bool starting = watch.ready_start != started;
+    if (starting || watch.health.due(now)) {
+        httplib::Client client("127.0.0.1", port);
+        client.set_connection_timeout(1);
+        client.set_read_timeout(1);
+        const auto answer = client.Get("/health");
+        const bool ready = answer && answer->status == 200;
+        const auto replace = [&](const std::string & reason) {
+            log_event(state, log_level::error, "engine", "engine.hung", reason);
+            std::lock_guard<std::mutex> lock(state.mutex);
+            if (state.started_at_ms == started) kill_router_locked(state);
+        };
+        if (starting) {
+            if (ready) {
+                watch.ready_start = started;
+                watch.health.reset();
+            } else if (now - started > start_limit_ms) {
+                replace("The model server did not get ready, so it is ended and starts again");
+            }
+            return;
+        }
+        bool busy = state.active_requests > 0;
+        if (!ready && !busy) {
+            json models;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                models = state.last_model_status;
+            }
+            busy = models_work(models);
+        }
+        if (watch.health.checked(ready, busy, now_ms())) {
+            replace("The model server does not answer, so it is ended and starts again");
+            return;
+        }
+        if (!ready) return;
+    }
+    bool read;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        read = now - state.models_read_ms >= 2000;
+    }
+    const json runtime = read ? router_models(port) : json();
+    std::lock_guard<std::mutex> lock(state.mutex);
+    if (state.started_at_ms != started) return;
+    if (runtime.is_array()) follow_models_locked(state, runtime);
+    if (state.known_good->settle(now)) {
+        try { sparkmoe::atomic_write(state.data_directory / "known-good.json", state.known_good->to_json().dump(2) + '\n', false); }
+        catch (const std::exception & error) { log_event(state, log_level::warn, "settings", "settings.save_failed", std::string("Cannot save the settings that worked: ") + error.what()); }
+    }
+    for (auto item = state.model_retries.begin(); item != state.model_retries.end();) {
+        const auto & [id, retry] = *item;
+        if (now < retry.first) { ++item; continue; }
+        // the user acted on models, or a request loaded it already
+        if (retry.second == state.restore_generation && !model_running(model_status(state.last_model_status, id))) {
+            if (std::find(state.restore_models.begin(), state.restore_models.end(), id) == state.restore_models.end()) state.restore_models.push_back(id);
+            reload = state.restore_pending = true;
+        }
+        item = state.model_retries.erase(item);
+    }
+    if (reload) state.restore_wakeup.notify_all();
 }
 
 // Totals of one loaded model at one moment, so the event publisher can turn them into rates.
@@ -4247,8 +4738,16 @@ json live_metrics(int port, const json & runtime, std::map<std::string, engine_s
 }
 
 // The application settings, with what the background jobs did and the automatic values, for a window.
+// The text of requests and answers goes to the session log for one day after the user turned it on.
+constexpr int64_t content_log_ms = int64_t(24) * 60 * 60 * 1000;
+
+bool content_logged_locked(const app_state & state) {
+    return state.application.value("log_content", false) && now_ms() < state.application.value("log_content_until_ms", int64_t(0));
+}
+
 json application_json_locked(const app_state & state) {
     json result = state.application;
+    result["log_content"] = content_logged_locked(state);
     for (const char * key : {"engine_id", "previous_engine_id", "engine_choice", "recent_models"}) result.erase(key);
     result["revision"] = state.revision;
     result["quick_ask_state"] = state.quick_ask_state.load();
@@ -4278,7 +4777,7 @@ json log_size_json(app_state & state) {
     std::lock_guard<std::mutex> lock(state.mutex);
     std::error_code error;
     const auto size = state.log_path.empty() ? 0 : std::filesystem::file_size(state.log_path, error);
-    return {{"session", state.log_session}, {"size", error ? 0 : size}};
+    return {{"session", state.log_session}, {"size", error ? 0 : size}, {"events", state.log->revision()}};
 }
 
 // Every topic of the live event stream, read once. Returns the live numbers of the engine.
@@ -4472,14 +4971,6 @@ std::string without_content_lines(const std::string & text) {
     return result;
 }
 
-// A random token in hexadecimal, for a step that the window confirms later.
-std::string random_hex(size_t bytes) {
-    std::random_device device;
-    std::ostringstream output;
-    for (size_t i = 0; i < bytes; ++i) output << std::hex << std::setw(2) << std::setfill('0') << (device() & 0xff);
-    return output.str();
-}
-
 // Text for one log line: line breaks become spaces, and long text ends with a mark.
 std::string single_line(const std::string & text, size_t limit) {
     std::string result = text.substr(0, limit);
@@ -4531,7 +5022,10 @@ public:
         state_.requests_changed();
     }
 
-    void head(int status, bool events) override { row_->head(status, events); }
+    void head(int status, bool events) override {
+        status_ = status;
+        row_->head(status, events);
+    }
     void data(const char * bytes, size_t size) override {
         row_->data(bytes, size);
         if (content_ && answer_.size() < content_limit) answer_.append(bytes, std::min(size, content_limit - answer_.size()));
@@ -4540,14 +5034,33 @@ public:
     void finish(bool completed, bool cancelled) override {
         if (port_) if (const auto bytes = drive_bytes_read(port_, model_)) row_->drive_end(*bytes);
         row_->finish(completed, cancelled);
-        record_model_speed(state_, row_->result());
-        append_log(state_, row_->summary());
-        if (content_) append_log(state_, "Content of the answer of " + model_ + ": " + single_line(answer_, content_limit));
+        const json result = row_->result();
+        record_model_speed(state_, result);
+        if (result.value("state", "") == "done") {
+            std::lock_guard<std::mutex> lock(state_.mutex);
+            state_.known_good->answered(model_);
+        }
+        log_request(result);
+        if (content_) session_line(state_, "Content of the answer of " + model_ + ": " + single_line(answer_, content_limit));
         state_.requests_changed();
     }
 
 private:
+    // The times and the counts of the request, never its text.
+    void log_request(const json & row) {
+        const auto state = row.value("state", std::string());
+        const json source = row.value("source", json::object());
+        const auto name = source.value("name", std::string());
+        const auto error = row.value("error", std::string());
+        log_event(state_, state == "error" ? log_level::warn : log_level::info, "gateway", state == "error" ? "request.failed" : state == "stopped" ? "request.stopped" : "request.completed", row_->summary(), {
+            {"rid", row.value("request_id", std::string())}, {"model", row.value("model", std::string())}, {"api", row.value("protocol", std::string())}, {"stream", row.value("stream", false)},
+            {"status", status_}, {"ms_total", row["duration_ms"]}, {"ms_queue", row["queue_ms"]}, {"ms_load", row["load_ms"]}, {"ms_prompt", row["prompt_ms"]}, {"ms_generation", row["generation_ms"]},
+            {"prompt_tokens", row["input_tokens"]}, {"cached_tokens", row["cached_tokens"]}, {"gen_tokens", row["output_tokens"]},
+            {"client", name.empty() ? source.value("kind", std::string()) : name}, {"error", error.empty() ? json(nullptr) : json(error)}});
+    }
+
     app_state & state_;
+    int status_ = 0;
     const std::unique_ptr<sparkmoe::request_log::tracker> row_;
     const std::string model_;
     // The setting "message content in the log" was on when the request came. The diagnostics bundle leaves these lines out.
@@ -4696,6 +5209,10 @@ std::string diagnostics_bundle(app_state & state, const json & metrics) {
     const auto clean = [&](const std::string & text) { return sparkmoe::hide_folder(text, home, "%USERPROFILE%"); };
     const auto text = [](const json & value) { return value.dump(2, ' ', false, json::error_handler_t::replace) + '\n'; };
     std::vector<std::pair<std::string, std::string>> files = {{"diagnostics.json", clean(text(report))}, {"requests.json", clean(text(requests))}};
+    state.log->flush();
+    auto events = state.log->files();
+    if (events.size() > 3) events.resize(3);
+    for (const auto & path : events) files.emplace_back("logs/" + utf8_path(path.filename()), clean(file_tail(path, 2 * 1024 * 1024)));
     for (const auto & path : logs) files.emplace_back("logs/" + utf8_path(path.filename()), clean(without_content_lines(file_tail(path, 2 * 1024 * 1024))));
     return sparkmoe::zip_store(files);
 }
@@ -4882,7 +5399,19 @@ json check_for_update(app_state & state) {
     return update;
 }
 
-// Deletes session logs older than the chosen number of days. The running session stays.
+// The names in a list of texts, with commas.
+std::string joined(const json & names) {
+    std::string result;
+    for (const auto & name : names) result += (result.empty() ? "" : ", ") + name.get<std::string>();
+    return result;
+}
+
+void apply_log_settings_locked(app_state & state) {
+    state.log->set_level(sparkmoe::log_level_from(state.application.value("log_level", std::string("info"))).value_or(log_level::info));
+    state.log->set_limits(uint64_t(1024 * 1024) * std::max(1, state.application.value("log_total_mib", 200)), state.application.value("log_retention_days", 7));
+}
+
+// Deletes logs older than the chosen number of days. The running session stays.
 void remove_old_logs(app_state & state) {
     int days;
     std::string current;
@@ -4890,6 +5419,15 @@ void remove_old_logs(app_state & state) {
         std::lock_guard<std::mutex> lock(state.mutex);
         days = state.application.value("log_retention_days", 7);
         current = state.log_session;
+        apply_log_settings_locked(state);
+        // the day of the content is over
+        if (state.application.value("log_content", false) && !content_logged_locked(state)) {
+            state.application["log_content"] = false;
+            state.application.erase("log_content_until_ms");
+            ++state.revision;
+            save_config_locked(state);
+            log_event(state, log_level::info, "settings", "settings.content_log_ended", "The text of requests is not written to the log any more: a day has passed");
+        }
     }
     const auto limit = std::filesystem::file_time_type::clock::now() - std::chrono::hours(24 * std::max(1, days));
     std::error_code error;
@@ -4930,7 +5468,7 @@ bool keep_first_copy(app_state & state, const sparkmoe::conversation_store & con
         // Without it the next start asks again, and finds the copy.
         try { save_config_locked(state); } catch (const std::exception & error) { append_log(state, std::string("The state of the first copy was not saved: ") + error.what()); }
     }
-    if (!result["done"]) append_log(state, "The copy of the conversations failed: " + result["error"].get<std::string>());
+    if (!result["done"]) log_event(state, log_level::error, "conversations", "copy.failed", "The copy of the conversations failed: " + result["error"].get<std::string>());
     else if (!result["folder"].get<std::string>().empty()) append_log(state, "The conversations were copied to " + result["folder"].get<std::string>());
     return result["done"];
 }
@@ -4988,10 +5526,10 @@ void run_backup(app_state & state, const sparkmoe::conversation_store & conversa
         // The names hold the time, so the newest sort last.
         std::sort(backups.begin(), backups.end());
         for (size_t i = 0; i + 7 < backups.size(); ++i) std::filesystem::remove(backups[i], error);
-        append_log(state, "Conversations backed up to " + result["file"].get<std::string>());
+        log_event(state, log_level::info, "conversations", "backup.done", "Conversations backed up to " + result["file"].get<std::string>());
     } catch (const std::exception & error) {
         result["error"] = error.what();
-        append_log(state, std::string("Conversation backup failed: ") + error.what());
+        log_event(state, log_level::error, "conversations", "backup.failed", std::string("Conversation backup failed: ") + error.what());
     }
     std::lock_guard<std::mutex> lock(state.mutex);
     // A failed backup keeps the file of the last good one, so the window can still show it.
@@ -5109,10 +5647,18 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     state.preset_path = state.data_directory / "model-profiles.ini";
     state.logs_directory = state.data_directory / "logs";
     std::filesystem::create_directories(state.logs_directory);
+    state.log = std::make_unique<sparkmoe::event_log>(state.logs_directory);
+    log_event(state, log_level::info, "manager", "manager.started", std::string("Spark Edge ") + SPARKMOE_VERSION + " started", {{"version", SPARKMOE_VERSION}});
     state.measurements = std::make_unique<sparkmoe::memory_measurements>(state.data_directory / "memory-measurements.json");
     state.load_times = std::make_unique<sparkmoe::load_progress>(state.data_directory / "load-times.json");
     state.requests = std::make_unique<sparkmoe::request_log>(state.data_directory / "requests.jsonl");
     state.notices = std::make_unique<sparkmoe::desktop_notices>(now_ms());
+    {
+        const char * hold = std::getenv("SPARKMOE_KNOWN_GOOD_SECONDS");
+        state.known_good = std::make_unique<sparkmoe::known_good>(int64_t(1000) * (hold && *hold ? std::max(1, std::atoi(hold)) : 60));
+        std::ifstream input(state.data_directory / "known-good.json", std::ios::binary);
+        if (input) state.known_good->load(json::parse(input, nullptr, false));
+    }
     state.access = std::make_unique<sparkmoe::access_keys>(state.data_directory / "access-keys.json");
     configure_initial_recommendation(state);
     try {
@@ -5133,7 +5679,13 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             } catch (...) {}
             state.config_path = config_path;
         }
-        append_log(state, state.configuration_warning);
+        log_event(state, log_level::error, "settings", "settings.recovered", state.configuration_warning);
+    }
+    // the switch was on before it had an end
+    if (state.application.value("log_content", false) && !state.application.contains("log_content_until_ms")) state.application["log_content_until_ms"] = now_ms() + content_log_ms;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        apply_log_settings_locked(state);
     }
     if (!environment_manager_port()) listening_port() = state.router.manager_port;
     auto initial_directory = model_folders(state.router);
@@ -5141,7 +5693,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     try {
         merge_library_locked(state, scan_model_folders(initial_directory));
     } catch (const std::exception & error) {
-        append_log(state, std::string("Model folder scan failed: ") + error.what());
+        log_event(state, log_level::warn, "model", "library.scan_failed", std::string("Model folder scan failed: ") + error.what());
     }
     try {
         std::lock_guard<std::mutex> lock(state.mutex);
@@ -5159,7 +5711,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     } catch (const std::exception & error) {
         std::lock_guard<std::mutex> lock(state.mutex);
         state.last_error = error.what();
-        append_log(state, std::string("Router start failed: ") + error.what());
+        log_event(state, log_level::error, "engine", "engine.start_failed", std::string("Router start failed: ") + error.what());
     }
 
     sparkmoe::event_hub events;
@@ -5332,6 +5884,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             };
             {
                 std::lock_guard<std::mutex> lock(state.mutex);
+                forgive_crashes_locked(state);
                 previous = state.engine_id;
                 previous_successful = state.application.value("previous_engine_id", std::string{});
                 if (!state.loaded_models.empty()) {
@@ -5356,7 +5909,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                         recovery = candidate;
                         break;
                     } catch (const std::exception & error) {
-                        append_log(state, std::string("Engine recovery failed: ") + error.what());
+                        log_event(state, log_level::error, "engine", "engine.recovery_failed", std::string("Engine recovery failed: ") + error.what());
                     }
                 }
                 if (!recovery) {
@@ -5707,7 +6260,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     voice_options.helper = voice_helper();
     voice_options.idle_seconds = voice_idle_seconds();
     voice_options.free_memory = []() { return system_memory_json().value("available_bytes", uint64_t(0)); };
-    voice_options.log = [&](const std::string & line) { append_log(state, line); };
+    voice_options.log = [&](const std::string & line) { log_event(state, log_level::info, "voice", "message", line); };
     sparkmoe::voice_center voice(std::move(voice_options));
     const auto voice_action = [&](const httplib::Request & request, httplib::Response & response, const std::function<json()> & action) {
         if (!authorize(request, response)) return;
@@ -5820,7 +6373,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         std::lock_guard<std::mutex> lock(state.mutex);
         return state.ui.contains("tools") ? state.ui["tools"] : json::object();
     };
-    const auto tool_log = [&](const std::string & text) { append_log(state, text); };
+    const auto tool_log = [&](const std::string & text) { log_event(state, log_level::info, "tools", "message", text); };
     std::unique_ptr<sparkmoe::mcp_hub> mcp_servers;
     sparkmoe::mcp_hub::options mcp_options;
     mcp_options.data = state.data_directory;
@@ -6411,7 +6964,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     });
     // Checks one application setting and puts it in next. Throws with a message for the user.
     auto set_application_field = [&](json & next, const std::string & key, const json & value) {
-        if (key == "background_mode" || key == "launch_at_login" || key == "power_saving_on_battery" || key == "backup_enabled" || key == "log_content" ||
+        if (key == "background_mode" || key == "launch_at_login" || key == "power_saving_on_battery" || key == "backup_enabled" ||
                 key == "update_check" || key == "notifications") next[key] = value.get<bool>();
         else if (key == "quick_ask_keys") {
             const auto text = value.get<std::string>();
@@ -6442,6 +6995,20 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         else if (key == "log_retention_days") {
             if (!value.is_number_integer() || (value != 3 && value != 7 && value != 30)) throw std::runtime_error("Keep logs for 3, 7 or 30 days.");
             next[key] = value;
+        }
+        else if (key == "log_total_mib") {
+            if (!value.is_number_integer() || (value != 50 && value != 200 && value != 1000)) throw std::runtime_error("Keep up to 50, 200 or 1000 MB of logs.");
+            next[key] = value;
+        }
+        else if (key == "log_level") {
+            if (!sparkmoe::log_level_from(value.get<std::string>())) throw std::runtime_error("The log level is error, warn, info, debug or trace.");
+            next[key] = value;
+        }
+        else if (key == "log_content") {
+            const bool on = value.get<bool>();
+            if (on && !content_logged_locked(state)) next["log_content_until_ms"] = now_ms() + content_log_ms;
+            if (!on) next.erase("log_content_until_ms");
+            next[key] = on;
         }
         else if (key == "trash_days") {
             if (!value.is_number_integer() || (value != 0 && value != 7 && value != 30 && value != 90)) throw std::runtime_error("Keep deleted conversations for 7, 30 or 90 days, or 0 for always.");
@@ -6503,6 +7070,11 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         state.hebrew = next.value("locale", "he") == std::string("he");
         state.keepalive_seconds = next.value("keepalive_seconds", 30);
         state.power_saving_on_battery = next.value("power_saving_on_battery", false);
+        apply_log_settings_locked(state);
+        json changed = json::array();
+        for (const auto & [key, value] : next.items()) if (!previous.contains(key) || previous[key] != value) changed.push_back(key);
+        // the names of the settings, not their values
+        if (!changed.empty()) log_event(state, log_level::info, "settings", "settings.changed", "Settings changed: " + joined(changed), {{"settings", changed}});
         if (state.maintenance_wakeup) state.maintenance_wakeup();
     };
     server.Post("/api/application", [&](const httplib::Request & request, httplib::Response & response) {
@@ -6554,7 +7126,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             // The word in the request keeps a mistaken call from deleting everything.
             if (input.value("confirm", std::string()) != "delete-all") throw std::runtime_error("Send confirm: delete-all to delete every conversation.");
             conversations.remove_all();
-            append_log(state, "All conversations were deleted.");
+            log_event(state, log_level::warn, "conversations", "conversations.deleted", "All conversations were deleted.");
             events.publish("conversations", {{"revision", conversations.revision()}});
             json_response(response, {{"ok", true}});
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
@@ -6562,7 +7134,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
 
     // Settings that move to another computer or come back after a reinstall: no folders, ports, engines or other facts of this computer.
     static const char * const portable_application[] = {"locale", "background_mode", "launch_at_login", "power_saving_on_battery", "keepalive_seconds",
-        "default_model", "process_priority", "memory_reserve_mib", "log_retention_days", "trash_days", "log_content", "update_check", "notifications", "quick_ask_keys"};
+        "default_model", "process_priority", "memory_reserve_mib", "log_retention_days", "log_total_mib", "log_level", "trash_days", "log_content", "update_check", "notifications", "quick_ask_keys"};
     static const char * const portable_server[] = {"models_max", "models_autoload", "prompt_disk_cache", "prompt_disk_cache_gib"};
     auto settings_export = [&](bool secrets) {
         json result = {{"type", "spark-edge-settings"}, {"version", 1}, {"app_version", SPARKMOE_VERSION}, {"created", timestamp_string(false)}};
@@ -6798,7 +7370,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             }
             auto result = settings_import(file, true);
             if (state.hotkey_changed) state.hotkey_changed();
-            append_log(state, "Settings imported: " + std::to_string(result["changes"].size()) + " changes");
+            log_event(state, log_level::info, "settings", "settings.imported", "Settings imported: " + std::to_string(result["changes"].size()) + " changes");
             json_response(response, result);
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
@@ -6847,7 +7419,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             }
             if (state.hotkey_changed) state.hotkey_changed();
             downloads.dispatch("set-settings", {{"verify", true}, {"huggingface", true}});
-            append_log(state, "All settings were reset.");
+            log_event(state, log_level::warn, "settings", "settings.reset", "All settings were reset.");
             json_response(response, {{"ok", true}, {"restart", restart}});
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
@@ -7132,25 +7704,49 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     server.Post("/api/start", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
-            {
-                std::lock_guard<std::mutex> lock(state.mutex);
-                // the models that ran before the stop load again
-                auto restore = std::move(state.restore_models);
-                start_router_locked(state);
-                state.restore_models = std::move(restore);
-                state.restore_pending = !state.restore_models.empty();
-            }
-            state.restore_wakeup.notify_all();
+            start_engine(state);
             json_response(response, {{"ok", true}});
         } catch (const std::exception & error) {
             json_response(response, {{"error", error.what()}}, 400);
         }
     });
+    // The body of a stop, a restart and an exit: "wait_seconds" lets the running requests end first, and "now" ends them.
+    // Without both, a stop and a restart are refused while a request runs. Returns nothing when the answer is already set.
+    auto drain_for = [&](const std::string & action, const httplib::Request & request, httplib::Response & response) -> std::unique_ptr<request_drain> {
+        const json body = request.body.empty() ? json::object() : json::parse(request.body, nullptr, false);
+        const bool now = body.is_object() && body.value("now", false);
+        int wait = -1;
+        if (body.is_object() && body.contains("wait_seconds")) wait = std::clamp(body["wait_seconds"].get<int>(), 0, 3600);
+        // a second click on "stop now" ends the wait of the first one
+        if (now && end_drain(state, false)) {
+            json_response(response, {{"ok", true}, {"joined", true}});
+            return nullptr;
+        }
+        if (!now && wait < 0 && state.active_requests > 0) {
+            json_response(response, {{"error", "Wait for active requests to finish before the " + action + " of the server."}, {"code", "active-requests"}}, 409);
+            return nullptr;
+        }
+        std::unique_ptr<request_drain> drain;
+        try { drain = std::make_unique<request_drain>(state, action, std::max(0, wait), now); }
+        catch (const std::runtime_error & error) {
+            json_response(response, {{"error", error.what()}, {"code", "already-stopping"}}, 409);
+            return nullptr;
+        }
+        if (!drain->cancelled) return drain;
+        json_response(response, {{"error", "The " + action + " was canceled."}, {"code", "cancelled"}}, 409);
+        return nullptr;
+    };
+    // Ends or cancels the wait of a stop: {"now": true} or {"cancel": true}.
+    server.Post("/api/drain", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        const json body = json::parse(request.body, nullptr, false);
+        const bool now = body.is_object() && body.value("now", false), cancel = body.is_object() && body.value("cancel", false);
+        if (now == cancel) { json_response(response, {{"error", "Choose now or cancel."}}, 400); return; }
+        json_response(response, {{"ok", end_drain(state, cancel)}});
+    });
     server.Post("/api/restart", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
-            std::lock_guard<std::mutex> operation(state.operation_mutex);
-            if (state.active_requests > 0) { json_response(response, {{"error", "Wait for active requests to finish before restarting the server."}}, 409); return; }
             int next_port;
             { std::lock_guard<std::mutex> lock(state.mutex); next_port = state.router.manager_port; }
             const bool moves = next_port != manager_port();
@@ -7158,16 +7754,13 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 json_response(response, {{"error", "Another program uses the new port, or Windows keeps it for itself. Choose another one."}, {"code", "port-in-use"}}, 409);
                 return;
             }
-            auto restore = models_to_restore(state);
-            save_conversations_before_stop(state);
             {
-                std::lock_guard<std::mutex> lock(state.mutex);
-                stop_router_locked(state);
-                start_router_locked(state);
-                state.restore_models = std::move(restore);
-                state.restore_pending = !state.restore_models.empty();
+                const auto drain = drain_for("restart", request, response);
+                if (!drain) return;
+                stop_engine(state);
+                // before new requests come in, as one of them would start it without its models
+                start_engine(state, true);
             }
-            state.restore_wakeup.notify_all();
             json_response(response, {{"ok", true}, {"manager_port", next_port}});
             if (moves) {
                 // This answer still goes out. Then the HTTP server ends and starts again on the new port.
@@ -7185,24 +7778,66 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     });
     server.Post("/api/stop", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
-        std::lock_guard<std::mutex> operation(state.operation_mutex);
-        if (state.active_requests > 0) { json_response(response, {{"error", "Wait for active requests to finish before stopping the server."}}, 409); return; }
-        auto restore = models_to_restore(state);
-        save_conversations_before_stop(state);
-        std::lock_guard<std::mutex> lock(state.mutex);
-        stop_router_locked(state);
-        state.last_failure.clear();
-        // kept for the next start
-        state.restore_models = std::move(restore);
-        state.restore_pending = false;
-        ++state.restore_generation;
-        json_response(response, {{"ok", true}});
+        try {
+            const auto drain = drain_for("stop", request, response);
+            if (!drain) return;
+            stop_engine(state);
+            json_response(response, {{"ok", true}});
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
     server.Post("/api/shutdown", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
-        append_log(state, "Spark Edge shutdown requested");
-        json_response(response, {{"ok", true}});
-        stop_http_server(state, server);
+        try {
+            append_log(state, "Spark Edge shutdown requested");
+            const json body = request.body.empty() ? json::object() : json::parse(request.body, nullptr, false);
+            std::unique_ptr<request_drain> drain;
+            if (body.is_object() && (body.contains("wait_seconds") || body.contains("now"))) {
+                drain = drain_for("exit", request, response);
+                if (!drain) return;
+                // an answer that is still written would hold the exit
+                if (state.active_requests > 0) stop_engine(state);
+            }
+            json_response(response, {{"ok", true}});
+            stop_http_server(state, server);
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    // A model that crashed: "careful" loads it without the parts that crash most, "known-good" puts back the last settings that worked and loads it.
+    server.Post("/api/models/recover", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const json input = json::parse(request.body);
+            const auto how = input.value("how", std::string());
+            if (how != "careful" && how != "known-good") throw std::runtime_error("Choose careful or known-good.");
+            std::string model;
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                model = canonical_model(state, input.value("model", std::string()));
+                if (std::none_of(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == model; })) throw std::runtime_error("Model not found.");
+                if (how == "careful") state.careful_models.insert(model);
+                else {
+                    const json good = earlier_good_recipe_locked(state, model);
+                    if (good.is_null()) throw std::runtime_error("There are no earlier settings that worked.");
+                    const auto previous = state.overrides;
+                    const json standard = profile_json(state.default_profile);
+                    json changes = json::object();
+                    for (const auto & [key, value] : good.items()) if (standard[key] != value) changes[key] = value;
+                    if (changes.empty()) state.overrides.erase(model);
+                    else state.overrides[model] = changes;
+                    ++state.profile_revisions[model];
+                    ++state.revision;
+                    try { save_config_locked(state); }
+                    catch (...) { state.overrides = previous; --state.profile_revisions[model]; --state.revision; throw; }
+                    state.careful_models.erase(model);
+                }
+            }
+            log_event(state, log_level::info, "model", how == "careful" ? "model.careful_load" : "model.known_good", "Loading the model " + model + (how == "careful" ? " carefully after crashes" : " with its last settings that worked"), {{"model", model}});
+            std::lock_guard<std::mutex> operation(state.operation_mutex);
+            const int64_t asked = now_ms();
+            prepare_model(state, model, prepare_mode::apply);
+            state.notices->load_asked(model, asked);
+            json_response(response, {{"ok", true}});
+        } catch (const sparkmoe::spark_error & error) { sparkmoe::send_api_error(response, sparkmoe::api_kind::openai, error); }
+        catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
     // What a program or the user asked from outside the window: launch_request tells the kinds.
     sparkmoe::launch_box opened;
@@ -7295,6 +7930,25 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             json_response(response, asked);
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
+    // The events of the manager, the newest first. All filters are optional.
+    server.Get("/api/logs/events", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            sparkmoe::event_log::query filter;
+            const auto level = request.get_param_value("level");
+            if (!level.empty()) {
+                const auto known = sparkmoe::log_level_from(level);
+                if (!known) throw std::runtime_error("The level is error, warn, info, debug or trace.");
+                filter.level = *known;
+            }
+            filter.component = request.get_param_value("component");
+            filter.model = request.get_param_value("model");
+            filter.request = request.get_param_value("rid");
+            filter.text = request.get_param_value("text");
+            if (request.has_param("limit")) filter.limit = std::clamp<size_t>(std::stoul(request.get_param_value("limit")), 1, 2000);
+            json_response(response, state.log->read(filter));
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
     server.Get("/api/log-sessions", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         json_response(response, log_sessions_json(state));
@@ -7308,6 +7962,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             const size_t requested_limit = request.has_param("limit") ?
                 static_cast<size_t>(std::stoull(request.get_param_value("limit"))) : 131072;
             const size_t limit = std::max<size_t>(1, std::min(requested_limit, max_log_read_bytes));
+            state.log->flush();
             json_response(response, read_log_json(state, session, offset, has_offset, limit));
         } catch (const std::exception & error) {
             json_response(response, {{"error", error.what()}}, 400);
@@ -7398,6 +8053,9 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         // the engine has no keys of its own, so the key of the program stays here
         request.headers.erase("Authorization");
         request.headers.erase("x-api-key");
+        const auto rid = response.get_header_value("X-Request-Id");
+        request.headers.erase("X-Request-Id");
+        request.headers.emplace("X-Request-Id", rid);
         const bool generation = is_generation(request);
         const bool control = request.path == "/models/load" || request.path == "/models/unload";
         const auto api = sparkmoe::api_kind_for(request.path);
@@ -7451,6 +8109,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 { std::lock_guard<std::mutex> lock(state.mutex); compared = state.pair.loaded && state.pair.second == model; }
                 if (compared) end_pair(state);
                 std::lock_guard<std::mutex> operation(state.operation_mutex);
+                { std::lock_guard<std::mutex> lock(state.mutex); state.careful_models.erase(model); }
                 // replace: the user agreed to stop the answers of the model that holds the slot
                 const int64_t asked = now_ms();
                 prepare_model(state, model, prepare_mode::apply, body.value("replace", false));
@@ -7474,12 +8133,15 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 info.model = model;
                 info.conversation = conversation_of(request.get_header_value(background ? "X-Spark-Conversation" : "X-Conversation-Id").substr(0, 128));
                 info.stream = options.stream;
+                info.request_id = rid;
+                log_event(state, log_level::debug, "gateway", "request.received", "A request for " + model, {{"rid", rid}, {"model", model}, {"api", info.protocol}, {"stream", info.stream},
+                    {"client", info.source.name.empty() ? info.source.kind : info.source.name}, {"bytes", request.body.size()}});
                 bool content;
                 {
                     std::lock_guard<std::mutex> lock(state.mutex);
-                    content = state.application.value("log_content", false);
+                    content = content_logged_locked(state);
                 }
-                if (content) append_log(state, "Content of the request to " + model + ": " + single_line(body.dump(), 8000));
+                if (content) session_line(state, "Content of the request to " + model + ": " + single_line(body.dump(), 8000));
                 follower = std::make_shared<request_follower>(state, state.requests->start(std::move(info)), model, content);
                 options.observer = follower;
                 state.requests_changed();
@@ -7494,6 +8156,10 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 return sparkmoe::admission{std::move(lease), port};
             };
             options.status = [&state, model, admitted]() { return wait_status(state, model, admitted->load()); };
+            options.cut = [&state, model]() {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                return sparkmoe::spark_error(stop_asked_locked(state, model) ? "SE-ENGINE-STOPPED" : "SE-ENGINE-CRASHED");
+            };
             options.api = api;
             options.keepalive_seconds = state.keepalive_seconds;
             options.read_timeout_seconds = generation_timeout_seconds;
@@ -7503,10 +8169,28 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             sparkmoe::proxy_request(forwarded, response, port, options);
         } catch (const sparkmoe::spark_error & error) {
             sparkmoe::send_api_error(response, api, error);
+            log_event(state, log_level::warn, "gateway", "request.refused", "A request was refused: " + error.code, {{"rid", rid}, {"path", request.path}, {"status", response.status}, {"error", error.code}});
         } catch (const std::exception & error) {
             sparkmoe::send_api_error(response, api, sparkmoe::spark_error("SE-REQ-INVALID", std::string(error.what())));
+            log_event(state, log_level::warn, "gateway", "request.refused", std::string("A request was refused: ") + error.what(), {{"rid", rid}, {"path", request.path}, {"status", response.status}, {"error", "SE-REQ-INVALID"}});
         }
     };
+    // Every answer has the id of its request, also an error. The details of the log list all the requests.
+    const auto follow_http = [&](httplib::Server & target) {
+        target.set_pre_routing_handler([](const httplib::Request & request, httplib::Response & response) {
+            response.set_header("X-Request-Id", request_id(request));
+            return httplib::Server::HandlerResponse::Unhandled;
+        });
+        target.set_logger([&state](const httplib::Request & request, const httplib::Response & response) {
+            const auto level = request.method == "GET" || request.method == "HEAD" ? log_level::trace : log_level::debug;
+            if (!state.log->enabled(level)) return;
+            // the address of a connection has its key
+            const std::string path = request.path.rfind("/connect/", 0) == 0 ? "/connect/..." : request.path;
+            log_event(state, level, "http", "http.request", request.method + " " + path + " " + std::to_string(response.status),
+                {{"rid", response.get_header_value("X-Request-Id")}, {"method", request.method}, {"path", path}, {"status", response.status}});
+        });
+    };
+    follow_http(server);
     auto refuse_key = [&](const httplib::Request & request, httplib::Response & response) {
         sparkmoe::send_api_error(response, sparkmoe::api_kind_for(request.path), sparkmoe::spark_error("SE-AUTH-INVALID-KEY"));
         response.set_header("WWW-Authenticate", "Bearer");
@@ -7514,6 +8198,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     network_listener network([&](httplib::Server & other) {
         other.new_task_queue = []() { return new httplib::ThreadPool(4, 32); };
         other.set_payload_max_length(64 * 1024 * 1024);
+        follow_http(other);
         const auto handler = [&](const httplib::Request & request, httplib::Response & response) {
             // Always a key that the user made. The credentials of the connectors stay on this computer.
             const auto grant = state.access->check(request_token(request));
@@ -7780,7 +8465,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 if (backup) run_backup(state, conversations, prompts, projects, sampling);
                 if (update) check_for_update(state);
             } catch (const std::exception & error) {
-                append_log(state, std::string("A daily job failed: ") + error.what());
+                log_event(state, log_level::warn, "manager", "job.failed", std::string("A daily job failed: ") + error.what());
             }
             wait.lock();
         }
@@ -7844,7 +8529,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                     }
                 }
             } catch (const std::exception & error) {
-                if (last_error != error.what()) append_log(state, std::string("Model folder refresh failed: ") + error.what());
+                if (last_error != error.what()) log_event(state, log_level::warn, "model", "library.scan_failed", std::string("Model folder refresh failed: ") + error.what());
                 last_error = error.what();
             }
             wait.lock();
@@ -7909,6 +8594,26 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         CoUninitialize();
     });
 #endif
+    // Starts the model server and the models again after a crash. The exit stops it first, so it never starts them then.
+    std::mutex supervisor_mutex;
+    std::condition_variable supervisor_wakeup;
+    bool stop_supervisor = false;
+    std::thread supervisor([&]() {
+        engine_watch watch;
+        std::string last_error;
+        std::unique_lock<std::mutex> wait(supervisor_mutex);
+        while (!supervisor_wakeup.wait_for(wait, std::chrono::milliseconds(500), [&]() { return stop_supervisor; })) {
+            wait.unlock();
+            try {
+                watch_engine(state, watch);
+                last_error.clear();
+            } catch (const std::exception & error) {
+                if (last_error != error.what()) log_event(state, log_level::warn, "engine", "engine.check_failed", std::string("The check of the model server failed: ") + error.what());
+                last_error = error.what();
+            }
+            wait.lock();
+        }
+    });
     bool stop_restorer = false;
     std::thread model_restorer([&]() {
         std::unique_lock<std::mutex> lock(state.mutex);
@@ -7917,6 +8622,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             if (stop_restorer) break;
             const auto models = std::move(state.restore_models);
             state.restore_models.clear();
+            state.restore_left = models;
             state.restore_pending = false;
             const auto generation = state.restore_generation;
             lock.unlock();
@@ -7978,7 +8684,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 events.publish("access", access_json());
                 last_error.clear();
             } catch (const std::exception & error) {
-                if (last_error != error.what()) append_log(state, std::string("Live events failed: ") + error.what());
+                if (last_error != error.what()) log_event(state, log_level::warn, "manager", "events.failed", std::string("Live events failed: ") + error.what());
                 last_error = error.what();
             }
             wait.lock();
@@ -8012,6 +8718,12 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         if (state.access->network()) start_network();
         desktop.move_to_port(next_port);
     }
+    {
+        std::lock_guard<std::mutex> lock(supervisor_mutex);
+        stop_supervisor = true;
+    }
+    supervisor_wakeup.notify_one();
+    supervisor.join();
     network.stop();
     events.stop();
     {

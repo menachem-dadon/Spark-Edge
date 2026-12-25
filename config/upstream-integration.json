@@ -260,10 +260,10 @@
         ],
         "tools/server/server-models.cpp": [
           "server_exec_path.u8string()",
-          "load_failed ? exit_code : 0"
+          "load_failed || crashed ? exit_code : 0"
         ],
         "tools/server/server-models.h": [
-          "spark edge: keep this field last"
+          "spark edge: keep these fields last"
         ],
         "tools/sparkmoe/sparkmoe.cpp": [
           "CREATE_NO_WINDOW",

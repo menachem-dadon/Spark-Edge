@@ -176,6 +176,33 @@
     "en": "The model server stopped while answering. Check Activity for details.",
     "he": "שרת המודלים נעצר באמצע התשובה. פרטים במסך הפעילות."
   },
+  "SE-ENGINE-STOPPED": {
+    "http": 503,
+    "openai_type": "server_error",
+    "openai_code": "server_stopped",
+    "anthropic_type": "api_error",
+    "retry_after": 10,
+    "en": "The answer ended in the middle because the model or the model server was stopped.",
+    "he": "התשובה נקטעה באמצע כי עצרו את המודל או את שרת המודלים."
+  },
+  "SE-ENGINE-DRAINING": {
+    "http": 503,
+    "anthropic_http": 529,
+    "openai_type": "server_error",
+    "openai_code": "server_stopping",
+    "anthropic_type": "overloaded_error",
+    "retry_after": 10,
+    "en": "The model server is stopping and does not take new requests. Try again shortly.",
+    "he": "שרת המודלים בתהליך עצירה ולא מקבל בקשות חדשות. נסו שוב בעוד רגע."
+  },
+  "SE-ENGINE-SAFE-MODE": {
+    "http": 409,
+    "openai_type": "invalid_request_error",
+    "openai_code": "server_safe_mode",
+    "anthropic_type": "invalid_request_error",
+    "en": "The model server crashed several times, so it does not start by itself. Start it in Spark Edge.",
+    "he": "שרת המודלים קרס כמה פעמים, ולכן הוא לא עולה מעצמו. יש להפעיל אותו ב-Spark Edge."
+  },
   "SE-ENGINE-ERROR": {
     "http": 500,
     "openai_type": "server_error",
@@ -190,6 +217,14 @@
     "anthropic_type": "not_found_error",
     "en": "Model files are missing or incomplete. Update the model location.",
     "he": "קבצי המודל חסרים או חלקיים. יש לעדכן את מיקום המודל."
+  },
+  "SE-LOAD-SAFE-MODE": {
+    "http": 409,
+    "openai_type": "invalid_request_error",
+    "openai_code": "model_safe_mode",
+    "anthropic_type": "invalid_request_error",
+    "en": "The model '{model}' crashed several times, so it does not load by itself. Load it in Spark Edge.",
+    "he": "המודל '{model}' קרס כמה פעמים, ולכן הוא לא נטען מעצמו. יש לטעון אותו ב-Spark Edge."
   },
   "SE-LOAD-FAILED": {
     "http": 500,

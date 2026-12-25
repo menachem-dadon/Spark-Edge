@@ -1266,6 +1266,7 @@ void server_models::load(const std::string & name, const load_options & opts) {
     inst.meta.loaded_info = json{};
     inst.meta.progress    = nullptr;
     inst.meta.last_used   = ggml_time_ms();
+    inst.meta.crashed     = false;
 
     if (inst.meta.port <= 0) {
         throw std::runtime_error("failed to get a port number");
@@ -1382,8 +1383,9 @@ void server_models::on_child_exit(const std::string & name, const std::shared_pt
         sched->on_measure_exit(name, proc, exit_code);
         return;
     }
-    // spark edge: only a load that ends with an error marks the model failed, not a stop or an unload that was asked for
+    // spark edge: a load that ends with an error and a loaded model that ends by itself mark the model failed, not a stop or an unload that was asked for
     bool load_failed = false;
+    bool crashed = false;
     {
         std::lock_guard<std::mutex> lk(mutex);
         auto it = mapping.find(name);
@@ -1397,6 +1399,8 @@ void server_models::on_child_exit(const std::string & name, const std::shared_pt
             monitor->watch(name, inst.subproc, role, inst.meta.port);
             return;
         }
+        crashed = role == SERVER_ROLE_INSTANCE && inst.meta.is_ready_or_sleep() && !stopping_models.count(name);
+        inst.meta.crashed = crashed;
     }
     if (role == SERVER_ROLE_DOWNLOAD) {
         // instance will be cleaned up on next load_models() call
@@ -1406,7 +1410,7 @@ void server_models::on_child_exit(const std::string & name, const std::shared_pt
     } else {
         update_status(name, {
             SERVER_MODEL_STATUS_UNLOADED,
-            load_failed ? exit_code : 0
+            load_failed || crashed ? exit_code : 0
         });
     }
 }
@@ -2301,9 +2305,13 @@ void server_models_routes::init_routes() {
                 preset_copy.unset_option("LLAMA_ARG_TAGS");
                 status["preset"] = preset_copy.to_ini();
             }
-            if (meta.is_failed()) {
+            const bool crashed = meta.crashed && meta.status == SERVER_MODEL_STATUS_UNLOADED;
+            if (meta.is_failed() || crashed) {
                 status["exit_code"] = meta.exit_code;
                 status["failed"]    = true;
+            }
+            if (crashed) {
+                status["crashed"] = true;
             }
             if (meta.status == SERVER_MODEL_STATUS_LOADING && !meta.progress.is_null()) {
                 status["progress"] = meta.progress;

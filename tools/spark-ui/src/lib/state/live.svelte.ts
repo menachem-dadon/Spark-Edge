@@ -59,7 +59,7 @@ export class LiveState {
 	// Who uses the models now, the last five minutes of the engine, and the size of the running log.
 	requests = $state<RequestsLive | null>(null);
 	activity = $state.raw<ActivityLive | null>(null);
-	log = $state<{ session: string; size: number } | null>(null);
+	log = $state<{ session: string; size: number; events?: number } | null>(null);
 	access = $state<AccessState | null>(null);
 	// The speech models, and whether this build has speech recognition.
 	voice = $state<VoiceState | null>(null);
@@ -176,7 +176,7 @@ export class LiveState {
 				this.activity = value as ActivityLive;
 				break;
 			case 'log':
-				this.log = value as { session: string; size: number };
+				this.log = value as { session: string; size: number; events?: number };
 				break;
 			case 'access':
 				this.access = value as AccessState;

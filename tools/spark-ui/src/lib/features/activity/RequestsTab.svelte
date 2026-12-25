@@ -18,9 +18,10 @@
 		requests: readonly RequestRow[];
 		loading: boolean;
 		error: string;
+		onEvents: (id: string) => void;
 	}
 
-	let { requests, loading, error }: Props = $props();
+	let { requests, loading, error, onEvents }: Props = $props();
 	const i18n = useI18n();
 	const live = useLive();
 	const chat = useChat();
@@ -33,7 +34,7 @@
 	const modelName = (id: string) => live.library?.models.find((model) => model.id === id)?.display_name ?? id;
 	// Background work for a conversation is its title, the only work of this kind that names one.
 	const nameOf = (row: RequestRow) => (row.source.kind === 'helper' && row.conversation ? i18n.t('requests.fromTitle') : sourceName(row.source, i18n.t));
-	const shown = $derived(filterRequests(requests, filter, query, (row) => [nameOf(row), row.source.name, modelName(row.model), row.model]));
+	const shown = $derived(filterRequests(requests, filter, query, (row) => [nameOf(row), row.source.name, modelName(row.model), row.model, row.request_id ?? '']));
 	const running = $derived(requests.some((row) => isRunning(row.state)));
 	const filters = [
 		{ id: 'all', label: 'requests.all' },
@@ -118,6 +119,12 @@
 									{#if row.tool_calls > 0}<span>{i18n.t('requests.partTools', { count: row.tool_calls })}</span>{/if}
 									{#if row.protocol}<span>{i18n.t('requests.partProtocol', { name: protocolName(row.protocol) })}</span>{/if}
 								</div>
+								{#if row.request_id}
+									<div class="legend-row">
+										<span>{i18n.t('requests.id')} <bdi class="rid">{row.request_id}</bdi></span>
+										<LinkButton iconEnd="next" onclick={() => onEvents(row.request_id ?? '')}>{i18n.t('requests.events')}</LinkButton>
+									</div>
+								{/if}
 								{#if row.conversation && conversationName(row.conversation)}
 									<div class="legend-row">
 										<span>{i18n.t(row.source.kind === 'helper' ? 'requests.titleFor' : 'requests.conversation', { name: conversationName(row.conversation) })}</span>
@@ -140,6 +147,7 @@
 	.line-title { font-weight: 600; margin-bottom: 6px; }
 	.detail .split { margin-top: 0; }
 	.gen-dot.small { width: 7px; height: 7px; }
+	.rid { font: 12px/1.6 var(--font-mono); }
 	.bad { color: var(--danger); }
 	.none { padding: 48px 24px; text-align: center; color: var(--text-2); margin: 0; }
 	.note { margin: 10px 2px 0; font-size: 12.5px; }

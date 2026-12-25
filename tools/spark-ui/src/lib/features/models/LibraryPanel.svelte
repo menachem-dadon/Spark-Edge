@@ -98,6 +98,7 @@
 					{model}
 					status={runtimeStatus(live.models, model.id)}
 					failure={live.models.find((entry) => entry.id === model.id)?.sparkmoe?.failure}
+					crashes={live.models.find((entry) => entry.id === model.id)?.sparkmoe?.crashes}
 					metrics={live.metrics?.models[model.id]}
 					memoryBytes={memory}
 					helper={model.id === helperId}
@@ -116,6 +117,7 @@
 					{model}
 					status={runtimeStatus(live.models, model.id)}
 					failure={live.models.find((entry) => entry.id === model.id)?.sparkmoe?.failure}
+					crashes={live.models.find((entry) => entry.id === model.id)?.sparkmoe?.crashes}
 					metrics={live.metrics?.models[model.id]}
 					memoryBytes={memory}
 					helper={model.id === helperId}

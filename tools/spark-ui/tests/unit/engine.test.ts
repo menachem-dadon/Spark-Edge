@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryModel, LiveMetrics, LoadProgress, ManagerStatus, RuntimeModel } from '$lib/api/types';
+import { failureMessage } from '$lib/features/models/model-info';
 import { engineView, loadFraction } from '$lib/state/engine';
 
 const GB = 1024 ** 3;
@@ -25,6 +26,24 @@ describe('engine strip', () => {
 		expect(engineView({ online: true, status: null, models: [], library: [], metrics: null }).state).toBe('offline');
 		expect(engineView({ online: true, status: { ...ready, phase: 'starting' }, models: [], library: [], metrics: null }).state).toBe('starting');
 		expect(engineView({ online: true, status: { ...ready, phase: 'exited' }, models: [], library: [], metrics: null }).state).toBe('stopped');
+	});
+
+	it('tells a crash from a stop, and a stop that waits', () => {
+		const state = (extra: Partial<ManagerStatus>) => engineView({ online: true, status: { ...ready, ...extra }, models: [], library: [], metrics: null });
+		expect(state({ phase: 'backoff', crash_count: 1 }).state).toBe('recovering');
+		expect(state({ phase: 'starting', crash_count: 2 }).state).toBe('recovering');
+		expect(state({ phase: 'starting', crash_count: 0 }).state).toBe('starting');
+		expect(state({ phase: 'safe_mode', crash_count: 3 }).state).toBe('safe');
+		expect(state({ phase: 'draining', active_requests: 2 })).toMatchObject({ state: 'draining', waiting: 2 });
+	});
+
+	it('says that a model crashed, and when it does not come back by itself', () => {
+		const failure = { code: 'memory' as const, text: 'out of memory', lines: [], crashed: true };
+		const crashes = { count: 3, safe_mode: true, at_ms: 1, exit_code: 5, known_good: false };
+		expect(failureMessage(failure).key).toBe('failure.crashedMemory');
+		expect(failureMessage({ ...failure, code: 'other' }).key).toBe('failure.crashed');
+		expect(failureMessage(failure, { ...crashes, safe_mode: false }).key).toBe('failure.crashedMemory');
+		expect(failureMessage(undefined, crashes).key).toBe('failure.crashedSafe');
 	});
 
 	it('shows the memory of the computer when no model is loaded', () => {

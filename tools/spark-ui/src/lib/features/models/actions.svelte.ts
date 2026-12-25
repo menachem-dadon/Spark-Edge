@@ -17,6 +17,8 @@ export interface ModelActions {
 	// Ends what this window asked of the model, and unloads it. A model that still loads stops loading.
 	stopAndUnload(id: string): Promise<boolean>;
 	reload(model: LibraryModel): Promise<boolean>;
+	// After crashes: a careful load, or a load with the last settings that worked.
+	recover(model: LibraryModel, how: 'careful' | 'known-good'): Promise<boolean>;
 	favorite(model: LibraryModel, value: boolean): Promise<void>;
 	rename(model: LibraryModel, name: string): Promise<boolean>;
 	remove(model: LibraryModel): Promise<void>;
@@ -125,6 +127,11 @@ export function useModelActions(): ModelActions {
 				await api.unloadModel(model.id);
 				if (!(await loadChosen(model))) return;
 				toast.say(i18n.t('model.loadStarted', { model: model.display_name }));
+			}),
+		recover: (model, how) =>
+			attempt(async () => {
+				await api.recoverModel(model.id, how);
+				toast.say(i18n.t(how === 'careful' ? 'side.carefulStarted' : 'side.knownGoodStarted', { model: model.display_name }));
 			}),
 		favorite: async (model, value) => {
 			await attempt(async () => apply(await api.updateLibrary({ id: model.id, favorite: value })));

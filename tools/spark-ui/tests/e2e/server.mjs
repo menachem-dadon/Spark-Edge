@@ -232,7 +232,7 @@ createServer(async (req, res) => {
 		if (answer === 'sent') return;
 		if (answer) return send(res, answer[0], answer[1]);
 	}
-	if (/^\/(api\/(connections|access|requests|activity|log-sessions|logs|diagnostics\/bundle|recommendation|stop|shutdown|test\/agents)(\/|$)|sparkmoe\/v1\/(paging|config)$|metrics$)/.test(url.pathname)) {
+	if (/^\/(api\/(connections|access|requests|activity|log-sessions|logs|diagnostics\/bundle|recommendation|stop|drain|shutdown|test\/agents)(\/|$)|sparkmoe\/v1\/(paging|config)$|metrics$)/.test(url.pathname)) {
 		const answer = await agents.handle(req.method, url, req.method === 'GET' ? {} : ((await readBody(req)) ?? {}), req, res);
 		if (answer === 'sent') return;
 		if (answer) return send(res, answer[0], answer[1]);
@@ -267,7 +267,13 @@ createServer(async (req, res) => {
 			}, 400);
 			return send(res, 200, { ok: true });
 		case 'POST /api/restart':
-			if (busy) return send(res, 409, { error: 'Wait for active requests to finish before restarting the server.' });
+			if (busy) {
+				const body = (await readBody(req)) ?? {};
+				if (!body.wait_seconds) return send(res, 409, { error: 'Requests are running now.', code: 'active-requests' });
+				const refusal = await agents.drain('restart', () => (busy ? 1 : 0));
+				if (refusal) return send(res, 409, { error: 'The restart did not happen.', code: refusal });
+				busy = false;
+			}
 			// A restart applies the saved model server settings.
 			live.status = { ...live.status, phase: 'starting', server_ready: false, pending: false };
 			publish('status');

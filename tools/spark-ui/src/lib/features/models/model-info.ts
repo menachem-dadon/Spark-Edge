@@ -1,6 +1,6 @@
 // What the model screens show about a model, worked out from the library, the live state and Hugging Face.
 // Plain functions, so the unit tests can check every case.
-import type { CatalogFile, LibraryModel, LoadFailure, LoadProgress, ModelMetrics, ModelRecommendation, RuntimeModel, RuntimeStatus } from '$lib/api/types';
+import type { CatalogFile, LibraryModel, LoadFailure, LoadProgress, ModelCrashes, ModelMetrics, ModelRecommendation, RuntimeModel, RuntimeStatus } from '$lib/api/types';
 
 const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;
@@ -142,10 +142,12 @@ export function runtimeStatus(runtime: readonly RuntimeModel[], id: string): Run
 	return model.status.value;
 }
 
-export type FailureKey = 'failure.architecture' | 'failure.memory' | 'failure.file' | 'failure.setting' | 'failure.settingAny' | 'failure.other';
+export type FailureKey = 'failure.architecture' | 'failure.memory' | 'failure.file' | 'failure.setting' | 'failure.settingAny' | 'failure.crashed' | 'failure.crashedSafe' | 'failure.crashedMemory' | 'failure.other';
 
-// The reason of a failed load, as a message and its values.
-export function failureMessage(failure: LoadFailure | undefined): { key: FailureKey; params: Record<string, string> } {
+// The reason of a failed load or of a crash, as a message and its values.
+export function failureMessage(failure: LoadFailure | undefined, crashes?: ModelCrashes): { key: FailureKey; params: Record<string, string> } {
+	if (crashes?.safe_mode) return { key: 'failure.crashedSafe', params: {} };
+	if (failure?.crashed) return { key: failure.code === 'memory' ? 'failure.crashedMemory' : 'failure.crashed', params: {} };
 	switch (failure?.code) {
 		case 'architecture':
 			return { key: 'failure.architecture', params: { type: failure.detail || '?' } };

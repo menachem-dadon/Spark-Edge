@@ -49,6 +49,7 @@ def own(bin_dir_option):
 
 
 def engine_log(manager):
+    manager.api("GET", "/api/logs/events?limit=1")  # writes what still waits in memory
     folder = manager.state_dir / "logs"
     return "\n".join(path.read_text(encoding="utf-8", errors="replace") for path in sorted(folder.glob("*.log")))
 

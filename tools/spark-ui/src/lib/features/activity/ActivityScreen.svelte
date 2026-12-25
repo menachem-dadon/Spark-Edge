@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { api, diagnosticsUrl } from '$lib/api/client';
 	import { describeError, errorText } from '$lib/api/errors';
 	import type { RequestRow } from '$lib/api/types';
@@ -71,6 +72,13 @@
 		}
 	}
 
+	// From a request to its events in the log.
+	let logRequest = $state('');
+	function showEvents(id: string) {
+		logRequest = id;
+		void goto('#/activity/logs');
+	}
+
 	function diagnostics() {
 		saveLink(diagnosticsUrl);
 		toast.show(i18n.t('cmd.diagnosticsStarted'));
@@ -102,7 +110,7 @@
 	{/snippet}
 
 	<div id="activity-panel" role="tabpanel" aria-labelledby="activity-tab-{tab}">
-		{#if tab === 'requests'}<RequestsTab {requests} {loading} {error} />{:else if tab === 'logs'}<LogsTab />{:else}<EngineBoard {requests} />{/if}
+		{#if tab === 'requests'}<RequestsTab {requests} {loading} {error} onEvents={showEvents} />{:else if tab === 'logs'}<LogsTab bind:request={logRequest} />{:else}<EngineBoard {requests} />{/if}
 	</div>
 </Page>
 

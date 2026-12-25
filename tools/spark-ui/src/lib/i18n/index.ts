@@ -1,4 +1,3 @@
-import { en } from './messages/en';
 import { he } from './messages/he';
 
 export type Locale = 'he' | 'en';
@@ -14,10 +13,20 @@ export type Params = Record<string, string | number>;
 export const locales: readonly Locale[] = ['he', 'en'];
 
 // selfName is the language's name in that language, so a user can find it whatever the current language is.
-export const localeInfo: Record<Locale, { dir: Direction; tag: string; selfName: string; messages: Messages }> = {
-	he: { dir: 'rtl', tag: 'he-IL', selfName: 'עברית', messages: he },
-	en: { dir: 'ltr', tag: 'en-US', selfName: 'English', messages: en }
+export const localeInfo: Record<Locale, { dir: Direction; tag: string; selfName: string }> = {
+	he: { dir: 'rtl', tag: 'he-IL', selfName: 'עברית' },
+	en: { dir: 'ltr', tag: 'en-US', selfName: 'English' }
 };
+
+// Hebrew is a part of the start of the app. English comes only when it is the language of the window, so the start stays small.
+const messages: Partial<Record<Locale, Messages>> = { he };
+
+export const hasMessages = (locale: Locale): boolean => messages[locale] !== undefined;
+
+// Call before a locale is used. Until then its texts are in Hebrew.
+export async function loadMessages(locale: Locale): Promise<void> {
+	if (locale === 'en' && !messages.en) messages.en = (await import('./messages/en')).en;
+}
 
 export function isLocale(value: unknown): value is Locale {
 	return value === 'he' || value === 'en';
@@ -35,7 +44,7 @@ function pluralForm(locale: Locale, count: number): Intl.LDMLPluralRule {
 }
 
 function template(locale: Locale, key: MessageKey, params?: Params): string {
-	const message = localeInfo[locale].messages[key];
+	const message: Message = (messages[locale] ?? he)[key];
 	if (typeof message === 'string') return message;
 	const count = Number(params?.count ?? 0);
 	return message[pluralForm(locale, count)] ?? message.other;

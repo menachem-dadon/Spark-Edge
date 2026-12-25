@@ -282,6 +282,7 @@
 						onCancel={() => void actions.unload(model).then((ok) => ok && toast.say(i18n.t('page.cancelled')))}
 						onLoad={() => void actions.load(model)}
 						onUnload={() => void actions.unload(model)}
+						onRecover={(how) => void actions.recover(model, how)}
 					/>
 				</div>
 			</div>

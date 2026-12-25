@@ -15,7 +15,7 @@ describe('translations', () => {
 
 	it('has no empty message', () => {
 		for (const locale of locales) {
-			for (const [key, message] of Object.entries(localeInfo[locale].messages)) {
+			for (const [key, message] of Object.entries(locale === 'he' ? he : en)) {
 				expect(typeof message === 'string' ? message.trim() : message.other.trim(), `${locale} ${key}`).not.toBe('');
 			}
 		}
@@ -27,7 +27,7 @@ describe('translations', () => {
 
 	it('has no characters that the code style forbids', () => {
 		for (const locale of locales) {
-			for (const [key, message] of Object.entries(localeInfo[locale].messages)) {
+			for (const [key, message] of Object.entries(locale === 'he' ? he : en)) {
 				expect(JSON.stringify(message), `${locale} ${key}`).not.toMatch(/[\u2014\u2026\u00d7\u2190-\u21ff]/);
 			}
 		}

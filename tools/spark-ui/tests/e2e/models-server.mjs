@@ -112,10 +112,13 @@ export function createModels({ live, publish, chat }) {
 		};
 	}
 
+	// Models that load without the parts that crash most.
+	const careful = new Set();
+
 	function setRuntime(id, status) {
 		const state = live();
 		const data = state.models.data.filter((item) => item.id !== id);
-		data.push({ id, status });
+		data.push({ id, status, ...(careful.has(id) ? { sparkmoe: { careful: true } } : {}) });
 		state.models = { ...state.models, data };
 		publish('models');
 	}
@@ -269,7 +272,14 @@ export function createModels({ live, publish, chat }) {
 				load(id);
 				return [200, profileState(id)];
 			}
+			case 'POST /api/models/recover': {
+				const id = body?.model;
+				if (body?.how === 'careful') careful.add(id);
+				load(id);
+				return [200, { ok: true }];
+			}
 			case 'POST /models/load':
+				careful.delete(body?.model);
 				if (!libraryModel(body?.model)) return [400, { error: { message: 'Unknown model.', type: 'invalid_request_error' } }];
 				if (compare.busy) return [409, { error: { message: 'Another model answers now.', spark_edge_code: 'SE-BUSY-LIMIT', ...compare.busy } }];
 				load(body.model);

@@ -22,6 +22,8 @@ export function freshApplication() {
 		backup_enabled: false,
 		backup_directory: '',
 		log_retention_days: 7,
+		log_total_mib: 200,
+		log_level: 'info',
 		trash_days: 30,
 		log_content: false,
 		update_check: true,
@@ -57,6 +59,7 @@ function checkField(next, key, value, library) {
 	const flags = ['background_mode', 'launch_at_login', 'power_saving_on_battery', 'backup_enabled', 'log_content', 'update_check', 'notifications'];
 	if (flags.includes(key)) {
 		if (typeof value !== 'boolean') throw new Error(`${key} is true or false.`);
+		if (key === 'log_content') next.log_content_until_ms = value ? Date.now() + DAY : undefined;
 	} else if (key === 'process_priority') {
 		if (value !== 'normal' && value !== 'high') throw new Error('Choose a normal or high priority.');
 	} else if (key === 'memory_reserve_mib') {
@@ -66,6 +69,10 @@ function checkField(next, key, value, library) {
 		if (typeof value !== 'string' || (value && !/^[A-Za-z]:[\\/]/.test(value))) throw new Error('The backup folder does not exist.');
 	} else if (key === 'log_retention_days') {
 		if (![3, 7, 30].includes(value)) throw new Error('Keep logs for 3, 7 or 30 days.');
+	} else if (key === 'log_total_mib') {
+		if (![50, 200, 1000].includes(value)) throw new Error('Keep 50, 200 or 1000 MiB of logs.');
+	} else if (key === 'log_level') {
+		if (!['error', 'warn', 'info', 'debug', 'trace'].includes(value)) throw new Error('The log level is error, warn, info, debug or trace.');
 	} else if (key === 'trash_days') {
 		if (![0, 7, 30, 90].includes(value)) throw new Error('Keep deleted conversations for 7, 30 or 90 days, or 0 to keep them.');
 	} else if (key === 'locale') {

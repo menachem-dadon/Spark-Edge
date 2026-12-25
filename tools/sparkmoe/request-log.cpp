@@ -131,7 +131,7 @@ struct request_log::entry {
         }
         const auto whole = [](double value) { return static_cast<int64_t>(std::llround(std::max(0.0, value))); };
         json row = {
-            {"id", id}, {"started_ms", started}, {"state", state},
+            {"id", id}, {"request_id", info.request_id}, {"started_ms", started}, {"state", state},
             {"source", {{"kind", info.source.kind}, {"id", info.source.id}, {"name", info.source.name}, {"network", info.source.network}}},
             {"protocol", info.protocol}, {"model", info.model}, {"conversation", info.conversation}, {"stream", info.stream},
             {"queue_ms", whole(queue)}, {"load_ms", whole(load)}, {"prompt_ms", whole(prompt)}, {"generation_ms", whole(writing)},
@@ -292,6 +292,12 @@ void request_log::parse(entry & row, const std::string & content, bool event) {
     const auto & choices = member(value, "choices");
     const json & choice = choices.is_array() && !choices.empty() ? choices[0] : json();
     if (!event) {
+        // an answer without timings still says how many tokens it used
+        const auto & usage = member(value, "usage");
+        if (!row.exact && usage.is_object()) {
+            row.output = number(usage, usage.contains("output_tokens") ? "output_tokens" : "completion_tokens");
+            row.prompt_total = number(usage, usage.contains("input_tokens") ? "input_tokens" : "prompt_tokens");
+        }
         row.tools = named_calls(member(member(choice, "message"), "tool_calls")) + typed_items(member(value, "content"), "tool_use") + typed_items(member(value, "output"), "function_call");
         return;
     }
@@ -368,8 +374,8 @@ void request_log::tracker::refused(const std::string & code) {
 void request_log::tracker::finish(bool completed, bool cancelled) {
     std::lock_guard<std::mutex> lock(log.mutex);
     if (row->ended) return;
-    if (status >= 400) row->error = upstream_error(status, buffer).code;
-    else if (!events && !buffer.empty()) log.parse(*row, buffer, false);
+    if (status >= 400 && row->error.empty()) row->error = upstream_error(status, buffer).code;
+    else if (status < 400 && !events && !buffer.empty()) log.parse(*row, buffer, false);
     buffer.clear();
     if (row->error.empty() && !completed && !cancelled) row->error = "SE-ENGINE-CRASHED";
     row->ended = wall_ms();

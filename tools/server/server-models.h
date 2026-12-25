@@ -92,8 +92,9 @@ struct server_model_meta {
     // only populated with --models-memory-margin, see server_models_sched
     server_model_memory_info memory = {};
 
-    // spark edge: keep this field last, the upstream code fills the fields above by position
+    // spark edge: keep these fields last, the upstream code fills the fields above by position
     std::deque<std::vector<std::string>> fallback_args;
+    bool crashed = false; // the instance ended after it was loaded, and nobody asked it to stop
 
     bool is_ready() const {
         return status == SERVER_MODEL_STATUS_LOADED;

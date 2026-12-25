@@ -64,6 +64,27 @@ export function createAgents({ port, live, publish, config }) {
 	let next;
 	let activity;
 	let counters;
+	let events;
+	let eventsRevision;
+	let draining;
+
+	// A stop that waits for the running requests, as in the manager: it ends when nothing runs, after "now", or with a cancel.
+	async function drain(action, count) {
+		if (draining) return 'already-stopping';
+		const mine = (draining = { end: '' });
+		const deadline = Date.now() + 30_000;
+		const show = (change) => {
+			live().status = { ...live().status, ...change };
+			publish('status');
+		};
+		show({ phase: 'draining', active_requests: count(), draining: { action, deadline_ms: deadline } });
+		while (draining === mine && !mine.end && count() > 0 && Date.now() < deadline) await new Promise((done) => setTimeout(done, 20));
+		// a reset of the tests
+		if (draining !== mine) return 'cancelled';
+		draining = null;
+		show({ phase: 'ready', active_requests: mine.end === 'cancel' ? count() : 0, draining: null });
+		return mine.end === 'cancel' ? 'cancelled' : '';
+	}
 
 	function reset() {
 		connectors = everyAgent();
@@ -83,12 +104,22 @@ export function createAgents({ port, live, publish, config }) {
 		next = 1;
 		activity = { step_ms: 5000, points: 60, end_ms: Date.now(), models: {} };
 		counters = {};
+		draining = null;
+		eventsRevision = 1;
+		const event = (minutes, lvl, cmp, evt, msg, fields = {}) => ({ ts: new Date(Date.now() - minutes * 60_000).toISOString(), lvl, cmp, evt, msg, ...fields });
+		events = [
+			event(1, 'error', 'engine', 'engine.crashed', 'The model server crashed (exit code 5, crash 1 of 3). It starts again in 1 s', { exit_code: 5, crashes: 1 }),
+			event(2, 'warn', 'gateway', 'request.failed', 'chat from Codex CLI', { rid: 'req_00000000000000a6', model: 'qwen4-35b', status: 400, error: 'SE-CTX-EXCEEDED' }),
+			event(4, 'info', 'gateway', 'request.completed', 'chat from Spark Edge', { rid: 'req_00000000000000a8', model: 'qwen4-35b', status: 200, ms_total: 57000 }),
+			event(5, 'info', 'settings', 'settings.changed', 'Changed settings: log_level', { settings: ['log_level'] }),
+			event(9, 'info', 'manager', 'message', 'Notification area icon ready')
+		];
 	}
 
 	const topics = () => ({
 		requests: { revision, today, active, connected },
 		activity,
-		log: { session: running, size: Buffer.byteLength(logs[running] ?? '') },
+		log: { session: running, size: Buffer.byteLength(logs[running] ?? ''), events: eventsRevision },
 		access
 	});
 
@@ -213,13 +244,33 @@ export function createAgents({ port, live, publish, config }) {
 				res.end('# TYPE llamacpp:tokens_predicted_total counter\nllamacpp:tokens_predicted_total 310\nllamacpp:tokens_predicted_seconds_total 100\n');
 				return 'sent';
 			case 'POST /api/stop': {
-				if (active.length > 0) return [409, { error: 'Wait for active requests to finish before stopping the server.' }];
+				if (active.length > 0 && !body.wait_seconds) return [409, { error: 'Requests are running now.', code: 'active-requests' }];
+				const refusal = active.length > 0 ? await drain('stop', () => active.length) : '';
+				if (refusal) return [409, { error: 'The stop did not happen.', code: refusal }];
 				const state = live();
 				state.status = { ...state.status, phase: 'stopped', running: false, server_ready: false };
 				state.models = { ...state.models, data: state.models.data.map((model) => ({ ...model, status: { value: 'unloaded' } })) };
 				publish('status');
 				publish('models');
 				return [200, { ok: true }];
+			}
+			case 'POST /api/drain':
+				if (!draining) return [409, { error: 'Nothing waits now.' }];
+				draining.end = body.now ? 'now' : 'cancel';
+				return [200, { ok: true }];
+			case 'GET /api/logs/events': {
+				const wanted = (name) => url.searchParams.get(name) ?? '';
+				const order = ['error', 'warn', 'info', 'debug', 'trace'];
+				const limit = Number(wanted('limit') || 200);
+				const found = events.filter(
+					(event) =>
+						order.indexOf(event.lvl) <= order.indexOf(wanted('level') || 'trace') &&
+						(!wanted('component') || event.cmp === wanted('component')) &&
+						(!wanted('model') || event.model === wanted('model')) &&
+						(!wanted('rid') || event.rid === wanted('rid')) &&
+						JSON.stringify(event).toLowerCase().includes(wanted('text').toLowerCase())
+				);
+				return [200, { revision: eventsRevision, events: found.slice(0, limit), complete: found.length <= limit }];
 			}
 			case 'POST /api/shutdown':
 				return [200, { ok: true }];
@@ -235,6 +286,10 @@ export function createAgents({ port, live, publish, config }) {
 				if (body.fail) failures = body.fail;
 				if (body.counters) counters = body.counters;
 				if (body.log) logs[running] += body.log;
+				if (body.event) {
+					events = [{ ts: new Date().toISOString(), lvl: 'info', cmp: 'manager', evt: 'message', ...body.event }, ...events];
+					eventsRevision++;
+				}
 				for (const name of ['requests', 'active', 'connected', 'today', 'access', 'activity']) {
 					if (body[name] === undefined) continue;
 					if (name === 'requests') requests = body.requests;
@@ -253,5 +308,5 @@ export function createAgents({ port, live, publish, config }) {
 	}
 
 	reset();
-	return { reset, handle, topics };
+	return { reset, handle, topics, drain };
 }

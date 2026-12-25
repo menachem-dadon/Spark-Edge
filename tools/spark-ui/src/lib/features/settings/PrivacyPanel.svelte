@@ -18,7 +18,7 @@
 	import { chatPlaces } from '$lib/features/chat/places';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
-	import { formatNumber } from '$lib/format';
+	import { formatBytes, formatNumber } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { day, moment } from '$lib/time';
@@ -72,6 +72,8 @@
 		const value = flag as Partial<{ at: number; conversations: number; messages: number; expectedConversations: number }>;
 		return { at: value.at ?? 0, conversations: value.conversations ?? 0, messages: value.messages ?? 0, expected: value.expectedConversations ?? 0 };
 	});
+	const logSizes = $derived([50, 200, 1000].map((mib) => ({ value: String(mib), label: formatBytes(i18n.locale, mib * 1024 * 1024) })));
+	const logLevels = $derived((['error', 'warn', 'info', 'debug', 'trace'] as const).map((value) => ({ value, label: i18n.t(`data.level.${value}`) })));
 	const retention = $derived([
 		{ value: '7', label: i18n.t('data.days', { count: 7 }) },
 		{ value: '3', label: i18n.t('data.days', { count: 3 }) },
@@ -259,8 +261,18 @@
 				<Select options={retention} value={String(app?.log_retention_days ?? 7)} disabled={!app} aria-labelledby={ids.titleId} aria-describedby={ids.descId} onchange={(value) => void save({ log_retention_days: Number(value) as 3 | 7 | 30 })} />
 			{/snippet}
 		</SettingRow>
+		<SettingRow icon="drive" title={i18n.t('data.logSize')} description={i18n.t('data.logSizeDesc')}>
+			{#snippet control(ids)}
+				<Select options={logSizes} value={String(app?.log_total_mib ?? 200)} disabled={!app} aria-labelledby={ids.titleId} aria-describedby={ids.descId} onchange={(value) => void save({ log_total_mib: Number(value) as 50 | 200 | 1000 })} />
+			{/snippet}
+		</SettingRow>
+		<SettingRow icon="file" min="developer" title={i18n.t('data.logLevel')} description={i18n.t('data.logLevelDesc')}>
+			{#snippet control(ids)}
+				<Select options={logLevels} value={app?.log_level ?? 'info'} disabled={!app} aria-labelledby={ids.titleId} aria-describedby={ids.descId} onchange={(value) => void save({ log_level: value })} />
+			{/snippet}
+		</SettingRow>
 		{#key switchKey}
-			<SettingRow icon="eye" min="developer" title={i18n.t('data.logContent')} description={i18n.t('data.logContentDesc')}>
+			<SettingRow icon="eye" min="developer" title={i18n.t('data.logContent')} description={app?.log_content && app.log_content_until_ms ? i18n.t('data.logContentUntil', { when: moment(i18n.locale, i18n.t, app.log_content_until_ms) }) : i18n.t('data.logContentDesc')}>
 				{#snippet control(ids)}
 					<Switch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={app?.log_content ?? false} disabled={!app} onchange={(event) => void save({ log_content: event.currentTarget.checked })} />
 				{/snippet}

@@ -54,6 +54,8 @@ spark_error error_from(const json & error, int status) {
         for (const char * key : {"n_prompt_tokens", "n_ctx"}) if (error.contains(key)) params[key] = error[key];
         return params.size() == 2 ? spark_error("SE-CTX-EXCEEDED", params) : spark_error("SE-CTX-EXCEEDED", message);
     }
+    // A model that was asked to stop ends its running answers with this.
+    if (message == "server is shutting down") return spark_error("SE-ENGINE-STOPPED");
     static const std::pair<const char *, const char *> by_type[] = {
         {"invalid_request_error", "SE-REQ-INVALID"},
         {"authentication_error", "SE-AUTH-INVALID-KEY"},

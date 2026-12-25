@@ -28,9 +28,10 @@
 		onCancel: () => void;
 		onLoad: () => void;
 		onUnload: () => void;
+		onRecover: (how: 'careful' | 'known-good') => void;
 	}
 
-	let { model, runtime, status, metrics, settings, memoryBytes, engine, loadStartedAt, loadedAt, loadSeconds, onCancel, onLoad, onUnload }: Props = $props();
+	let { model, runtime, status, metrics, settings, memoryBytes, engine, loadStartedAt, loadedAt, loadSeconds, onCancel, onLoad, onUnload, onRecover }: Props = $props();
 	const i18n = useI18n();
 	const MIB = 1024 * 1024;
 
@@ -73,9 +74,11 @@
 	let whyOpen = $state(false);
 	let logOpen = $state(false);
 	const failure = $derived(status === 'failed' ? runtime?.sparkmoe?.failure : undefined);
+	const crashes = $derived(runtime?.sparkmoe?.crashes);
+	const crashed = $derived(status === 'failed' && (failure?.crashed || !!crashes));
 	const reason = $derived.by(() => {
 		if (status !== 'failed') return '';
-		const message = failureMessage(failure);
+		const message = failureMessage(failure, crashes);
 		return i18n.t(message.key, message.params);
 	});
 
@@ -122,6 +125,9 @@
 				{/if}
 				{#if engine}<LevelGate min="advanced"><div><span class="k">{i18n.t('side.engineRow')}</span><span><bdi>{engine}</bdi></span></div></LevelGate>{/if}
 			</div>
+			{#if runtime?.sparkmoe?.careful}
+				<div class="why" data-careful>{i18n.t('side.carefulNow')} <LinkButton onclick={onLoad}>{i18n.t('side.loadNormal')}</LinkButton></div>
+			{/if}
 			<LinkButton class="why-btn" iconEnd="down" aria-expanded={whyOpen} aria-controls="why-box" onclick={() => (whyOpen = !whyOpen)}>{i18n.t('side.why')}</LinkButton>
 			{#if whyOpen}
 				<div class="why" id="why-box">
@@ -134,7 +140,7 @@
 			{/if}
 			<div class="mrow-actions start"><Button size="sm" icon="power" onclick={onUnload}>{i18n.t('side.unload')}</Button></div>
 		{:else}
-			<h3>{i18n.t(status === 'failed' ? 'side.failed' : status === 'loading' ? 'model.statusLoading' : 'side.notLoaded')}</h3>
+			<h3>{i18n.t(crashed ? 'side.crashed' : status === 'failed' ? 'side.failed' : status === 'loading' ? 'model.statusLoading' : 'side.notLoaded')}</h3>
 			{#if status === 'failed'}
 				<p class="reason" data-failure={failure?.code ?? 'other'}>{reason}</p>
 				{#if failure?.lines.length}
@@ -146,7 +152,12 @@
 				<p class="muted off">{#if model.purpose}{i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint')} {i18n.t('side.purposeBody')}{:else}{i18n.t('side.offBody')}{/if}</p>
 			{/if}
 			{#if status !== 'loading' && !model.purpose}
-				<div class="mrow-actions start"><Button size="sm" icon="power" disabled={!model.available} onclick={onLoad}>{i18n.t('side.loadNow')}</Button></div>
+				<div class="mrow-actions start">
+					<Button size="sm" icon="power" disabled={!model.available} onclick={onLoad}>{i18n.t('side.loadNow')}</Button>
+					{#if crashed}<Button size="sm" disabled={!model.available} title={i18n.t('side.carefulHint')} onclick={() => onRecover('careful')}>{i18n.t('side.careful')}</Button>{/if}
+					{#if crashed && crashes?.known_good}<Button size="sm" disabled={!model.available} title={i18n.t('side.knownGoodHint')} onclick={() => onRecover('known-good')}>{i18n.t('side.knownGood')}</Button>{/if}
+				</div>
+				{#if crashed}<p class="muted basis">{i18n.t('side.carefulHint')}{#if crashes?.known_good}{' '}{i18n.t('side.knownGoodHint')}{/if}</p>{/if}
 			{/if}
 		{/if}
 	</div>

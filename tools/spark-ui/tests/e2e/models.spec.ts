@@ -754,6 +754,35 @@ test.describe('model page', () => {
 		expect(await axe(page)).toEqual([]);
 	});
 
+	test('a model that crashed says so, and offers a careful load and the settings that worked', async ({ page }) => {
+		await openApp(page, 'models/gemma-3-12b', { level: 'advanced' });
+		const status = await (await page.request.get('/api/status')).json();
+		const failure = { code: 'other', text: 'exit code 5', lines: ['GGML_ASSERT failed'], exit_code: 5, at_ms: Date.now(), crashed: true };
+		const crashed = (count: number, safe: boolean) => ({
+			models: { data: [{ id: 'gemma-3-12b', status: { value: 'unloaded', failed: true, crashed: true, exit_code: 5 }, sparkmoe: { failure, crashes: { count, safe_mode: safe, at_ms: Date.now(), exit_code: 5, known_good: safe } } }], stale: false },
+			status: { ...status, last_failure: 'gemma-3-12b' }
+		});
+		const side = page.locator('.side');
+		await pushLive(page, crashed(1, false));
+		await expect(side.locator('[data-failure]')).toHaveText('המודל קרס באמצע העבודה, ונטען שוב מעצמו.');
+		await expect(page.locator('footer, .strip').first()).toContainText('המודל קרס');
+		await expect(side.getByRole('button', { name: 'חזרה להגדרות שעבדו' })).toHaveCount(0);
+		await pushLive(page, crashed(3, true));
+		await expect(side.locator('[data-failure]')).toHaveText('המודל קרס שלוש פעמים, ולכן הוא לא נטען שוב מעצמו.');
+		await expect(side.getByRole('button', { name: 'טעינה', exact: true })).toBeVisible();
+		expect(await axe(page)).toEqual([]);
+		const asked = page.waitForRequest((request) => request.url().endsWith('/api/models/recover'));
+		await side.getByRole('button', { name: 'טעינה זהירה' }).click();
+		expect((await asked).postDataJSON()).toEqual({ model: 'gemma-3-12b', how: 'careful' });
+		await expect(side.locator('[data-careful]')).toContainText('המודל נטען בזהירות');
+		await side.getByRole('button', { name: 'לטעון כרגיל' }).click();
+		await expect(side.locator('[data-careful]')).toHaveCount(0);
+		await pushLive(page, crashed(3, true));
+		const back = page.waitForRequest((request) => request.url().endsWith('/api/models/recover'));
+		await side.getByRole('button', { name: 'חזרה להגדרות שעבדו' }).click();
+		expect((await back).postDataJSON()).toEqual({ model: 'gemma-3-12b', how: 'known-good' });
+	});
+
 	test('an unknown model says so and leads back to the library', async ({ page }) => {
 		await openApp(page, 'models');
 		await page.goto('/#/models/not-a-model');

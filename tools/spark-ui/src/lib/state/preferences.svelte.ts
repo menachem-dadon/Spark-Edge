@@ -1,7 +1,7 @@
 import { getContext, setContext } from 'svelte';
 import { api, ApiError } from '$lib/api/client';
 import type { ApplicationSettings, UiPreferences } from '$lib/api/types';
-import { isLocale, type Locale } from '$lib/i18n';
+import { hasMessages, isLocale, loadMessages, type Locale } from '$lib/i18n';
 import { themes, type Theme } from '$lib/design-system/tokens';
 
 export type ThemeChoice = Theme | 'system';
@@ -23,6 +23,16 @@ export function isThemeChoice(value: unknown): value is ThemeChoice {
 }
 
 export const STORAGE_KEY = 'spark-ui.preferences';
+
+// The language this browser used last, for the first frame.
+export function storedLocale(storage?: Storage): Locale {
+	try {
+		const { locale } = JSON.parse(storage?.getItem(STORAGE_KEY) ?? '{}') as Stored;
+		return isLocale(locale) ? locale : 'he';
+	} catch {
+		return 'he';
+	}
+}
 
 interface Stored {
 	theme?: unknown;
@@ -66,6 +76,17 @@ export class Preferences {
 
 	get connected(): boolean {
 		return this.#appRevision !== null;
+	}
+
+	#wantedLocale: Locale | null = null;
+
+	// The window changes its language when the texts of the new one are here. The last choice wins.
+	async #useLocale(value: Locale): Promise<void> {
+		this.#wantedLocale = value;
+		if (!hasMessages(value)) await loadMessages(value).catch(() => undefined);
+		if (this.#wantedLocale !== value) return;
+		this.locale = value;
+		this.#cache();
 	}
 
 	#cache(): void {
@@ -133,10 +154,7 @@ export class Preferences {
 	// Applies the application settings from the manager, from an answer or a live event.
 	applyApplication(application: ApplicationSettings): void {
 		this.#appRevision = application.revision;
-		if (isLocale(application.locale) && application.locale !== this.locale) {
-			this.locale = application.locale;
-			this.#cache();
-		}
+		if (isLocale(application.locale) && application.locale !== (this.#wantedLocale ?? this.locale)) void this.#useLocale(application.locale);
 	}
 
 	// An answer can arrive after the live event of a newer change in another window, and must not undo it.
@@ -167,8 +185,7 @@ export class Preferences {
 
 	// Returns false when the manager did not save the language. The choice then applies to this window only.
 	async setLocale(value: Locale): Promise<boolean> {
-		this.locale = value;
-		this.#cache();
+		await this.#useLocale(value);
 		if (this.#appRevision === null) return true;
 		for (let attempt = 0; attempt < 2; attempt++) {
 			try {

@@ -18,6 +18,11 @@ describe('the state of the server', () => {
 		expect(serverView(true, status('stopped'), false)).toBe('stopped');
 		expect(serverView(true, status('exited'), false)).toBe('exited');
 		expect(serverView(false, status('ready'), false)).toBe('offline');
+		expect(serverView(true, status('draining'), true)).toBe('draining');
+		expect(serverView(true, status('safe_mode'), false)).toBe('safe');
+		// After a crash it starts by itself, also when this window did not ask for a restart.
+		expect(serverView(true, status('backoff'), false)).toBe('recovering');
+		expect(serverView(true, { ...status('starting'), crash_count: 1 }, false)).toBe('recovering');
 		// The manager itself restarts when its port changes.
 		expect(serverView(false, null, true)).toBe('restarting');
 	});
@@ -100,9 +105,14 @@ describe('a restart', () => {
 		const taken = answer(409, { error: 'x', code: 'port-in-use' });
 		expect(await restartServer(t, 'en', 18090)).toEqual({ text: t('server.portInUse', { port: '18090' }), failed: true, restarted: false });
 		taken.mockRestore();
-		const busy = answer(409, { error: 'busy' });
-		expect((await restartServer(t, 'en', 7272)).text).toBe(t('cmd.restartBusy'));
-		busy.mockRestore();
+		// The user canceled the wait for the running requests: nothing failed.
+		const canceled = answer(409, { error: 'x', code: 'cancelled' });
+		expect(await restartServer(t, 'en', 7272)).toEqual({ text: t('server.cancelled'), failed: false, restarted: false });
+		expect(JSON.parse(String(canceled.mock.calls[0]?.[1]?.body))).toEqual({ wait_seconds: 30 });
+		canceled.mockRestore();
+		const stopping = answer(409, { error: 'x', code: 'already-stopping' });
+		expect(await restartServer(t, 'en', 7272)).toEqual({ text: t('server.alreadyStopping'), failed: true, restarted: false });
+		stopping.mockRestore();
 	});
 
 	it('moves the window to a new port after the old one is silent', async () => {

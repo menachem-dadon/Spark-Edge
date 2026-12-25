@@ -1,6 +1,8 @@
 // Every setting of the settings screen, for its search and for the search window (Ctrl+K). It loads with the first search. A test
 // reads the panels and fails when a setting in them is missing here, or stands in another group or level.
-import { localeInfo, type MessageKey } from '$lib/i18n';
+import type { MessageKey, Messages } from '$lib/i18n';
+import { en } from '$lib/i18n/messages/en';
+import { he } from '$lib/i18n/messages/he';
 import { foldSearch } from '$lib/features/chat/search';
 import type { Level } from '$lib/state/preferences.svelte';
 import type { SettingsPanel } from './panels';
@@ -167,6 +169,8 @@ const index: Partial<Record<SettingsPanel, Partial<Record<MessageKey, readonly R
 		],
 		'data.logs': [
 			['data.retention', 'data.retentionDesc'],
+			['data.logSize', 'data.logSizeDesc'],
+			['data.logLevel', 'data.logLevelDesc', 'developer'],
 			['data.logContent', 'data.logContentDesc', 'developer'],
 			['data.updates', 'data.updatesDesc']
 		],
@@ -187,7 +191,7 @@ interface Indexed extends SettingEntry {
 	all: string;
 }
 
-const textOf = (key: MessageKey | '' | undefined) => (key ? [localeInfo.he, localeInfo.en] : []).map(({ messages }) => {
+const textOf = (key: MessageKey | '' | undefined) => (key ? [he, en] : []).map((messages: Messages) => {
 	const message = messages[key as MessageKey];
 	return foldSearch((typeof message === 'string' ? message : message.other).replace(/\{\w+\}/g, ' '));
 }).join('\n');

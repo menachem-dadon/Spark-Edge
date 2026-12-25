@@ -16,6 +16,7 @@
 	import NumberInput from '$lib/features/models/NumberInput.svelte';
 	import { copyText } from '$lib/files';
 	import CopyAddress from './CopyAddress.svelte';
+	import type { MessageKey } from '$lib/i18n';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import NetworkGroup from './NetworkGroup.svelte';
@@ -39,7 +40,7 @@
 	const status = $derived(live.status);
 	const config = $derived(status?.config);
 	const view = $derived(serverView(live.connection === 'open', status, restarting));
-	const running = $derived(view === 'ready' || view === 'starting' || view === 'restarting');
+	const running = $derived(['ready', 'starting', 'restarting', 'recovering', 'draining'].includes(view));
 	const port = $derived(status?.manager_port ?? (Number(location.port) || 7272));
 	const newPort = $derived(config && status && config.manager_port !== status.manager_port ? config.manager_port : 0);
 	const list = $derived(addresses(port));
@@ -47,16 +48,25 @@
 	const helpers = $derived(helperModels(live.library?.models ?? []));
 	const helperOptions = $derived([{ value: '', label: i18n.t('server.helperOff') }, ...helpers.map((model) => ({ value: model.id, label: model.display_name }))]);
 
-	const title: Record<typeof view, 'server.ready' | 'server.starting' | 'server.restarting' | 'server.stopped' | 'server.exited' | 'server.offline'> = {
+	const title: Record<typeof view, MessageKey> = {
 		ready: 'server.ready',
 		starting: 'server.starting',
 		restarting: 'server.restarting',
+		recovering: 'server.recovering',
+		draining: 'server.draining',
+		safe: 'server.safe',
 		stopped: 'server.stopped',
 		exited: 'server.exited',
 		offline: 'server.offline'
 	};
 	const sub = $derived.by(() => {
 		if (view === 'restarting' || view === 'starting') return i18n.t('server.restartingSub');
+		if (view === 'recovering') return i18n.t('server.recoveringSub');
+		if (view === 'draining') {
+			const seconds = Math.max(0, Math.ceil(((status?.draining?.deadline_ms ?? now) - now) / 1000));
+			return i18n.t('server.drainingSub', { requests: i18n.t('server.requests', { count: status?.active_requests ?? 0 }), seconds });
+		}
+		if (view === 'safe') return i18n.t('server.safeSub');
 		if (view === 'stopped') return i18n.t('server.stoppedSub');
 		if (view === 'exited') return i18n.t('server.exitedSub');
 		if (view === 'offline') return i18n.t('server.offlineSub');
@@ -66,7 +76,8 @@
 	});
 
 	$effect(() => {
-		const timer = setInterval(() => (now = Date.now()), 15_000);
+		now = Date.now();
+		const timer = setInterval(() => (now = Date.now()), view === 'draining' ? 500 : 15_000);
 		return () => clearInterval(timer);
 	});
 
@@ -110,6 +121,17 @@
 		return done;
 	}
 
+	const crashes = $derived(status?.crash_count ?? 0);
+
+	// Outside of run, as the stop that waits holds it.
+	async function endWait(end: 'now' | 'cancel') {
+		try {
+			await api.drain(end);
+		} catch (reason) {
+			actions.error(reason);
+		}
+	}
+
 	async function run(task: () => Promise<void>) {
 		if (busy) return;
 		busy = true;
@@ -126,8 +148,10 @@
 	const restart = () =>
 		run(async () => {
 			before = status?.started_at_ms ?? 0;
+			restarting = true;
 			const result = await restartServer(i18n.t, i18n.locale, config?.manager_port ?? port);
-			restarting = !result.failed;
+			// "restarted" is false when the user canceled, and also when the window moves to a new port and closes this page
+			if (result.failed || !result.restarted) restarting = false;
 			toast.show(result.text, result.failed ? { tone: 'error' } : {});
 		});
 
@@ -143,9 +167,9 @@
 				restarting = false;
 				toast.say(i18n.t('server.stoppedToast'));
 			} catch (reason) {
-				// 409: the manager waits for running requests before it stops.
+				// 409: the user canceled the wait for the running requests, or another stop waits already.
 				if (!(reason instanceof ApiError && reason.status === 409)) throw reason;
-				toast.show(i18n.t('server.stopBusy'), { tone: 'error' });
+				toast.show(i18n.t(reason.code === 'cancelled' ? 'server.cancelled' : 'server.alreadyStopping'));
 			}
 		});
 
@@ -171,8 +195,8 @@
 				<div class="page-sub">{i18n.t('screen.serverSub')}</div>
 			</div>
 			<div class="head-actions">
-				<Button icon="refresh" disabled={busy || view === 'offline'} onclick={() => void restart()}>{i18n.t('server.restart')}</Button>
-				<Button icon={running ? 'stop' : 'play'} disabled={busy || view === 'offline'} onclick={() => void toggle()}>{i18n.t(running ? 'server.stop' : 'server.start')}</Button>
+				<Button icon="refresh" disabled={busy || view === 'offline' || view === 'draining'} onclick={() => void restart()}>{i18n.t('server.restart')}</Button>
+				<Button icon={running ? 'stop' : 'play'} disabled={busy || view === 'offline' || view === 'draining'} onclick={() => void toggle()}>{i18n.t(running ? 'server.stop' : 'server.start')}</Button>
 			</div>
 		</div>
 	{/snippet}
@@ -192,7 +216,20 @@
 			<span class={['big-icon', view !== 'ready' && 'stopped']} aria-hidden="true"><Icon name="server" /></span>
 			<div role="status"><h2>{i18n.t(title[view])}</h2><div class="muted">{sub}</div></div>
 		</div>
-		{#if view === 'exited' && status?.last_error}<p class="last-error mono-in">{status.last_error}</p>{/if}
+		{#if view === 'draining'}
+			<div class="hero-actions">
+				<Button size="sm" icon="stop" onclick={() => void endWait('now')}>{i18n.t(status?.draining?.action === 'restart' ? 'server.restartNow' : 'server.stopNow')}</Button>
+				<Button size="sm" onclick={() => void endWait('cancel')}>{i18n.t('common.cancel')}</Button>
+			</div>
+		{:else if view === 'safe'}
+			<div class="hero-actions">
+				<Button size="sm" variant="primary" icon="play" disabled={busy} onclick={() => void toggle()}>{i18n.t('server.start')}</Button>
+				<a class="log-link" href="#/activity/logs">{i18n.t('server.openLog')}</a>
+			</div>
+		{:else if crashes > 0}
+			<p class="muted crash-note">{i18n.t('server.crashNote', { count: crashes })} <a class="log-link" href="#/activity/logs">{i18n.t('server.openLog')}</a></p>
+		{/if}
+		{#if (view === 'exited' || view === 'safe') && status?.last_error}<p class="last-error mono-in">{status.last_error}</p>{/if}
 		<div class="stat-row">
 			<div class="stat"><div class="k">{i18n.t('server.active')}</div><div class="v" data-stat="active">{live.requests?.active.length ?? status?.active_requests ?? 0}</div></div>
 			<div class="stat">
@@ -253,6 +290,9 @@
 	.big-icon :global(svg.i) { width: 24px; height: 24px; }
 	.big-icon.stopped { background: var(--surface-2); color: var(--text-2); }
 	.hero-status h2 { font: 600 18px/1.3 var(--font-display); margin: 0; }
+	.hero-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+	.crash-note { margin: 12px 0 0; font-size: 13px; }
+	.log-link { font-size: 13px; }
 	.last-error { margin: 12px 0 0; color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
 	.stat-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
 	.ep { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding-block: 12px; padding-inline: 14px 18px; }

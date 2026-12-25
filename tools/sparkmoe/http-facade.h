@@ -18,6 +18,7 @@ struct proxy_observer {
     virtual ~proxy_observer() = default;
     virtual void head(int status, bool events) = 0;
     virtual void data(const char * bytes, size_t size) = 0;
+    // The request did not start, or its answer ended in the middle.
     virtual void refused(const spark_error & error) = 0;
     // completed: the engine sent the whole answer. cancelled: the client closed the connection first. The request still has its lease.
     virtual void finish(bool completed, bool cancelled) = 0;
@@ -33,6 +34,8 @@ struct proxy_options {
     int keepalive_seconds = 0;     // 0: wait for upstream headers without sending anything
     int read_timeout_seconds = 600;
     std::shared_ptr<proxy_observer> observer;
+    // Why an answer ended in the middle. Without it the reason is a crash.
+    std::function<spark_error()> cut;
 };
 
 // The old UI (tools/ui) under /legacy/, for one version after wave UI-9. Returns false for a path that is not one of its files.

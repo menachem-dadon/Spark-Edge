@@ -37,9 +37,10 @@ export async function restartServer(t: Translate, locale: Locale, port: number, 
 		}
 		return { text: t('cmd.restarted'), failed: false, restarted: true };
 	} catch (error) {
-		// 409: the manager waits for running requests, or the new port is not free.
-		const conflict = error instanceof ApiError && error.status === 409;
-		const text = conflict ? (error.code === 'port-in-use' ? t('server.portInUse', { port: String(port) }) : t('cmd.restartBusy')) : errorText(describeError(error, locale));
+		// 409: the user canceled the wait for the running requests, another stop waits already, or the new port is not free.
+		const code = error instanceof ApiError && error.status === 409 ? error.code : undefined;
+		if (code === 'cancelled') return { text: t('server.cancelled'), failed: false, restarted: false };
+		const text = code === 'port-in-use' ? t('server.portInUse', { port: String(port) }) : code === 'already-stopping' ? t('server.alreadyStopping') : errorText(describeError(error, locale));
 		return { text, failed: true, restarted: false };
 	}
 }

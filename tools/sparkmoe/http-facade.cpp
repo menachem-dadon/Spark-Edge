@@ -144,7 +144,7 @@ struct transfer {
     }
     const int read_timeout_seconds;
     std::unique_ptr<httplib::Client> client;
-    std::optional<spark_error> refused;
+    std::optional<spark_error> refused;   // the request did not start, or its answer ended in the middle
     std::mutex mutex;
     std::condition_variable changed;
     std::deque<std::string> chunks;
@@ -152,14 +152,29 @@ struct transfer {
     httplib::Response head;
     bool headers_ready = false, done = false, cancelled = false, failed = false;
     std::string partial_event;
+    std::string tail;   // the end of the answer after its last whole event, only for the worker
     std::thread worker;
     std::shared_ptr<void> lease;
 };
 
-bool hop_header(std::string name) {
+std::string lower_case(std::string name) {
     std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return name;
+}
+
+bool hop_header(const std::string & header) {
+    const auto name = lower_case(header);
     return name == "host" || name == "connection" || name == "transfer-encoding" || name == "content-length" ||
         name == "keep-alive" || name == "upgrade" || name == "proxy-authorization" || name == "proxy-authenticate" || name == "te" || name == "trailer";
+}
+
+// When a model process ends in the middle of an answer, the router ends the answer as usual and writes this text after what it already sent.
+const std::string router_cut_text = "proxy error: ";
+
+// A whole answer ends with a whole event, so this text in the tail cannot come from the model.
+bool cut_by_router(const transfer & state, bool events) {
+    if (state.head.status >= 400) return state.tail.compare(0, router_cut_text.size(), router_cut_text) == 0;
+    return events && state.tail.find(router_cut_text) != std::string::npos;
 }
 
 // Error bodies are small; stop collecting at 64 KiB in case one is not.
@@ -179,6 +194,12 @@ std::string take_body(transfer & state) {
     state.queued = 0;
     state.changed.notify_all();
     return body;
+}
+
+// The answer has an error status and its body is complete. Call with mutex held.
+spark_error answer_error(transfer & state) {
+    const auto body = take_body(state);
+    return state.refused ? *state.refused : upstream_error(state.head.status, body);
 }
 
 std::string complete_events(transfer & state, api_kind api, const std::string & chunk) {
@@ -220,7 +241,7 @@ bool forward_chunk(transfer & state, std::optional<api_kind> api, bool events, h
             return finish(sink, std::exchange(state.partial_event, {}));
         }
     }
-    if (failed) return events && finish(sink, sse_error_event(*api, spark_error("SE-ENGINE-CRASHED")));
+    if (failed) return events && finish(sink, sse_error_event(*api, state.refused.value_or(spark_error("SE-ENGINE-CRASHED"))));
     if (events) chunk = complete_events(state, *api, chunk);
     return chunk.empty() || sink.write(chunk.data(), chunk.size());
 }
@@ -259,7 +280,7 @@ void send_with_keepalive(const std::shared_ptr<transfer> & state, httplib::Respo
         }
         if (state->head.status >= 400) {
             if (!wait_for_body(*state, lock, [&]() { return !sink.is_writable(); })) return false;
-            const auto error = upstream_error(state->head.status, take_body(*state));
+            const auto error = answer_error(*state);
             lock.unlock();
             return finish(sink, error_body(error));
         }
@@ -288,8 +309,13 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
         raw->changed.notify_all();
         return !raw->cancelled;
     };
-    request.content_receiver = [raw = state.get(), observer](const char * data, size_t size, uint64_t, uint64_t) {
+    request.content_receiver = [raw = state.get(), observer, api = options.api](const char * data, size_t size, uint64_t, uint64_t) {
         if (observer) observer->data(data, size);
+        if (api) {
+            raw->tail.append(data, size);
+            if (const auto end = raw->tail.rfind("\n\n"); end != std::string::npos) raw->tail.erase(0, end + 2);
+            if (raw->tail.size() > 65536) raw->tail.erase(4096, raw->tail.size() - 8192);
+        }
         std::unique_lock<std::mutex> lock(raw->mutex);
         raw->changed.wait(lock, [&]() { return raw->cancelled || raw->queued < 1048576; });
         if (raw->cancelled) return false;
@@ -298,7 +324,7 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
         raw->changed.notify_all();
         return true;
     };
-    state->worker = std::thread([raw = state.get(), request = std::move(request), port, admit = options.admit, observer]() {
+    state->worker = std::thread([raw = state.get(), request = std::move(request), port, admit = options.admit, observer, api = options.api, cut = options.cut]() {
         int target_port = port;
         std::optional<spark_error> refused;
         if (admit) {
@@ -332,11 +358,20 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
             return;
         }
         const auto result = client->send(request);
-        if (observer) {
-            { std::lock_guard<std::mutex> lock(raw->mutex); cancelled = raw->cancelled; }
-            observer->finish(static_cast<bool>(result), cancelled);
+        bool completed = static_cast<bool>(result);
+        {
+            std::lock_guard<std::mutex> lock(raw->mutex);
+            cancelled = raw->cancelled;
+            if (completed && api && cut_by_router(*raw, raw->head.get_header_value("Content-Type").rfind("text/event-stream", 0) == 0)) completed = false;
         }
+        const bool not_connected = !result && (result.error() == httplib::Error::Connection || result.error() == httplib::Error::ConnectionTimeout);
+        if (api && !completed && !cancelled && !not_connected) {
+            refused = cut ? cut() : spark_error("SE-ENGINE-CRASHED");
+            if (observer) observer->refused(*refused);
+        }
+        if (observer) observer->finish(completed, cancelled);
         std::lock_guard<std::mutex> lock(raw->mutex);
+        raw->refused = std::move(refused);
         if (result && !raw->headers_ready) {
             // An answer without a body (204, such as the engine's answer to "stop this stream"):
             // httplib does not call the response handler for it, so take the status from the result.
@@ -345,7 +380,7 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
             raw->headers_ready = true;
         }
         raw->done = true;
-        raw->failed = !result;
+        raw->failed = !completed;
         raw->changed.notify_all();
     });
     const auto api = options.api;
@@ -373,11 +408,11 @@ void proxy_request(const httplib::Request & incoming, httplib::Response & outgoi
         }
         if (api && state->head.status >= 400) {
             if (!wait_for_body(*state, lock, [&]() { return incoming.is_connection_closed(); })) return;
-            send_api_error(outgoing, *api, upstream_error(state->head.status, take_body(*state)));
+            send_api_error(outgoing, *api, answer_error(*state));
             return;
         }
         outgoing.status = state->head.status;
-        for (const auto & header : state->head.headers) if (!hop_header(header.first)) outgoing.headers.insert(header);
+        for (const auto & header : state->head.headers) if (!hop_header(header.first) && lower_case(header.first) != "x-request-id") outgoing.headers.insert(header);
         if (state->head.status == 204 || state->head.status == 304) return;
     }
     const auto content_type = state->head.get_header_value("Content-Type", "application/octet-stream");

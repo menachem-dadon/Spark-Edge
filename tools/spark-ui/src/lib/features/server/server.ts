@@ -5,12 +5,13 @@ import type { MessageKey, Params } from '$lib/i18n';
 
 type Translate = (key: MessageKey, params?: Params) => string;
 
-export type ServerView = 'offline' | 'ready' | 'starting' | 'restarting' | 'stopped' | 'exited';
+export type ServerView = 'offline' | 'ready' | 'starting' | 'restarting' | 'recovering' | 'draining' | 'safe' | 'stopped' | 'exited';
 
 export function serverView(online: boolean, status: ManagerStatus | null, restarting: boolean): ServerView {
 	if (!online || !status) return restarting ? 'restarting' : 'offline';
-	if (status.phase === 'ready') return 'ready';
-	if (status.phase === 'starting') return restarting ? 'restarting' : 'starting';
+	if (status.phase === 'ready' || status.phase === 'draining') return status.phase;
+	if (status.phase === 'safe_mode') return 'safe';
+	if (status.phase === 'backoff' || (status.phase === 'starting' && (status.crash_count ?? 0) > 0)) return 'recovering';
 	return restarting ? 'restarting' : status.phase;
 }
 

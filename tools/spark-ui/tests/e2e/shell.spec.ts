@@ -201,7 +201,7 @@ test.describe('command palette', () => {
 		await expect.poll(async () => (await managerState(page)).ui.theme).toBe('dark');
 	});
 
-	test('restarts the model server, and explains when requests are still running', async ({ page }) => {
+	test('restarts the model server, and waits for the requests that are still running', async ({ page }) => {
 		await openApp(page, 'chat');
 		await page.keyboard.press('Control+k');
 		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('הפעלה מחדש');
@@ -211,7 +211,11 @@ test.describe('command palette', () => {
 		await page.keyboard.press('Control+k');
 		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('הפעלה מחדש');
 		await page.keyboard.press('Enter');
-		await expect(page.locator('.toast.error')).toContainText('יש עכשיו בקשות פעילות.');
+		await expect(strip(page)).toHaveAttribute('data-state', 'draining');
+		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('מחכים לסיום של בקשה אחת');
+		await strip(page).getByRole('button', { name: 'לעצור עכשיו' }).click();
+		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
+		await expect(page.locator('.toast.error')).toHaveCount(0);
 	});
 
 	test('lists the models of the library with their state and opens one', async ({ page }) => {
@@ -299,6 +303,22 @@ test.describe('engine strip', () => {
 		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('שרת המודלים כבוי');
 		await strip(page).getByRole('button', { name: 'הפעלה' }).click();
 		await expect(said(page)).toContainText('שרת המודלים מתחיל. זה לוקח כמה שניות.');
+		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
+	});
+});
+
+test.describe('a model server that crashed', () => {
+	const status = (phase: string, crashes: number) => ({ running: false, server_ready: false, phase, port: 8080, manager_port: 4179, revision: 1, pending: false, active_requests: 0, engine: 'cpu', last_error: '', configuration_warning: '', crash_count: crashes });
+
+	test('says that it comes back, and after three crashes that it waits for the user', async ({ page }) => {
+		await openApp(page, 'chat', { live: { status: status('backoff', 1) } });
+		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('שרת המודלים קרס, ועולה שוב מעצמו');
+		await expect(strip(page).getByRole('button', { name: 'הפעלה' })).toHaveCount(0);
+		await pushLive(page, { status: status('safe_mode', 3) });
+		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('שרת המודלים קרס כמה פעמים ומחכה להפעלה');
+		await expect(strip(page).getByRole('link', { name: 'פרטים' })).toHaveAttribute('href', '#/server');
+		expect(await axe(page)).toEqual([]);
+		await strip(page).getByRole('button', { name: 'הפעלה' }).click();
 		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
 	});
 });

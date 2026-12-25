@@ -1,7 +1,8 @@
 // Shapes of the manager answers that the UI reads. Fields the UI does not use are left out.
 import type { MakerSampling, SamplingValues } from '$lib/features/sampling/values';
 
-export type ServerPhase = 'ready' | 'starting' | 'stopped' | 'exited';
+// backoff: it crashed and starts again in a moment. safe_mode: it crashed three times and waits for the user. draining: a stop waits for the running requests.
+export type ServerPhase = 'ready' | 'starting' | 'stopped' | 'exited' | 'backoff' | 'safe_mode' | 'draining';
 
 export interface ManagerStatus {
 	running: boolean;
@@ -17,6 +18,10 @@ export interface ManagerStatus {
 	engine: string;
 	log_session?: string;
 	last_error: string;
+	// Crashes of the model server in the last ten minutes.
+	crash_count?: number;
+	last_crash_at?: number | null;
+	draining?: { action: 'stop' | 'restart' | 'exit'; deadline_ms: number } | null;
 	// The model whose load failed last, until the next action on models.
 	last_failure?: string;
 	// The model that loads again after a restart.
@@ -41,7 +46,16 @@ export interface RuntimeModel {
 	name?: string;
 	// load: how much of the whole load is done, 0 to 1, with the steps after the weights.
 	status: { value: RuntimeStatus; failed?: boolean; exit_code?: number; progress?: LoadProgress; load?: number };
-	sparkmoe?: { favorite: boolean; is_default: boolean; last_loaded: boolean; failure?: LoadFailure };
+	sparkmoe?: { favorite: boolean; is_default: boolean; last_loaded: boolean; failure?: LoadFailure; crashes?: ModelCrashes; careful?: boolean };
+}
+
+// Crashes of a model in the last ten minutes. safe_mode: it does not load by itself any more. known_good: there are earlier settings that worked.
+export interface ModelCrashes {
+	count: number;
+	safe_mode: boolean;
+	at_ms: number;
+	exit_code: number;
+	known_good: boolean;
 }
 
 // Why the last load of a model failed, read from the lines of its process in the session log.
@@ -53,6 +67,8 @@ export interface LoadFailure {
 	lines: string[];
 	exit_code?: number;
 	at_ms?: number;
+	// The process ended after the model was loaded.
+	crashed?: boolean;
 }
 
 export interface ModelMetadata {
@@ -277,10 +293,15 @@ export interface ApplicationSettings {
 	backup_enabled?: boolean;
 	backup_directory?: string;
 	log_retention_days?: 3 | 7 | 30;
+	// How much of the drive the logs take together, and the least serious events that they keep.
+	log_total_mib?: 50 | 200 | 1000;
+	log_level?: LogEventLevel;
 	// Days that a deleted conversation stays in the recycle bin. 0 keeps it until the user deletes it.
 	trash_days?: TrashDays;
 	// Developer: the log also keeps what was written and answered. The diagnostics bundle leaves it out.
 	log_content?: boolean;
+	// When that ends by itself.
+	log_content_until_ms?: number;
 	update_check?: boolean;
 	// Windows tells when a download, a load or an agent ended while the user works in another program.
 	notifications?: boolean;
@@ -647,6 +668,8 @@ export interface RequestRow {
 	drive_bytes: number | null;
 	// A code of errors.json, or empty.
 	error: string;
+	// The id that the program got in the X-Request-Id header, and that the events of the request have.
+	request_id?: string;
 }
 
 // The live topic: the running requests, who is connected, and a revision that grows when the list changes.
@@ -673,6 +696,27 @@ export interface ActivityLive {
 	points: number;
 	end_ms: number;
 	models: Record<string, ActivitySeries>;
+}
+
+export type LogEventLevel = 'error' | 'warn' | 'info' | 'debug' | 'trace';
+
+// One line of the event log. The other fields depend on the event, such as "exit_code".
+export interface LogEvent {
+	ts: string;
+	lvl: LogEventLevel;
+	cmp: string;
+	evt: string;
+	msg?: string;
+	rid?: string;
+	model?: string;
+	[field: string]: unknown;
+}
+
+export interface LogEvents {
+	revision: number;
+	// The newest first. complete is false when there are more.
+	events: LogEvent[];
+	complete: boolean;
 }
 
 export interface LogSession {

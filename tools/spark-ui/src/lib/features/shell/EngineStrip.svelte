@@ -26,7 +26,7 @@
 		})
 	);
 	const hasModel = $derived(view.modelId !== undefined);
-	const dot = $derived(view.state === 'loading' || view.state === 'reloading' ? 'busy' : view.state === 'failed' ? 'bad' : view.state === 'loaded' || view.state === 'generating' ? '' : 'off');
+	const dot = $derived(view.state === 'loading' || view.state === 'reloading' ? 'busy' : view.state === 'recovering' ? 'busy' : view.state === 'failed' || view.state === 'safe' ? 'bad' : view.state === 'loaded' || view.state === 'generating' ? '' : 'off');
 	// While a model loads: how much of it, in whole percent (wave UI-8.2). Nothing else moves in the strip.
 	const percent = $derived(view.state === 'loading' || view.state === 'reloading' ? Math.floor((view.progress ?? 0) * 100) : undefined);
 	const stateText = $derived.by(() => {
@@ -35,6 +35,12 @@
 				return i18n.t('strip.offline');
 			case 'starting':
 				return i18n.t('strip.starting');
+			case 'recovering':
+				return i18n.t('strip.recovering');
+			case 'draining':
+				return i18n.t('strip.draining', { count: view.waiting ?? 0 });
+			case 'safe':
+				return i18n.t('strip.safe');
 			case 'stopped':
 				return i18n.t('strip.stopped');
 			case 'idle':
@@ -46,7 +52,7 @@
 			case 'generating':
 				return i18n.t('strip.generating');
 			case 'failed':
-				return i18n.t('strip.failed');
+				return i18n.t(view.failure?.crashed || view.crashes ? 'strip.crashed' : 'strip.failed');
 			default:
 				return i18n.t('strip.loaded');
 		}
@@ -54,7 +60,7 @@
 
 	const reason = $derived.by(() => {
 		if (view.state !== 'failed') return '';
-		const message = failureMessage(view.failure);
+		const message = failureMessage(view.failure, view.crashes);
 		return i18n.t(message.key, message.params);
 	});
 
@@ -71,6 +77,14 @@
 			() => undefined
 		);
 	});
+
+	async function stopNow() {
+		try {
+			await api.drain('now');
+		} catch (error) {
+			toaster.show(errorText(describeError(error, i18n.locale)), { tone: 'error' });
+		}
+	}
 
 	async function startServer() {
 		starting = true;
@@ -100,7 +114,13 @@
 	{#if view.state === 'failed' && view.modelId}
 		<a class="es-link" href="#/models/{encodeURIComponent(view.modelId)}">{i18n.t('failure.details')}</a>
 	{/if}
-	{#if view.state === 'stopped'}
+	{#if view.state === 'draining'}
+		<button type="button" class="es-link" onclick={stopNow}>{i18n.t('strip.stopNow')}</button>
+	{/if}
+	{#if view.state === 'safe'}
+		<a class="es-link" href="#/server">{i18n.t('failure.details')}</a>
+	{/if}
+	{#if view.state === 'stopped' || view.state === 'safe'}
 		<button type="button" class="es-link" onclick={startServer} disabled={starting}><Icon name="power" />{i18n.t('strip.start')}</button>
 	{/if}
 	{#if view.tier && view.tier.ramBytes + view.tier.driveBytes > 0}

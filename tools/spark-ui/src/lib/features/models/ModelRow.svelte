@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import type { LibraryModel, LoadFailure, ModelMetrics, RuntimeStatus } from '$lib/api/types';
+	import type { LibraryModel, LoadFailure, ModelCrashes, ModelMetrics, RuntimeStatus } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import ContextMenu from '$lib/design-system/components/ContextMenu.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
@@ -27,6 +27,7 @@
 		status: RuntimeStatus | 'failed';
 		// Why the last load failed, when it failed.
 		failure?: LoadFailure;
+		crashes?: ModelCrashes;
 		metrics?: ModelMetrics;
 		memoryBytes: number;
 		// The background model that writes chat titles.
@@ -38,7 +39,7 @@
 		onRename: (model: LibraryModel) => void;
 	}
 
-	let { model, status, failure, metrics, memoryBytes, helper, view, names, actions, onRename }: Props = $props();
+	let { model, status, failure, crashes, metrics, memoryBytes, helper, view, names, actions, onRename }: Props = $props();
 	const i18n = useI18n();
 
 	const href = $derived(`#/models/${encodeURIComponent(model.id)}`);
@@ -61,7 +62,7 @@
 	const fitIcon = { ok: 'check', tight: 'alert', ssd: 'bolt', slow: 'alert' } as const;
 	const failureTitle = $derived.by(() => {
 		if (status !== 'failed') return undefined;
-		const message = failureMessage(failure);
+		const message = failureMessage(failure, crashes);
 		return i18n.t(message.key, message.params);
 	});
 	const label = $derived(speed ? i18n.t('model.fitSpeed', { fit: i18n.t(fitText[fit.fit]), speed: formatNumber(i18n.locale, speed) }) : i18n.t(fitText[fit.fit]));
@@ -125,7 +126,7 @@
 		{:else if status === 'loading'}
 			<span class="pill pill-info"><span class="d"></span>{i18n.t('model.statusLoading')}</span>
 		{:else if status === 'failed'}
-			<span class="pill pill-miss" title={failureTitle}><Icon name="alert" />{i18n.t('model.statusFailed')}</span>
+			<span class="pill pill-miss" title={failureTitle}><Icon name="alert" />{i18n.t(failure?.crashed || crashes ? 'side.crashed' : 'model.statusFailed')}</span>
 		{/if}
 	</span>{/if}
 	<div class="mrow-actions">

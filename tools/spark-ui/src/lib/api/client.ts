@@ -13,6 +13,8 @@ import type {
 	Hardware,
 	LibraryModel,
 	LibraryState,
+	LogEventLevel,
+	LogEvents,
 	LogPart,
 	LogSession,
 	ManagerStatus,
@@ -106,6 +108,8 @@ const query = (values: Record<string, string | number>) => new URLSearchParams(O
 const project = (id: string) => '/api/projects/' + encodeURIComponent(id);
 const mcp = (id: string) => '/api/mcp/servers/' + encodeURIComponent(id);
 
+export const DRAIN_SECONDS = 30;
+
 export type LibraryPatch = { id: string } & Partial<Pick<LibraryModel, 'display_name' | 'favorite' | 'path'>>;
 
 export const api = {
@@ -119,8 +123,12 @@ export const api = {
 	getStatus: () => request<ManagerStatus>('/api/status'),
 	startServer: () => post<{ ok: boolean }>('/api/start'),
 	// A restart applies the saved settings. manager_port is where Spark Edge answers after it, which is new when the port changed.
-	restartServer: () => post<{ ok: boolean; manager_port?: number }>('/api/restart'),
-	stopServer: () => post<{ ok: boolean }>('/api/stop'),
+	// The requests that run now get DRAIN_SECONDS to end; drain ends that wait at once or cancels it.
+	restartServer: () => post<{ ok: boolean; manager_port?: number }>('/api/restart', { wait_seconds: DRAIN_SECONDS }),
+	stopServer: () => post<{ ok: boolean }>('/api/stop', { wait_seconds: DRAIN_SECONDS }),
+	drain: (end: 'now' | 'cancel') => post<{ ok: boolean }>('/api/drain', { [end]: true }),
+	// After crashes. careful: without the parts that crash most. known-good: with the last settings that worked, which are saved again.
+	recoverModel: (model: string, how: 'careful' | 'known-good') => post<{ ok: boolean }>('/api/models/recover', { model, how }),
 	// Ends the whole application, also the icon near the clock.
 	shutdown: () => post<{ ok: boolean }>('/api/shutdown'),
 
@@ -129,6 +137,9 @@ export const api = {
 	resetActivity: () => post<{ ok: boolean; models: string[] }>('/api/activity/reset'),
 	getLogSessions: () => request<{ sessions: LogSession[]; directory: string }>('/api/log-sessions'),
 	getLog: (session: string, offset?: number) => request<LogPart>('/api/logs?' + query(offset === undefined ? { session } : { session, offset })),
+	// The events of the manager, the newest first. An empty filter is left out.
+	getLogEvents: (filter: { level?: LogEventLevel; component?: string; model?: string; rid?: string; text?: string; limit?: number }) =>
+		request<LogEvents>('/api/logs/events?' + query(Object.fromEntries(Object.entries(filter).filter(([, value]) => value)))),
 	// Every counter of the expert cache of a loaded model. Asking does not load a model.
 	getPagingCounters: (model: string) => request<Record<string, unknown>>('/sparkmoe/v1/paging?' + query({ model, autoload: 0 })),
 	// The settings a loaded model really runs with, and what Spark Edge found in the computer.

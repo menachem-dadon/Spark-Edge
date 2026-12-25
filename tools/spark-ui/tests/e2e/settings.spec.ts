@@ -235,6 +235,11 @@ test.describe('privacy and data', () => {
 		await expect.poll(async () => (await application(page)).log_retention_days).toBe(30);
 		await page.getByRole('switch', { name: 'לכלול את תוכן ההודעות ביומן' }).check();
 		await expect.poll(async () => (await application(page)).log_content).toBe(true);
+		await expect(panel(page)).toContainText('זה נכבה מעצמו: ');
+		await page.getByRole('combobox', { name: 'כמה מקום היומנים יכולים לתפוס' }).selectOption('50');
+		await expect.poll(async () => (await application(page)).log_total_mib).toBe(50);
+		await page.getByRole('combobox', { name: 'רמת הפירוט של היומן' }).selectOption({ label: 'מפורט' });
+		await expect.poll(async () => (await application(page)).log_level).toBe('debug');
 		await page.getByRole('switch', { name: 'בדיקת עדכונים אוטומטית' }).uncheck();
 		await expect.poll(async () => (await application(page)).update_check).toBe(false);
 	});

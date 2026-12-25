@@ -53,6 +53,7 @@ def running(manager):
 
 
 def engine_log(manager):
+    manager.api("GET", "/api/logs/events?limit=1")  # writes what still waits in memory
     return "\n".join(path.read_text(encoding="utf-8", errors="replace") for path in sorted((manager.state_dir / "logs").glob("*.log")))
 
 

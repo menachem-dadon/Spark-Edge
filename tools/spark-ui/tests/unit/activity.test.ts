@@ -5,6 +5,7 @@ import { expertCells, hiveLayout } from '$lib/design-system/hive';
 import { cacheSavings, combined, expertCounts, focusOf, lastKnown, limitOf, share, shares, writeSpeed } from '$lib/features/activity/board';
 import { frameOf, nearest, niceMax, paths, scaleOf, sparkPoints } from '$lib/features/activity/chart';
 import { counterGroups, counterText, engineCounters, numbersOf } from '$lib/features/activity/counters';
+import { componentKey, components, detailsOf, eventKey } from '$lib/features/activity/log-events';
 import { filterLog, LogReader, sessionTime } from '$lib/features/activity/logs';
 import { filterRequests, headline, merged, phasesOf, pillOf, protocolName, type RequestFilter } from '$lib/features/activity/requests';
 import { translate, type MessageKey, type Params } from '$lib/i18n';
@@ -207,5 +208,19 @@ describe('the log', () => {
 		expect(filterLog(lines, 'warn', '').map((line) => line.text)).toEqual(['two', 'three']);
 		expect(filterLog(lines, 'err', '').map((line) => line.text)).toEqual(['three']);
 		expect(filterLog(lines, 'all', 'ONE')).toHaveLength(1);
+	});
+});
+
+describe('the events of the log', () => {
+	it('have words of their own, and an unknown one shows what the log says', () => {
+		for (const name of components) expect(t(componentKey(name)!)).toBeTruthy();
+		expect(componentKey('later')).toBeNull();
+		expect(t(eventKey('engine.crashed')!)).toBe('The model server crashed');
+		expect(eventKey('message')).toBeNull();
+	});
+
+	it('list only the fields that have no place of their own', () => {
+		const event = { ts: '2026-12-25T10:00:00.000Z', lvl: 'info' as const, cmp: 'settings', evt: 'settings.changed', msg: 'x', rid: 'req_1', model: 'a', settings: ['log_level'], status: 0, error: '' };
+		expect(detailsOf(event)).toEqual(['settings: ["log_level"]', 'status: 0']);
 	});
 });
