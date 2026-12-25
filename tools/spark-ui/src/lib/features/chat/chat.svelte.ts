@@ -20,7 +20,8 @@ import { byReason, checkFits, compactAgain, CONTEXT_CODE, ContextError, reasonOf
 import { branchOf, copyOf, type NewConversation } from './copies';
 import { ArtifactView } from './artifact-view.svelte';
 import { FindState } from './find.svelte';
-import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles, readOldDatabase, type OldData, type PendingFile } from './import';
+import type { OldData, PendingFile } from './import';
+import { hasOldDatabase, OLD_SETTINGS_KEY } from './old-ui';
 import { buildPreEncode, buildRequest } from './request';
 import { isOldContext, messageMeta, sparkInstructions } from './message-meta';
 import { ReasoningTimer, reasoningRequest } from './reasoning';
@@ -1797,22 +1798,23 @@ export class ChatStore {
 		if (flag && typeof flag === 'object' && (flag as ImportResult).version === IMPORT_VERSION) return null;
 		this.importing = true;
 		try {
-			const old = await readOldDatabase();
-			const result: ImportResult = { conversations: 0, messages: 0, expectedConversations: old?.conversations.length ?? 0, expectedMessages: old ? countOldMessages(old.messages) : 0, failed: 0, version: IMPORT_VERSION };
+			const reader = (await hasOldDatabase()) ? await import('./import') : null;
+			const old = (await reader?.readOldDatabase()) ?? null;
+			const result: ImportResult = { conversations: 0, messages: 0, expectedConversations: old?.conversations.length ?? 0, expectedMessages: old ? reader!.countOldMessages(old.messages) : 0, failed: 0, version: IMPORT_VERSION };
 			let added = 0;
 			if (old && old.conversations.length > 0) result.backup = await this.#backupOld(old);
 			for (const item of old?.conversations ?? []) {
-				const { conversation, files } = mapConversation(
+				const { conversation, files } = reader!.mapConversation(
 					item,
 					(old?.messages ?? []).filter((message) => message.convId === item.id)
 				);
 				try {
 					const ids: string[] = [];
 					for (const file of files) {
-						const blob = blobOf(file.dataUrl);
+						const blob = reader!.blobOf(file.dataUrl);
 						ids.push((await api.uploadAttachment(blob, file.name)).id);
 					}
-					placeFiles(conversation, files, ids);
+					reader!.placeFiles(conversation, files, ids);
 					await api.createConversation(conversation);
 					result.conversations += 1;
 					result.messages += conversation.messages.length;
@@ -1886,6 +1888,7 @@ export class ChatStore {
 		const have = new Set(stored.messages.map((message) => message.id));
 		const missing = conversation.messages.filter((message) => !have.has(message.id));
 		if (missing.length === 0) return 0;
+		const { blobOf, placeFiles } = await import('./import');
 		const needed = files.filter((file) => missing.some((message) => message.id === file.message));
 		const ids: string[] = [];
 		for (const file of needed) ids.push((await api.uploadAttachment(blobOf(file.dataUrl), file.name)).id);

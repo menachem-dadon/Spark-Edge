@@ -1,10 +1,8 @@
 // A one-time import of the conversations of the old UI, kept in this browser (IndexedDB "LlamaUi"), to the
 // manager. The old database is only read: nothing in it changes, so the old UI keeps working with it.
+import { hasOldDatabase, OLD_DATABASE } from './old-ui';
 import { leafOf } from './tree';
 import type { Attachment, ChatMessage, Conversation } from './types';
-
-export const OLD_DATABASE = 'LlamaUi';
-export const OLD_SETTINGS_KEY = 'LlamaUi.config';
 
 export interface OldConversation {
 	id: string;
@@ -167,10 +165,7 @@ export interface OldData {
 
 // Reads the old database without creating or changing it. null when this browser never had the old UI.
 export async function readOldDatabase(factory: IDBFactory = indexedDB): Promise<OldData | null> {
-	if (typeof factory.databases === 'function') {
-		const names = await factory.databases();
-		if (!names.some((item) => item.name === OLD_DATABASE)) return null;
-	}
+	if (!(await hasOldDatabase(factory))) return null;
 	const db = await new Promise<IDBDatabase | null>((resolve, reject) => {
 		const request = factory.open(OLD_DATABASE);
 		request.onupgradeneeded = (event) => {

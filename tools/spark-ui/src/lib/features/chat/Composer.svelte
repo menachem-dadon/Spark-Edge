@@ -15,7 +15,6 @@
 	import type { Prompt } from '$lib/features/prompts/types';
 	import { firstVariable, variablesOf } from '$lib/features/prompts/variables';
 	import { insertSpeech, VOICE_FILE } from '$lib/features/voice/message';
-	import RecordingBar from '$lib/features/voice/RecordingBar.svelte';
 	import { useVoice, voiceProblem, type EndReason } from '$lib/features/voice/voice.svelte';
 	import { promptContent } from '$lib/features/tools/resources';
 	import { useTools } from '$lib/features/tools/tools.svelte';
@@ -587,7 +586,9 @@
 				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={comparison ? i18n.t('compare.placeholder') : project ? i18n.t('project.placeholder', { name: project.name }) : i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu && (menu.items.length || menu.footer) ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
 				{#if settings.liveMarkdown}<LiveMarkdown {field} text={chat.draftText} />{/if}
 			</div>
-			{#if recording}<RecordingBar onCancel={cancelSpeaking} />{/if}
+			{#if recording}
+				{#await import('$lib/features/voice/RecordingBar.svelte') then { default: RecordingBar }}<RecordingBar onCancel={cancelSpeaking} />{/await}
+			{/if}
 			<div class="composer-row" data-composer-row>
 				<Menu label={i18n.t('chat.attach')} onCloseFocus={menuClosed}>
 					{#snippet trigger({ props })}<IconButton {...props} icon="clip" label={i18n.t('chat.attach')} />{/snippet}

@@ -17,7 +17,6 @@
 	import { useChat } from './chat.svelte';
 	import Composer from './Composer.svelte';
 	import ConversationList from './ConversationList.svelte';
-	import ConversationTabs from './ConversationTabs.svelte';
 	import { composerField, copyDone, focusComposer, focusFind, focusListToggle, pressDone, typesToComposer } from './focus';
 	import Inspector from './Inspector.svelte';
 	import MessageList from './MessageList.svelte';
@@ -367,7 +366,9 @@
 				{#await import('./BinScreen.svelte') then { default: BinScreen }}<BinScreen />{/await}
 			{/if}
 		{:else}
-			{#if settings.tabs}<ConversationTabs />{/if}
+			{#if settings.tabs}
+				{#await import('./ConversationTabs.svelte') then { default: ConversationTabs }}<ConversationTabs />{/await}
+			{/if}
 			{#if finding && chat.current?.id === id}
 				{#await import('./FindBar.svelte') then { default: FindBar }}<FindBar />{/await}
 			{/if}

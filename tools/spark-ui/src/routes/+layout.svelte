@@ -18,6 +18,7 @@
 	import { openCompare } from '$lib/features/chat/new-chat';
 	import { chatPlaces, placeOf } from '$lib/features/chat/places';
 	import AppContextMenu from '$lib/features/shell/AppContextMenu.svelte';
+	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import type { SettingEntry } from '$lib/features/settings/setting-index';
 	import CommandTrigger from '$lib/features/shell/CommandTrigger.svelte';
@@ -151,14 +152,6 @@
 	// The way back from the prompt library and the recycle bin. The first load has no address before it (its url is null).
 	afterNavigate(({ from, to }) => {
 		if (placeOf(to?.route.id) && from?.url && !placeOf(from.route.id)) shell.back = from.url.hash;
-	});
-
-	// Its code comes a moment after the start: the start stays fast, and the first words after Ctrl+K are not lost.
-	const loadPalette = () => import('$lib/features/shell/CommandPalette.svelte');
-	$effect(() => {
-		if (!live.ready || quick) return;
-		const timer = setTimeout(() => void loadPalette().catch(() => undefined), 1500);
-		return () => clearTimeout(timer);
 	});
 
 	const commands = $derived(
@@ -392,11 +385,7 @@
 		</main>
 		<EngineStrip />
 	</div>
-	<Late when={shell.paletteOpen} load={loadPalette}>
-		{#snippet children({ default: CommandPalette })}
-			<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} showSetting={openSetting} />
-		{/snippet}
-	</Late>
+	<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} showSetting={openSetting} />
 	<Late when={shell.projectOpen} load={() => import('$lib/features/projects/ProjectDialog.svelte')}>
 		{#snippet children({ default: ProjectDialog })}<ProjectDialog />{/snippet}
 	</Late>

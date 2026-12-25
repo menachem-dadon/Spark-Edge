@@ -174,8 +174,6 @@ test.describe('command palette', () => {
 
 	test('the words right after Ctrl+K go to the search and not to the message', async ({ page }) => {
 		await openApp(page, 'chat');
-		// The code of the window comes a moment after the start.
-		await page.waitForTimeout(2500);
 		await page.keyboard.press('Control+k');
 		await page.keyboard.type('codex');
 		await expect(page.getByRole('combobox', { name: 'חיפוש ופקודות' })).toHaveValue('codex');
