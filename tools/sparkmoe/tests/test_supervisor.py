@@ -95,6 +95,8 @@ def test_a_crashed_model_server_starts_again_with_its_model(own):
 
 
 def test_a_crashed_model_loads_again_and_its_answer_says_why_it_ended(own):
+    # the crash comes while the models load again after a restart: that stop is not the reason, and the crash counts
+    own.api("POST", "/api/restart", {"now": True})
     answer, chunks = endless_answer(own, DENSE, {"User-Agent": BROWSER})
     crash(model_process(own))
     error, text = last_error(chunks)

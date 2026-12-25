@@ -3863,6 +3863,8 @@ void require_chat_model(app_state & state, const std::string & requested) {
 // apply: also reload a running model whose saved settings changed.
 enum class prepare_mode { request, start, apply };
 
+void follow_models_locked(app_state & state, const json & runtime);
+
 // Call with operation_mutex held. Requests keep their applied settings until the next load.
 // Returns false when a request must wait until no request is active before settings are applied.
 // running_only: a request that must not load a model, so it is refused when the model does not run. A model that loads now counts as running.
@@ -3913,6 +3915,13 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
     const auto runtime = router_models(router.port);
     const auto status = model_status(runtime, id);
     const bool running = model_running(status);
+    if (!running && runtime.is_array()) {
+        // a crash a moment ago counts now: the next load takes its mark off
+        std::lock_guard<std::mutex> lock(state.mutex);
+        follow_models_locked(state, runtime);
+        if (mode != prepare_mode::request) state.last_failure.clear();
+        if (by_user) state.crashes.forgive(id);
+    }
     if (mode == prepare_mode::request && !running && running_only) throw sparkmoe::spark_error("SE-REQ-MODEL-NOT-LOADED", {{"model", id}});
     if (mode == prepare_mode::request && !running && !router.models_autoload) throw sparkmoe::spark_error("SE-REQ-AUTOLOAD-DISABLED");
     if (!running && !by_user) {
@@ -4254,18 +4263,16 @@ std::string argument_value(const json & arguments, const std::string & name) {
     return {};
 }
 
-// The user asked a moment ago to stop this model, or the model server.
-bool stop_asked_locked(const app_state & state, const std::string & model) {
+// The user asked to stop this model a moment ago, or the model server after a time: a server that started again can crash for itself.
+bool stop_asked_locked(const app_state & state, const std::string & model, int64_t server_since) {
     // a model has this long to write its conversations to the drive before it is ended by force
     constexpr int64_t recent_ms = (prompt_disk_stop_timeout + 15) * 1000;
-    const auto asked = [&](const std::string & name) {
+    const auto asked = [&](const std::string & name, int64_t since) {
         const auto found = state.stops_asked.find(name);
-        return found != state.stops_asked.end() && now_ms() - found->second < recent_ms ? found->second : int64_t(0);
+        return found != state.stops_asked.end() && found->second >= since;
     };
-    if (asked(model)) return true;
-    // a server that started again since then can crash for itself
-    const int64_t server = asked("");
-    return server && (state.started_at_ms < server || now_ms() - state.started_at_ms < 3000);
+    const int64_t recent = now_ms() - recent_ms;
+    return asked(model, recent) || asked("", std::max(recent, server_since));
 }
 
 // A process of a loaded model that ended by itself. It counts once, and the model loads again after a short wait (watch_engine).
@@ -4276,7 +4283,7 @@ void record_crashes_locked(app_state & state, const json & runtime, const json &
         if (!status.value("failed", false)) continue;
         const auto id = row.value("id", std::string());
         const auto earlier = model_status(before, id);
-        if (!status.value("crashed", false) && ((earlier != "loaded" && earlier != "sleeping") || stop_asked_locked(state, id))) continue;
+        if (!status.value("crashed", false) && ((earlier != "loaded" && earlier != "sleeping") || stop_asked_locked(state, id, state.started_at_ms))) continue;
         const auto port = argument_value(status.value("args", json::array()), "--port");
         const auto key = id + "@" + port;
         if (state.counted_crashes[id] == key) continue;
@@ -8147,9 +8154,9 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 return sparkmoe::admission{std::move(lease), port};
             };
             options.status = [&state, model, admitted]() { return wait_status(state, model, admitted->load()); };
-            options.cut = [&state, model]() {
+            options.cut = [&state, model, arrived = now_ms()]() {
                 std::lock_guard<std::mutex> lock(state.mutex);
-                return sparkmoe::spark_error(stop_asked_locked(state, model) ? "SE-ENGINE-STOPPED" : "SE-ENGINE-CRASHED");
+                return sparkmoe::spark_error(stop_asked_locked(state, model, arrived) ? "SE-ENGINE-STOPPED" : "SE-ENGINE-CRASHED");
             };
             options.api = api;
             options.keepalive_seconds = state.keepalive_seconds;

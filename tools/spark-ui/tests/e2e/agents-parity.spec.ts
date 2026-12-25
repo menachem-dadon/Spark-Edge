@@ -303,6 +303,8 @@ for (const theme of ['light', 'dark'] as const) {
 			await page.locator(`#activity-tab-${tab}`).click();
 			await prototype.locator(`${AC} [data-tab="${tab}"]`).click();
 			if (tab === 'requests') await page.locator('tr[data-request="9"] .row-btn').click();
+			// the prototype has only the full text of the log
+			else await page.getByRole('button', { name: 'הטקסט המלא' }).click();
 			await expect(page.locator(tab === 'requests' ? '#request-9' : '.ll.err')).toBeVisible();
 			problems.push(...(await compare(prototype, page, cases)));
 		}
