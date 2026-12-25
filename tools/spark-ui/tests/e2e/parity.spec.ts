@@ -31,8 +31,8 @@ const openPicker = async (area: Locator, page: Page) => {
 	await area.getByRole('button', { name: /^(בסיסי|מתקדם|מפתח)$/ }).click();
 	await expect(page.locator('.menu')).toBeVisible();
 };
-const openSheet = async (area: Locator, page: Page) => {
-	await area.getByRole('button', { name: 'פתיחת חלון צד' }).click();
+const openDialog = async (area: Locator, page: Page) => {
+	await area.getByRole('button', { name: 'פתיחת חלון' }).click();
 	await expect(page.getByRole('dialog')).toBeVisible();
 };
 const showToast = async (area: Locator, _page: Page) => {
@@ -74,7 +74,7 @@ const cases: Case[] = [
 	{ name: 'row title', html: '<div class="srow-title">x</div>', pick: '.srow-title', section: 'rows', find: '.srow-title', props: [...type, 'color', 'gap'] },
 	{ name: 'row description', html: '<div class="srow-desc">x</div>', pick: '.srow-desc', section: 'rows', find: '.srow-desc', props: [...type, 'color', 'line-height', 'margin-top'] },
 	{ name: 'level badge', html: '<span class="badge-lvl">x</span>', pick: '.badge-lvl', section: 'levels', find: '.badge-lvl', props: ['padding-top', 'padding-inline-start', 'border-top-left-radius', 'background-color', 'color', 'font-size', 'font-weight'] },
-	{ name: 'app tile', html: '<span class="app-tile on">C</span>', pick: '.app-tile', section: 'sheet', find: '.app-tile.on', open: openSheet, props: ['width', 'height', 'border-top-left-radius', 'background-image', 'color', 'font-size', 'font-weight'] },
+	{ name: 'app tile', html: '<span class="app-tile on">C</span>', pick: '.app-tile', section: 'dialog', find: '.app-tile.on', open: openDialog, props: ['width', 'height', 'border-top-left-radius', 'background-image', 'color', 'font-size', 'font-weight'] },
 	{ name: 'action menu', html: '<div class="ctx" role="menu"><button role="menuitem">x</button></div>', pick: '.ctx', section: 'menus', find: '.ctx', open: openMenu, props: ['width', 'padding-top', 'padding-inline-start', 'border-top-left-radius', 'border-top-width', 'border-top-color', 'background-color', 'box-shadow'] },
 	{ name: 'menu item', html: '<div class="ctx" role="menu"><button role="menuitem">x</button></div>', pick: '[role="menuitem"]', section: 'menus', find: '.ctx [role="menuitem"]', open: openMenu, props: ['height', 'padding-inline-start', 'padding-inline-end', 'border-top-left-radius', 'gap', 'color', 'font-size'] },
 	{ name: 'picker', html: '<div class="menu-anchor"><div class="menu"><div class="menu-sep"></div></div></div>', pick: '.menu', section: 'menus', find: '.menu', open: openPicker, props: ['width', 'padding-top', 'padding-inline-start', 'border-top-left-radius', 'border-top-width', 'border-top-color', 'background-color', 'box-shadow'] },
@@ -82,12 +82,12 @@ const cases: Case[] = [
 	{ name: 'picker chosen option', html: '<div class="menu"><button class="menu-item" aria-pressed="true">x</button></div>', pick: '.menu-item', section: 'menus', find: '.menu-item[aria-pressed="true"]', open: openPicker, props: ['background-color'] },
 	{ name: 'picker option name', html: '<div class="menu-item"><span class="nm">x</span></div>', pick: '.nm', section: 'menus', find: '.menu-item .nm', open: openPicker, props: ['font-size', 'font-weight'] },
 	{ name: 'picker divider', html: '<div class="menu"><div class="menu-sep"></div></div>', pick: '.menu-sep', section: 'menus', find: '.menu .menu-sep', open: openPicker, props: ['height', 'background-color', 'margin-top', 'margin-inline-start'] },
-	{ name: 'side sheet backdrop', html: '<div class="sheet-overlay"></div>', pick: '.sheet-overlay', section: 'sheet', find: '.sheet-overlay', open: openSheet, props: ['background-color', 'z-index'] },
-	{ name: 'side sheet', html: '<div class="sheet"></div>', pick: '.sheet', section: 'sheet', find: '.sheet', open: openSheet, props: ['width', 'background-color', 'box-shadow'] },
-	{ name: 'side sheet head', html: '<div class="sheet-head"><h2>x</h2></div>', pick: '.sheet-head', section: 'sheet', find: '.sheet-head', open: openSheet, props: ['padding-top', 'padding-inline-start', 'padding-inline-end', 'gap', 'border-bottom-width', 'border-bottom-color'] },
-	{ name: 'side sheet title', html: '<div class="sheet-head"><h2>x</h2></div>', pick: 'h2', section: 'sheet', find: '.sheet-head h2', open: openSheet, props: ['font-family', 'font-size', 'font-weight', 'line-height', 'margin-top'] },
-	{ name: 'side sheet body', html: '<div class="sheet-body"></div>', pick: '.sheet-body', section: 'sheet', find: '.sheet-body', open: openSheet, props: ['padding-top', 'padding-inline-start', 'gap'] },
-	{ name: 'side sheet foot', html: '<div class="sheet-foot"></div>', pick: '.sheet-foot', section: 'sheet', find: '.sheet-foot', open: openSheet, props: ['padding-top', 'padding-inline-start', 'gap', 'border-top-width', 'border-top-color'] },
+	{ name: 'window backdrop', html: '<div class="window-overlay"></div>', pick: '.window-overlay', section: 'dialog', find: '.window-overlay', open: openDialog, props: ['background-color', 'z-index'] },
+	{ name: 'window', html: '<div class="window"></div>', pick: '.window', section: 'dialog', find: '.window', open: openDialog, props: ['max-width', 'background-color', 'box-shadow', 'border-top-left-radius', 'display'] },
+	{ name: 'window head', html: '<div class="window-head"><h2>x</h2></div>', pick: '.window-head', section: 'dialog', find: '.window-head', open: openDialog, props: ['padding-top', 'padding-inline-start', 'padding-inline-end', 'gap', 'border-bottom-width', 'border-bottom-color'] },
+	{ name: 'window title', html: '<div class="window-head"><h2>x</h2></div>', pick: 'h2', section: 'dialog', find: '.window-head h2', open: openDialog, props: ['font-family', 'font-size', 'font-weight', 'line-height', 'margin-top'] },
+	{ name: 'window body', html: '<div class="window-body"></div>', pick: '.window-body', section: 'dialog', find: '.window-body', open: openDialog, props: ['padding-top', 'padding-inline-start', 'gap'] },
+	{ name: 'window foot', html: '<div class="window-foot"></div>', pick: '.window-foot', section: 'dialog', find: '.window-foot', open: openDialog, props: ['padding-top', 'padding-inline-start', 'gap', 'border-top-width', 'border-top-color'] },
 	{ name: 'toast', html: '<div class="toast"><span>x</span></div>', pick: '.toast', section: 'toast', find: '.toast', open: showToast, props: ['padding-top', 'padding-inline-start', 'padding-inline-end', 'border-top-left-radius', 'border-top-color', 'background-color', 'box-shadow', 'gap', 'z-index'] }
 ];
 
@@ -154,7 +154,7 @@ for (const theme of ['light', 'dark'] as Theme[]) {
 			}
 			if (open && open !== showToast) {
 				await page.keyboard.press('Escape');
-				await expect(page.locator('.sheet-overlay, .ctx, .menu')).toHaveCount(0);
+				await expect(page.locator('.window-overlay, .ctx, .menu')).toHaveCount(0);
 			}
 		}
 		expect(problems).toEqual([]);

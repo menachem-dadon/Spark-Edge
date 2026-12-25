@@ -82,7 +82,7 @@ const chatCases: FrameCase[] = [
 	{ name: 'composer', theirs: `${C} .composer`, ours: '.composer', props: [...box, 'background-color', 'box-shadow'] },
 	{ name: 'composer field', theirs: `${C} .composer textarea`, ours: '.composer textarea', props: ['min-height', 'max-height', 'padding-top', 'padding-inline-start', 'font-size', 'line-height', 'background-color', 'border-top-width'] },
 	{ name: 'composer row', theirs: `${C} .composer-row`, ours: '.composer-row', props: ['display', 'align-items', 'column-gap', 'margin-top'] },
-	{ name: 'thinking chip', theirs: `${C} .composer-row .chip:not([data-min])`, ours: '.composer-row .chip[aria-haspopup="menu"]', props: ['display', 'column-gap', 'height', ...box, 'color', 'font-size'] },
+	{ name: 'thinking chip', theirs: `${C} .composer-row .chip:not([data-min])`, ours: '.composer-row .chip[aria-haspopup="dialog"]:has(svg)', props: ['display', 'column-gap', 'height', ...box, 'color', 'font-size'] },
 	{ name: 'context ring', theirs: '#ctxRing', ours: '.context-ring', props: ['width', 'height', 'display'] },
 	{ name: 'context ring track', theirs: '#ctxRing svg', ours: '.context-ring svg', props: ['width', 'height', 'stroke', 'stroke-width', 'rotate'] },
 	{ name: 'context ring part', theirs: '#ctxRing .part', ours: '.context-ring .part', props: ['stroke', 'stroke-linecap'] },

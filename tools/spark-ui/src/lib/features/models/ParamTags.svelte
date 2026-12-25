@@ -8,5 +8,12 @@
 	const i18n = useI18n();
 </script>
 
-{#if params.total}<span class="tag">{params.moe ? (params.active ? i18n.t('model.moeActive', { total: params.total, active: params.active }) : i18n.t('model.moe', { total: params.total })) : i18n.t('model.dense', { total: params.total })}</span>{/if}
+{#if params.total}
+	{#if params.moe}
+		<span class="tag ltr" title={i18n.t('model.moeHint')}>{i18n.t('model.moe', { total: params.total })}</span>
+		{#if params.active}<span class="tag" title={i18n.t('model.activeHint')}>{i18n.t('model.moeActive', { active: params.active })}</span>{/if}
+	{:else}
+		<span class="tag">{i18n.t('model.dense', { total: params.total })}</span>
+	{/if}
+{/if}
 {#if params.ple}<span class="tag ltr" data-ple title={i18n.t('model.pleHint')}>{i18n.t('model.ple', { count: params.ple })}</span>{/if}

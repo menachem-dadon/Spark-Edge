@@ -9,9 +9,10 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-/* No area bounces at its end. A box inside a longer area still hands the wheel over to that area at its own end. */
-:where(*) { overscroll-behavior: none; }
-:where(.msgs, .page-scroll, .mcol, .side-col, .spanel, .inspector, .sheet-body, .ob-body) :where(*) { overscroll-behavior: auto; }
+/* No area bounces at its end. Only what scrolls has "none": on a box that hides its overflow (a name cut at its end) it stops the
+   wheel there, and the list under the pointer does not move. A box inside an area hands the wheel over to that area. */
+:where(html, body, textarea, pre, .msgs, .page-scroll, .page-split, .beside, .mcol, .side-col, .spanel, .snav, .inspector, .window-body, .form-pop-body, .ob-body, .onboard, .conv-scroll, .conv-tabs, .new-chat, .proj, .start, .rail, .compare, .cmp-body, .art-stage, .full-stage, .pal-list) { overscroll-behavior: none; }
+:where(.msgs, .page-scroll, .mcol, .side-col, .spanel, .snav, .inspector, .window-body, .form-pop-body, .ob-body, .conv-scroll, .new-chat, .proj, .cmp-body, .art-stage, .pal-list) :where(*) { overscroll-behavior: auto; }
 body { font: var(--fs-control)/1.5 var(--font); color: var(--text); background: var(--bg); overflow: hidden; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; }
@@ -90,7 +91,7 @@ kbd { font: 11px/1.4 var(--font); padding: 1px 6px; border-radius: 5px; border: 
 .side-col { padding-bottom: 12px; }
 /* A low window (200% zoom): the head and the body scroll as one, so the body keeps enough room. */
 @media (max-height: 539px) {
-	.page { display: block; overflow: auto; scrollbar-gutter: stable; }
+	.page { display: block; overflow: auto; overscroll-behavior: none; scrollbar-gutter: stable; }
 	.page-top, .page-scroll { overflow: visible; scrollbar-gutter: auto; }
 	.page[data-scrolled] > .page-top { box-shadow: none; }
 	.page-split, .mcol, .side-col { overflow: visible; scrollbar-gutter: auto; }

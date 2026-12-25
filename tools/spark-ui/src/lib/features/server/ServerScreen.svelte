@@ -104,8 +104,10 @@
 	const sample = $derived(codeSample(language, `http://127.0.0.1:${port}/v1`, sampleModel, i18n.t('server.sampleHello'), sampleKey));
 
 	async function copySample(text: string) {
-		const ok = await copyText(text);
-		toast.show(i18n.t(ok ? 'server.sampleCopied' : 'server.copyFailed'), ok ? {} : { tone: 'error' });
+		const done = await copyText(text);
+		if (done) toast.say(i18n.t('server.sampleCopied'));
+		else toast.show(i18n.t('server.copyFailed'), { tone: 'error' });
+		return done;
 	}
 
 	async function run(task: () => Promise<void>) {
@@ -133,13 +135,13 @@
 		run(async () => {
 			if (!running) {
 				await api.startServer();
-				toast.show(i18n.t('strip.starting.toast'));
+				toast.say(i18n.t('strip.starting.toast'));
 				return;
 			}
 			try {
 				await api.stopServer();
 				restarting = false;
-				toast.show(i18n.t('server.stoppedToast'));
+				toast.say(i18n.t('server.stoppedToast'));
 			} catch (reason) {
 				// 409: the manager waits for running requests before it stops.
 				if (!(reason instanceof ApiError && reason.status === 409)) throw reason;
@@ -215,7 +217,7 @@
 	<h3 class="sgroup-title">{i18n.t('server.samples')}</h3>
 	<div class="card samples">
 		<Segmented options={languages} bind:value={language} label={i18n.t('server.sampleLanguage')} />
-		<CodeBlock title={language} text={sample.map(([, text]) => text).join('')} copyLabel={i18n.t('server.copy')} onCopy={(text) => void copySample(text)}>
+		<CodeBlock title={language} text={sample.map(([, text]) => text).join('')} copyLabel={i18n.t('server.copy')} onCopy={copySample}>
 			{#each sample as [kind, text], index (index)}{#if kind}<span class="tok-{kind}">{text}</span>{:else}{text}{/if}{/each}
 		</CodeBlock>
 		{#if needsKey}<p class="muted key-hint">{i18n.t('server.sampleKeyHint', { key: sampleKey })}</p>{/if}

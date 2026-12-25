@@ -7,7 +7,7 @@
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import TextArea from '$lib/design-system/components/TextArea.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
@@ -75,7 +75,7 @@
 		return i18n.t('mcp.testOk', { what: new Intl.ListFormat(i18n.locale, { type: 'conjunction' }).format(parts) });
 	});
 
-	// The sheet starts from the saved server, or empty. Later changes of the live state do not touch what is being typed.
+	// The form starts from the saved server, or empty. Later changes of the live state do not touch what is being typed.
 	let was = false;
 	$effect.pre(() => {
 		if (open && !was) fill(server);
@@ -177,10 +177,10 @@
 			} else if (server) {
 				const params = Object.fromEntries(Object.entries(rowParams).map(([tool, value]) => [tool, value.trim()]));
 				await tools.update(server.id, { ...input(), row_params: params });
-				toast.show(i18n.t('mcp.saved', { name: name.trim() }));
+				toast.say(i18n.t('mcp.saved', { name: name.trim() }));
 			} else {
 				await tools.add({ ...input(), enabled: true });
-				toast.show(i18n.t('mcp.added', { name: name.trim() }));
+				toast.say(i18n.t('mcp.added', { name: name.trim() }));
 			}
 			open = false;
 		} catch (reason) {
@@ -203,7 +203,7 @@
 	</div>
 {/snippet}
 
-<Sheet bind:open title={server ? i18n.t('mcp.editTitle', { name: server.name }) : i18n.t('mcp.addTitle')}>
+<Dialog bind:open title={server ? i18n.t('mcp.editTitle', { name: server.name }) : i18n.t('mcp.addTitle')}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="plug" /></span>{/snippet}
 	<FormField label={i18n.t('mcp.name')}>
 		{#snippet children({ id })}<TextField {id} maxlength={100} placeholder={i18n.t('mcp.namePlaceholder')} bind:value={name} />{/snippet}
@@ -298,11 +298,10 @@
 		{/if}
 	</div>
 	{#snippet footer()}
-		<span class="grow"></span>
 		<Button variant="ghost" onclick={() => (open = false)}>{i18n.t('common.cancel')}</Button>
 		<Button variant="primary" disabled={!ready || saving} onclick={() => void save()}>{server ? i18n.t('common.save') : i18n.t('mcp.add')}</Button>
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	.fld { display: grid; gap: 6px; }

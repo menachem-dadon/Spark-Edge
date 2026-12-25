@@ -3,8 +3,9 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import FormField from '$lib/design-system/components/FormField.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import { useCopied } from '$lib/design-system/copied.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { copyText } from '$lib/files';
 	import { useLive } from '$lib/state/live.svelte';
@@ -17,6 +18,7 @@
 	const i18n = useI18n();
 	const live = useLive();
 	const toast = useToast();
+	const copied = useCopied();
 	const models = $derived(agentModels(live.library?.models ?? []).map((model) => ({ value: model.id, label: model.display_name })));
 	const endpoint = $derived(agent.protocol === 'messages' ? baseUrl.replace(/\/v1$/, '') : baseUrl);
 	const description = $derived(descriptionOf(agent));
@@ -26,9 +28,10 @@
 	let error = $state('');
 	$effect(() => { path = agent.selected_path ?? ''; });
 
-	async function copy(value: string) {
-		const ok = await copyText(value);
-		toast.show(i18n.t(ok ? 'agents.copiedValue' : 'agents.copyFailed'), { tone: ok ? 'success' : 'error' });
+	async function copy(name: string, value: string) {
+		if (!(await copyText(value))) return toast.show(i18n.t('agents.copyFailed'), { tone: 'error' });
+		copied.mark(name);
+		toast.say(i18n.t('agents.copiedValue'));
 	}
 
 	async function save() {
@@ -46,7 +49,7 @@
 	}
 </script>
 
-<Sheet open title={agent.name} onOpenChange={(value) => { if (!value) onClose(); }}>
+<Dialog open title={agent.name} onOpenChange={(value) => { if (!value) onClose(); }}>
 	{#snippet tile()}<AgentMark id={agent.id} />{/snippet}
 	<p>{metaOf(agent, i18n.t)}</p>
 	{#if agent.installations?.length}
@@ -60,12 +63,12 @@
 	{#if agent.setup_url}
 		<FormField label={i18n.t('agents.apiBase')}>
 			{#snippet children({ id })}
-				<div class="row"><TextField {id} variant="mono" dir="ltr" value={endpoint} readonly /><Button onclick={() => void copy(endpoint)}>{i18n.t('agent.copy')}</Button></div>
+				<div class="row"><TextField {id} variant="mono" dir="ltr" value={endpoint} readonly /><Button icon={copied.icon('endpoint')} onclick={() => void copy('endpoint', endpoint)}>{i18n.t('agent.copy')}</Button></div>
 			{/snippet}
 		</FormField>
 		<FormField label={i18n.t('agent.model')}>
 			{#snippet children({ id })}
-				<div class="row"><Select {id} block options={[{ value: '', label: i18n.t('agent.model') }, ...models]} bind:value={model} /><Button disabled={!model} onclick={() => void copy(model)}>{i18n.t('agent.copy')}</Button></div>
+				<div class="row"><Select {id} block options={[{ value: '', label: i18n.t('agent.model') }, ...models]} bind:value={model} /><Button icon={copied.icon('model')} disabled={!model} onclick={() => void copy('model', model)}>{i18n.t('agent.copy')}</Button></div>
 			{/snippet}
 		</FormField>
 		<Button icon="external" href={agent.setup_url}>{i18n.t('agents.setupDocs')}</Button>
@@ -75,9 +78,10 @@
 	</FormField>
 	{#if error}<p role="alert">{error}</p>{/if}
 	{#snippet footer()}
+		<Button variant="ghost" onclick={onClose}>{i18n.t('common.cancel')}</Button>
 		<Button disabled={busy || path.trim() === (agent.selected_path ?? '')} variant="primary" onclick={() => void save()}>{i18n.t('agents.savePath')}</Button>
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	p, .installed-list { margin: 0; overflow-wrap: anywhere; }

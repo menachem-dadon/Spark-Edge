@@ -11,9 +11,9 @@ test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
 		}
 	}
 
-	test('with a side sheet open', async ({ page }) => {
+	test('with a window open', async ({ page }) => {
 		await openGallery(page);
-		await frame(page, 'sheet', 'dark-en').getByRole('button', { name: 'Open side sheet' }).click();
+		await frame(page, 'dialog', 'dark-en').getByRole('button', { name: 'Open dialog' }).click();
 		await expect(page.getByRole('dialog', { name: 'Connect Claude Code' })).toBeVisible();
 		expect(await axe(page)).toEqual([]);
 	});
@@ -134,30 +134,30 @@ test.describe('keyboard', () => {
 		await page.keyboard.press('Escape');
 	});
 
-	test('the side sheet focuses its first field, keeps focus inside, and closes with Escape', async ({ page }) => {
+	test('a window focuses its first field, keeps focus inside, and closes with Escape', async ({ page }) => {
 		await openGallery(page);
-		const opener = frame(page, 'sheet', 'light-he').getByRole('button', { name: 'פתיחת חלון צד' });
+		const opener = frame(page, 'dialog', 'light-he').getByRole('button', { name: 'פתיחת חלון' });
 		await opener.click();
-		const sheet = page.getByRole('dialog', { name: 'חיבור Claude Code' });
-		await expect(sheet.getByRole('combobox', { name: 'המודל שהסוכן ישתמש בו' })).toBeFocused();
+		const dialog = page.getByRole('dialog', { name: 'חיבור Claude Code' });
+		await expect(dialog.getByRole('combobox', { name: 'המודל שהסוכן ישתמש בו' })).toBeFocused();
 		for (let i = 0; i < 8; i++) {
 			await page.keyboard.press('Tab');
-			expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+			expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
 		}
 		await page.keyboard.press('Escape');
-		await expect(sheet).toHaveCount(0);
+		await expect(dialog).toHaveCount(0);
 		await expect(opener).toBeFocused();
 	});
 
-	test('a click outside the side sheet closes it', async ({ page }) => {
+	test('a click outside a window closes it', async ({ page }) => {
 		await openGallery(page);
-		await frame(page, 'sheet', 'light-en').getByRole('button', { name: 'Open side sheet' }).click();
-		const sheet = page.getByRole('dialog', { name: 'Connect Claude Code' });
-		await expect(sheet).toBeVisible();
-		const box = await frame(page, 'sheet', 'light-en').boundingBox();
+		await frame(page, 'dialog', 'light-en').getByRole('button', { name: 'Open dialog' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Connect Claude Code' });
+		await expect(dialog).toBeVisible();
+		const box = await frame(page, 'dialog', 'light-en').boundingBox();
 		if (!box) throw new Error('The frame has no box.');
 		await page.mouse.click(box.x + 10, box.y + box.height - 10);
-		await expect(sheet).toHaveCount(0);
+		await expect(dialog).toHaveCount(0);
 	});
 
 	test('the picker marks the chosen option and closes', async ({ page }) => {
@@ -177,9 +177,10 @@ test.describe('toast', () => {
 		await openGallery(page);
 		const area = frame(page, 'toast', 'light-en');
 		await area.getByRole('button', { name: 'Toast with undo' }).click();
-		await expect(area.getByRole('status')).toContainText('The conversation was moved to the recycle bin.');
-		await area.getByRole('status').getByRole('button', { name: 'Undo' }).click();
-		await expect(area.getByRole('status')).toContainText('The conversation was restored.');
+		const shown = area.locator('.toast-region');
+		await expect(shown).toContainText('The conversation was moved to the recycle bin.');
+		await shown.getByRole('button', { name: 'Undo' }).click();
+		await expect(shown).toContainText('The conversation was restored.');
 	});
 });
 
@@ -198,7 +199,7 @@ test.describe('page', () => {
 		});
 		page.on('pageerror', (error) => errors.push(error.message));
 		await openGallery(page);
-		await frame(page, 'sheet', 'light-he').getByRole('button', { name: 'פתיחת חלון צד' }).click();
+		await frame(page, 'dialog', 'light-he').getByRole('button', { name: 'פתיחת חלון' }).click();
 		await page.keyboard.press('Escape');
 		expect(errors).toEqual([]);
 	});

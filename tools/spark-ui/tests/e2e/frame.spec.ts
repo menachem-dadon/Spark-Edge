@@ -1,5 +1,5 @@
 // Wave UI-8.2: the frame of the screens. The head of a screen (title, buttons, tabs) stays in one place, in every screen and
-// tab, while only the body scrolls; every scroll area keeps the room of its scroll bar; sheets and menus stay below the
+// tab, while only the body scrolls; every scroll area keeps the room of its scroll bar; windows and menus stay below the
 // title bar; settings open on General and start each topic at the top. The chat has its own layout and is not part of it.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { go, openApp } from './helpers';
@@ -168,7 +168,7 @@ test.describe('the wizard', () => {
 });
 
 test.describe('the window frame', () => {
-	test('sheets and dialogs open below the title bar, and the window buttons stay clickable', async ({ page }) => {
+	test('windows open below the title bar, and the window buttons stay clickable', async ({ page }) => {
 		await openApp(page, 'server', { level: 'advanced' });
 		await page.keyboard.press('Control+k');
 		const overlay = page.locator('.overlay');
@@ -177,12 +177,12 @@ test.describe('the window frame', () => {
 		expect((await overlay.boundingBox())!.y).toBe(bar!.y + bar!.height);
 		await page.keyboard.press('Escape');
 		await page.getByRole('button', { name: 'יצירת מפתח' }).click();
-		const sheet = page.locator('.sheet-overlay');
-		await expect(sheet).toBeVisible();
-		expect((await sheet.boundingBox())!.y).toBe(bar!.y + bar!.height);
-		// A click on the title bar leaves the sheet open.
+		const dialog = page.locator('.window-overlay');
+		await expect(dialog).toBeVisible();
+		expect((await dialog.boundingBox())!.y).toBe(bar!.y + bar!.height);
+		// A click on the title bar leaves the window open.
 		await page.locator('.titlebar').click({ position: { x: 400, y: 20 } });
-		await expect(sheet).toBeVisible();
+		await expect(dialog).toBeVisible();
 	});
 
 	test('a menu is opaque, above everything on the page, and never over the title bar', async ({ page }) => {

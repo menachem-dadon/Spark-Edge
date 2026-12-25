@@ -1,4 +1,5 @@
 // Shapes of the manager answers that the UI reads. Fields the UI does not use are left out.
+import type { MakerSampling, SamplingValues } from '$lib/features/sampling/values';
 
 export type ServerPhase = 'ready' | 'starting' | 'stopped' | 'exited';
 
@@ -90,6 +91,8 @@ export interface ModelMetadata {
 	source_relation?: 'quantized' | 'finetune' | 'adapter' | 'merge';
 	vocab_type?: string | null;
 	vocab_size?: number | null;
+	// The sampling values in the file. The engine uses them when a request does not name others.
+	sampling?: SamplingValues;
 }
 
 export interface LibraryModel {
@@ -119,6 +122,8 @@ export interface LibraryModel {
 	projector?: { vision: boolean; audio: boolean };
 	// A file on Hugging Face that lets this model see or hear, when it is here without one.
 	part?: { size_bytes: number; vision: boolean; audio: boolean };
+	// The sampling values that the maker recommends. Null: none are known.
+	sampling?: MakerSampling | null;
 	mtp_model?: string;
 	// When a request last used the model in this session (Unix milliseconds), 0 when not yet.
 	last_used?: number;

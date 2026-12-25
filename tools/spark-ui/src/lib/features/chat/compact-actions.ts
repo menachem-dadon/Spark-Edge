@@ -13,11 +13,11 @@ export function useCompact() {
 	const text = (tokens: number) => formatTokens(i18n.locale, tokens);
 
 	function report(result: CompactResult, done: MessageKey): void {
-		if (result.kind === 'done') toast.show(i18n.t(done, { before: text(result.before), after: text(result.after) }));
+		if (result.kind === 'done') toast.say(i18n.t(done, { before: text(result.before), after: text(result.after) }));
 		else if (result.kind === 'busy') toast.show(i18n.t('compact.busy'), { tone: 'error' });
 		else if (result.kind === 'short') toast.show(i18n.t('compact.short', { covered: text(result.covered), least: text(result.least) }));
 		else if (result.kind === 'small') toast.show(i18n.t(done === 'compact.done' ? 'compact.small' : 'compact.smallAgain', { before: text(result.before), after: text(result.after) }));
-		else if (result.kind === 'stopped') toast.show(i18n.t('compact.stopped'));
+		else if (result.kind === 'stopped') toast.say(i18n.t('compact.stopped'));
 		else if (result.kind === 'failed') toast.show(i18n.t('compact.failed', { error: result.reason ? i18n.t(result.reason === 'cut' ? 'compact.cut' : 'compact.empty') : result.error }), { tone: 'error' });
 		// Without a model the list of models is open already, and says why.
 	}
@@ -33,7 +33,7 @@ export function useCompact() {
 		},
 		undo(message: string): void {
 			chat.undoCompact(message);
-			toast.show(i18n.t('compact.undone'));
+			toast.say(i18n.t('compact.undone'));
 		}
 	};
 }

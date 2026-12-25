@@ -2,20 +2,22 @@
 	import { api } from '$lib/api/client';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import FormField from '$lib/design-system/components/FormField.svelte';
-	import Icon from '$lib/design-system/components/Icon.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import FormPopover from '$lib/design-system/components/FormPopover.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ServerPrompt } from './suggest';
 
-	// The values that a prompt of an MCP server asks for, with the suggestions of the server.
+	// The values that a prompt of an MCP server asks for, with the suggestions of the server. The form stands
+	// beside the message box.
 	interface Props {
 		chosen: ServerPrompt | null;
+		anchor: HTMLElement | null;
 		onClose: () => void;
 		onInsert: (chosen: ServerPrompt, values: Record<string, string>) => void;
+		onCloseFocus: () => boolean;
 	}
 
-	let { chosen, onClose, onInsert }: Props = $props();
+	let { chosen, anchor, onClose, onInsert, onCloseFocus }: Props = $props();
 	const i18n = useI18n();
 	const uid = $props.id();
 	let values = $state<Record<string, string>>({});
@@ -50,8 +52,7 @@
 	}
 </script>
 
-<Sheet open={chosen !== null} title={i18n.t('slash.fill', { name: chosen?.prompt.title || chosen?.prompt.name || '' })} onOpenChange={(open) => !open && onClose()}>
-	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="plug" /></span>{/snippet}
+<FormPopover open={chosen !== null} title={i18n.t('slash.fill', { name: chosen?.prompt.title || chosen?.prompt.name || '' })} {anchor} side="top" width={440} onOpenChange={(open) => !open && onClose()} {onCloseFocus}>
 	{#if chosen}
 		{#if chosen.prompt.description}<p class="about">{chosen.prompt.description}</p>{/if}
 		<form id="{uid}-form" onsubmit={insert}>
@@ -66,11 +67,10 @@
 		</form>
 	{/if}
 	{#snippet footer()}
-		<span class="grow"></span>
 		<Button variant="ghost" onclick={onClose}>{i18n.t('common.cancel')}</Button>
 		<Button variant="primary" disabled={!ready} onclick={() => insert()}>{i18n.t('slash.insert')}</Button>
 	{/snippet}
-</Sheet>
+</FormPopover>
 
 <style>
 	.about { margin: 0; line-height: 1.6; color: var(--text-2); font-size: 13px; }

@@ -3,7 +3,7 @@
 	import '$lib/design-system/styles/base.css';
 	import '$lib/design-system/styles/screens.css';
 	import { untrack, type Snippet } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, diagnosticsUrl } from '$lib/api/client';
 	import { saveLink } from '$lib/files';
@@ -13,19 +13,18 @@
 	import Titlebar from '$lib/design-system/components/Titlebar.svelte';
 	import ToastHost from '$lib/design-system/components/ToastHost.svelte';
 	import { provideToaster } from '$lib/design-system/toast.svelte';
-	import SwapDialog from '$lib/features/models/SwapDialog.svelte';
 	import { provideSwapAsk } from '$lib/features/models/swap.svelte';
 	import { ChatStore, setChat } from '$lib/features/chat/chat.svelte';
-	import { composerField } from '$lib/features/chat/focus';
 	import { openCompare } from '$lib/features/chat/new-chat';
+	import { chatPlaces, placeOf } from '$lib/features/chat/places';
 	import AppContextMenu from '$lib/features/shell/AppContextMenu.svelte';
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import type { SettingEntry } from '$lib/features/settings/setting-index';
-	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
 	import CommandTrigger from '$lib/features/shell/CommandTrigger.svelte';
 	import { forChat } from '$lib/features/models/model-info';
 	import { examplePrompts } from '$lib/features/prompts/examples';
 	import { ProjectStore, setProjects } from '$lib/features/projects/projects.svelte';
+	import { SamplingStore, setSampling } from '$lib/features/sampling/sampling.svelte';
 	import { PromptStore, setPrompts } from '$lib/features/prompts/prompts.svelte';
 	import { buildCommands } from '$lib/features/shell/commands';
 	import ConnectionNotice from '$lib/features/shell/ConnectionNotice.svelte';
@@ -76,7 +75,8 @@
 	const tools = setTools(new ToolsStore(live));
 	// The conversations live for the whole window, so an answer keeps writing while another screen is open.
 	const projects = setProjects(new ProjectStore(live));
-	const chat = setChat(new ChatStore(live, tools, storage(), projects));
+	const sampling = setSampling(new SamplingStore(live));
+	const chat = setChat(new ChatStore(live, tools, storage(), projects, sampling));
 	$effect(() => {
 		void live.ui?.values.tools;
 		void live.mcp;
@@ -148,20 +148,18 @@
 		void goto(`#/settings/${entry.panel}`);
 	}
 
-	// A prompt from the library goes to the message box, which takes the focus.
-	let promptUsed = false;
-	function usePrompt(text: string) {
-		promptUsed = true;
-		chat.incomingText = text;
-		shell.promptsOpen = false;
-		if (current !== 'chat') void goto(chatHref);
-	}
-	function promptsClosed(): boolean {
-		const used = promptUsed;
-		promptUsed = false;
-		if (used) composerField()?.focus();
-		return used;
-	}
+	// The way back from the prompt library and the recycle bin. The first load has no address before it (its url is null).
+	afterNavigate(({ from, to }) => {
+		if (placeOf(to?.route.id) && from?.url && !placeOf(from.route.id)) shell.back = from.url.hash;
+	});
+
+	// Its code comes a moment after the start: the start stays fast, and the first words after Ctrl+K are not lost.
+	const loadPalette = () => import('$lib/features/shell/CommandPalette.svelte');
+	$effect(() => {
+		if (!live.ready || quick) return;
+		const timer = setTimeout(() => void loadPalette().catch(() => undefined), 1500);
+		return () => clearTimeout(timer);
+	});
 
 	const commands = $derived(
 		buildCommands({
@@ -179,9 +177,9 @@
 			restartServer: () => void restart(),
 			reloadModel: (id) => void reloadModel(id),
 			openOnboarding: () => (shell.onboardingOpen = true),
-			openPrompts: () => (shell.promptsOpen = true),
+			openPrompts: () => void goto(chatPlaces.prompts.href),
 			openExport: () => (shell.exporting = chat.current ? { kind: 'conversation', id: chat.current.id } : { kind: 'all' }),
-			openBin: () => (shell.binOpen = true),
+			openBin: () => void goto(chatPlaces.bin.href),
 			newProject: () => shell.newProject(),
 			newChat,
 			compare: () => openCompare(chat)
@@ -338,7 +336,7 @@
 		if (notice.kind === 'otherWindow') toaster.show(t('call.otherWindow'), { tone: 'error' });
 		else if (notice.kind === 'alwaysFailed') toaster.show(t('call.alwaysFailed', { error: notice.error }), { tone: 'error' });
 		else if (notice.kind === 'compactFailed') toaster.show(t('compact.autoFailed', { error: notice.reason ? t(notice.reason === 'cut' ? 'compact.cut' : 'compact.empty') : notice.error }), { tone: 'error' });
-		else if ((current !== 'chat' && !quick) || chat.current?.id !== notice.conversation) {
+		else if ((current !== 'chat' && !quick) || placeOf(page.route.id) || chat.current?.id !== notice.conversation) {
 			const { conversation, name } = notice;
 			toaster.show(t('call.needsApproval', { name: name || t('chat.untitled') }), { action: { label: t('call.toConversation'), run: () => void goto(`#/chat/${conversation}`) } });
 		}
@@ -361,6 +359,18 @@
 		void live.projects;
 		if (live.ready) void projects.load();
 	});
+	// A model that came to the library can have saved values from before.
+	let samplingFor = -1;
+	$effect(() => {
+		void live.sampling;
+		const catalog = live.library?.catalog_revision ?? -1;
+		if (!live.ready) return;
+		untrack(() => void sampling.load(samplingFor !== catalog));
+		samplingFor = catalog;
+	});
+	$effect(() => {
+		if (live.ui?.values.chat) void untrack(() => sampling.moveOldValues(t('smp.oldValues')));
+	});
 </script>
 
 <svelte:head><title>{title}</title></svelte:head>
@@ -382,25 +392,25 @@
 		</main>
 		<EngineStrip />
 	</div>
-	<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} showSetting={openSetting} />
-	<Late when={shell.promptsOpen} load={() => import('$lib/features/prompts/PromptLibrary.svelte')}>
-		{#snippet children({ default: PromptLibrary })}<PromptLibrary bind:open={shell.promptsOpen} onUse={usePrompt} onCloseFocus={promptsClosed} />{/snippet}
+	<Late when={shell.paletteOpen} load={loadPalette}>
+		{#snippet children({ default: CommandPalette })}
+			<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} showSetting={openSetting} />
+		{/snippet}
 	</Late>
-	<Late when={shell.binOpen} load={() => import('$lib/features/chat/BinSheet.svelte')}>
-		{#snippet children({ default: BinSheet })}<BinSheet />{/snippet}
+	<Late when={shell.projectOpen} load={() => import('$lib/features/projects/ProjectDialog.svelte')}>
+		{#snippet children({ default: ProjectDialog })}<ProjectDialog />{/snippet}
 	</Late>
-	<Late when={shell.projectOpen} load={() => import('$lib/features/projects/ProjectSheet.svelte')}>
-		{#snippet children({ default: ProjectSheet })}<ProjectSheet />{/snippet}
-	</Late>
-	<Late when={shell.exporting !== null} load={() => import('$lib/features/export/ExportSheet.svelte')}>
-		{#snippet children({ default: ExportSheet })}<ExportSheet />{/snippet}
+	<Late when={shell.exporting !== null} load={() => import('$lib/features/export/ExportDialog.svelte')}>
+		{#snippet children({ default: ExportDialog })}<ExportDialog />{/snippet}
 	</Late>
 	<Late when={shell.onboardingOpen} load={() => import('$lib/features/onboarding/Onboarding.svelte')}>
 		{#snippet children({ default: Onboarding })}<Onboarding />{/snippet}
 	</Late>
 {/if}
 <ToastHost {toaster} />
-<SwapDialog ask={swap} />
+<Late when={swap.question !== null} load={() => import('$lib/features/models/SwapDialog.svelte')}>
+	{#snippet children({ default: SwapDialog })}<SwapDialog ask={swap} />{/snippet}
+</Late>
 <AppContextMenu />
 
 <style>

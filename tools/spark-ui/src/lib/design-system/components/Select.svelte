@@ -5,7 +5,7 @@
 	interface Props extends Omit<HTMLSelectAttributes, 'value' | 'onchange'> {
 		options: readonly SelectOption<T>[];
 		value: T;
-		// Fill the width of the parent, for example in a sheet.
+		// Fill the width of the parent, for example in a form.
 		block?: boolean;
 		onchange?: (value: T) => void;
 	}

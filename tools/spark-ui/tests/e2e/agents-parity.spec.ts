@@ -1,4 +1,4 @@
-// Wave UI-6 next to the approved prototype: the Agents screen with its sheet, the Server screen, and the three tabs of Activity.
+// Wave UI-6 next to the approved prototype: the Agents screen with its window, the Server screen, and the three tabs of Activity.
 import { expect, test, type Page } from '@playwright/test';
 import { connections, open } from './agents-helpers';
 import { compareFrame, openPrototype, readFrame, type FrameCase } from './compare';
@@ -67,46 +67,46 @@ const savedCases: FrameCase[] = [
 	{ name: 'saved note', theirs: `${AG} [data-tabpanel="saved"] .callout`, ours: '#agents-panel .callout', props: [...flex, 'margin-top', ...box, ...paint, 'font-size', 'line-height'] }
 ];
 
-const SH = '#agentSheet';
-const sheetCases: FrameCase[] = [
-	{ name: 'sheet', theirs: `${SH} .sheet`, ours: '.sheet', props: ['width', 'max-width', ...box, 'background-color', 'box-shadow', 'display'] },
-	{ name: 'sheet head', theirs: `${SH} .sheet-head`, ours: '.sheet .sheet-head', props: [...flex, 'padding-top', 'padding-inline-start'] },
-	{ name: 'sheet tile', theirs: `${SH} .app-tile`, ours: '.sheet .app-tile', props: ['width', 'height', 'background-image', 'color', 'font-weight'] },
-	{ name: 'sheet title', theirs: `${SH} h2`, ours: '.sheet h2', props: [...text, 'margin-top', 'margin-bottom', 'color'] },
-	{ name: 'sheet body', theirs: `${SH} .sheet-body`, ours: '.sheet .sheet-body', props: ['display', 'row-gap', 'padding-top', 'padding-bottom', 'padding-inline-start', 'overflow-y'] },
-	{ name: 'sheet foot', theirs: `${SH} .sheet-foot`, ours: '.sheet .sheet-foot', props: ['display', 'column-gap', 'padding-top', 'padding-inline-start', 'border-top-width'] },
-	{ name: 'steps', theirs: `${SH} .wsteps`, ours: '.sheet .wsteps', props: ['display', 'column-gap', 'margin-top', 'margin-bottom', 'padding-inline-start', 'list-style-type'] },
-	{ name: 'step now', theirs: `${SH} .wsteps .now`, ours: '.sheet .wsteps .now', props: ['display', 'row-gap', 'font-size', 'font-weight', 'color', 'width'] },
-	{ name: 'step now line', theirs: `${SH} .wsteps .now`, ours: '.sheet .wsteps .now', pseudo: '::before', props: ['height', 'border-top-left-radius', 'background-color'] },
-	{ name: 'next step line', theirs: `${SH} .wsteps li:last-child`, ours: '.sheet .wsteps li:last-child', pseudo: '::before', props: ['height', 'background-color'] }
+const SH = '#agentWindow';
+const windowCases: FrameCase[] = [
+	{ name: 'window', theirs: `${SH} .window`, ours: '.window', props: ['width', 'max-width', ...box, 'background-color', 'box-shadow', 'display'] },
+	{ name: 'window head', theirs: `${SH} .window-head`, ours: '.window .window-head', props: [...flex, 'padding-top', 'padding-inline-start'] },
+	{ name: 'window tile', theirs: `${SH} .app-tile`, ours: '.window .app-tile', props: ['width', 'height', 'background-image', 'color', 'font-weight'] },
+	{ name: 'window title', theirs: `${SH} h2`, ours: '.window h2', props: [...text, 'margin-top', 'margin-bottom', 'color'] },
+	{ name: 'window body', theirs: `${SH} .window-body`, ours: '.window .window-body', props: ['display', 'row-gap', 'padding-top', 'padding-bottom', 'padding-inline-start', 'overflow-y'] },
+	{ name: 'window foot', theirs: `${SH} .window-foot`, ours: '.window .window-foot', props: ['display', 'column-gap', 'justify-content', 'padding-top', 'padding-inline-start', 'border-top-width'] },
+	{ name: 'steps', theirs: `${SH} .wsteps`, ours: '.window .wsteps', props: ['display', 'column-gap', 'margin-top', 'margin-bottom', 'padding-inline-start', 'list-style-type'] },
+	{ name: 'step now', theirs: `${SH} .wsteps .now`, ours: '.window .wsteps .now', props: ['display', 'row-gap', 'font-size', 'font-weight', 'color', 'width'] },
+	{ name: 'step now line', theirs: `${SH} .wsteps .now`, ours: '.window .wsteps .now', pseudo: '::before', props: ['height', 'border-top-left-radius', 'background-color'] },
+	{ name: 'next step line', theirs: `${SH} .wsteps li:last-child`, ours: '.window .wsteps li:last-child', pseudo: '::before', props: ['height', 'background-color'] }
 ];
 const modelStep: FrameCase[] = [
-	{ name: 'fields', theirs: `${SH} [data-step="1"]`, ours: '.sheet [data-step="model"]', props: ['display', 'row-gap', 'margin-top'] },
-	{ name: 'label', theirs: `${SH} .lbl`, ours: '.sheet .lbl', props: [...text, 'color'] },
-	{ name: 'model hint', theirs: `${SH} .hint`, ours: '.sheet .hint', props: ['font-size', 'color', 'line-height'] },
-	{ name: 'memory bar', theirs: `${SH} .tier`, ours: '.sheet .tier', props: ['display', 'height', 'border-top-left-radius', 'background-color', 'column-gap'] },
-	{ name: 'in memory', theirs: `${SH} .tier .ram`, ours: '.sheet .tier .ram', props: ['background-color'] },
-	{ name: 'from the drive', theirs: `${SH} .tier .ssd`, ours: '.sheet .tier .ssd', props: ['background-image'] },
-	{ name: 'legend', theirs: `${SH} .legend-row`, ours: '.sheet .legend-row', props: ['display', 'column-gap', 'margin-top', 'font-size', 'color'] },
-	{ name: 'favorites', theirs: `${SH} .check`, ours: '.sheet .check', props: [...flex, 'font-size', 'line-height'] },
-	{ name: 'experimental', theirs: `${SH} #agExp`, ours: '.sheet .callout', props: [...flex, ...box, ...paint, 'font-size', 'line-height'] }
+	{ name: 'fields', theirs: `${SH} [data-step="1"]`, ours: '.window [data-step="model"]', props: ['display', 'row-gap', 'margin-top'] },
+	{ name: 'label', theirs: `${SH} .lbl`, ours: '.window .lbl', props: [...text, 'color'] },
+	{ name: 'model hint', theirs: `${SH} .hint`, ours: '.window .hint', props: ['font-size', 'color', 'line-height'] },
+	{ name: 'memory bar', theirs: `${SH} .tier`, ours: '.window .tier', props: ['display', 'height', 'border-top-left-radius', 'background-color', 'column-gap'] },
+	{ name: 'in memory', theirs: `${SH} .tier .ram`, ours: '.window .tier .ram', props: ['background-color'] },
+	{ name: 'from the drive', theirs: `${SH} .tier .ssd`, ours: '.window .tier .ssd', props: ['background-image'] },
+	{ name: 'legend', theirs: `${SH} .legend-row`, ours: '.window .legend-row', props: ['display', 'column-gap', 'margin-top', 'font-size', 'color'] },
+	{ name: 'favorites', theirs: `${SH} .check`, ours: '.window .check', props: [...flex, 'font-size', 'line-height'] },
+	{ name: 'experimental', theirs: `${SH} #agExp`, ours: '.window .callout', props: [...flex, ...box, ...paint, 'font-size', 'line-height'] }
 ];
 const folderStep: FrameCase[] = [
-	{ name: 'folder row', theirs: `${SH} .input-row`, ours: '.sheet .input-row', props: flex },
-	{ name: 'folder field', theirs: `${SH} #agFolder`, ours: '.sheet .input-row .field', props: ['height', ...box, ...paint, 'font-family', 'font-size', 'direction'] },
-	{ name: 'folder pick', theirs: `${SH} .input-row .btn`, ours: '.sheet .input-row .btn', props: ['height', ...box, ...paint, ...text] },
-	{ name: 'folder note', theirs: `${SH} [data-step="2"] .callout`, ours: '.sheet .callout', props: [...flex, ...box, ...paint, 'font-size'] }
+	{ name: 'folder row', theirs: `${SH} .input-row`, ours: '.window .input-row', props: flex },
+	{ name: 'folder field', theirs: `${SH} #agFolder`, ours: '.window .input-row .field', props: ['height', ...box, ...paint, 'font-family', 'font-size', 'direction'] },
+	{ name: 'folder pick', theirs: `${SH} .input-row .btn`, ours: '.window .input-row .btn', props: ['height', ...box, ...paint, ...text] },
+	{ name: 'folder note', theirs: `${SH} [data-step="2"] .callout`, ours: '.window .callout', props: [...flex, ...box, ...paint, 'font-size'] }
 ];
 const endStep: FrameCase[] = [
-	{ name: 'files', theirs: `${SH} .codeblock`, ours: '.sheet .codeblock', props: [...box, 'background-color', 'direction', 'margin-top', 'overflow-x'] },
-	{ name: 'files head', theirs: `${SH} .codeblock-head`, ours: '.sheet .codeblock-head', props: [...flex, 'justify-content', ...box, ...paint, 'font-size', 'border-bottom-width'] },
-	{ name: 'file tabs', theirs: `${SH} .file-tabs`, ours: '.sheet .file-tabs', props: ['display', 'column-gap'] },
-	{ name: 'chosen file', theirs: `${SH} .file-tabs [aria-selected="true"]`, ours: '.sheet .file-tabs [aria-pressed="true"]', props: [...box, ...paint, ...text] },
-	{ name: 'other file', theirs: `${SH} .file-tabs [aria-selected="false"]`, ours: '.sheet .file-tabs [aria-pressed="false"]', props: [...paint, ...text] },
-	{ name: 'file text', theirs: `${SH} pre`, ours: '.sheet pre', props: ['font-family', 'font-size', 'line-height', 'padding-top', 'padding-left', 'margin-top', 'color'] },
-	{ name: 'test row', theirs: `${SH} .inline-actions`, ours: '.sheet .inline-actions', props: flex },
-	{ name: 'test button', theirs: `${SH} #agTest`, ours: '.sheet .inline-actions .btn', props: ['height', ...box, ...paint, ...text] },
-	{ name: 'test result', theirs: `${SH} #agResult`, ours: '.sheet .callout.ok', props: [...flex, ...box, ...paint, 'font-size', 'line-height'] }
+	{ name: 'files', theirs: `${SH} .codeblock`, ours: '.window .codeblock', props: [...box, 'background-color', 'direction', 'margin-top', 'overflow-x'] },
+	{ name: 'files head', theirs: `${SH} .codeblock-head`, ours: '.window .codeblock-head', props: [...flex, 'justify-content', ...box, ...paint, 'font-size', 'border-bottom-width'] },
+	{ name: 'file tabs', theirs: `${SH} .file-tabs`, ours: '.window .file-tabs', props: ['display', 'column-gap'] },
+	{ name: 'chosen file', theirs: `${SH} .file-tabs [aria-selected="true"]`, ours: '.window .file-tabs [aria-pressed="true"]', props: [...box, ...paint, ...text] },
+	{ name: 'other file', theirs: `${SH} .file-tabs [aria-selected="false"]`, ours: '.window .file-tabs [aria-pressed="false"]', props: [...paint, ...text] },
+	{ name: 'file text', theirs: `${SH} pre`, ours: '.window pre', props: ['font-family', 'font-size', 'line-height', 'padding-top', 'padding-left', 'margin-top', 'color'] },
+	{ name: 'test row', theirs: `${SH} .inline-actions`, ours: '.window .inline-actions', props: flex },
+	{ name: 'test button', theirs: `${SH} #agTest`, ours: '.window .inline-actions .btn', props: ['height', ...box, ...paint, ...text] },
+	{ name: 'test result', theirs: `${SH} #agResult`, ours: '.window .callout.ok', props: [...flex, ...box, ...paint, 'font-size', 'line-height'] }
 ];
 
 const serverCases: FrameCase[] = [
@@ -248,7 +248,7 @@ async function show(prototype: Page, area: string): Promise<void> {
 const keys = [{ id: 'k1', name: 'Claude Code', hint: 'sk-spark-...a41f', created_ms: Date.now() - 1000, last_used_ms: Date.now() - 125_000 }];
 
 for (const theme of ['light', 'dark'] as const) {
-	test(`the Agents screen and its sheet match the prototype, ${theme} theme`, async ({ page, context }) => {
+	test(`the Agents screen and its window match the prototype, ${theme} theme`, async ({ page, context }) => {
 		await open(page, 'agents', { theme, level: 'developer', manager: { connections } });
 		await page.addStyleTag({ content: still });
 		await expect(page.locator('.acard')).toHaveCount(8);
@@ -258,23 +258,23 @@ for (const theme of ['light', 'dark'] as const) {
 
 		await page.locator('[data-agent="claude-code"] .btn-primary').click();
 		await prototype.locator(`${AG} button[data-agent="Claude Code"]`).first().click();
-		await expect(prototype.locator(`${SH} .sheet`)).toBeVisible();
-		await expect(page.locator('.sheet [data-step="model"] .tier')).toBeVisible();
-		problems.push(...(await compare(prototype, page, [...sheetCases, ...modelStep])));
+		await expect(prototype.locator(`${SH} .window`)).toBeVisible();
+		await expect(page.locator('.window [data-step="model"] .tier')).toBeVisible();
+		problems.push(...(await compare(prototype, page, [...windowCases, ...modelStep])));
 		await prototype.locator('#agExpOk').check();
 		await prototype.locator('#agNext').click();
-		await page.locator('.sheet-foot .btn-primary').click();
-		await expect(page.locator('.sheet [data-step="folder"]')).toBeVisible();
+		await page.locator('.window-foot .btn-primary').click();
+		await expect(page.locator('.window [data-step="folder"]')).toBeVisible();
 		problems.push(...(await compare(prototype, page, folderStep)));
 		await prototype.locator('#agNext').click();
-		await page.locator('.sheet-foot .btn-primary').click();
-		await page.locator('.sheet .inline-actions .btn').click();
-		await expect(page.locator('.sheet .callout.ok')).toBeVisible();
+		await page.locator('.window-foot .btn-primary').click();
+		await page.locator('.window .inline-actions .btn').click();
+		await expect(page.locator('.window .callout.ok')).toBeVisible();
 		await prototype.locator('#agTest').click();
 		await expect(prototype.locator('#agResult')).toBeVisible();
 		problems.push(...(await compare(prototype, page, endStep)));
 		await page.keyboard.press('Escape');
-		await prototype.locator(`${SH} .sheet-foot [data-close]`).click();
+		await prototype.locator(`${SH} .window-foot [data-close]`).click();
 
 		await page.locator('#agents-tab-saved').click();
 		await prototype.locator(`${AG} [data-tab="saved"]`).click();

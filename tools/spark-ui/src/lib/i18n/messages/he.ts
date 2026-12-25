@@ -4,6 +4,7 @@ import { heShell } from './he-shell';
 import { heModels } from './he-models';
 import { heSettings } from './he-settings';
 import { heChat } from './he-chat';
+import { heSampling } from './he-sampling';
 import { heTools } from './he-tools';
 import { heAgents } from './he-agents';
 import { heServer } from './he-server';
@@ -14,6 +15,7 @@ export const he = {
 	...heModels,
 	...heSettings,
 	...heChat,
+	...heSampling,
 	...heTools,
 	...heAgents,
 	...heServer,
@@ -120,12 +122,12 @@ export const he = {
 	'gallery.rowCss': 'עיצוב מותאם אישית (CSS)',
 	'gallery.rowCssDesc': 'קוד CSS שנטען מעל העיצוב של Spark Edge. משנה רק את המראה. מוחקים אותו כדי לחזור למקור.',
 
-	'gallery.sheets': 'חלון צד',
-	'gallery.sheetsDesc': 'משימה קצרה שנפתחת מעל המסך ולא מוציאה ממנו. Esc או לחיצה מחוץ לחלון סוגרים אותו.',
-	'gallery.openSheet': 'פתיחת חלון צד',
-	'gallery.sheetTitle': 'חיבור Claude Code',
-	'gallery.sheetModel': 'המודל שהסוכן ישתמש בו',
-	'gallery.sheetModelHint': 'לסוכן מומלץ מודל עם כלים והקשר ארוך.',
+	'gallery.dialogs': 'חלון',
+	'gallery.dialogsDesc': 'משימה קצרה שנפתחת מעל המסך ולא מוציאה ממנו. Esc או לחיצה מחוץ לחלון סוגרים אותו.',
+	'gallery.openDialog': 'פתיחת חלון',
+	'gallery.dialogTitle': 'חיבור Claude Code',
+	'gallery.dialogModel': 'המודל שהסוכן ישתמש בו',
+	'gallery.dialogModelHint': 'לסוכן מומלץ מודל עם כלים והקשר ארוך.',
 
 	'gallery.page': 'מסגרת של מסך',
 	'gallery.pageDesc': 'הכותרת והכפתורים נשארים במקום, ורק התוכן נגלל. בעמוד פנימי יש חץ חזרה בתחילת הכותרת, ו-Alt עם החץ לאותו כיוון חוזר.',

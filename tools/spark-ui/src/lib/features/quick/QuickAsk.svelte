@@ -1,17 +1,17 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import BrandMark from '$lib/design-system/components/BrandMark.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import Late from '$lib/design-system/components/Late.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import ChatErrorDialog from '$lib/features/chat/ChatErrorDialog.svelte';
 	import { useChat } from '$lib/features/chat/chat.svelte';
 	import Composer from '$lib/features/chat/Composer.svelte';
 	import { focusComposer } from '$lib/features/chat/focus';
 	import MessageList from '$lib/features/chat/MessageList.svelte';
 	import { useModelAbilities } from '$lib/features/chat/model-abilities.svelte';
 	import ModelPicker from '$lib/features/chat/ModelPicker.svelte';
-	import ViewerSheet from '$lib/features/chat/ViewerSheet.svelte';
 	import { forChat } from '$lib/features/models/model-info';
 	import { desktop } from '$lib/platform/desktop';
 	import { useLive } from '$lib/state/live.svelte';
@@ -132,11 +132,16 @@
 			{/if}
 		</div>
 	{/if}
-	<Composer bind:this={composer} {settings} can={abilities.can} reasoning={abilities.info?.reasoning} reasoningProfile={abilities.reasoningProfile} contextSize={abilities.info?.contextSize ?? 0} compact />
+	{#if chat.openFile}
+		{@const file = chat.openFile}
+		{#await import('$lib/features/chat/FilePanel.svelte') then { default: FilePanel }}<FilePanel {file} covering onClose={() => ((chat.openFile = null), void tick().then(() => focusComposer()))} />{/await}
+	{/if}
+	<Composer bind:this={composer} {settings} can={abilities.can} reasoning={abilities.info?.reasoning} reasoningProfile={abilities.reasoningProfile} reasoningSaved={abilities.reasoningSaved} contextSize={abilities.info?.contextSize ?? 0} compact />
 </main>
 <div class="sr-only" role="status">{chat.copied ? i18n.t('chat.copied') : ''}</div>
-<ViewerSheet />
-<ChatErrorDialog />
+<Late when={chat.viewer !== null} load={() => import('$lib/features/chat/FullView.svelte')}>{#snippet children({ default: FullView })}<FullView />{/snippet}</Late>
+<!-- It loads with the first answer, so it is here also when the server stops in the middle. -->
+<Late when={chat.error !== null || Object.keys(chat.running).length > 0} load={() => import('$lib/features/chat/ChatErrorDialog.svelte')}>{#snippet children({ default: ChatErrorDialog })}<ChatErrorDialog />{/snippet}</Late>
 
 <style>
 	.quick { height: 100vh; display: flex; flex-direction: column; background: var(--surface); }
@@ -150,6 +155,8 @@
 	.start { flex: 1; min-height: 0; overflow: auto; display: grid; place-content: center; justify-items: center; text-align: center; padding: 16px; }
 	.start h2 { font: 600 20px/1.3 var(--font-display); margin: 10px 0 4px; }
 	.start p { color: var(--text-2); font-size: 13px; margin: 0 0 8px; }
+	/* A file covers the whole small window, under its head. */
+	.quick > :global(.side-panel) { position: fixed; inset: var(--title-h) 0 0; z-index: 6; }
 	.quick :global(.msgs) { padding: 16px 16px 8px; }
 	@media (max-width: 560px) { .model { width: 170px; } }
 	@media (max-height: 400px) { .start > :global(.brand-mark) { display: none; } }

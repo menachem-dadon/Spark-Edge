@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import MenuSeparator from '$lib/design-system/components/MenuSeparator.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
@@ -9,6 +10,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import { useCompact } from './compact-actions';
+	import { placeOf } from './places';
 
 	// The actions of one conversation, in the list row menu, its right-click menu and the chat head (3.31).
 	interface Props {
@@ -41,7 +43,7 @@
 		if (project === current) return;
 		try {
 			await chat.move(id, project);
-			toast.show(project ? i18n.t('project.moved', { name: projects.find(project)?.name ?? '' }) : i18n.t('project.movedOut'));
+			toast.say(project ? i18n.t('project.moved', { name: projects.find(project)?.name ?? '' }) : i18n.t('project.movedOut'));
 		} catch (reason) {
 			failed(reason);
 		}
@@ -54,7 +56,7 @@
 	async function pin() {
 		try {
 			await chat.pin(id, !pinned);
-			toast.show(i18n.t(pinned ? 'chat.unpinnedToast' : 'chat.pinnedToast'));
+			toast.say(i18n.t(pinned ? 'chat.unpinnedToast' : 'chat.pinnedToast'));
 		} catch (reason) {
 			failed(reason);
 		}
@@ -68,12 +70,13 @@
 			failed(reason);
 			return;
 		}
-		if (wasOpen) void goto('#/chat');
+		// The prompt library and the recycle bin stay open.
+		if (wasOpen && !placeOf(page.route.id)) void goto('#/chat');
 		toast.show(i18n.t('chat.deleted'), {
 			undo: () => {
 				chat
 					.restore(id)
-					.then(() => toast.show(i18n.t('chat.restored')))
+					.then(() => toast.say(i18n.t('chat.restored')))
 					.catch(failed);
 			}
 		});

@@ -1,7 +1,7 @@
 // Wave UI-11, part 1: a copy of a conversation, a branch from an answer, the recycle bin, the search inside a conversation
 // and the prompt library.
 import { expect, test, type Page } from '@playwright/test';
-import { axe, go, openApp, pushLive, type OpenOptions } from './helpers';
+import { axe, go, openApp, pushLive, said, type OpenOptions } from './helpers';
 
 interface TestMessage {
 	id: string;
@@ -17,7 +17,9 @@ const loaded = () => ({ models: { data: [{ id: 'qwen3-30b-a3b', status: { value:
 const composer = (page: Page) => page.getByRole('textbox', { name: /^(הודעה|Message)$/ });
 const toast = (page: Page) => page.locator('.toast');
 const rows = (page: Page) => page.locator('.conv-row');
-const sheet = (page: Page) => page.getByRole('dialog');
+const dialog = (page: Page) => page.getByRole('dialog');
+// The prompt library and the recycle bin stand in the place of the conversation.
+const place = (page: Page) => page.locator('.chat-main .page');
 const bar = (page: Page) => page.locator('.find-bar');
 
 async function state(page: Page) {
@@ -111,7 +113,7 @@ test.describe('copies', () => {
 		const id = await store(page, 'טיול', chain(['לאן?', 'לצפון', 'ומה לארוז?', 'נעליים']));
 		await page.goto(`/#/chat/${id}`);
 		await page.locator('.msg-ai').first().getByRole('button', { name: 'ענף חדש מהתשובה הזו' }).click();
-		await expect(toast(page)).toContainText('נפתח ענף חדש.');
+		await expect(said(page)).toContainText('נפתח ענף חדש.');
 		await expect(page.locator('.branch-note')).toContainText('ענף של "טיול", מהתשובה הזו.');
 		await expect(page.locator('.msg-ai')).toHaveCount(1);
 		await expect(page.locator('.msg-ai')).toContainText('לצפון');
@@ -160,29 +162,29 @@ test.describe('the recycle bin', () => {
 		await open(page);
 		const ids = await threeDeleted(page);
 		await page.request.post('/api/test/chat/age', { data: { id: ids[0], days: 28 } });
-		await page.locator('.conv-foot').getByRole('button', { name: /סל המחזור/ }).click();
-		const list = sheet(page).getByRole('list', { name: 'סל המחזור' }).getByRole('listitem');
+		await page.locator('.conv-foot').getByRole('link', { name: /סל המחזור/ }).click();
+		const list = place(page).getByRole('list', { name: 'סל המחזור' }).getByRole('listitem');
 		await expect(list).toHaveCount(3);
 		await expect(list.filter({ hasText: 'שלישית' })).toContainText('נמחקה עכשיו · תימחק לצמיתות בעוד 30 ימים');
 		await expect(list.filter({ hasText: 'ראשונה' })).toContainText('תימחק לצמיתות בעוד יומיים');
 		expect(await axe(page)).toEqual([]);
 
-		await sheet(page).getByRole('button', { name: 'שחזור של "שנייה"' }).click();
-		await expect(toast(page)).toContainText('השיחה שוחזרה');
+		await place(page).getByRole('button', { name: 'שחזור של "שנייה"' }).click();
+		await expect(said(page)).toContainText('השיחה שוחזרה');
 		await expect(list).toHaveCount(2);
 		await expect(rows(page)).toHaveCount(1);
 
-		// Esc answers the question with no, and the sheet stays.
-		await sheet(page).getByRole('button', { name: 'מחיקה לצמיתות של "ראשונה"' }).click();
-		await expect(sheet(page).getByRole('button', { name: 'מחיקה', exact: true })).toBeFocused();
+		// Esc answers the question with no, and the screen stays.
+		await place(page).getByRole('button', { name: 'מחיקה לצמיתות של "ראשונה"' }).click();
+		await expect(place(page).getByRole('button', { name: 'מחיקה', exact: true })).toBeFocused();
 		await page.keyboard.press('Escape');
-		await expect(sheet(page).getByRole('button', { name: 'מחיקה לצמיתות של "ראשונה"' })).toBeFocused();
+		await expect(place(page).getByRole('button', { name: 'מחיקה לצמיתות של "ראשונה"' })).toBeFocused();
 		await expect(list).toHaveCount(2);
 		await page.keyboard.press('Enter');
 		await page.keyboard.press('Enter');
-		await expect(toast(page)).toContainText('"ראשונה" נמחקה לצמיתות.');
+		await expect(said(page)).toContainText('"ראשונה" נמחקה לצמיתות.');
 		await expect(list).toHaveCount(1);
-		await expect(sheet(page).getByRole('button', { name: 'שחזור של "שלישית"' })).toBeFocused();
+		await expect(place(page).getByRole('button', { name: 'שחזור של "שלישית"' })).toBeFocused();
 		expect((await state(page)).trash.map((item) => item.id)).toEqual([ids[2]]);
 	});
 
@@ -192,27 +194,27 @@ test.describe('the recycle bin', () => {
 		await page.keyboard.press('Control+k');
 		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('סל המחזור');
 		await page.keyboard.press('Enter');
-		await sheet(page).getByRole('button', { name: 'ריקון הסל' }).click();
-		await expect(sheet(page)).toContainText('למחוק לצמיתות את כל 3 השיחות שבסל?');
-		await sheet(page).getByRole('button', { name: 'ביטול' }).click();
+		await place(page).getByRole('button', { name: 'ריקון הסל' }).click();
+		await expect(place(page)).toContainText('למחוק לצמיתות את כל 3 השיחות שבסל?');
+		await place(page).getByRole('button', { name: 'ביטול' }).click();
 		expect((await state(page)).trash).toHaveLength(3);
-		await sheet(page).getByRole('button', { name: 'ריקון הסל' }).click();
-		await sheet(page).getByRole('button', { name: 'מחיקת הכול' }).click();
-		await expect(toast(page)).toContainText('הסל רוקן. 3 שיחות נמחקו לצמיתות.');
-		await expect(sheet(page)).toContainText('הסל ריק.');
-		await expect(sheet(page).getByRole('button', { name: 'ריקון הסל' })).toBeDisabled();
+		await place(page).getByRole('button', { name: 'ריקון הסל' }).click();
+		await place(page).getByRole('button', { name: 'מחיקת הכול' }).click();
+		await expect(said(page)).toContainText('הסל רוקן. 3 שיחות נמחקו לצמיתות.');
+		await expect(place(page)).toContainText('הסל ריק.');
+		await expect(place(page).getByRole('button', { name: 'ריקון הסל' })).toBeDisabled();
 		expect((await state(page)).trash).toHaveLength(0);
 	});
 
 	test('does not delete a conversation that another window restored', async ({ page }) => {
 		await open(page);
 		const [id] = await threeDeleted(page);
-		await page.locator('.conv-foot').getByRole('button', { name: /סל המחזור/ }).click();
-		await sheet(page).getByRole('button', { name: 'מחיקה לצמיתות של "ראשונה"' }).click();
+		await page.locator('.conv-foot').getByRole('link', { name: /סל המחזור/ }).click();
+		await place(page).getByRole('button', { name: 'מחיקה לצמיתות של "ראשונה"' }).click();
 		// The window did not hear about it yet.
 		await page.route('**/api/conversations', (route) => route.abort());
 		await page.request.post(`/api/conversations/${id}/restore`);
-		await sheet(page).getByRole('button', { name: 'מחיקה', exact: true }).click({ timeout: 2000 }).catch(() => undefined);
+		await place(page).getByRole('button', { name: 'מחיקה', exact: true }).click({ timeout: 2000 }).catch(() => undefined);
 		await page.unroute('**/api/conversations');
 		expect((await state(page)).conversations.map((item) => item.id)).toContain(id);
 	});
@@ -238,7 +240,7 @@ test.describe('the recycle bin', () => {
 		await expect.poll(saved).toBe(7);
 		await expect(days).toHaveValue('7');
 		await page.getByRole('button', { name: 'פתיחה' }).click();
-		await expect(sheet(page)).toContainText('נשמרת כאן 7 ימים');
+		await expect(place(page)).toContainText('נשמרת כאן 7 ימים');
 	});
 
 	test('the settings show the copy from before the update, or why it is not there', async ({ page }) => {
@@ -357,8 +359,8 @@ test.describe('the search inside a conversation', () => {
 });
 
 test.describe('the prompt library', () => {
-	const cards = (page: Page) => sheet(page).locator('[data-prompt]');
-	const openLibrary = (page: Page) => page.locator('.conv-foot').getByRole('button', { name: 'ספריית הנחיות' }).click();
+	const cards = (page: Page) => place(page).locator('[data-prompt]');
+	const openLibrary = (page: Page) => page.locator('.conv-foot').getByRole('link', { name: 'ספריית הנחיות' }).click();
 
 	test('has the examples, and finds and filters them', async ({ page }) => {
 		await open(page);
@@ -366,15 +368,14 @@ test.describe('the prompt library', () => {
 		await expect(cards(page)).toHaveCount(6);
 		await expect(cards(page).first()).toContainText('סיכום בחמש נקודות');
 		await expect(cards(page).first().locator('kbd')).toHaveText('/סיכום');
-		await expect(sheet(page).getByRole('textbox', { name: 'חיפוש הנחיה' })).toBeFocused();
+		await expect(place(page).getByRole('textbox', { name: 'חיפוש הנחיה' })).toBeFocused();
 		expect(await axe(page)).toEqual([]);
-		await sheet(page).getByRole('button', { name: 'קוד', exact: true }).click();
+		await place(page).getByRole('button', { name: 'קוד', exact: true }).click();
 		await expect(cards(page)).toHaveCount(2);
-		await sheet(page).getByRole('button', { name: 'שלי', exact: true }).click();
-		await expect(sheet(page)).toContainText('לא נמצאו הנחיות.');
-		await sheet(page).getByRole('button', { name: 'הכול', exact: true }).click();
-		await page.keyboard.press('Shift+Tab');
-		await sheet(page).getByRole('textbox', { name: 'חיפוש הנחיה' }).fill('נמען');
+		await place(page).getByRole('button', { name: 'שלי', exact: true }).click();
+		await expect(place(page)).toContainText('לא נמצאו הנחיות.');
+		await place(page).getByRole('button', { name: 'הכול', exact: true }).click();
+		await place(page).getByRole('textbox', { name: 'חיפוש הנחיה' }).fill('נמען');
 		await expect(cards(page)).toHaveCount(1);
 	});
 
@@ -382,51 +383,52 @@ test.describe('the prompt library', () => {
 		await open(page);
 		await openLibrary(page);
 		await expect(cards(page)).toHaveCount(6);
-		await sheet(page).getByRole('button', { name: 'הנחיה חדשה' }).click();
-		const field = (name: string) => sheet(page).getByRole('textbox', { name, exact: true });
+		await place(page).getByRole('button', { name: 'הנחיה חדשה' }).click();
+		const field = (name: string) => place(page).getByRole('textbox', { name, exact: true });
 		await expect(field('שם')).toBeFocused();
-		await sheet(page).getByRole('button', { name: 'שמירה' }).click();
-		await expect(sheet(page).getByRole('alert')).toHaveText('צריך שם וטקסט להנחיה.');
+		await place(page).getByRole('button', { name: 'שמירה' }).click();
+		await expect(place(page).getByRole('alert')).toHaveText('צריך שם וטקסט להנחיה.');
 		await field('שם').fill('תשובה ללקוח');
 		await field('הטקסט').fill('כתוב ל{{שם}}');
 		await field('קיצור אחרי /').fill('/מייל');
-		await sheet(page).getByRole('button', { name: 'שמירה' }).click();
-		await expect(sheet(page).getByRole('alert')).toContainText(/הקיצור \u2068\/מייל\u2069 כבר שייך להנחיה "מייל קצר ומנומס"\./);
+		await place(page).getByRole('button', { name: 'שמירה' }).click();
+		await expect(place(page).getByRole('alert')).toContainText(/הקיצור \u2068\/מייל\u2069 כבר שייך להנחיה "מייל קצר ומנומס"\./);
 		await expect(field('קיצור אחרי /')).toBeFocused();
 		await field('קיצור אחרי /').fill('');
 		await field('קיצור אחרי /').press('Enter');
-		await expect(toast(page)).toContainText(/מפעילים אותה עם \u2068\/תשובה\u2069/);
+		await expect(said(page)).toContainText(/מפעילים אותה עם \u2068\/תשובה\u2069/);
 		await expect(cards(page)).toHaveCount(7);
 		await expect(cards(page).first()).toContainText('שלי');
-		await expect(sheet(page).getByRole('button', { name: 'הנחיה חדשה' })).toBeFocused();
+		await expect(place(page).getByRole('button', { name: 'הנחיה חדשה' })).toBeFocused();
 
-		await sheet(page).getByRole('button', { name: 'עריכת "תשובה ללקוח"' }).click();
+		await place(page).getByRole('button', { name: 'עריכת "תשובה ללקוח"' }).click();
 		await field('שם').fill('תשובה מהירה');
 		// Another window changes it first.
 		const { prompts } = (await (await page.request.get('/api/prompts')).json()) as { prompts: { id: string; revision: number }[] };
 		await page.request.put(`/api/prompts/${prompts[0]!.id}`, { data: { name: 'אחר', shortcut: 'תשובה', kind: 'writing', text: 'אחר', revision: prompts[0]!.revision } });
 		await expect(async () => {
-			await sheet(page).getByRole('button', { name: 'שמירה' }).click();
+			await place(page).getByRole('button', { name: 'שמירה' }).click();
 			await expect(cards(page).first()).toContainText('תשובה מהירה', { timeout: 500 });
 		}).toPass();
 		await expect(cards(page).first()).toContainText('כתוב ל{{שם}}');
 
-		await sheet(page).getByRole('button', { name: 'מחיקת "תשובה מהירה"' }).click();
+		await place(page).getByRole('button', { name: 'מחיקת "תשובה מהירה"' }).click();
 		await expect(cards(page)).toHaveCount(6);
 		await toast(page).getByRole('button', { name: 'ביטול' }).click();
 		await expect(cards(page)).toHaveCount(7);
 		await expect(cards(page).first()).toContainText('תשובה מהירה');
 	});
 
-	test('Esc leaves the form first, and then the library', async ({ page }) => {
+	test('Esc leaves the form, and the arrow leaves the library', async ({ page }) => {
 		await open(page);
 		await openLibrary(page);
-		await sheet(page).getByRole('button', { name: 'הנחיה חדשה' }).click();
+		await place(page).getByRole('button', { name: 'הנחיה חדשה' }).click();
 		await page.keyboard.press('Escape');
-		await expect(sheet(page).locator('form')).toHaveCount(0);
-		await expect(sheet(page)).toBeVisible();
-		await page.keyboard.press('Escape');
-		await expect(sheet(page)).toHaveCount(0);
+		await expect(place(page).locator('form')).toHaveCount(0);
+		await expect(place(page)).toBeVisible();
+		await place(page).getByRole('link', { name: 'חזרה' }).click();
+		await expect(place(page)).toHaveCount(0);
+		await expect(page).toHaveURL(/#\/chat$/);
 	});
 
 	test('a prompt with variables is filled and goes before the text in the box', async ({ page }) => {
@@ -438,7 +440,7 @@ test.describe('the prompt library', () => {
 		await expect(card.getByRole('textbox', { name: 'שפה' })).toBeFocused();
 		await page.keyboard.type('צרפתית');
 		await page.keyboard.press('Enter');
-		await expect(sheet(page)).toHaveCount(0);
+		await expect(place(page)).toHaveCount(0);
 		await expect(composer(page)).toBeFocused();
 		await expect(composer(page)).toHaveValue(/^תרגם לצרפתית את הטקסט הבא\.[^]*\n\nהטקסט שלי$/);
 	});
@@ -465,9 +467,9 @@ test.describe('the prompt library', () => {
 		await page.keyboard.type('סק');
 		await expect(options).toHaveCount(2);
 		await page.keyboard.press('Enter');
-		await expect(sheet(page).getByRole('textbox', { name: 'שפת תכנות' })).toBeFocused();
+		await expect(dialog(page).getByRole('textbox', { name: 'שפת תכנות' })).toBeFocused();
 		await page.keyboard.press('Enter');
-		await expect(sheet(page)).toHaveCount(0);
+		await expect(dialog(page)).toHaveCount(0);
 		await expect(composer(page)).toHaveValue(/^עבור על הקוד הבא ב-\{\{שפת תכנות\}\}\./);
 		await expect(composer(page)).toBeFocused();
 		expect(await composer(page).evaluate((field: HTMLTextAreaElement) => field.value.slice(field.selectionStart, field.selectionEnd))).toBe('{{שפת תכנות}}');
@@ -481,8 +483,8 @@ test.describe('the prompt library', () => {
 		await composer(page).fill('/אאא');
 		await expect(page.locator('.slash')).toContainText('אין הנחיה שמתחילה ב-/אאא.');
 		await page.keyboard.press('Enter');
-		await expect(sheet(page).getByRole('heading', { name: 'ספריית הנחיות' })).toBeVisible();
-		await page.keyboard.press('Escape');
+		await expect(place(page).getByRole('heading', { name: 'ספריית הנחיות' })).toBeVisible();
+		await place(page).getByRole('link', { name: 'חזרה' }).click();
 		await expect(composer(page)).toBeFocused();
 	});
 
@@ -501,8 +503,8 @@ test.describe('the prompt library', () => {
 		const prompt = (id: string, shortcut: string) => ({ id, name: `הנחיה ${shortcut}`, shortcut, kind: 'writing', text: 'טקסט', example: false, created_at: 5, revision: 1 });
 		const lines = [{ type: 'spark-edge-conversations', version: 1 }, { type: 'prompt', prompt: prompt('p1', 'חדשה') }, { type: 'prompt', prompt: prompt('p2', 'מייל') }];
 		await page.locator('[data-import]').setInputFiles({ name: 'backup.jsonl', mimeType: 'application/x-ndjson', buffer: Buffer.from(lines.map((line) => JSON.stringify(line)).join('\n')) });
-		await expect(sheet(page).getByRole('checkbox', { name: 'גם שתי הנחיות מהספרייה' })).toBeChecked();
-		await sheet(page).getByRole('button', { name: 'ייבוא', exact: true }).click();
+		await expect(dialog(page).getByRole('checkbox', { name: 'גם שתי הנחיות מהספרייה' })).toBeChecked();
+		await dialog(page).getByRole('button', { name: 'ייבוא', exact: true }).click();
 		await expect(toast(page)).toContainText('הנחיה אחת נוספה לספרייה. הנחיה אחת כבר קיימת, ולכן לא נוספה.');
 		expect(((await (await page.request.get('/api/prompts')).json()) as { prompts: unknown[] }).prompts).toHaveLength(7);
 	});
@@ -522,12 +524,11 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(bar(page)).toContainText('Message 1 of 1');
 		await expect.poll(() => marks(page, true)).toEqual(['north']);
 		expect(await axe(page)).toEqual([]);
-		await page.locator('.conv-foot').getByRole('button', { name: /Recycle bin/ }).click();
-		await expect(sheet(page)).toContainText('will be deleted for good in 30 days');
+		await page.locator('.conv-foot').getByRole('link', { name: /Recycle bin/ }).click();
+		await expect(place(page)).toContainText('will be deleted for good in 30 days');
 		expect(await axe(page)).toEqual([]);
-		await page.keyboard.press('Escape');
-		await page.locator('.conv-foot').getByRole('button', { name: 'Prompt library' }).click();
-		await expect(sheet(page).locator('[data-prompt]')).toHaveCount(6);
+		await page.locator('.conv-foot').getByRole('link', { name: 'Prompt library' }).click();
+		await expect(place(page).locator('[data-prompt]')).toHaveCount(6);
 		expect(await axe(page)).toEqual([]);
 	});
 }

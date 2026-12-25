@@ -10,20 +10,24 @@
 	import { focusComposer, menuClosed } from './focus';
 	import ModelPicker from './ModelPicker.svelte';
 	import { openCompare, openNewChat } from './new-chat';
+	import { chatPlaces, type ChatPlace } from './places';
 
 	interface Props {
 		// The name of the project, when its screen is open.
 		project?: string;
+		// The prompt library or the recycle bin, when it is open instead of a conversation.
+		place?: ChatPlace | null;
 		onRename: (id: string) => void;
 		onToggleList: () => void;
 	}
 
-	let { project, onRename, onToggleList }: Props = $props();
+	let { project, place = null, onRename, onToggleList }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const live = useLive();
 	const actions = useModelActions();
-	const title = $derived(project ? project : chat.compare.open && !chat.current ? i18n.t('chat.compare') : chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new'));
+	const title = $derived(place ? i18n.t(chatPlaces[place].title) : project ? project : chat.compare.open && !chat.current ? i18n.t('chat.compare') : chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new'));
+	const settingsOpen = $derived(chat.inspectorOpen && !place);
 	// One button ends what this window writes with the model and takes the model out of memory. While a model loads it is an X
 	// that stops the load. It keeps its place when no model is loaded, so the name beside it does not move.
 	const active = $derived(chat.active);
@@ -59,8 +63,8 @@
 		<ModelPicker anchor={modelRow} />
 		<button type="button" class={['eject', unloading && 'busy']} data-action="unload" aria-label={unloadLabel} title={unloadLabel} disabled={!loaded && !loading} aria-disabled={unloading} onclick={() => void unload()}><Icon name={unloading ? 'refresh' : loading ? 'x' : 'eject'} /></button>
 	</div>
-	<IconButton icon="columns" label={i18n.t('chat.compare')} title={i18n.t('chat.compare')} data-action="compare" pressed={chat.compare.open !== null} onclick={() => openCompare(chat)} />
-	{#if chat.current}
+	<IconButton icon="columns" label={i18n.t('chat.compare')} title={i18n.t('chat.compare')} data-action="compare" pressed={!place && chat.compare.open !== null} onclick={() => openCompare(chat)} />
+	{#if chat.current && !place}
 		{@const current = chat.current}
 		<Menu label={i18n.t('chat.more')} onCloseFocus={menuClosed}>
 			{#snippet trigger({ props })}<IconButton {...props} icon="dots" label={i18n.t('chat.more')} />{/snippet}
@@ -69,7 +73,7 @@
 	{:else}
 		<IconButton icon="dots" label={i18n.t('chat.more')} disabled />
 	{/if}
-	<IconButton icon={chat.inspectorOpen ? 'panel-open' : 'panel-closed'} flip label={i18n.t('chat.inspector')} title={i18n.t(chat.inspectorOpen ? 'chat.inspectorHide' : 'chat.inspectorShow')} data-toggle="inspector" pressed={chat.inspectorOpen} onclick={() => (chat.inspectorOpen = !chat.inspectorOpen)} />
+	<IconButton icon={settingsOpen ? 'panel-open' : 'panel-closed'} flip label={i18n.t('chat.inspector')} title={i18n.t(settingsOpen ? 'chat.inspectorHide' : 'chat.inspectorShow')} data-toggle="inspector" pressed={settingsOpen} disabled={place !== null} onclick={() => (chat.inspectorOpen = !chat.inspectorOpen)} />
 </div>
 
 <style>

@@ -2,12 +2,13 @@
 	import type { LibraryModel } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import FormField from '$lib/design-system/components/FormField.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import FormPopover from '$lib/design-system/components/FormPopover.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
 	import { fileNameOf } from './model-names';
 
+	// The new name of a model, in a small form beside its row.
 	interface Props {
 		model: LibraryModel | null;
 		actions: ModelActions;
@@ -16,11 +17,13 @@
 	let { model = $bindable(null), actions }: Props = $props();
 	const i18n = useI18n();
 	let name = $state('');
-	let open = $state(false);
+	let anchor = $state<HTMLElement | null>(null);
 
-	$effect(() => {
-		open = model !== null;
-		if (model) name = model.display_name;
+	$effect.pre(() => {
+		if (!model) return;
+		name = model.display_name;
+		const row = document.querySelector<HTMLElement>(`[data-model="${CSS.escape(model.id)}"]`);
+		anchor = row?.querySelector<HTMLElement>('[data-model-name]') ?? row;
 	});
 
 	async function save() {
@@ -30,7 +33,7 @@
 	}
 </script>
 
-<Sheet bind:open title={i18n.t('model.menuRename')} onOpenChange={(value) => !value && (model = null)}>
+<FormPopover open={model !== null} title={i18n.t('model.menuRename')} {anchor} width={420} onOpenChange={(value) => !value && (model = null)}>
 	<FormField label={i18n.t('model.renameLabel')}>
 		{#snippet children({ id })}
 			<TextField {id} maxlength={160} bind:value={name} onkeydown={(event) => event.key === 'Enter' && void save()} />
@@ -43,12 +46,11 @@
 		{/if}
 	{/if}
 	{#snippet footer()}
-		<span class="grow"></span>
 		<Button variant="ghost" onclick={() => (model = null)}>{i18n.t('common.cancel')}</Button>
 		<Button variant="primary" disabled={!name.trim()} onclick={() => void save()}>{i18n.t('common.save')}</Button>
 	{/snippet}
-</Sheet>
+</FormPopover>
 
 <style>
-	.file { margin-block: 10px 6px; font-size: 12.5px; overflow-wrap: anywhere; }
+	.file { margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
 </style>

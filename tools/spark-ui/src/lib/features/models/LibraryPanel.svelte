@@ -12,7 +12,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
 	import ModelRow from './ModelRow.svelte';
-	import RenameSheet from './RenameSheet.svelte';
+	import RenameModel from './RenameModel.svelte';
 	import { filterModels, inUse, runtimeStatus, sortModels, type LibraryFilter, type LibrarySort } from './model-info';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { groupByVendor } from './vendors';
@@ -129,7 +129,7 @@
 	</div>
 {/if}
 
-<RenameSheet bind:model={renaming} {actions} />
+<RenameModel bind:model={renaming} {actions} />
 
 <style>
 	.toolbar :global(.search) { width: 280px; }

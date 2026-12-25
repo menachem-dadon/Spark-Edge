@@ -1,6 +1,7 @@
 // Chat settings: the defaults for every new conversation (Settings > Chat, kept by the manager in the UI
 // preferences under "chat"), and the values one conversation changes for itself (the inspector, 4.8).
-// A sampling value of null is not sent, so the engine and the model page decide.
+// The sampling values come from the profile of the conversation (features/sampling). A value of null is not sent, so the engine decides.
+import { samplingKeys, type SamplingKey, type SamplingValues } from '$lib/features/sampling/values';
 
 export type ReasoningChoice = string;
 export type StatsMode = 'hidden' | 'short' | 'full';
@@ -77,29 +78,6 @@ export interface ChatSettings {
 	tabs: boolean;
 }
 
-// The values of llama-server when a request does not set them, shown next to an empty field.
-export const engineDefaults = {
-	temperature: 0.8,
-	top_p: 0.95,
-	top_k: 40,
-	min_p: 0.05,
-	repeat_penalty: 1,
-	presence_penalty: 0,
-	frequency_penalty: 0,
-	repeat_last_n: 64,
-	dry_multiplier: 0,
-	dry_base: 1.75,
-	dry_allowed_length: 2,
-	dry_penalty_last_n: -1,
-	xtc_probability: 0,
-	xtc_threshold: 0.1,
-	typ_p: 1,
-	dynatemp_range: 0,
-	dynatemp_exponent: 1
-} as const;
-
-export const defaultSamplers = 'penalties;dry;top_n_sigma;top_k;typ_p;top_p;min_p;xtc;temperature';
-
 export const chatDefaults: ChatSettings = {
 	systemPrompt: '',
 	reasoning: 'model',
@@ -171,28 +149,10 @@ export const chatDefaults: ChatSettings = {
 export const conversationKeys = [
 	'systemPrompt',
 	'reasoning',
-	'temperature',
-	'top_p',
-	'top_k',
-	'min_p',
 	'max_tokens',
-	'repeat_penalty',
-	'presence_penalty',
-	'frequency_penalty',
-	'seed',
 	'stop',
 	'json_schema',
-	'repeat_last_n',
-	'dry_multiplier',
-	'dry_base',
-	'dry_allowed_length',
-	'dry_penalty_last_n',
-	'xtc_probability',
-	'xtc_threshold',
-	'typ_p',
-	'dynatemp_range',
-	'dynatemp_exponent',
-	'samplers',
+	...samplingKeys,
 	'backend_sampling',
 	'customJson'
 ] as const satisfies readonly (keyof ChatSettings)[];
@@ -223,11 +183,16 @@ export function readSettings(stored: unknown, base: ChatSettings = chatDefaults)
 	return result;
 }
 
-// The settings of one conversation: the defaults, then what the conversation changed.
-export function effectiveSettings(defaults: ChatSettings, overrides: Record<string, unknown>): ChatSettings {
+const isSampling = (key: string): key is SamplingKey => (samplingKeys as readonly string[]).includes(key);
+
+// The settings of one conversation: the defaults, then what the conversation changed. sampling: the values of a request, by the
+// profile of the conversation and its own changes.
+export function effectiveSettings(defaults: ChatSettings, overrides: Record<string, unknown>, sampling: SamplingValues = {}): ChatSettings {
 	const own: Record<string, unknown> = {};
-	for (const key of conversationKeys) if (key in overrides) own[key] = overrides[key];
-	return readSettings(own, defaults);
+	for (const key of conversationKeys) if (!isSampling(key) && key in overrides) own[key] = overrides[key];
+	const result = readSettings(own, defaults) as ChatSettings & Record<SamplingKey, unknown>;
+	for (const key of samplingKeys) result[key] = (sampling[key] ?? chatDefaults[key]) as never;
+	return result;
 }
 
 // The old UI kept its chat settings in this browser (localStorage "LlamaUi.config"). Their names, mapped to ours.

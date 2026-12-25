@@ -24,7 +24,7 @@
 		if (!model) return;
 		try {
 			await voice.change(action, model.id);
-			if (action === 'remove') toast.show(i18n.t('voice.removed', { name: model.name }));
+			if (action === 'remove') toast.say(i18n.t('voice.removed', { name: model.name }));
 		} catch (reason) {
 			toast.show(i18n.t(voiceProblem(reason)), { tone: 'error' });
 		}

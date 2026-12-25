@@ -3,7 +3,8 @@
 	import { tick } from 'svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
+	import { useCopied } from '$lib/design-system/copied.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -16,6 +17,7 @@
 	const live = useLive();
 	const i18n = useI18n();
 	const toast = useToast();
+	const copied = useCopied();
 	const compact = useCompact();
 
 	const error = $derived(chat.error && ['engine', 'unavailable', 'context'].includes(chat.error.kind) ? chat.error : null);
@@ -32,7 +34,8 @@
 		const lines = [title, error.message, error.code ? `${i18n.t('chat.errorCode')}: ${error.code}` : '', name ? `${i18n.t('chat.errorModel')}: ${name}` : ''].filter(Boolean);
 		try {
 			await navigator.clipboard.writeText(lines.join('\n'));
-			toast.show(i18n.t('chat.detailsCopied'));
+			copied.mark();
+			toast.say(i18n.t('chat.detailsCopied'));
 		} catch {
 			toast.show(i18n.t('chat.copyFailed'), { tone: 'error' });
 		}
@@ -70,7 +73,7 @@
 	}
 </script>
 
-<Sheet open={error !== null} {title} onOpenChange={(open) => !open && close()}>
+<Dialog open={error !== null} size={error?.kind === 'engine' ? 'medium' : 'small'} {title} onOpenChange={(open) => !open && close()}>
 	{#if error?.kind === 'context'}
 		<p>{i18n.t(reason === 'message' ? 'full.message' : reason === 'project' ? 'full.project' : 'full.conversation', { model: name })}</p>
 	{:else if error?.kind === 'engine'}
@@ -86,22 +89,22 @@
 		{#if error.message}<pre class="v">{error.message}</pre>{/if}
 	{/if}
 	{#snippet footer()}
+		<Button variant="ghost" onclick={close}>{i18n.t('common.close')}</Button>
+		<span class="grow"></span>
 		{#if error?.kind === 'context'}
+			<Button onclick={() => void choose()}>{i18n.t('chat.chooseModel')}</Button>
+			<Button onclick={toModels}>{i18n.t('full.toModel')}</Button>
 			{#if project}<Button variant="primary" icon="folder" onclick={toProject}>{i18n.t('full.toProject')}</Button>
 			{:else if reason === 'conversation'}<Button variant="primary" icon="layers" onclick={compactIt}>{i18n.t('chat.compact')}</Button>{/if}
-			<Button onclick={toModels}>{i18n.t('full.toModel')}</Button>
-			<Button onclick={() => void choose()}>{i18n.t('chat.chooseModel')}</Button>
 		{:else if error?.kind === 'engine'}
+			<Button icon={copied.icon()} onclick={() => void copy()}>{i18n.t('chat.copyDetails')}</Button>
 			{#if last}<Button variant="primary" icon="refresh" onclick={retry}>{i18n.t('chat.retry')}</Button>{/if}
-			<Button icon="copy" onclick={() => void copy()}>{i18n.t('chat.copyDetails')}</Button>
 		{:else}
-			<Button variant="primary" onclick={() => void choose()}>{i18n.t('chat.chooseModel')}</Button>
 			<Button onclick={toModels}>{i18n.t('chat.ncToModels')}</Button>
+			<Button variant="primary" onclick={() => void choose()}>{i18n.t('chat.chooseModel')}</Button>
 		{/if}
-		<span class="grow"></span>
-		<Button variant="ghost" onclick={close}>{i18n.t('common.close')}</Button>
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	p { margin: 0; line-height: 1.65; }

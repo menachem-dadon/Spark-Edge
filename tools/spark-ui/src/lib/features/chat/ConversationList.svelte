@@ -15,16 +15,19 @@
 	import { focusListToggle } from './focus';
 	import { groupList, whenLabel, type ListGroup } from './groups';
 	import { openNewChat } from './new-chat';
+	import { chatPlaces, type ChatPlace } from './places';
 
 	interface Props {
 		// The project whose screen is open.
 		project: string;
+		// The prompt library or the recycle bin, when one of them is open.
+		place: ChatPlace | null;
 		onRename: (id: string) => void;
 		renaming: string | null;
 		onRenamed: () => void;
 	}
 
-	let { project, onRename, renaming, onRenamed }: Props = $props();
+	let { project, place, onRename, renaming, onRenamed }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const toast = useToast();
@@ -116,7 +119,7 @@
 					<div class="conv-row">
 						<ContextMenu label={i18n.t('chat.moreFor', { name: item.name || i18n.t('chat.untitled') })}>
 							{#snippet target({ props })}
-								<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} aria-current={chat.current?.id === item.id ? 'true' : undefined}>
+								<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} aria-current={!place && chat.current?.id === item.id ? 'true' : undefined}>
 									{#if item.pinned}<Icon name="pin" class="pin" />{/if}
 									{#if item.compare}<Icon name="columns" class="pin" />{:else if item.forked_from}<Icon name="branch" class="pin" />{/if}
 									<span class="t"><bdi>{item.name || i18n.t('chat.untitled')}</bdi></span>
@@ -136,8 +139,8 @@
 		{/each}
 	</div>
 	<div class="conv-foot">
-		<button aria-haspopup="dialog" onclick={() => (shell.promptsOpen = true)}><Icon name="book" />{i18n.t('chat.prompts')}</button>
-		<button aria-haspopup="dialog" onclick={() => (shell.binOpen = true)}><Icon name="trash" />{i18n.t('chat.bin')}{#if chat.trash.length > 0}<span class="n">{chat.trash.length}</span>{/if}</button>
+		<a href={chatPlaces.prompts.href} aria-current={place === 'prompts' ? 'page' : undefined}><Icon name="book" />{i18n.t('chat.prompts')}</a>
+		<a href={chatPlaces.bin.href} aria-current={place === 'bin' ? 'page' : undefined} data-sveltekit-keepfocus><Icon name="trash" />{i18n.t('chat.bin')}{#if chat.trash.length > 0}<span class="n">{chat.trash.length}</span>{/if}</a>
 	</div>
 </aside>
 
@@ -177,8 +180,9 @@
 	.conv-proj.add:hover { color: var(--text); }
 	.list-note { margin: 8px 10px; font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
 	.conv-foot { flex: none; border-top: 1px solid var(--border); padding: 6px 8px 8px; display: grid; gap: 2px; }
-	.conv-foot button { display: flex; align-items: center; gap: 8px; height: 32px; padding-inline: 10px 8px; border-radius: 8px; font-size: 13px; color: var(--text-2); }
-	.conv-foot button:hover { background: var(--fill-hover); color: var(--text); }
+	.conv-foot a { text-decoration: none; display: flex; align-items: center; gap: 8px; height: 32px; padding-inline: 10px 8px; border-radius: 8px; font-size: 13px; color: var(--text-2); }
+	.conv-foot a:hover { background: var(--fill-hover); color: var(--text); }
+	.conv-foot a[aria-current] { background: var(--fill); color: var(--text); font-weight: 600; }
 	.conv-foot :global(svg.i) { width: 16px; height: 16px; }
 	.conv-foot .n { margin-inline-start: auto; font-size: 11.5px; min-width: 20px; height: 20px; border-radius: 999px; display: inline-grid; place-items: center; background: var(--surface-2); color: var(--text-2); padding-inline: 6px; }
 </style>

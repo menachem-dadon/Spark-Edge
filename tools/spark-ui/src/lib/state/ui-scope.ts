@@ -9,7 +9,7 @@ export interface UiScope {
 	readonly dir: Direction;
 	readonly theme: Theme;
 	readonly level: Level;
-	// Where menus and sheets attach. Unset means document.body.
+	// Where menus and dialogs attach. Unset means document.body.
 	readonly portal: HTMLElement | undefined;
 }
 

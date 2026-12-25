@@ -190,7 +190,7 @@ describe('prompts in a backup', () => {
 		const found = await readTransfer(lines({ type: 'spark-edge-conversations', version: 1 }, { type: 'prompt', prompt: prompt('p') }, { type: 'prompt', prompt: { id: 'broken' } }, { type: 'conversation', conversation: { id: 'c', name: 'n', messages: [] } }));
 		expect(found.prompts.map((item) => item.id)).toEqual(['p']);
 		expect(found.items).toHaveLength(1);
-		expect(await readTransfer(file('other'))).toEqual({ items: [], prompts: [], projects: [] });
+		expect(await readTransfer(file('other'))).toEqual({ items: [], prompts: [], projects: [], sampling: [] });
 	});
 
 	it('leaves the prompts that are already there', async () => {

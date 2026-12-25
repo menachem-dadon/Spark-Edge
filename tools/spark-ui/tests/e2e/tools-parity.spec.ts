@@ -1,4 +1,4 @@
-// Wave UI-5 next to the approved prototype: the three tabs of the Tools screen, the sheets of an MCP server and of its
+// Wave UI-5 next to the approved prototype: the three tabs of the Tools screen, the window of an MCP server and the form of its
 // resources, a tool card in an answer, the "/" menu, and the export of conversations in Settings > Privacy.
 import { expect, test, type Page } from '@playwright/test';
 import { compareFrame, openPrototype, readFrame, type FrameCase } from './compare';
@@ -73,34 +73,38 @@ const builtinCases: FrameCase[] = [
 ];
 const behaviorCases: FrameCase[] = [...rows('behavior'), { name: 'number', theirs: `${T} [data-tabpanel="behavior"] .num`, ours: '#tools-panel .num', props: ['width', 'height', ...box, ...paint, ...text] }];
 
-const sheet = (id: string): FrameCase[] => [
-	{ name: `${id} sheet`, theirs: `#${id} .sheet`, ours: '.sheet', props: ['width', 'max-width', ...box, 'background-color', 'box-shadow', 'display'] },
-	{ name: `${id} head`, theirs: `#${id} .sheet-head`, ours: '.sheet .sheet-head', props: ['display', 'align-items', 'column-gap', 'padding-top', 'padding-inline-start'] },
-	{ name: `${id} title`, theirs: `#${id} .sheet-head h2`, ours: '.sheet .sheet-head h2', props: [...text, 'margin-top', 'margin-bottom', 'color'] },
-	{ name: `${id} body`, theirs: `#${id} .sheet-body`, ours: '.sheet .sheet-body', props: ['display', 'row-gap', 'padding-top', 'padding-bottom', 'padding-inline-start', 'overflow-y'] },
-	{ name: `${id} foot`, theirs: `#${id} .sheet-foot`, ours: '.sheet .sheet-foot', props: ['display', 'column-gap', 'padding-top', 'padding-inline-start', 'border-top-width'] },
-	{ name: `${id} label`, theirs: `#${id} .lbl`, ours: '.sheet .lbl', props: [...text, 'color'] }
+const dialog = (id: string): FrameCase[] => [
+	{ name: `${id}`, theirs: `#${id} .window`, ours: '.window', props: ['width', 'max-width', ...box, 'background-color', 'box-shadow', 'display'] },
+	{ name: `${id} head`, theirs: `#${id} .window-head`, ours: '.window .window-head', props: ['display', 'align-items', 'column-gap', 'padding-top', 'padding-inline-start', 'padding-inline-end'] },
+	{ name: `${id} title`, theirs: `#${id} .window-head h2`, ours: '.window .window-head h2', props: [...text, 'margin-top', 'margin-bottom', 'color'] },
+	{ name: `${id} body`, theirs: `#${id} .window-body`, ours: '.window .window-body', props: ['display', 'row-gap', 'padding-top', 'padding-bottom', 'padding-inline-start', 'overflow-y'] },
+	{ name: `${id} foot`, theirs: `#${id} .window-foot`, ours: '.window .window-foot', props: ['display', 'column-gap', 'padding-top', 'padding-inline-start', 'border-top-width', 'justify-content'] },
+	{ name: `${id} label`, theirs: `#${id} .lbl`, ours: '.window .lbl', props: [...text, 'color'] }
 ];
 const mcpCases: FrameCase[] = [
-	...sheet('mcpSheet'),
-	{ name: 'kinds', theirs: '#mcpSheet .seg', ours: '.sheet .seg', props: ['width', 'height', ...box, 'background-color'] },
-	{ name: 'fields of the kind', theirs: '#mcpSheet .stack', ours: '.sheet .stack', props: ['display', 'row-gap', 'margin-top'] },
-	{ name: 'command', theirs: '#mcpCmd', ours: '.sheet .stack .field.mono', props: ['height', ...box, ...paint, 'font-family', 'font-size', 'direction'] },
-	{ name: 'command hint', theirs: '#mcpSheet .hint', ours: '.sheet .hint', props: ['font-size', 'color', 'line-height'] },
-	{ name: 'variables', theirs: '#mcpSheet .kv-rows', ours: '.sheet .kv-rows', props: ['display', 'row-gap'] },
-	{ name: 'variable', theirs: '#mcpSheet .input-row', ours: '.sheet .input-row', props: ['display', 'align-items', 'column-gap'] },
-	{ name: 'variable field', theirs: '#mcpSheet .input-row .field', ours: '.sheet .input-row .field', props: ['height', 'width', 'font-size', 'font-family', ...box] },
-	{ name: 'actions', theirs: '#mcpSheet .inline-actions', ours: '.sheet .inline-actions', props: ['display', 'align-items', 'column-gap'] },
-	{ name: 'json', theirs: '#mcpJson', ours: '.sheet textarea', props: [...box, ...paint, 'font-family', 'font-size', 'min-height', 'direction'] }
+	...dialog('mcpWindow'),
+	{ name: 'kinds', theirs: '#mcpWindow .seg', ours: '.window .seg', props: ['width', 'height', ...box, 'background-color'] },
+	{ name: 'fields of the kind', theirs: '#mcpWindow .stack', ours: '.window .stack', props: ['display', 'row-gap', 'margin-top'] },
+	{ name: 'command', theirs: '#mcpCmd', ours: '.window .stack .field.mono', props: ['height', ...box, ...paint, 'font-family', 'font-size', 'direction'] },
+	{ name: 'command hint', theirs: '#mcpWindow .hint', ours: '.window .hint', props: ['font-size', 'color', 'line-height'] },
+	{ name: 'variables', theirs: '#mcpWindow .kv-rows', ours: '.window .kv-rows', props: ['display', 'row-gap'] },
+	{ name: 'variable', theirs: '#mcpWindow .input-row', ours: '.window .input-row', props: ['display', 'align-items', 'column-gap'] },
+	{ name: 'variable field', theirs: '#mcpWindow .input-row .field', ours: '.window .input-row .field', props: ['height', 'width', 'font-size', 'font-family', ...box] },
+	{ name: 'actions', theirs: '#mcpWindow .inline-actions', ours: '.window .inline-actions', props: ['display', 'align-items', 'column-gap'] },
+	{ name: 'json', theirs: '#mcpJson', ours: '.window textarea', props: [...box, ...paint, 'font-family', 'font-size', 'min-height', 'direction'] }
 ];
 const resourceCases: FrameCase[] = [
-	...sheet('resSheet'),
-	{ name: 'resources', theirs: '#resSheet .res-list', ours: '.sheet .res-list', props: ['display', 'row-gap', ...box] },
-	{ name: 'resource', theirs: '#resSheet .res', ours: '.sheet .res', props: ['display', 'align-items', 'column-gap', 'padding-top', 'padding-bottom', 'padding-inline-start'] },
-	{ name: 'resource name', theirs: '#resSheet .rn', ours: '.sheet .rn', props: ['font-size', 'font-weight'] },
-	{ name: 'resource address', theirs: '#resSheet .rd', ours: '.sheet .rd', props: ['font-size', 'color'] },
-	{ name: 'resource preview', theirs: '#resPrev1', ours: '.sheet .res-prev', props: [...box, ...paint, 'font-family', 'font-size', 'margin-top', 'direction'] },
-	{ name: 'template', theirs: '#resSheet .res-tpl', ours: '.sheet .res-tpl', props: ['display', 'row-gap', 'padding-top', 'padding-bottom', 'padding-inline-start'] }
+	{ name: 'form', theirs: '#resForm', ours: '.form-pop', props: ['width', ...box, 'background-color', 'box-shadow', 'border-top-width', 'display'] },
+	{ name: 'form title', theirs: '#resForm h2', ours: '.form-pop h2', props: [...text, 'margin-top', 'margin-bottom', 'color', ...box] },
+	{ name: 'form body', theirs: '#resForm .form-pop-body', ours: '.form-pop .form-pop-body', props: ['display', 'row-gap', 'padding-top', 'padding-bottom', 'padding-inline-start', 'overflow-y'] },
+	{ name: 'form foot', theirs: '#resForm .form-pop-foot', ours: '.form-pop .form-pop-foot', props: ['display', 'column-gap', 'justify-content', 'padding-top', 'padding-inline-start', 'border-top-width'] },
+	{ name: 'form label', theirs: '#resForm .lbl', ours: '.form-pop .lbl', props: [...text, 'color'] },
+	{ name: 'resources', theirs: '#resForm .res-list', ours: '.form-pop .res-list', props: ['display', 'row-gap', ...box] },
+	{ name: 'resource', theirs: '#resForm .res', ours: '.form-pop .res', props: ['display', 'align-items', 'column-gap', 'padding-top', 'padding-bottom', 'padding-inline-start'] },
+	{ name: 'resource name', theirs: '#resForm .rn', ours: '.form-pop .rn', props: ['font-size', 'font-weight'] },
+	{ name: 'resource address', theirs: '#resForm .rd', ours: '.form-pop .rd', props: ['font-size', 'color'] },
+	{ name: 'resource preview', theirs: '#resPrev1', ours: '.form-pop .res-prev', props: [...box, ...paint, 'font-family', 'font-size', 'margin-top', 'direction'] },
+	{ name: 'template', theirs: '#resForm .res-tpl', ours: '.form-pop .res-tpl', props: ['display', 'row-gap', 'padding-top', 'padding-bottom', 'padding-inline-start'] }
 ];
 
 const chatCases: FrameCase[] = [
@@ -135,7 +139,7 @@ async function compare(prototype: Page, page: Page, cases: FrameCase[]): Promise
 const still = '*, *::before, *::after { animation: none !important; transition: none !important; }';
 
 for (const theme of ['light', 'dark'] as const) {
-	test(`the Tools screen and its sheets match the prototype, ${theme} theme`, async ({ page, context }) => {
+	test(`the Tools screen and its windows match the prototype, ${theme} theme`, async ({ page, context }) => {
 		test.setTimeout(60_000);
 		await open(page, 'tools/servers', { theme, servers, tools: { folder: { path: 'D:\\Projects\\spark-site' } } });
 		await page.addStyleTag({ content: still });
@@ -146,22 +150,22 @@ for (const theme of ['light', 'dark'] as const) {
 		const problems = await compare(prototype, page, serverCases);
 
 		await page.locator('.srv-foot .link-btn').last().click();
-		await page.locator('.sheet .res .btn').first().click();
-		await expect(page.locator('.sheet .res-prev').first()).toBeVisible();
-		await prototype.locator(`${T} [data-sheet="resSheet"]`).click();
-		await prototype.locator('#resSheet [data-toggle="resPrev1"]').click();
+		await page.locator('.form-pop .res .btn').first().click();
+		await expect(page.locator('.form-pop .res-prev').first()).toBeVisible();
+		await prototype.locator(`${T} [data-form="resForm"]`).click();
+		await prototype.locator('#resForm [data-toggle="resPrev1"]').click();
 		problems.push(...(await compare(prototype, page, resourceCases)));
 		await page.keyboard.press('Escape');
-		await prototype.locator('#resSheet .sheet-foot [data-close]').click();
+		await prototype.locator('#resForm .form-pop-foot [data-close]').click();
 
 		await page.locator('.head-actions .btn-primary').click();
-		await page.locator('.sheet .fld .btn-sm').first().click();
-		await page.locator('.sheet .inline-actions .link-btn').click();
-		await prototype.locator(`${T} .head-actions [data-sheet="mcpSheet"]`).click();
-		await prototype.locator('#mcpSheet [data-toggle="mcpJson"]').click();
+		await page.locator('.window .fld .btn-sm').first().click();
+		await page.locator('.window .inline-actions .link-btn').click();
+		await prototype.locator(`${T} .head-actions [data-window="mcpWindow"]`).click();
+		await prototype.locator('#mcpWindow [data-toggle="mcpJson"]').click();
 		problems.push(...(await compare(prototype, page, mcpCases)));
 		await page.keyboard.press('Escape');
-		await prototype.locator('#mcpSheet .sheet-foot [data-close]').click();
+		await prototype.locator('#mcpWindow .window-foot [data-close]').click();
 
 		for (const [tab, cases] of [['builtin', builtinCases], ['behavior', behaviorCases]] as const) {
 			await page.locator(`#tools-tab-${tab}`).click();

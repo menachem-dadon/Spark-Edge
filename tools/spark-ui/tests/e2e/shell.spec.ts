@@ -1,6 +1,6 @@
 // The app frame of wave UI-2: navigation rail, title bar, command palette, shortcuts, engine strip and connection states.
 import { expect, test, type Page } from '@playwright/test';
-import { axe, openApp, pushLive, type Level } from './helpers';
+import { axe, openApp, pushLive, said, type Level } from './helpers';
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -156,6 +156,7 @@ test.describe('command palette', () => {
 	test('Tab moves over the choice of where to look to the list, which answers the same keys', async ({ page }) => {
 		await openApp(page, 'chat');
 		await page.keyboard.press('Control+k');
+		await expect(page.getByRole('combobox', { name: 'חיפוש ופקודות' })).toBeFocused();
 		await page.keyboard.press('Tab');
 		await expect(page.locator('.pal-input .seg :focus')).toHaveCount(1);
 		await page.keyboard.press('Tab');
@@ -169,6 +170,16 @@ test.describe('command palette', () => {
 		// The second command connects an agent.
 		await page.keyboard.press('Enter');
 		await expect(page).toHaveURL(/#\/agents$/);
+	});
+
+	test('the words right after Ctrl+K go to the search and not to the message', async ({ page }) => {
+		await openApp(page, 'chat');
+		// The code of the window comes a moment after the start.
+		await page.waitForTimeout(2500);
+		await page.keyboard.press('Control+k');
+		await page.keyboard.type('codex');
+		await expect(page.getByRole('combobox', { name: 'חיפוש ופקודות' })).toHaveValue('codex');
+		await expect(page.locator('[data-composer]')).toHaveValue('');
 	});
 
 	test('search finds commands by name and by hint, and says when nothing matches', async ({ page }) => {
@@ -289,7 +300,7 @@ test.describe('engine strip', () => {
 		await openApp(page, 'chat', { live: { status: { running: false, server_ready: false, phase: 'stopped', port: 8080, manager_port: 4179, revision: 1, pending: false, active_requests: 0, engine: 'cpu', last_error: '', configuration_warning: '' } } });
 		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('שרת המודלים כבוי');
 		await strip(page).getByRole('button', { name: 'הפעלה' }).click();
-		await expect(page.locator('.toast')).toContainText('שרת המודלים מתחיל. זה לוקח כמה שניות.');
+		await expect(said(page)).toContainText('שרת המודלים מתחיל. זה לוקח כמה שניות.');
 		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
 	});
 });

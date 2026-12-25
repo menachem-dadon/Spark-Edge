@@ -156,7 +156,7 @@
 	async function download(url: string, extra: string[] = []) {
 		try {
 			live.apply('downloads', await api.addDownload(url, extra));
-			toast.show(i18n.t('discover.started'));
+			toast.say(i18n.t('discover.started'));
 			return true;
 		} catch (reason) {
 			actions.error(reason);
@@ -198,8 +198,8 @@
 		const list: string[] = [];
 		if (catalog.params) {
 			const total = formatParams(catalog.params);
-			if (catalog.moe && catalog.active_params) list.push(i18n.t('model.moeActive', { total, active: formatParams(catalog.active_params) }));
-			else list.push(i18n.t(catalog.moe ? 'model.moe' : 'model.dense', { total }));
+			list.push(i18n.t(catalog.moe ? 'model.moe' : 'model.dense', { total }));
+			if (catalog.moe && catalog.active_params) list.push(i18n.t('model.moeActive', { active: formatParams(catalog.active_params) }));
 		}
 		if (catalog.context_length) list.push(i18n.t('model.ctxTag', { ctx: contextLabel(catalog.context_length) }));
 		return list;

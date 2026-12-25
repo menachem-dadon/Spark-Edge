@@ -18,7 +18,10 @@ export const TOAST_MS = 4200;
 // One toast at a time: a new toast replaces the one on screen.
 export class Toaster {
 	current = $state<ToastItem | null>(null);
+	// What only a screen reader hears.
+	said = $state({ id: 0, text: '' });
 	#next = 1;
+	#saidTimer: ReturnType<typeof setTimeout> | undefined;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#left = TOAST_MS;
 	#since = 0;
@@ -28,6 +31,13 @@ export class Toaster {
 		this.current = { id: this.#next++, text, tone: options.tone ?? 'success', undo: options.undo, action: options.action };
 		this.#left = TOAST_MS;
 		this.#start();
+	}
+
+	// For a result that the screen shows by itself: no notice over it, only words for a screen reader.
+	say(text: string): void {
+		clearTimeout(this.#saidTimer);
+		this.said = { id: this.said.id + 1, text };
+		this.#saidTimer = setTimeout(() => (this.said = { id: this.said.id + 1, text: '' }), TOAST_MS);
 	}
 
 	dismiss(): void {

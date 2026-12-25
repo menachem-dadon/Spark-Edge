@@ -90,7 +90,7 @@ export const enServer = {
 	'server.keyRevoked': 'The key "{name}" was revoked.',
 	'server.keyCreate': 'Create a key',
 
-	'server.keySheet': 'New access key',
+	'server.keyNew': 'New access key',
 	'server.keyName': 'Name of the key',
 	'server.keyNamePlaceholder': 'For example: my phone',
 	'server.keyNameHint': 'The name helps to remember who uses the key. You can create a separate key for each program or device.',

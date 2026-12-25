@@ -10,9 +10,9 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import BehaviorPanel from './BehaviorPanel.svelte';
 	import BuiltinPanel from './BuiltinPanel.svelte';
-	import McpSheet from './McpSheet.svelte';
+	import McpDialog from './McpDialog.svelte';
 	import { problemText } from './messages';
-	import ResourceSheet from './ResourceSheet.svelte';
+	import ResourcePicker from './ResourcePicker.svelte';
 	import ServerCard from './ServerCard.svelte';
 	import { useTools } from './tools.svelte';
 	import type { McpServer } from './types';
@@ -28,9 +28,11 @@
 	const i18n = useI18n();
 	const toast = useToast();
 
-	let sheet = $state(false);
+	let editing = $state(false);
 	let edited = $state<McpServer | null>(null);
 	let resources = $state<string | null>(null);
+	// The button that opened the resources: they stand under it.
+	let opener = $state<HTMLElement | null>(null);
 	let loadError = $state('');
 	let picker = $state<HTMLInputElement | null>(null);
 
@@ -57,7 +59,7 @@
 
 	function edit(server: McpServer | null) {
 		edited = server;
-		sheet = true;
+		editing = true;
 	}
 
 	async function picked(event: Event & { currentTarget: HTMLInputElement }) {
@@ -124,15 +126,15 @@
 			{:else}
 				<div class="srv-list" role="list" aria-label={i18n.t('tools.tabServers')}>
 					{#each tools.servers as server (server.id)}
-						<div role="listitem"><ServerCard {server} onEdit={() => edit(server)} onResources={() => (resources = server.id)} /></div>
+						<div role="listitem"><ServerCard {server} onEdit={() => edit(server)} onResources={(button) => ((opener = button), (resources = server.id))} /></div>
 					{/each}
 				</div>
 			{/if}
 		{/if}
 	</div>
 </Page>
-<McpSheet bind:open={sheet} server={edited} />
-<ResourceSheet open={resources !== null} server={resources ?? ''} onOpenChange={(open) => !open && (resources = null)} />
+<McpDialog bind:open={editing} server={edited} />
+<ResourcePicker open={resources !== null} anchor={opener} server={resources ?? ''} onOpenChange={(open) => !open && (resources = null)} />
 
 <style>
 	.what { margin: 16px 0 12px; }

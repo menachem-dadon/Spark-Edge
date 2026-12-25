@@ -124,7 +124,7 @@
 		</div>
 	{/if}
 	{#if result?.extra?.length}
-		<div class="files" data-part={result.id}>{#each result.extra as file, index (index)}<AttachmentChip {file} onOpen={() => (chat.viewer = { kind: 'file', attachment: file })} />{/each}</div>
+		<div class="files" data-part={result.id}>{#each result.extra as file, index (index)}<AttachmentChip {file} onOpen={() => (chat.openFile = file)} />{/each}</div>
 	{/if}
 </div>
 

@@ -3,7 +3,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import { gib, memoryParts, type FitView } from './model-info';
 
-	// One memory bar for the model row, the model page, the chat inspector and the agent sheet (wave UI-8.4).
+	// One memory bar for the model row, the model page, the chat inspector and the agent window (wave UI-8.4).
 	// The whole bar is the model; its parts say where it sits: the graphics card, memory, and the drive when needed.
 	interface Props {
 		fit: FitView;

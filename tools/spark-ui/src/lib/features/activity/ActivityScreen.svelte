@@ -63,7 +63,7 @@
 		resetting = true;
 		try {
 			await api.resetActivity();
-			toast.show(i18n.t('activity.resetDone'));
+			toast.say(i18n.t('activity.resetDone'));
 		} catch (reason) {
 			toast.show(errorText(describeError(reason, i18n.locale)), { tone: 'error' });
 		} finally {

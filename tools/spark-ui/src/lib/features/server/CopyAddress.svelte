@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import { useCopied } from '$lib/design-system/copied.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { copyText } from '$lib/files';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -10,24 +10,19 @@
 	const i18n = useI18n();
 	const toast = useToast();
 
-	const COPIED_MS = 3000;
-	let copied = $state(false);
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	const copied = useCopied();
 	const label = $derived(i18n.t('server.copyFor', { name }));
 
 	async function copy() {
 		if (!(await copyText(url))) return toast.show(i18n.t('server.copyFailed'), { tone: 'error' });
-		copied = true;
-		clearTimeout(timer);
-		timer = setTimeout(() => (copied = false), COPIED_MS);
+		copied.mark();
 	}
 
-	onDestroy(() => clearTimeout(timer));
 </script>
 
-<span class={['copy', copied && 'done']}>
-	<IconButton size="sm" icon={copied ? 'check' : 'copy'} {label} title={label} onclick={() => void copy()} />
-	<span class="sr-only" role="status">{copied ? i18n.t('server.copied', { name }) : ''}</span>
+<span class={['copy', copied.icon() === 'check' && 'done']}>
+	<IconButton size="sm" icon={copied.icon()} {label} title={label} onclick={() => void copy()} />
+	<span class="sr-only" role="status">{copied.icon() === 'check' ? i18n.t('server.copied', { name }) : ''}</span>
 </span>
 
 <style>

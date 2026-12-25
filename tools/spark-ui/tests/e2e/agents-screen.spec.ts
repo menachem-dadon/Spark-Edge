@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { callsTo, connections, fits, manager, narrow, open, toast } from './agents-helpers';
-import { axe } from './helpers';
+import { axe, said } from './helpers';
 
 const card = (page: Page, id: string) => page.locator(`.acard[data-agent="${id}"]`);
 const sheet = (page: Page) => page.getByRole('dialog');
@@ -68,7 +68,7 @@ test.describe('connecting an agent', () => {
 		expect(await axe(page)).toEqual([]);
 
 		await sheet(page).getByRole('button', { name: 'שמירה והפעלה' }).click();
-		await expect(toast(page)).toContainText('Codex CLI נפתח בחלון חדש עם Qwen4-35B-A3B.');
+		await expect(said(page)).toContainText('Codex CLI נפתח בחלון חדש עם Qwen4-35B-A3B.');
 		await expect(sheet(page)).toHaveCount(0);
 		const state = await manager(page);
 		expect(state.connections).toHaveLength(1);
@@ -97,7 +97,7 @@ test.describe('connecting an agent', () => {
 		await sheet(page).getByRole('button', { name: 'בדיקת חיבור' }).click();
 		await expect(sheet(page).locator('.outcome')).toContainText('הוא לא הפעיל את הכלי לדוגמה');
 		await sheet(page).getByRole('button', { name: 'שמירה', exact: true }).click();
-		await expect(toast(page)).toContainText('החיבור של SmartiAI נשמר.');
+		await expect(said(page)).toContainText('החיבור של SmartiAI נשמר.');
 		expect(await callsTo(page, '/api/connections/launch')).toHaveLength(0);
 	});
 
@@ -172,7 +172,7 @@ test.describe('saved connections', () => {
 		expect(await axe(page)).toEqual([]);
 
 		await page.getByRole('button', { name: 'הפעלה: Claude Code' }).click();
-		await expect(toast(page)).toContainText('Claude Code נפתח בחלון חדש עם Qwen4-35B-A3B.');
+		await expect(said(page)).toContainText('Claude Code נפתח בחלון חדש עם Qwen4-35B-A3B.');
 		expect(await callsTo(page, '/api/connections/launch')).toHaveLength(1);
 
 		await codex.getByRole('button', { name: 'עריכת החיבור של Codex CLI' }).click();
@@ -194,7 +194,7 @@ test.describe('saved connections', () => {
 		const row = page.locator('[data-connection="smartiai"]');
 		await expect(row).toContainText('הכתובת השתנתה');
 		await row.getByRole('button', { name: 'עדכון הכתובת אצל SmartiAI' }).click();
-		await expect(toast(page)).toContainText('הכתובת החדשה נשמרה בהגדרות של SmartiAI.');
+		await expect(said(page)).toContainText('הכתובת החדשה נשמרה בהגדרות של SmartiAI.');
 		expect((await callsTo(page, '/api/connections/configure'))[0]?.body).toMatchObject({ connector: 'smartiai', model_id: 'qwen4-35b' });
 	});
 

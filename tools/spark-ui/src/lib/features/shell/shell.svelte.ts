@@ -14,17 +14,16 @@ export class ShellState {
 	detail = $state<string | undefined>(undefined);
 	// The first-run wizard (12.7): it opens by itself on a computer with no models, and again from Settings > General.
 	onboardingOpen = $state(false);
-	// The prompt library and the recycle bin open over every screen.
-	promptsOpen = $state(false);
-	binOpen = $state(false);
-	// The sheet of a new project. With a conversation, the conversation moves into the new project.
+	// Where the back arrow of the prompt library and of the recycle bin goes: the address they were opened from.
+	back = $state('');
+	// The window of a new project. With a conversation, the conversation moves into the new project.
 	projectOpen = $state(false);
 	projectFor = $state('');
-	// What the export sheet saves, while it is open: a conversation, a project or everything.
+	// What the export window saves, while it is open: a conversation, a project or everything.
 	exporting = $state.raw<ExportTarget | null>(null);
 	// A setting that a search found, until the settings screen shows it.
 	setting = $state.raw<SettingEntry | null>(null);
-	// A model file that the user opened from Windows, until its sheet closes.
+	// A model file that the user opened from Windows, until its window closes.
 	openedFile = $state.raw<OpenedFile | undefined>(undefined);
 
 	newProject(conversation = ''): void {

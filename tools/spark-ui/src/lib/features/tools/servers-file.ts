@@ -1,4 +1,4 @@
-// Settings of MCP servers as other programs write them ("mcpServers"), read in the sheet so one pasted server fills the form.
+// Settings of MCP servers as other programs write them ("mcpServers"), read in the window so one pasted server fills the form.
 import type { McpServerInput } from './types';
 
 function record(value: unknown): Record<string, unknown> | null {

@@ -12,8 +12,10 @@
 		children: Snippet;
 		// Links at the bottom, under a separator.
 		footer?: Snippet;
-		// Where the panel stands: from the end of the button, or in the middle under it.
-		align?: 'end' | 'center';
+		// Where the panel stands: from an edge of the button, or in the middle under it.
+		align?: 'start' | 'end' | 'center';
+		// The side of the button that it opens to, when there is room.
+		side?: 'top' | 'bottom';
 		// The part that the panel stands under, when the button is only one side of it.
 		anchor?: HTMLElement | null;
 		// In pixels. A narrow window makes it smaller.
@@ -24,8 +26,11 @@
 		onOpenFocus?: () => void;
 	}
 
-	let { label, open = $bindable(false), trigger, children, footer, align = 'end', anchor = null, width = 360, onCloseFocus, onOpenFocus }: Props = $props();
+	let { label, open = $bindable(false), trigger, children, footer, align = 'end', side = 'bottom', anchor = null, width = 360, onCloseFocus, onOpenFocus }: Props = $props();
 	const scope = useUiScope();
+
+	// The layer that holds the panel runs from left to right in every language.
+	const edge = $derived(align === 'start' && scope.dir === 'rtl' ? 'end' : align);
 
 	function closeFocus(event: Event) {
 		if (onCloseFocus?.()) event.preventDefault();
@@ -49,7 +54,7 @@
 		{#snippet child({ props })}{@render trigger({ props })}{/snippet}
 	</Popover.Trigger>
 	<Popover.Portal to={scope.portal}>
-		<Popover.Content {align} customAnchor={anchor} sideOffset={6} collisionPadding={floatingPadding} aria-label={label} onOpenAutoFocus={openFocus} onCloseAutoFocus={closeFocus}>
+		<Popover.Content align={edge} {side} customAnchor={anchor} sideOffset={6} collisionPadding={floatingPadding} aria-label={label} onOpenAutoFocus={openFocus} onCloseAutoFocus={closeFocus}>
 			<!-- The popover part mounts this only while the panel is open (and while it closes). -->
 			{#snippet child({ wrapperProps, props })}
 				<div {...wrapperProps}>
@@ -65,9 +70,10 @@
 </Popover.Root>
 
 <style>
-	/* Above the page, sheets and dialogs. The menu part gives this layer to its wrapper too. */
+	/* Above the page and the dialogs. The menu part gives this layer to its wrapper too. */
 	/* Never taller than the room the window has; a panel that does not fit scrolls. */
-	.menu { position: relative; z-index: 90; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; animation: fade var(--m-menu) var(--ease); }
+	.menu { position: relative; z-index: 90; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; transform-origin: var(--bits-popover-content-transform-origin, 50% 0); animation: grow var(--m-menu) var(--ease); }
+	@keyframes grow { from { opacity: 0; scale: .96; } to { opacity: 1; scale: 1; } }
 	.menu:focus { outline: none; }
 	.menu-sep { height: 1px; background: var(--border); margin: 6px 4px; }
 	.menu-foot { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 2px; }

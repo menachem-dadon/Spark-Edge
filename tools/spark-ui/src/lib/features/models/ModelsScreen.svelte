@@ -1,8 +1,8 @@
 <script lang="ts">
 	import Page from '$lib/design-system/components/Page.svelte';
 	import { useModelActions } from './actions.svelte';
-	import AddModelSheet from './AddModelSheet.svelte';
-	import OpenFileSheet from './OpenFileSheet.svelte';
+	import AddModelDialog from './AddModelDialog.svelte';
+	import OpenFileDialog from './OpenFileDialog.svelte';
 	import DiscoverPanel from './DiscoverPanel.svelte';
 	import DownloadsPanel from './DownloadsPanel.svelte';
 	import LibraryPanel from './LibraryPanel.svelte';
@@ -32,5 +32,5 @@
 	</div>
 </Page>
 
-<AddModelSheet bind:open={adding} {actions} />
-<OpenFileSheet />
+<AddModelDialog bind:open={adding} {actions} />
+<OpenFileDialog />

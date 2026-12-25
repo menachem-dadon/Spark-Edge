@@ -70,10 +70,11 @@ async function focusProblem(page: import('@playwright/test').Page): Promise<stri
 				});
 			return [...document.styleSheets].some((sheet) => rules(sheet.cssRules));
 		};
-		// The ring is on the element, on its ::after (a link that covers a whole row), or on a box around it.
+		// The ring is on the element, on its ::after (a link that covers a whole row), on a box around it, or on a part next to it
+		// (the track of a slider).
 		let ring = ringOf(element) || ringOf(element, '::after') || ringOf(element, '::before');
 		for (let node = element.parentElement, depth = 0; !ring && node && depth < 3; node = node.parentElement, depth++) {
-			ring = ringOf(node) && focusRule(node);
+			ring = [node, ...node.children].some((part) => ringOf(part) && focusRule(part));
 		}
 		if (!ring) return `${name}: no focus ring`;
 		const box = element.getBoundingClientRect();

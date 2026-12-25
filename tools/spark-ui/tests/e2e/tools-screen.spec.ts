@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
-import { axe, openApp, pushLive } from './helpers';
+import { axe, openApp, pushLive, said } from './helpers';
 import { answers, cards, chatState, filesServer, open, send, toast, toolState, turns } from './tools-helpers';
 
 const card = (page: Page, name: string) => page.locator('[data-server]').filter({ has: page.getByRole('heading', { name }) });
@@ -84,7 +84,7 @@ test.describe('MCP servers', () => {
 		await expect(sheet.locator('.callout.ok')).toContainText('מחובר. נמצאו 4 כלים, שני משאבים והנחיה אחת.');
 		expect(await axe(page)).toEqual([]);
 		await add.click();
-		await expect(toast(page)).toContainText('השרת My files נוסף.');
+		await expect(said(page)).toContainText('השרת My files נוסף.');
 		await card(page, 'My files').getByRole('button', { name: 'הצגת הכלים של My files' }).click();
 		await card(page, 'My files').getByRole('button', { name: 'עריכת השרת' }).click();
 		const edit = page.getByRole('dialog', { name: 'עריכת My files' });

@@ -351,7 +351,9 @@ test.describe('The focus of the message box (8.3.7)', () => {
 		await expect(composer(page)).toBeFocused();
 		// The thinking depth: a choice.
 		await page.locator('.composer').getByRole('button', { name: /^חשיבה:/ }).click();
-		await page.getByRole('menuitem', { name: /^גבוה/ }).click();
+		await expect(page.getByRole('dialog').getByRole('slider', { name: 'עומק חשיבה' })).toBeFocused();
+		await page.keyboard.press('ArrowLeft');
+		await page.keyboard.press('Escape');
 		await expect(composer(page)).toBeFocused();
 		// The tools: closed with Esc.
 		await page.locator('.composer').getByRole('button', { name: /^כלים:/ }).click();
@@ -438,7 +440,7 @@ test.describe('The focus of the message box (8.3.7)', () => {
 		const toggle = page.locator('.chat-head [data-toggle="inspector"]');
 		if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
 		await slowAnswer(page);
-		await page.locator('.inspector input[type="range"]').first().click();
+		await page.locator('.inspector input.range').first().click();
 		await expect(composer(page)).not.toBeFocused();
 		await answerEnds(page);
 		await expect(composer(page)).toBeFocused();
@@ -479,7 +481,7 @@ test.describe('The focus of the message box (8.3.7)', () => {
 	test('the focus does not move from another field', async ({ page }) => {
 		await openChat(page);
 		await slowAnswer(page);
-		const search = page.locator('.inspector').getByRole('textbox', { name: 'הנחיית מערכת' });
+		const search = page.locator('.inspector').getByRole('textbox', { name: 'הנחיה לשיחה הזו' });
 		await search.click();
 		await search.pressSequentially('abc');
 		await answerEnds(page);
@@ -610,12 +612,13 @@ test.describe('The list and the settings over the conversation (8.3.4)', () => {
 			await page.locator(settingsToggle).click();
 			await expect(chat).not.toHaveClass(/insp-closed/);
 			expect(await reachable(page, settingsToggle)).toBe(true);
-			expect(await reachable(page, '.inspector .insp-head button')).toBe(true);
+			await expect(page.locator('.inspector')).toBeFocused();
 			expect(await axe(page)).toEqual([]);
-			// The close button stays in sight when the settings scroll.
+			// The title stays in sight when the settings scroll, and the button that opened the panel closes it.
 			await page.locator('.inspector').evaluate((panel) => panel.scrollTo({ top: panel.scrollHeight }));
-			expect(await reachable(page, '.inspector .insp-head button')).toBe(true);
-			await page.locator('.inspector').getByRole('button', { name: 'סגירת הלוח' }).click();
+			expect(await reachable(page, '.inspector .insp-head h2')).toBe(true);
+			await expect(page.locator('.insp-head button')).toHaveCount(0);
+			await page.locator(settingsToggle).click();
 			await expect(chat).toHaveClass(/insp-closed/);
 			await expect(composer(page)).toBeFocused();
 			await page.locator(settingsToggle).click();
@@ -628,7 +631,7 @@ test.describe('The list and the settings over the conversation (8.3.4)', () => {
 			await page.locator(settingsToggle).click();
 			await expect(chat).toHaveClass(/insp-closed/);
 			await page.locator(settingsToggle).click();
-			await page.locator('.inspector').getByRole('button').first().focus();
+			await page.locator('.inspector').getByRole('textbox').first().focus();
 			await page.keyboard.press('Escape');
 			await expect(chat).toHaveClass(/insp-closed/);
 			await expect(composer(page)).toBeFocused();
@@ -1004,7 +1007,6 @@ test.describe('The experts and the drive only for a model made of experts (8.3.1
 		await expect(card).toContainText('מהכונן');
 		await expect(card).toContainText('75% מומחים בזיכרון');
 		await settingsOpen();
-		await page.locator('.inspector summary').filter({ hasText: 'ביצועים' }).click();
 		await expect(page.locator('.inspector').getByText('מומחים בזיכרון', { exact: true })).toBeVisible();
 		await expect(page.locator('.inspector')).toContainText('קריאה מהכונן');
 
@@ -1133,40 +1135,49 @@ test.describe('the parameters of the conversation (8.3.11)', () => {
 		const toggle = page.locator('.chat-head [data-toggle="inspector"]');
 		if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
 		await expect(inspector(page)).toBeVisible();
-		await inspector(page).locator('summary').filter({ hasText: 'דגימה ופלט' }).click();
+		// The groups that start closed.
+		for (const id of ['length', 'structured', 'extended']) {
+			const group = inspector(page).locator(`[data-group="${id}"]`);
+			if (await group.count()) await group.locator('summary').click();
+		}
 	}
 
-	test('every parameter has its name in Hebrew and English, and an empty one shows the default of the model', async ({ page }) => {
+	test('every parameter has its name, the term of the engine and where its value comes from', async ({ page }) => {
 		await openChat(page, { level: 'developer' });
 		await openInspector(page);
-		await expect(inspector(page).getByRole('slider', { name: 'טמפרטורה (Temperature)' })).toHaveAccessibleDescription('ברירת המחדל של המודל');
-		await expect(inspector(page).getByRole('slider', { name: 'דגימת גרעין (Top P)' })).toHaveAttribute('aria-valuetext', '0.8 (ברירת המחדל של המודל)');
-		for (const [name, value] of [['K העליונים (Top K)', '20'], ['הסתברות מינימלית (Min P)', '0'], ['עונש חזרה (Repeat Penalty)', '1'], ['עונש נוכחות (Presence Penalty)', '1.5'], ['עונש תדירות (Frequency Penalty)', '0'], ['זרע אקראיות (Seed)', 'ללא']] as const) {
-			const field = inspector(page).getByRole('textbox', { name, exact: true });
-			await expect(field).toHaveValue('');
-			await expect(field).toHaveAttribute('placeholder', value);
+		for (const [name, term, value] of [['טמפרטורה', 'Temperature', '0.8'], ['K העליונים', 'Top K', '40'], ['דגימת גרעין', 'Top P', '0.95'], ['הסתברות מינימלית', 'Min P', '0.05'], ['עונש חזרה', 'Repeat penalty', '1'], ['עונש נוכחות', 'Presence penalty', '0'], ['עונש תדירות', 'Frequency penalty', '0']] as const) {
+			const row = inspector(page).locator(`[data-setting="${term}"]`);
+			await expect(row.locator('.term')).toHaveText(term);
+			await expect(row.getByRole('textbox', { name, exact: true })).toHaveValue(value);
+			await expect(row.getByRole('slider', { name, exact: true })).toHaveAccessibleDescription('ברירת מחדל');
+			await expect(row.getByRole('slider', { name, exact: true })).toHaveAttribute('aria-valuetext', value);
 		}
+		await expect(inspector(page).getByRole('textbox', { name: 'זרע אקראיות', exact: true })).toHaveAttribute('placeholder', 'אקראי');
 		await expect(inspector(page)).toContainText('הקשר בשימוש');
 		await expect(inspector(page).getByRole('link', { name: 'Qwen3 30B A3B' })).toHaveAttribute('href', '#/models/qwen3-30b-a3b');
-		await expect(inspector(page).getByRole('textbox', { name: 'מחרוזות עצירה (Stop Strings)' })).toBeVisible();
-		await expect(inspector(page).getByRole('textbox', { name: 'פלט מובנה (JSON Schema)' })).toBeVisible();
+		await expect(inspector(page).getByRole('textbox', { name: 'מחרוזות עצירה' })).toBeVisible();
+		await expect(inspector(page).getByRole('textbox', { name: 'מבנה התשובה' })).toBeVisible();
 		expect(await axe(page)).toEqual([]);
-		// A slider that was moved shows its own value.
-		const temperature = inspector(page).getByRole('slider', { name: 'טמפרטורה (Temperature)' });
-		await temperature.focus();
-		await page.keyboard.press('ArrowRight');
-		await expect(temperature).toHaveAccessibleDescription('הוגדר בשיחה');
+		// A slider that moved shows its own value, and the arrow brings the saved one back.
+		const row = inspector(page).locator('[data-setting="Temperature"]');
+		await row.getByRole('slider').focus();
+		await page.keyboard.press('ArrowUp');
+		await expect(row.getByRole('slider')).toHaveAccessibleDescription('שינוי שלך');
+		await expect(row.getByRole('textbox')).toHaveValue('0.85');
+		await row.getByRole('button', { name: 'החזרת טמפרטורה ל-0.8' }).click();
+		await expect(row.getByRole('textbox')).toHaveValue('0.8');
+		await expect(row.getByRole('slider')).toHaveAccessibleDescription('ברירת מחדל');
 	});
 
 	test('the values go to the engine, and a bad schema is not saved', async ({ page }) => {
 		await openChat(page, { level: 'developer' });
 		await openInspector(page);
-		await inspector(page).getByRole('textbox', { name: 'K העליונים (Top K)', exact: true }).fill('33');
-		await inspector(page).getByRole('textbox', { name: 'זרע אקראיות (Seed)', exact: true }).fill('42');
-		await inspector(page).getByRole('textbox', { name: 'עונש נוכחות (Presence Penalty)', exact: true }).fill('0.4');
-		await inspector(page).getByRole('textbox', { name: 'עונש נוכחות (Presence Penalty)', exact: true }).press('Enter');
-		await inspector(page).getByRole('textbox', { name: 'מחרוזות עצירה (Stop Strings)' }).fill('END\n###');
-		const schema = inspector(page).getByRole('textbox', { name: 'פלט מובנה (JSON Schema)' });
+		await inspector(page).getByRole('textbox', { name: 'K העליונים', exact: true }).fill('33');
+		await inspector(page).getByRole('textbox', { name: 'זרע אקראיות', exact: true }).fill('42');
+		await inspector(page).getByRole('textbox', { name: 'עונש נוכחות', exact: true }).fill('0.4');
+		await inspector(page).getByRole('textbox', { name: 'עונש נוכחות', exact: true }).press('Enter');
+		await inspector(page).getByRole('textbox', { name: 'מחרוזות עצירה' }).fill('END\n###');
+		const schema = inspector(page).getByRole('textbox', { name: 'מבנה התשובה' });
 		await schema.fill('{not json');
 		await schema.blur();
 		await expect(inspector(page).getByRole('alert')).toHaveText('זה לא אובייקט JSON תקין, ולכן הוא לא נשמר.');
@@ -1177,30 +1188,33 @@ test.describe('the parameters of the conversation (8.3.11)', () => {
 		await send(page, 'שאלה');
 		await expect(answers(page)).toContainText('שלום!');
 		expect(await lastBody(page)).toMatchObject({ top_k: 33, seed: 42, presence_penalty: 0.4, stop: ['END', '###'], json_schema: { type: 'object' } });
-		await inspector(page).getByRole('button', { name: 'איפוס', exact: true }).click();
-		await page.getByRole('alertdialog').getByRole('button', { name: 'איפוס הגדרות' }).click();
-		await expect(inspector(page).getByRole('textbox', { name: 'זרע אקראיות (Seed)', exact: true })).toHaveValue('');
-		await expect(inspector(page).getByRole('textbox', { name: 'מחרוזות עצירה (Stop Strings)' })).toHaveValue('');
+		// The changes of the profile go away together, and every other setting has its own arrow.
+		await inspector(page).getByRole('button', { name: 'ביטול השינויים' }).click();
+		await expect(inspector(page).getByRole('textbox', { name: 'זרע אקראיות', exact: true })).toHaveValue('');
+		await expect(inspector(page).getByRole('textbox', { name: 'K העליונים', exact: true })).toHaveValue('40');
+		await inspector(page).locator('[data-group="length"]').getByRole('button', { name: 'חזרה לברירת המחדל שבהגדרות' }).click();
+		await expect(inspector(page).getByRole('textbox', { name: 'מחרוזות עצירה' })).toHaveValue('');
 	});
 
-	test('"advanced" shows the numbers, and the JSON schema is for developers only', async ({ page }) => {
+	test('the level of detail decides which groups show', async ({ page }) => {
+		const groups = () => inspector(page).locator('[data-group]').evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset.group));
+		const all = ['profile', 'system', 'thinking', 'sampling', 'length', 'structured', 'extended', 'model'];
+		await openChat(page, { level: 'basic' });
+		expect(await groups()).toEqual(all.filter((id) => id !== 'structured' && id !== 'extended'));
+		await expect(inspector(page).locator('[data-group="sampling"] [data-setting]')).toHaveCount(1);
 		await openChat(page, { level: 'advanced' });
-		await openInspector(page);
-		await expect(inspector(page).getByRole('textbox', { name: 'K העליונים (Top K)', exact: true })).toBeVisible();
-		await expect(inspector(page).getByRole('textbox', { name: 'פלט מובנה (JSON Schema)' })).toHaveCount(0);
+		expect(await groups()).toEqual(all.filter((id) => id !== 'extended'));
+		await expect(inspector(page).locator('[data-group="sampling"] [data-setting]')).toHaveCount(5);
+		await openChat(page, { level: 'developer' });
+		expect(await groups()).toEqual(all);
 	});
 
-	test('Settings > Chat has Top K and Min P on rows of their own, and a seed and stop strings', async ({ page }) => {
-		await openApp(page, 'settings/chat', { level: 'advanced', live: loaded() });
+	test('Settings > Chat has the stop strings and the length, and the sampling is in the profiles only', async ({ page }) => {
+		await openApp(page, 'settings/chat', { level: 'developer', live: loaded() });
 		const panel = page.locator('[data-panel="chat"]');
-		const topK = panel.getByRole('textbox', { name: 'K העליונים (Top K)', exact: true });
-		const minP = panel.getByRole('textbox', { name: 'הסתברות מינימלית (Min P)', exact: true });
-		await expect(topK).toBeVisible();
-		await expect(minP).toBeVisible();
-		const rowOf = (field: typeof topK) => field.locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " srow ")][1]');
-		expect(await rowOf(topK).evaluate((row, other) => row !== other, await rowOf(minP).elementHandle())).toBe(true);
-		await expect(panel.getByRole('textbox', { name: 'זרע אקראיות (Seed)', exact: true })).toBeVisible();
 		await expect(panel.getByRole('textbox', { name: 'מחרוזות עצירה (Stop Strings)' })).toBeVisible();
+		await expect(panel).not.toContainText('Top K');
+		await expect(panel).not.toContainText('טמפרטורה');
 		expect(await axe(page)).toEqual([]);
 	});
 });

@@ -133,7 +133,9 @@ export function buildCommands(ctx: CommandContext): Command[] {
 	// Before a search the palette offers the pinned conversations and the most recent ones. A search looks in all of them.
 	const recent = [...(ctx.conversations ?? [])].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))).slice(0, 8);
 	for (const conversation of recent) commands.push(conversationCommand(ctx, conversation));
-	const loaded = ctx.runtime.find((model) => model.status.value === 'loaded' && model.sparkmoe?.last_loaded) ?? ctx.runtime.find((model) => model.status.value === 'loaded');
+	// A model that compares texts loads only for the program that asks for it.
+	const running = ctx.runtime.filter((model) => model.status.value === 'loaded' && !ctx.library.find((item) => item.id === model.id)?.purpose);
+	const loaded = running.find((model) => model.sparkmoe?.last_loaded) ?? running[0];
 	if (loaded) {
 		const name = ctx.library.find((model) => model.id === loaded.id)?.display_name ?? loaded.id;
 		const label = t('cmd.reload', { model: name });

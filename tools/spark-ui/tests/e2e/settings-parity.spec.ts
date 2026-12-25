@@ -97,12 +97,12 @@ const scanCases: FrameCase[] = [
 
 const pickCases: FrameCase[] = [
 	{ name: 'picks', theirs: `${W} .picks`, ours: '.picks', props: ['display', 'grid-template-columns', 'column-gap'] },
-	{ name: 'pick', theirs: `${W} .pick[aria-pressed="false"]`, ours: '.pick[aria-pressed="false"]', props: ['display', 'row-gap', 'padding-top', 'padding-inline-start', 'border-top-width', 'border-top-color', 'border-top-left-radius', 'background-color', 'text-align'] },
-	{ name: 'chosen', theirs: `${W} .pick[aria-pressed="true"]`, ours: '.pick[aria-pressed="true"]', props: ['border-top-color', 'box-shadow'] },
-	{ name: 'role', theirs: `${W} .pick .pk`, ours: '.pick .pk', props: ['display', 'font-size', 'font-weight', 'color'] },
-	{ name: 'recommended', theirs: `${W} .pick .rec`, ours: '.pick .rec', props: ['font-size', 'color', 'background-color', 'padding-inline-start', 'border-top-left-radius'] },
-	{ name: 'name', theirs: `${W} .pick .pn`, ours: '.pick .pn', props: ['font-size', 'font-weight'] },
-	{ name: 'about', theirs: `${W} .pick .pd`, ours: '.pick .pd', props: ['font-size', 'color', 'line-height'] },
+	{ name: 'pick', theirs: `${W} .pick[aria-pressed="false"]`, ours: '.picks .pick[aria-pressed="false"]', props: ['display', 'row-gap', 'padding-top', 'padding-inline-start', 'border-top-width', 'border-top-color', 'border-top-left-radius', 'background-color', 'text-align'] },
+	{ name: 'chosen', theirs: `${W} .pick[aria-pressed="true"]`, ours: '.picks .pick[aria-pressed="true"]', props: ['border-top-color', 'box-shadow'] },
+	{ name: 'role', theirs: `${W} .pick .pk`, ours: '.picks .pick .pk', props: ['display', 'font-size', 'font-weight', 'color'] },
+	{ name: 'recommended', theirs: `${W} .pick .rec`, ours: '.picks .pick .rec', props: ['font-size', 'color', 'background-color', 'padding-inline-start', 'border-top-left-radius'] },
+	{ name: 'name', theirs: `${W} .pick .pn`, ours: '.picks .pick .pn', props: ['font-size', 'font-weight'] },
+	{ name: 'about', theirs: `${W} .pick .pd`, ours: '.picks .pick .pd', props: ['font-size', 'color', 'line-height'] },
 	{ name: 'folder', theirs: `${W} [data-ob="3"] > .btn`, ours: '.ob-body .have .btn', props: ['height', ...box, ...paint, ...text] },
 	{ name: 'room above the folder', theirs: `${W} [data-ob="3"] > .btn`, ours: '.ob-body .have', props: ['margin-top'] },
 	{ name: 'later', theirs: `${W} #obLater`, ours: '.ob-foot .btn-ghost', props: ['height', ...box, ...paint, ...text] }
@@ -175,7 +175,7 @@ for (const theme of ['light', 'dark'] as const) {
 
 		await prototype.locator('#obNext').click();
 		await page.getByRole('button', { name: 'הבא', exact: true }).click();
-		await expect(page.locator('.pick')).toHaveCount(4);
+		await expect(page.locator('.picks .pick')).toHaveCount(4);
 		problems.push(...(await compare(prototype, page, pickCases)));
 		expect(problems).toEqual([]);
 	});

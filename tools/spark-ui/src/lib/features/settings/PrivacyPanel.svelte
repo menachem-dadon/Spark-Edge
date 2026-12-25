@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { api, type ApplicationPatch } from '$lib/api/client';
 	import { describeError, errorText } from '$lib/api/errors';
 	import type { SettingsPreview, TrashDays } from '$lib/api/types';
@@ -12,8 +13,9 @@
 	import Switch from '$lib/design-system/components/Switch.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { readTransfer, type Transfer } from '$lib/features/chat/transfer';
-	import TransferSheet from '$lib/features/chat/TransferSheet.svelte';
+	import TransferDialog from '$lib/features/chat/TransferDialog.svelte';
 	import { useChat } from '$lib/features/chat/chat.svelte';
+	import { chatPlaces } from '$lib/features/chat/places';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { formatNumber } from '$lib/format';
@@ -21,7 +23,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import { day, moment } from '$lib/time';
 	import { saveApplication } from './save';
-	import SettingsImportSheet from './SettingsImportSheet.svelte';
+	import SettingsImportDialog from './SettingsImportDialog.svelte';
 
 	// Settings > Privacy and data: the conversations and their backups (15.10), the settings file (4.9), the logs and
 	// the update check, and deletion.
@@ -107,7 +109,7 @@
 		reading = true;
 		try {
 			const found = await readTransfer(file);
-			if (found.items.length || found.prompts.length) mode = { kind: 'import', ...found };
+			if (found.items.length || found.prompts.length || found.projects.length || found.sampling.length) mode = { kind: 'import', ...found };
 			else toast.show(i18n.t('data.importBad', { file: file.name }), { tone: 'error' });
 		} catch (reason) {
 			toast.show(i18n.t('data.importFailed', { error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
@@ -126,7 +128,7 @@
 					return;
 				}
 				await saveApplication(live, { backup_enabled: true, backup_directory: chosen.path });
-				toast.show(i18n.t('data.backupOn'));
+				toast.say(i18n.t('data.backupOn'));
 				return;
 			}
 			await saveApplication(live, { backup_enabled: on });
@@ -220,7 +222,7 @@
 				{#key binKey}
 					<Select options={binOptions} value={String(app?.trash_days ?? 30)} disabled={!app} aria-labelledby={ids.titleId} aria-describedby={ids.descId} onchange={setBinDays} />
 				{/key}
-				<Button size="sm" aria-describedby={ids.titleId} aria-haspopup="dialog" onclick={() => (shell.binOpen = true)}>{i18n.t('data.binOpen')}</Button>
+				<Button size="sm" aria-describedby={ids.titleId} onclick={() => void goto(chatPlaces.bin.href)}>{i18n.t('data.binOpen')}</Button>
 			{/snippet}
 		</SettingRow>
 		{#if copy?.folder || copy?.error}
@@ -280,8 +282,8 @@
 		</SettingRow>
 	</SettingGroup>
 </div>
-<TransferSheet {mode} onClose={() => (mode = null)} />
-<SettingsImportSheet bind:preview />
+<TransferDialog {mode} onClose={() => (mode = null)} />
+<SettingsImportDialog bind:preview />
 <ConfirmDialog bind:open={confirmDelete} title={i18n.t('data.deleteAllTitle')} confirm={i18n.t('data.deleteAllConfirm')} onConfirm={() => void deleteAll()}>
 	{i18n.t('data.deleteAllText', { count: chat.list.length })}
 </ConfirmDialog>

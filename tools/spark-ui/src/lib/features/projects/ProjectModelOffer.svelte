@@ -28,7 +28,7 @@
 		const state = runtimeStatus(live.models, id);
 		if (!isLoaded(state) && state !== 'loading') {
 			if (!(await actions.load(model))) return;
-			toast.show(i18n.t('chat.modelLoadingFor', { model: display_name }));
+			toast.say(i18n.t('chat.modelLoadingFor', { model: display_name }));
 		}
 		chat.choose(id);
 	}

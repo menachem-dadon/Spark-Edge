@@ -3,7 +3,7 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import FormField from '$lib/design-system/components/FormField.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useLive } from '$lib/state/live.svelte';
@@ -55,7 +55,7 @@
 			if (looksLikeFolder && scan) {
 				const result = await api.addModelFolder(target);
 				live.apply('library', await api.getLibrary());
-				toast.show(i18n.t(result.listed ? 'add.folderListed' : 'add.folderAdded', { count: result.models }));
+				toast.say(i18n.t(result.listed ? 'add.folderListed' : 'add.folderAdded', { count: result.models }));
 			} else {
 				const state = await api.addToLibrary(target);
 				live.apply('library', state);
@@ -71,7 +71,7 @@
 	}
 </script>
 
-<Sheet bind:open title={i18n.t('add.title')}>
+<Dialog bind:open filled={path.trim() !== ''} title={i18n.t('add.title')}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="folder" /></span>{/snippet}
 	<div class="callout info"><Icon name="info" /><div>{i18n.t('add.info')}</div></div>
 	<div class="add-opts">
@@ -85,8 +85,7 @@
 	</FormField>
 	<label class="check"><input type="checkbox" bind:checked={scan} />{i18n.t('add.scan')}</label>
 	{#snippet footer()}
-		<span class="grow"></span>
 		<Button variant="ghost" onclick={() => (open = false)}>{i18n.t('common.cancel')}</Button>
 		<Button variant="primary" disabled={!path.trim() || busy} onclick={() => void add()}>{i18n.t('add.submit')}</Button>
 	{/snippet}
-</Sheet>
+</Dialog>

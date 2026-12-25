@@ -3,9 +3,9 @@
 	import { api } from '$lib/api/client';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import FormField from '$lib/design-system/components/FormField.svelte';
+	import FormPopover from '$lib/design-system/components/FormPopover.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useChat } from '$lib/features/chat/chat.svelte';
@@ -19,12 +19,16 @@
 	// The resources that the connected servers offer (5.7): look at one, or attach it to the next message.
 	interface Props {
 		open: boolean;
+		// The message box, or the button of a server.
+		anchor: HTMLElement | null;
+		side?: 'top' | 'bottom';
 		// The server to start from.
 		server?: string;
 		onOpenChange: (open: boolean) => void;
+		onCloseFocus?: () => boolean;
 	}
 
-	let { open, server = '', onOpenChange }: Props = $props();
+	let { open, anchor, side, server = '', onOpenChange, onCloseFocus }: Props = $props();
 	const tools = useTools();
 	const chat = useChat();
 	const i18n = useI18n();
@@ -100,7 +104,7 @@
 			}
 			chat.incoming = [...chat.incoming, ...files];
 			onOpenChange(false);
-			toast.show(i18n.t('res.attached', { name }));
+			toast.say(i18n.t('res.attached', { name }));
 		} catch (reason) {
 			failed(reason);
 		} finally {
@@ -127,8 +131,7 @@
 	}
 </script>
 
-<Sheet {open} title={i18n.t('res.title')} {onOpenChange}>
-	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="plug" /></span>{/snippet}
+<FormPopover {open} title={i18n.t('res.title')} {anchor} {side} width={560} {onOpenChange} {onCloseFocus}>
 	<div class="callout info"><Icon name="info" /><div>{i18n.t('res.info')}</div></div>
 	{#if current}
 		<FormField label={i18n.t('res.server')}>
@@ -176,10 +179,9 @@
 		<div><Button onclick={() => (onOpenChange(false), void goto('#/tools/servers'))}>{i18n.t('res.toTools')}</Button></div>
 	{/if}
 	{#snippet footer()}
-		<span class="grow"></span>
 		<Button variant="ghost" onclick={() => onOpenChange(false)}>{i18n.t('common.close')}</Button>
 	{/snippet}
-</Sheet>
+</FormPopover>
 
 <style>
 	.res-list { display: grid; border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }

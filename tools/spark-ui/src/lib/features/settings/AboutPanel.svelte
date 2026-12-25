@@ -10,7 +10,7 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { moment } from '$lib/time';
-	import LicensesSheet from './LicensesSheet.svelte';
+	import LicensesDialog from './LicensesDialog.svelte';
 
 	// Settings > About (12.6): the version of Spark Edge and of its built-in engine, the update check and the licenses.
 	const i18n = useI18n();
@@ -75,7 +75,7 @@
 		<p class="muted when">{i18n.t('about.checkedAt', { when: moment(i18n.locale, i18n.t, update.checked_ms) })}</p>
 	{/if}
 </div>
-<LicensesSheet bind:open={licensesOpen} folder={about?.licenses ?? null} onReveal={(folder) => void actions.reveal(folder)} />
+<LicensesDialog bind:open={licensesOpen} folder={about?.licenses ?? null} onReveal={(folder) => void actions.reveal(folder)} />
 
 <style>
 	.about-hero { display: flex; align-items: center; gap: 20px; padding: 24px; margin-top: 16px; }

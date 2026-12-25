@@ -1,7 +1,7 @@
 // Wave UI-7: the settings screen (General, Appearance, Voice, Engine and hardware, Privacy and data, Keyboard, About)
 // and the first-run wizard, against the stand-in manager (settings-server.mjs), in both themes, with axe.
 import { expect, test, type Page } from '@playwright/test';
-import { axe, openApp, pushLive } from './helpers';
+import { axe, openApp, pushLive, said } from './helpers';
 
 const GB = 1024 ** 3;
 const toast = (page: Page, text: string | RegExp) => page.locator('.toast', { hasText: text });
@@ -134,7 +134,7 @@ test.describe('engine and hardware', () => {
 		await expect(card).toContainText('Windows 11 Home · 24H2');
 		await card.getByRole('button', { name: 'מדידה מחדש' }).click();
 		await expect(card.getByRole('button', { name: 'מודד...' })).toBeDisabled();
-		await expect(toast(page, 'המדידה הושלמה: הכונן קורא 2,150MB/s.')).toBeVisible();
+		await expect(said(page)).toContainText('המדידה הושלמה: הכונן קורא 2,150MB/s.');
 		await expect(card).toContainText('NVMe · קריאה 2,150MB/s (נמדד היום)');
 		await card.getByRole('button', { name: 'מדידה מחדש' }).click();
 		await expect(toast(page, 'הכונן קורא 1,980MB/s, כמו קודם.')).toBeVisible();
@@ -159,7 +159,7 @@ test.describe('engine and hardware', () => {
 		await page.getByRole('button', { name: 'הורדה' }).click();
 		await expect(toast(page, 'המנוע Vulkan ירד ונבדק. אפשר להפעיל אותו.')).toBeVisible();
 		await page.getByRole('button', { name: 'הפעלה' }).last().click();
-		await expect(toast(page, 'המנוע Vulkan c4f1a2b9d פועל.')).toBeVisible();
+		await expect(said(page)).toContainText('המנוע Vulkan c4f1a2b9d פועל.');
 		expect((await manager(page)).engines.active).toBe('vulkan-c4f1a2b9d03e');
 		await expect(page.getByRole('combobox', { name: 'מנוע ברירת מחדל' })).toHaveValue('vulkan-c4f1a2b9d03e');
 		await page.getByRole('combobox', { name: 'מנוע ברירת מחדל' }).selectOption('auto');
@@ -187,7 +187,7 @@ test.describe('engine and hardware', () => {
 		await expect(versions.locator('option')).toHaveText(['CPU b6d2ba3c8 (בשימוש)', 'Vulkan c4f1a2b9d (להורדה)', 'Vulkan a01b2c3d4 (להורדה)']);
 		await versions.selectOption('vulkan-a01b2c3d4e5f');
 		await page.getByRole('button', { name: 'התקנה והפעלה' }).click();
-		await expect(toast(page, 'המנוע Vulkan a01b2c3d4 פועל.')).toBeVisible();
+		await expect(said(page)).toContainText('המנוע Vulkan a01b2c3d4 פועל.');
 		await expect(versions.locator('option:checked')).toHaveText('Vulkan a01b2c3d4 (בשימוש)');
 	});
 
@@ -220,7 +220,7 @@ test.describe('privacy and data', () => {
 		await openApp(page, 'settings/privacy');
 		await page.request.post('/api/test/browse', { data: { path: 'D:\\Backups' } });
 		await page.getByRole('switch', { name: 'גיבוי אוטומטי' }).check();
-		await expect(toast(page, 'הגיבוי האוטומטי פועל.')).toBeVisible();
+		await expect(said(page)).toContainText('הגיבוי האוטומטי פועל.');
 		const app = await application(page);
 		expect(app.backup_enabled).toBe(true);
 		expect(app.backup_directory).toBe('D:\\Backups');

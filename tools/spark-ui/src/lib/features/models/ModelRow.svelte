@@ -70,8 +70,9 @@
 <!-- The actions of the "..." menu, also on a right click on the row (wave UI-8.2). -->
 {#snippet items()}
 	{#if !model.missing}<MenuItem icon="settings" onSelect={() => void goto(href)}>{i18n.t('model.menuPage')}</MenuItem>{/if}
-	<MenuItem icon="edit" onSelect={() => onRename(model)}>{i18n.t('model.menuRename')}</MenuItem>
+	<MenuItem icon="edit" onSelect={() => setTimeout(() => onRename(model))}>{i18n.t('model.menuRename')}</MenuItem>
 	{#if loaded}<MenuItem icon="power" onSelect={() => void actions.unload(model)}>{i18n.t('side.unload')}</MenuItem>{/if}
+	{#if model.available && !model.missing && !model.purpose}<MenuItem icon="refresh" onSelect={() => void actions.findParts(model)}>{i18n.t('model.menuFindParts')}</MenuItem>{/if}
 	{#if !model.missing}<MenuItem icon="folder" onSelect={() => void actions.reveal(model.path)}>{i18n.t('model.menuReveal')}</MenuItem>{/if}
 	<MenuItem icon="copy" onSelect={() => void actions.copyPath(model.path)}>{i18n.t('model.menuCopyPath')}</MenuItem>
 	<MenuSeparator />
@@ -83,7 +84,7 @@
 <div {...props} class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id}>
 	<span class="hex-tile" title={makerName(model, vendor)} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} custom={userImage(model)} /></span>
 	<div class="who">
-		<div class="mname">
+		<div class="mname" data-model-name>
 			{#if model.missing}<bdi title={fileTitle}>{name}</bdi>{:else}<a class="row-link" {href} title={fileTitle}><bdi>{name}</bdi></a>{/if}
 			{#if helper}<LevelGate min="advanced"><span class="pill pill-helper">{i18n.t('model.helper')}</span></LevelGate>{/if}
 		</div>
@@ -135,9 +136,13 @@
 			<span class="chat-slot">{#if loaded && !model.purpose}<IconButton size="sm" icon="chat" label={i18n.t('model.chatWith', { model: model.display_name })} title={i18n.t('model.chatWith', { model: model.display_name })} onclick={() => actions.chat(model)} />{/if}</span>
 			<IconButton size="sm" icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
 			<!-- Load, stop and unload share one place and one width, so nothing moves when the state changes. -->
+			{#if model.purpose && !loaded && status !== 'loading'}
+				<span class="by-itself" title={i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint')}>{i18n.t('model.byItself')}</span>
+			{:else}
 			<Button size="sm" icon={status === 'loading' ? 'x' : 'power'} class="swap-btn" disabled={status !== 'loading' && !loaded && !model.available} onclick={() => void (status === 'loading' ? actions.stopAndUnload(model.id) : loaded ? actions.unload(model) : actions.load(model))}>
 				<span class="swap"><span class={[(loaded || status === 'loading') && 'off']}>{i18n.t('model.load')}</span><span class={[status !== 'loading' && 'off']}>{i18n.t('model.stopLoad')}</span><span class={[!loaded && 'off']}>{i18n.t('side.unload')}</span></span>
 			</Button>
+			{/if}
 		{/if}
 		<Menu label={i18n.t('model.moreFor', { model: model.display_name })}>
 			{#snippet trigger({ props })}<IconButton {...props} size="sm" icon="dots" label={i18n.t('model.more')} />{/snippet}
@@ -150,7 +155,7 @@
 </ContextMenu>
 
 <style>
-	.mrow { position: relative; display: grid; grid-template-columns: 44px minmax(240px, 1.6fr) 128px minmax(150px, 1fr) 104px auto; align-items: center; gap: 16px; padding-block: 12px; padding-inline: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; text-align: start; width: 100%; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.mrow { position: relative; display: grid; grid-template-columns: 44px minmax(230px, 1.6fr) 164px minmax(140px, 1fr) 104px auto; align-items: center; gap: 16px; padding-block: 12px; padding-inline: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; text-align: start; width: 100%; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
 	.mrow:hover, .mcard:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: var(--shadow-sm); }
 	/* The whole row opens the model page through its name link (one interactive target, no nested buttons). */
 	.row-link { font: inherit; color: inherit; text-align: start; text-decoration: none; }
@@ -159,11 +164,13 @@
 	.row-link:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 2px; }
 	.caps, .mrow-actions, .mname :global(.pill) { position: relative; z-index: 1; }
 	.who { min-width: 0; }
-	.caps { display: flex; gap: 6px; }
-	.cap { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--layer); color: var(--text-2); border: 1px solid var(--border); }
+	/* The column takes five signs, or the button that adds a part next to three. */
+	.caps { display: flex; flex-wrap: wrap; gap: 6px; }
+	.cap { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--layer); color: var(--text-2); border: 1px solid var(--border); }
 	.cap :global(svg.i) { width: 15px; height: 15px; }
 	.fit { display: grid; gap: 6px; }
 	.note { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+	.by-itself { width: 86px; font-size: 11.5px; line-height: 1.35; text-align: center; color: var(--text-2); }
 	.note :global(svg.i) { width: 15px; height: 15px; flex: none; }
 	/* The message of a missing file also takes the empty place of the status. */
 	@media (min-width: 1100px) { .mrow > .gone { grid-column: span 2; } }

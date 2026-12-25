@@ -24,9 +24,10 @@
 		{/key}
 	{/if}
 </div>
+<div class="sr-only" role="status" data-said>{#key toaster.said.id}<span>{toaster.said.text}</span>{/key}</div>
 
 <style>
-	/* Under the head of the screen, so it does not cover the message box or the buttons of the head. Above every sheet, dialog,
+	/* Under the head of the screen, so it does not cover the message box or the buttons of the head. Above every dialog,
 	   menu and the wizard, which turn off the clicks of the page: a message under them would never be seen. */
 	.toast { position: fixed; top: calc(var(--title-h) + 62px); inset-inline: 0; margin-inline: auto; width: max-content; max-width: calc(100% - 32px); z-index: 95; pointer-events: auto; display: flex; align-items: center; gap: 10px; padding-block: 10px; padding-inline: 14px 16px; border-radius: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); font-size: 13.5px; animation: drop var(--m-dialog) var(--ease); }
 	@keyframes drop { from { opacity: 0; translate: 0 -8px; } to { opacity: 1; translate: 0 0; } }

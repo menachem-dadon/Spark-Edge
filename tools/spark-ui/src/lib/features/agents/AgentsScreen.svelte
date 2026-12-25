@@ -24,7 +24,7 @@
 	import AgentCard from './AgentCard.svelte';
 	import { changesSettings, connectionOf, filesToSave, finishOf, inputOf, problemText } from './agents';
 	import AgentDetails from './AgentDetails.svelte';
-	import AgentSheet from './AgentSheet.svelte';
+	import AgentDialog from './AgentDialog.svelte';
 	import type { Agent, AgentList, SavedConnection } from './types';
 
 	// Agents (9.x): the coding tools and agents on this computer, how to connect each one to a model, and the saved connections.
@@ -40,7 +40,7 @@
 	let list = $state<AgentList | null>(last);
 	let loadError = $state('');
 	let busy = $state('');
-	let sheet = $state(false);
+	let connecting = $state(false);
 	let details = $state<Agent | null>(null);
 	let agent = $state<Agent | null>(null);
 	let connection = $state<SavedConnection | null>(null);
@@ -136,17 +136,17 @@
 			toast.show(installed.length ? i18n.t('agents.rechecked', { count: installed.length }) : i18n.t('agents.recheckedNone'));
 		});
 
-	function openSheet(item: Agent, saved: SavedConnection | undefined) {
+	function openDialog(item: Agent, saved: SavedConnection | undefined) {
 		agent = item;
 		connection = saved ?? null;
-		sheet = true;
+		connecting = true;
 	}
 
 	const launch = (item: Agent, saved: SavedConnection) =>
 		run(saved.id, item.name, async () => {
 			const loaded = isLoaded(runtimeStatus(live.models, saved.model_id));
 			await api.launchConnection(saved.id);
-			toast.show(i18n.t(loaded ? 'agents.opened' : 'agents.openedLoading', { agent: item.name, model: modelName(saved.model_id) }));
+			toast[loaded ? 'say' : 'show'](i18n.t(loaded ? 'agents.opened' : 'agents.openedLoading', { agent: item.name, model: modelName(saved.model_id) }));
 			await refresh();
 		});
 
@@ -163,7 +163,7 @@
 	const update = (item: Agent, saved: SavedConnection) =>
 		run(saved.id, item.name, async () => {
 			await api.saveConnection({ id: saved.id, ...inputOf(saved) });
-			toast.show(i18n.t('agents.updated', { agent: item.name }));
+			toast.say(i18n.t('agents.updated', { agent: item.name }));
 			await refresh();
 		});
 
@@ -174,7 +174,7 @@
 				undo: () =>
 					void run('undo', item.name, async () => {
 						await api.saveConnection(inputOf(saved));
-						toast.show(i18n.t('agents.restored', { agent: item.name }));
+						toast.say(i18n.t('agents.restored', { agent: item.name }));
 						await refresh();
 					})
 			});
@@ -225,14 +225,14 @@
 			<div class="cards" bind:this={installedCards}>
 				{#each installed as item (item.id)}
 					{@const saved = connectionOf(item, connections)}
-					<AgentCard agent={item} connected={saved ? modelName(saved.model_id) : ''} onOpen={() => openSheet(item, saved)} onDetails={() => (details = item)} />
+					<AgentCard agent={item} connected={saved ? modelName(saved.model_id) : ''} onOpen={() => openDialog(item, saved)} onDetails={() => (details = item)} />
 				{/each}
 			</div>
 			<h2 class="section-title">{i18n.t('agents.available')}</h2>
 			<div class="cards" bind:this={availableCards}>
 				{#each available as item (item.id)}
 					{@const saved = connectionOf(item, connections)}
-					<AgentCard agent={item} connected={saved ? modelName(saved.model_id) : ''} onOpen={() => openSheet(item, saved)} onDetails={() => (details = item)} />
+					<AgentCard agent={item} connected={saved ? modelName(saved.model_id) : ''} onOpen={() => openDialog(item, saved)} onDetails={() => (details = item)} />
 				{/each}
 				<div class="acard dashed">
 					<div class="acard-head">
@@ -272,7 +272,7 @@
 											{:else if saved.outdated}
 												<Button size="sm" icon="refresh" disabled={busy !== ''} aria-label={i18n.t('agents.updateFor', { agent: item.name })} onclick={() => void update(item, saved)}>{i18n.t('agents.update')}</Button>
 											{/if}
-											<IconButton size="sm" icon="edit" label={i18n.t('agents.editFor', { agent: item.name })} onclick={() => openSheet(item, saved)} />
+											<IconButton size="sm" icon="edit" label={i18n.t('agents.editFor', { agent: item.name })} onclick={() => openDialog(item, saved)} />
 											<IconButton size="sm" icon="trash" disabled={busy !== ''} label={i18n.t('agents.removeFor', { agent: item.name })} onclick={() => void remove(item, saved)} />
 										</div>
 									{/if}
@@ -286,7 +286,7 @@
 		{/if}
 	</div>
 </Page>
-<AgentSheet bind:open={sheet} {agent} {connection} onSaved={() => void refresh().catch(() => undefined)} />
+<AgentDialog bind:open={connecting} {agent} {connection} onSaved={() => void refresh().catch(() => undefined)} />
 
 {#if details}
 	<AgentDetails agent={details} baseUrl={list?.api_base_url ?? ''} onClose={() => (details = null)} onSaved={refresh} />

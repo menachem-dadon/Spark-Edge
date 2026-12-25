@@ -6,7 +6,7 @@
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import Menu from '$lib/design-system/components/Menu.svelte';
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useLive } from '$lib/state/live.svelte';
@@ -97,14 +97,14 @@
 	{/if}
 </div>
 
-<Sheet bind:open title={i18n.t('artwork.preview')} onOpenChange={(shown) => { if (!shown && !busy) clearPreview(); }}>
+<Dialog bind:open size="small" filled={preview !== null} title={i18n.t('artwork.preview')} onOpenChange={(shown) => { if (!shown && !busy) clearPreview(); }}>
 	{#if preview}<div class="preview" role="img" aria-label={i18n.t('artwork.preview')} bind:this={previewFrame}></div>{/if}
 	{#if error}<p role="alert">{error}</p>{/if}
 	{#snippet footer()}
 		<Button variant="ghost" disabled={busy} onclick={() => { open = false; clearPreview(); }}>{i18n.t('common.cancel')}</Button>
 		<Button variant="primary" disabled={busy || !image} onclick={() => void save(false)}>{i18n.t('artwork.save')}</Button>
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	.artwork { position: relative; }

@@ -143,9 +143,9 @@
 					{#if logOpen}<pre class="failure-log" id="failure-log" dir="ltr" aria-label={i18n.t('failure.log')} tabindex="0">{failure.lines.join('\n')}</pre>{/if}
 				{/if}
 			{:else}
-				<p class="muted off">{i18n.t('side.offBody')}</p>
+				<p class="muted off">{#if model.purpose}{i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint')} {i18n.t('side.purposeBody')}{:else}{i18n.t('side.offBody')}{/if}</p>
 			{/if}
-			{#if status !== 'loading'}
+			{#if status !== 'loading' && !model.purpose}
 				<div class="mrow-actions start"><Button size="sm" icon="power" disabled={!model.available} onclick={onLoad}>{i18n.t('side.loadNow')}</Button></div>
 			{/if}
 		{/if}

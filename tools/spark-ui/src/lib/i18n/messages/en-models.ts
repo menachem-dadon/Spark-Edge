@@ -50,7 +50,9 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'library.loading': 'Loading the library...',
 
 	'model.moe': 'MoE · {total}',
-	'model.moeActive': 'MoE · {total}, {active} active',
+	'model.moeActive': '{active} active',
+	'model.moeHint': 'A model made of experts (MoE). The number is all the parameters it has.',
+	'model.activeHint': 'How many of the parameters work on each word. The smaller the number, the faster it writes.',
 	'model.dense': 'Dense · {total}',
 	'model.ple': 'PLE · {count}',
 	'model.pleHint': 'PLE tables: a dictionary that comes with the model. They are not part of the size of the model, and hardly slow the writing.',
@@ -112,6 +114,9 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'model.more': 'More',
 	'model.moreFor': 'Actions for {model}',
 
+	'model.byItself': 'Loads by itself',
+	'model.menuFindParts': 'Search for parts again',
+	'model.partsSearching': 'Looking on Hugging Face for parts for {model}. When there are any, the button shows next to the model.',
 	'model.menuPage': 'Model page and settings',
 	'model.menuRename': 'Change the shown name',
 	'model.menuReveal': 'Show in folder',
@@ -333,7 +338,7 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'group.engine': 'Engine and graphics card',
 	'row.engine': 'Engine for this model',
 	'row.engineDesc': 'The default is set in Settings, under "Engine and hardware".',
-	'row.engineDefault': 'The default',
+	'row.engineDefault': 'Default',
 	'row.gpuLayers': 'Layers on the graphics card (GPU layers)',
 	'row.gpuLayersDesc': 'How many layers run on the graphics card. 0 = all on the processor, -1 = as many as fit.',
 	'row.gpuCache': 'Expert cache on the graphics card (VRAM)',
@@ -446,12 +451,8 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'row.reasoning': 'Default reasoning depth',
 	'row.reasoningDesc': 'How much the model thinks before it answers. You can change it in each chat.',
 	'row.reasoningUnsupported': 'The chat template of this model has no reasoning part, so the setting may have no effect.',
-	'row.reasoningDefault': 'As the model sets',
-	'row.reasoningOff': 'Off',
-	'row.reasoningLow': 'Low',
-	'row.reasoningMedium': 'Medium',
-	'row.reasoningHigh': 'High',
-	'row.reasoningMax': 'Maximum',
+	'row.reasoningDefault': 'Default',
+	'row.reasoningDefaultHint': 'The model decides how much to think',
 
 	'group.advanced': 'Advanced',
 	'row.threads': 'Compute threads',
@@ -513,6 +514,7 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'side.whyDense': 'The speed depends mostly on the processor and the memory. A smaller model or stronger compression writes faster.',
 	'side.unload': 'Unload',
 	'side.loadNow': 'Load',
+	'side.purposeBody': 'It loads by itself when a program asks for it through the server, and unloads by itself.',
 	'side.offBody': 'The model is not in memory. It loads by itself when you open a chat with it, or with "Load".',
 
 	'models.actionFailed': '{action} did not work: {error}'

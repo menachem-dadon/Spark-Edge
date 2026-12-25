@@ -1,7 +1,7 @@
 // Wave UI-11, part 5: speech in the message box (13.1 to 13.4, 15.22). Edge plays a tone in place of the microphone.
 import { expect, test, type Page } from '@playwright/test';
 import { compareFrame, openPrototype, readFrame, type FrameCase } from './compare';
-import { axe, go, openApp, pushLive } from './helpers';
+import { axe, go, openApp, pushLive, said } from './helpers';
 import { composer, loaded, open, script, state, toast } from './ui11-helpers';
 
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }, permissions: ['microphone'] });
@@ -223,8 +223,11 @@ for (const theme of ['light', 'dark'] as const) {
 		await page.mouse.move(0, 0);
 		await prototype.mouse.move(0, 0);
 		const theirs = await Promise.all(cases.map((item) => readFrame(prototype, item.theirs, item.props)));
-		const ours = await Promise.all(cases.map((item) => readFrame(page, item.ours, item.props)));
-		expect(compareFrame(cases, theirs, ours)).toEqual([]);
+		// The sound of the test microphone comes and goes, and the bars of the meter with it.
+		await expect(async () => {
+			const ours = await Promise.all(cases.map((item) => readFrame(page, item.ours, item.props)));
+			expect(compareFrame(cases, theirs, ours)).toEqual([]);
+		}).toPass({ timeout: 10_000 });
 	});
 }
 
@@ -239,8 +242,8 @@ test.describe('a voice message for a model that hears', () => {
 		await smallMic(page).click();
 		await expect(files(page)).toContainText('הודעה קולית');
 		await files(page).getByRole('button', { name: /הודעה קולית/ }).first().click();
-		await expect(page.getByRole('dialog').locator('audio')).toBeVisible();
-		await page.keyboard.press('Escape');
+		await expect(page.locator('.side-panel audio')).toBeVisible();
+		await page.locator('[data-side-close]').click();
 		await sendButton(page).click();
 		const said = page.locator('.msg-user .said');
 		await expect(said).toHaveText('שלום מהמיקרופון');
@@ -310,7 +313,7 @@ test.describe('Settings > Voice', () => {
 		await panel(page).getByRole('button', { name: 'להוריד (69MB)' }).click();
 		await expect(panel(page)).toContainText('מוכן');
 		await panel(page).getByRole('button', { name: 'מחיקת ivrit.ai Zipformer מהמחשב' }).click();
-		await expect(toast(page)).toContainText('נמחק מהמחשב');
+		await expect(said(page)).toContainText('נמחק מהמחשב');
 		await expect(panel(page).getByRole('button', { name: 'להוריד (69MB)' })).toBeVisible();
 	});
 

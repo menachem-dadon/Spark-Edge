@@ -3,7 +3,6 @@
 // text. Every file the model needs as bytes is stored on the manager first, so the conversation keeps it.
 import type { MessageKey, Params } from '$lib/i18n';
 import { VOICE_FILE } from '$lib/features/voice/message';
-import { readDocx } from './docx';
 import type { ChatSettings } from './settings';
 import type { Attachment, AttachmentKind } from './types';
 
@@ -134,6 +133,7 @@ export async function readPdf(file: Blob, asImages: boolean, dpi: number): Promi
 async function textOf(file: File): Promise<string | null> {
 	if (!isDocx(file)) return file.text();
 	try {
+		const { readDocx } = await import('./docx');
 		return await readDocx(file);
 	} catch {
 		return null;

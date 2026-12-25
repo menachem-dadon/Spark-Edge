@@ -36,6 +36,9 @@ export async function openApp(page: Page, route: string, options: OpenOptions = 
 	await expect(page.locator('.engine-strip')).not.toHaveAttribute('data-state', 'offline');
 }
 
+// What only a screen reader hears, for a result that the screen shows by itself.
+export const said = (page: Page) => page.locator('[data-said]');
+
 // Moves to another address as a link in the app does. A hash set by hand makes the SvelteKit hash router load the page
 // again, so the link is clicked inside the app, where the router takes it.
 export async function go(page: Page, route: string): Promise<void> {

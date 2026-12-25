@@ -2,7 +2,7 @@
 // against the test manager in server.mjs and models-server.mjs.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { axe, go, openApp, pushLive, type Level } from './helpers';
+import { axe, go, openApp, pushLive, said, type Level } from './helpers';
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -98,7 +98,7 @@ test.describe('library', () => {
 		const star = row(page, 'Gemma 3 12B').getByRole('button', { name: 'מועדף' });
 		const before = { swap: await swap.boundingBox(), star: await star.boundingBox() };
 		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'טעינה', exact: true }).click();
-		await expect(toast(page)).toContainText('Gemma 3 12B נטען');
+		await expect(said(page)).toContainText('Gemma 3 12B נטען');
 		await expect(row(page, 'Gemma 3 12B').locator('.pill')).toHaveText('טעון');
 		// "Unload" takes the place and the width of "Load", and the star does not move (wave UI-8.4).
 		await expect(swap).toHaveAccessibleName('פריקה');
@@ -122,7 +122,7 @@ test.describe('library', () => {
 		await expect.poll(order).toEqual(['qwen3-4b', 'gemma-3-4b', 'qwen3-8b']);
 		await expect(page.locator('#models-panel h3.family')).toHaveCount(0);
 		await row(page, 'Qwen3 8B').getByRole('button', { name: 'טעינה', exact: true }).click();
-		await expect(toast(page)).toContainText('Qwen3 8B נטען');
+		await expect(said(page)).toContainText('Qwen3 8B נטען');
 		// "Loaded" is the label beside the name; the maker tile looks the same in every row.
 		await expect(row(page, 'Qwen3 8B').locator('.pill-live')).toBeVisible();
 		await expect(page.locator('.hex-tile.live')).toHaveCount(0);
@@ -241,7 +241,7 @@ test.describe('library', () => {
 		await expect(name).toHaveValue('Gemma 3 12B');
 		await name.fill('Gemma לעבודה');
 		await page.getByRole('dialog').getByRole('button', { name: 'שמירה' }).click();
-		await expect(toast(page)).toContainText('השם עודכן');
+		await expect(said(page)).toContainText('השם עודכן');
 		await expect(row(page, 'Gemma לעבודה')).toHaveCount(1);
 
 		await row(page, 'Gemma לעבודה').getByRole('button', { name: 'עוד' }).click();
@@ -250,7 +250,7 @@ test.describe('library', () => {
 		await expect(toast(page)).toContainText('הקובץ נשאר בכונן');
 		await toast(page).getByRole('button', { name: 'ביטול' }).click();
 		await expect(row(page, 'Gemma לעבודה')).toHaveCount(1);
-		await expect(toast(page)).toContainText('חזר לספרייה');
+		await expect(said(page)).toContainText('חזר לספרייה');
 	});
 
 	test('a missing file is marked, and comes back when its new place is chosen', async ({ page }) => {
@@ -266,7 +266,7 @@ test.describe('library', () => {
 		await expect(row(page, 'Gemma 3 12B')).toContainText('הקובץ לא נמצא בכונן');
 		await nextPick(page, 'D:/Moved/gemma-3-12b-it-Q4_K_M.gguf');
 		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'איתור הקובץ' }).click();
-		await expect(toast(page)).toContainText('Gemma 3 12B שוב זמין');
+		await expect(said(page)).toContainText('Gemma 3 12B שוב זמין');
 		await expect(row(page, 'Gemma 3 12B').locator('.pill')).toHaveCount(0);
 		await expect(row(page, 'Gemma 3 12B').getByRole('button', { name: 'טעינה', exact: true })).toBeEnabled();
 	});
@@ -286,7 +286,7 @@ test.describe('library', () => {
 		await page.getByRole('dialog').getByRole('button', { name: /בחירת תיקייה/ }).click();
 		await expect(page.getByRole('dialog').getByRole('textbox', { name: 'או הדבקת נתיב' })).toHaveValue('E:/More models');
 		await page.getByRole('dialog').getByRole('button', { name: 'הוספה', exact: true }).click();
-		await expect(toast(page)).toContainText('התיקייה נוספה. נמצא בה מודל אחד.');
+		await expect(said(page)).toContainText('התיקייה נוספה. נמצא בה מודל אחד.');
 		const folders = await (await page.request.get('/api/model-folders')).json();
 		expect(folders.folders.map((folder: { path: string }) => folder.path)).toContain('E:/More models');
 	});
@@ -299,7 +299,7 @@ test.describe('library', () => {
 });
 
 test.describe('the memory bar (wave UI-8.4)', () => {
-	test('is the whole model, the same in the row, model page and agent sheet, linked from the chat', async ({ page }) => {
+	test('is the whole model, the same in the row, model page and agent window, linked from the chat', async ({ page }) => {
 		await openApp(page, 'models');
 		const read = async (bar: ReturnType<Page['locator']>) => ({ parts: await bar.getAttribute('data-parts'), label: await bar.locator('.tier').getAttribute('aria-label') });
 		const inRow = await read(row(page, 'Gemma 3 12B').locator('[data-memory-bar]'));
@@ -325,8 +325,8 @@ test.describe('the memory bar (wave UI-8.4)', () => {
 
 		await page.goto('/#/agents');
 		await page.locator('[data-agent="claude-code"] .btn-primary').click();
-		await page.locator('.sheet').getByRole('combobox', { name: 'המודל שהסוכן ישתמש בו' }).selectOption('gemma-3-12b');
-		const sheet = page.locator('.sheet [data-memory-bar]');
+		await page.locator('.window').getByRole('combobox', { name: 'המודל שהסוכן ישתמש בו' }).selectOption('gemma-3-12b');
+		const sheet = page.locator('.window [data-memory-bar]');
 		await expect(sheet).toHaveAttribute('data-parts', 'ram:100');
 		expect(await read(sheet)).toEqual(inRow);
 	});
@@ -362,7 +362,7 @@ test.describe('discover and downloads', () => {
 		await mtp.check();
 		await expect(result.locator('.total')).toContainText('סך הכול 15.9GB');
 		await result.getByRole('button', { name: 'הורדה' }).click();
-		await expect(toast(page)).toContainText('ההורדה התחילה');
+		await expect(said(page)).toContainText('ההורדה התחילה');
 		await expect(page.getByRole('tab', { name: /הורדות/ })).toContainText('1');
 		const downloads = await (await page.request.get('/api/downloads')).json();
 		expect(downloads.jobs[0].url).toContain('Qwen4-35B-A3B-Q3_K_M.gguf');
@@ -396,7 +396,7 @@ test.describe('discover and downloads', () => {
 		await box.fill('https://huggingface.co/Qwen/Qwen4-4B-Instruct-GGUF/blob/main/Qwen4-4B-Instruct-Q8_0.gguf');
 		await expect(card).toContainText('Qwen4-4B-Instruct-Q8_0.gguf');
 		await box.press('Enter');
-		await expect(toast(page)).toContainText('ההורדה התחילה');
+		await expect(said(page)).toContainText('ההורדה התחילה');
 		await expect(box).toHaveValue('');
 		const downloads = await (await page.request.get('/api/downloads')).json();
 		expect(downloads.jobs.at(-1).url).toBe('https://huggingface.co/Qwen/Qwen4-4B-Instruct-GGUF/resolve/main/Qwen4-4B-Instruct-Q8_0.gguf');
@@ -602,7 +602,7 @@ test.describe('model page', () => {
 		// Not loaded: nothing to reload, so no banner.
 		await expect(page.locator('.banner')).toHaveCount(0);
 		await page.getByRole('button', { name: 'חזרה לברירות המחדל' }).click();
-		await expect(toast(page)).toContainText('ההגדרות חזרו לברירות המחדל');
+		await expect(said(page)).toContainText('ההגדרות חזרו לברירות המחדל');
 		await expect.poll(async () => (await profileOf(page, 'gemma-3-12b')).is_override).toBe(false);
 		await expect(page.getByRole('combobox', { name: 'אורך הקשר' })).toHaveValue('auto');
 	});
@@ -615,16 +615,18 @@ test.describe('model page', () => {
 		await expect(page.locator('.side .live-dot, .side .pill-live').first()).toBeVisible();
 		await expect(page.locator('.hex-tile.live')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'טעינה מחדש' })).toBeVisible();
-		await page.getByRole('combobox', { name: 'עומק חשיבה כברירת מחדל' }).selectOption('high');
+		await page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' }).press('End')
+		await page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' }).press('ArrowRight');
 		await expect(page.locator('.banner')).toContainText('הם ייכנסו לתוקף בטעינה הבאה');
 		await page.getByRole('button', { name: 'ביטול השינויים' }).click();
-		await expect(toast(page)).toContainText('השינויים בוטלו');
+		await expect(said(page)).toContainText('השינויים בוטלו');
 		await expect(page.locator('.banner')).toHaveCount(0);
-		await expect(page.getByRole('combobox', { name: 'עומק חשיבה כברירת מחדל' })).toHaveValue('default');
+		await expect(page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' })).toHaveAttribute('aria-valuetext', /^ברירת המחדל/);
 
-		await page.getByRole('combobox', { name: 'עומק חשיבה כברירת מחדל' }).selectOption('low');
+		await page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' }).press('Home');
+		await page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' }).press('ArrowLeft');
 		await page.getByRole('button', { name: 'לטעון מחדש עכשיו' }).click();
-		await expect(toast(page)).toContainText('ההגדרות החדשות פעילות');
+		await expect(said(page)).toContainText('ההגדרות החדשות פעילות');
 		await expect(page.locator('.banner')).toHaveCount(0);
 	});
 
@@ -711,7 +713,7 @@ test.describe('model page', () => {
 		await cache.getByRole('textbox').press('Enter');
 		await expect(page.locator('.banner')).toBeVisible();
 		await apply.click();
-		await expect(toast(page)).toContainText('הגודל החדש של המטמון ייכנס לתוקף לפני המילה הבאה');
+		await expect(said(page)).toContainText('הגודל החדש של המטמון ייכנס לתוקף לפני המילה הבאה');
 		await expect(page.locator('.banner')).toHaveCount(0);
 		await expect(apply).toHaveCount(0);
 		expect((await profileOf(page, 'qwen3-30b-a3b')).applied_profile.cache).toBe(3584);
@@ -719,12 +721,12 @@ test.describe('model page', () => {
 
 	test('a change from another window is loaded instead of overwritten', async ({ page }) => {
 		await openApp(page, 'models/gemma-3-12b', { level: 'advanced' });
-		await expect(page.getByRole('combobox', { name: 'עומק חשיבה כברירת מחדל' })).toHaveValue('default');
+		await expect(page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' })).toHaveAttribute('aria-valuetext', /^ברירת המחדל/);
 		const before = await profileOf(page, 'gemma-3-12b');
 		await page.request.post('/api/model-profile', { data: { model: 'gemma-3-12b', profile: { reasoning: 'high' }, revision: before.revision } });
 		await page.getByRole('combobox', { name: 'אורך הקשר' }).selectOption('16384');
 		await expect(toast(page)).toContainText('ההגדרות השתנו בחלון אחר');
-		await expect(page.getByRole('combobox', { name: 'עומק חשיבה כברירת מחדל' })).toHaveValue('high');
+		await expect(page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' })).toHaveAttribute('aria-valuetext', /^גבוה/);
 		expect((await profileOf(page, 'gemma-3-12b')).profile.ctx_size).toBe(8192);
 	});
 
@@ -812,11 +814,11 @@ test.describe('settings: models and storage', () => {
 		await expect(toast(page)).toContainText('נבדקה תיקייה אחת. לא נמצאו מודלים חדשים.');
 		await nextPick(page, 'D:/More');
 		await page.getByRole('button', { name: 'בחירת תיקייה' }).click();
-		await expect(toast(page)).toContainText('התיקייה נוספה. נמצא בה מודל אחד.');
+		await expect(said(page)).toContainText('התיקייה נוספה. נמצא בה מודל אחד.');
 		const added = page.locator('.srow').filter({ hasText: 'D:/More' });
 		await expect(added).toHaveCount(1);
 		await added.getByRole('button', { name: 'הסרת התיקייה מהרשימה' }).click();
-		await expect(toast(page)).toContainText('הקבצים נשארו בכונן');
+		await expect(said(page)).toContainText('הקבצים נשארו בכונן');
 		await expect(added).toHaveCount(0);
 	});
 
@@ -824,7 +826,7 @@ test.describe('settings: models and storage', () => {
 		await openApp(page, 'settings/storage');
 		await nextPick(page, 'D:/Downloads');
 		await page.getByRole('button', { name: 'שינוי' }).click();
-		await expect(toast(page)).toContainText('הורדות חדשות יישמרו בתיקייה שבחרת.');
+		await expect(said(page)).toContainText('הורדות חדשות יישמרו בתיקייה שבחרת.');
 		await expect(page.locator('.srow').filter({ hasText: 'תיקיית ההורדות' })).toContainText('D:/Downloads');
 		await page.getByRole('switch', { name: 'בדיקת הקובץ אחרי הורדה' }).or(page.getByRole('checkbox', { name: 'בדיקת הקובץ אחרי הורדה' })).click({ force: true });
 		await expect.poll(async () => (await (await page.request.get('/api/downloads/settings')).json()).verify).toBe(false);
@@ -839,10 +841,10 @@ test.describe('settings: models and storage', () => {
 		await expect(page.locator('.toast.error')).toContainText('hf_');
 		await token.fill('hf_abcdefghijklmnopqrstuvwxyz');
 		await page.getByRole('button', { name: 'חיבור' }).click();
-		await expect(toast(page)).toContainText('החשבון חובר');
+		await expect(said(page)).toContainText('החשבון חובר');
 		await expect(page.getByText('מחובר בתור test-user')).toBeVisible();
 		await page.getByRole('button', { name: 'ניתוק' }).click();
-		await expect(toast(page)).toContainText('החשבון נותק');
+		await expect(said(page)).toContainText('החשבון נותק');
 	});
 
 	test('the chat cache on the drive: limit, clear, and a restart to apply', async ({ page }) => {

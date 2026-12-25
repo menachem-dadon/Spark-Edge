@@ -7,12 +7,12 @@
 	import { usePreferences } from '$lib/state/preferences.svelte';
 	import { setUiScope, useI18n } from '$lib/state/ui-scope';
 
-	// Shows one demo in a fixed theme and language. Sheets, menus and toasts stay inside the frame.
+	// Shows one demo in a fixed theme and language. Dialogs, menus and toasts stay inside the frame.
 	interface Props {
 		theme: Theme;
 		locale: Locale;
 		demo: Component;
-		// Room for a sheet or a menu to open.
+		// Room for a dialog or a menu to open.
 		tall?: boolean;
 	}
 
@@ -54,7 +54,7 @@
 <style>
 	.frame-wrap { display: grid; gap: 6px; min-width: 0; }
 	.frame-label { font-size: 12px; color: var(--text-2); padding-inline: 2px; }
-	/* The transform makes the frame the box for fixed overlays, so a sheet covers the frame and not the page. */
+	/* The transform makes the frame the box for fixed overlays, so a dialog covers the frame and not the page. */
 	.frame { position: relative; transform: translate(0); overflow: hidden; min-height: 180px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--layer); color: var(--text); font: var(--fs-control)/1.5 var(--font); --strip-h: 0px; }
 	.frame.tall { min-height: 460px; }
 	.stage { padding: 18px; }

@@ -1,6 +1,6 @@
 // Wave UI-11, part 4: one question to two models, in turns or side by side.
 import { expect, test, type Page } from '@playwright/test';
-import { axe } from './helpers';
+import { axe, said } from './helpers';
 import { ask, composer, loaded, menuOf, open, row, script, state, toast } from './ui11-helpers';
 
 const FIRST = 'qwen3-30b-a3b';
@@ -254,7 +254,7 @@ test.describe('after the answers', () => {
 		await finish(page);
 		const before = page.url();
 		await side(page, 1).getByRole('button', { name: 'המשך עם התשובה הזו' }).click();
-		await expect(toast(page)).toContainText('השיחה ממשיכה עם התשובה של Qwen3 30B A3B.');
+		await expect(said(page)).toContainText('השיחה ממשיכה עם התשובה של Qwen3 30B A3B.');
 		await expect(view(page)).toBeHidden();
 		expect(page.url()).not.toBe(before);
 		await expect(page.locator('.msg-ai')).toContainText('The first answer.');

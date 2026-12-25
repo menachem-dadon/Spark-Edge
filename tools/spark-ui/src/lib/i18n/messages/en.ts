@@ -3,6 +3,7 @@ import { enShell } from './en-shell';
 import { enModels } from './en-models';
 import { enSettings } from './en-settings';
 import { enChat } from './en-chat';
+import { enSampling } from './en-sampling';
 import { enTools } from './en-tools';
 import { enAgents } from './en-agents';
 import { enServer } from './en-server';
@@ -13,6 +14,7 @@ export const en: Messages = {
 	...enModels,
 	...enSettings,
 	...enChat,
+	...enSampling,
 	...enTools,
 	...enAgents,
 	...enServer,
@@ -119,12 +121,12 @@ export const en: Messages = {
 	'gallery.rowCss': 'Custom style (CSS)',
 	'gallery.rowCssDesc': 'CSS code loaded on top of the Spark Edge design. It changes only the look. Delete it to go back to the original.',
 
-	'gallery.sheets': 'Side sheet',
-	'gallery.sheetsDesc': 'A short task that opens over the screen without leaving it. Esc or a click outside closes it.',
-	'gallery.openSheet': 'Open side sheet',
-	'gallery.sheetTitle': 'Connect Claude Code',
-	'gallery.sheetModel': 'The model the agent uses',
-	'gallery.sheetModelHint': 'An agent works best with a model that has tools and a long context.',
+	'gallery.dialogs': 'Dialog',
+	'gallery.dialogsDesc': 'A short task that opens over the screen without leaving it. Esc or a click outside closes it.',
+	'gallery.openDialog': 'Open dialog',
+	'gallery.dialogTitle': 'Connect Claude Code',
+	'gallery.dialogModel': 'The model the agent uses',
+	'gallery.dialogModelHint': 'An agent works best with a model that has tools and a long context.',
 
 	'gallery.page': 'Screen frame',
 	'gallery.pageDesc': 'The title and the buttons stay in place, and only the content scrolls. An inner page has a back arrow at the start of its title, and Alt with the arrow the same way goes back.',

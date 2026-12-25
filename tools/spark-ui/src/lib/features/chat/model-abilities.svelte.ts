@@ -8,11 +8,13 @@ import type { Capability } from './files';
 import type { ReasoningProfile } from './reasoning';
 
 // The thinking choices of each model page, kept between visits to the chat.
-const profiles = new Map<string, ReasoningProfile | undefined>();
+const profiles = new Map<string, { levels?: ReasoningProfile; saved: string }>();
 
 export class ModelAbilities {
 	info = $state<engine.ModelProps | null>(null);
 	reasoningProfile = $state<ReasoningProfile>();
+	// The thinking depth on the page of the model: "default", "off" or a level.
+	reasoningSaved = $state<string>();
 	readonly can: Capability = $derived.by(() => {
 		const model = this.chat.model;
 		const entry = this.live.library?.models.find((item) => item.id === model);
@@ -56,14 +58,18 @@ export function useModelAbilities(chat: ChatStore, live: LiveState): ModelAbilit
 	});
 	$effect(() => {
 		const name = model;
-		abilities.reasoningProfile = profiles.get(name);
+		const show = () => {
+			abilities.reasoningProfile = profiles.get(name)?.levels;
+			abilities.reasoningSaved = profiles.get(name)?.saved;
+		};
+		show();
 		if (!name) return;
 		let current = true;
 		void api
 			.getModelProfile(name)
 			.then((value) => {
-				profiles.set(name, value.profile.chat_reasoning);
-				if (current) abilities.reasoningProfile = value.profile.chat_reasoning;
+				profiles.set(name, { levels: value.profile.chat_reasoning, saved: value.profile.reasoning });
+				if (current) show();
 			})
 			.catch(() => {});
 		return () => (current = false);

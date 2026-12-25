@@ -68,7 +68,7 @@
 
 <Popover label={i18n.t('chat.toolsTitle')} bind:open onCloseFocus={menuClosed}>
 	{#snippet trigger({ props })}
-		<button {...props} class="chip"><Icon name="tool" />{i18n.t('chat.toolsCount', { count })}</button>
+		<button {...props} class="chip"><Icon name="tool" /><span>{i18n.t('chat.toolsCount', { count })}</span></button>
 	{/snippet}
 	<div class="head">{i18n.t('chat.toolsTitle')}</div>
 	<p class="note">{i18n.t('chat.toolsShared')}</p>
@@ -94,9 +94,10 @@
 </Popover>
 
 <style>
-	.chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding-inline: 10px; border-radius: 999px; font-size: 12.5px; color: var(--text-2); border: 1px solid var(--border); transition: background var(--m-fast), color var(--m-fast); }
+	.chip { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 30px; padding-inline: 10px; border-radius: 999px; font-size: 12.5px; color: var(--text-2); border: 1px solid var(--border); transition: background var(--m-fast), color var(--m-fast); }
 	.chip:hover { background: var(--fill); color: var(--text); }
 	.chip :global(svg.i) { width: 15px; height: 15px; }
+	.chip span { white-space: nowrap; }
 	.head { padding: 6px 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
 	.rows { max-height: 320px; overflow: auto; }
 	.row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; font-size: 13.5px; }

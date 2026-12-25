@@ -1,8 +1,8 @@
 // Wave UI-6: the Activity screen (the engine board, the requests and the logs), against agents-server.mjs.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { activity, callsTo, fits, library, loadedModels, metrics, narrow, open, requests, toast } from './agents-helpers';
-import { axe, pushLive } from './helpers';
+import { activity, callsTo, fits, library, loadedModels, metrics, narrow, open, requests } from './agents-helpers';
+import { axe, pushLive, said } from './helpers';
 
 const metric = (page: Page, id: string) => page.locator(`[data-metric="${id}"]`);
 const request = (page: Page, id: number) => page.locator(`tr[data-request="${id}"]`);
@@ -65,7 +65,7 @@ test.describe('the engine board', () => {
 		await pushLive(page, { metrics: faster });
 		await expect(metric(page, 'write')).toContainText('4.6');
 		await page.getByRole('button', { name: 'איפוס מונים' }).click();
-		await expect(toast(page)).toContainText('המונים אופסו. המדידה מתחילה מעכשיו.');
+		await expect(said(page)).toContainText('המונים אופסו. המדידה מתחילה מעכשיו.');
 		expect(await callsTo(page, '/api/activity/reset')).toHaveLength(1);
 		await expect(page.locator('[data-card="hive"] .why')).toHaveAttribute('data-limit', 'none');
 		await expect(page.locator('.chart-card').first()).toContainText('עוד אין מדידות ב-5 הדקות האחרונות.');

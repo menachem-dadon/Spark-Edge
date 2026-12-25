@@ -106,9 +106,9 @@
 			hardware = await api.measureDrive();
 			const after = hardware.drive.speed?.bytes_per_second ?? 0;
 			const speed = driveSpeed(i18n.locale, after);
-			if (!before) toast.show(i18n.t('engine.measured', { speed }));
+			if (!before) toast.say(i18n.t('engine.measured', { speed }));
 			else if (Math.abs(after - before) / before < 0.1) toast.show(i18n.t('engine.measuredSame', { speed }));
-			else toast.show(i18n.t('engine.measuredChanged', { speed, before: driveSpeed(i18n.locale, before) }));
+			else toast.say(i18n.t('engine.measuredChanged', { speed, before: driveSpeed(i18n.locale, before) }));
 		} catch (reason) {
 			toast.show(i18n.t('engine.measureFailed', { error: failure(reason) }), { tone: 'error' });
 		} finally {
@@ -151,7 +151,7 @@
 		working = id || 'builtin';
 		try {
 			const result = await api.applyEngine(id);
-			toast.show(i18n.t('engine.applied', { name: nameOf(result.active) }));
+			toast.say(i18n.t('engine.applied', { name: nameOf(result.active) }));
 		} catch (reason) {
 			if (reason instanceof ApiError && reason.code === 'engine-rolled-back') toast.show(i18n.t('engine.rolledBack', { error: reason.message }), { tone: 'error' });
 			else if (reason instanceof ApiError && reason.code === 'requests-active') toast.show(i18n.t('engine.requestsActive'), { tone: 'error' });

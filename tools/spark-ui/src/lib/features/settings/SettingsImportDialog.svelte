@@ -4,7 +4,7 @@
 	import type { SettingsChange, SettingsPreview } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { restartServer } from '$lib/features/server/restart';
 	import type { MessageKey } from '$lib/i18n';
@@ -69,7 +69,7 @@
 	}
 </script>
 
-<Sheet open={preview !== null} title={i18n.t('import.title')} onOpenChange={(open) => !open && (preview = null)}>
+<Dialog open={preview !== null} size="large" title={i18n.t('import.title')} onOpenChange={(open) => !open && (preview = null)}>
 	{#if preview}
 		<p class="file"><Icon name="file" /><bdi class="mono-in">{preview.name}</bdi>{#if preview.created}<span class="muted">{i18n.t('import.created', { date: preview.created.slice(0, 10) })}</span>{/if}</p>
 		{#if preview.changes.length === 0}
@@ -94,10 +94,10 @@
 		{#if preview.restart}<div class="callout info note"><Icon name="refresh" /><div class="grow">{i18n.t('import.restartNote')}</div></div>{/if}
 	{/if}
 	{#snippet footer()}
-		<Button onclick={() => (preview = null)}>{i18n.t('common.cancel')}</Button>
+		<Button variant="ghost" onclick={() => (preview = null)}>{i18n.t('common.cancel')}</Button>
 		<Button variant="primary" disabled={applying || !preview?.changes.length} onclick={() => void apply()}>{i18n.t('import.replace')}</Button>
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	.file { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; }

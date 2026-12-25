@@ -69,7 +69,7 @@
 			const entry = live.library?.models.find((model) => model.id === side.model);
 			await goto(`#/chat/${id}`);
 			if (isLoaded(runtimeStatus(live.models, side.model)) || (entry && (await actions.load(entry)))) chat.choose(side.model);
-			toast.show(i18n.t('compare.picked', { model: nameOf(side.model) }));
+			toast.say(i18n.t('compare.picked', { model: nameOf(side.model) }));
 		} catch (reason) {
 			toast.show(i18n.t('chat.actionFailed', { error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
 		} finally {
@@ -91,7 +91,7 @@
 		<div class="cmp-prompt">
 			<div class="asked">
 				{#if question.extra?.length}
-					<div class="files">{#each question.extra as file, index (index)}<AttachmentChip {file} onOpen={() => (chat.viewer = { kind: 'file', attachment: file })} />{/each}</div>
+					<div class="files">{#each question.extra as file, index (index)}<AttachmentChip {file} onOpen={() => (chat.openFile = file)} />{/each}</div>
 				{/if}
 				{#if question.content}<div class="bubble" dir="auto">{question.content}</div>{/if}
 			</div>

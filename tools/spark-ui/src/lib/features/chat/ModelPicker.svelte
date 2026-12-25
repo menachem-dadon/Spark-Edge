@@ -77,7 +77,7 @@
 		const state = runtimeStatus(live.models, model.id);
 		if (!isLoaded(state) && state !== 'loading') {
 			if (!(await actions.load(model))) return;
-			toast.show(i18n.t('chat.modelLoadingFor', { model: model.display_name }));
+			toast.say(i18n.t('chat.modelLoadingFor', { model: model.display_name }));
 		}
 		chat.choose(model.id);
 	}
@@ -127,13 +127,13 @@
 
 <Popover label={i18n.t('chat.modelMenu')} align="center" {anchor} width={390} bind:open={chat.pickerOpen} onCloseFocus={menuClosed} onOpenFocus={openFocus}>
 	{#snippet trigger({ props })}
-		<!-- Names of models are English, so the picture is at the left in every language. The name is in the middle, and the tags are only in the list. -->
+		<!-- Names of models are English, so the picture is at the left in every language. The words in the middle follow the language. The name is in the middle, and the tags are only in the list. -->
 		<button {...props} class="model-chip" dir="ltr" title={i18n.t('chat.modelChip')}>
 			<span class={['face', entry && 'known']} aria-hidden="true">
 				{#if entry}<VendorMark vendor={vendorOf(entry)} image={makerImage(entry)} custom={userImage(entry)} />{/if}
 				<span class={['live-dot', active.state === 'loaded' ? '' : active.state === 'loading' ? 'busy' : 'off']}></span>
 			</span>
-			<span class="chip-label">{#if active.state === 'loading'}<span class="chip-word">{i18n.t('chat.chipLoading')}</span>{/if}<bdi>{current ? (entry ? nameOf(entry) : current) : i18n.t(active.state === 'none' ? 'chat.noModel' : 'chat.modelChecking')}</bdi></span><Icon name="down" />
+			<span class="chip-label" dir={i18n.dir}>{#if active.state === 'loading'}<span class="chip-word">{i18n.t('chat.chipLoading')}</span>{/if}<bdi>{current ? (entry ? nameOf(entry) : current) : i18n.t(active.state === 'none' ? 'chat.noModel' : 'chat.modelChecking')}</bdi></span><Icon name="down" />
 		</button>
 	{/snippet}
 	{#if chat.needsModel && choices.length > 0}

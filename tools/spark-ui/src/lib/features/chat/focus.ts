@@ -14,9 +14,9 @@ export function composerField(): HTMLTextAreaElement | null {
 	return document.querySelector<HTMLTextAreaElement>('textarea[data-composer]');
 }
 
-// A modal dialog or an alert is open: it holds the focus.
+// A dialog, an alert or a small form (FormPopover) is open: it holds the focus.
 export function dialogOpen(): boolean {
-	return document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"], dialog[open]') !== null;
+	return document.querySelector('[role="dialog"][aria-modal="true"], [data-form-popover][data-state="open"], [role="alertdialog"], dialog[open]') !== null;
 }
 
 // Text is selected outside the message box, for example to copy it from an answer.

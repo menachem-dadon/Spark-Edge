@@ -1,27 +1,23 @@
 <script lang="ts">
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import Range from '$lib/design-system/components/Range.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import Switch from '$lib/design-system/components/Switch.svelte';
 	import TextArea from '$lib/design-system/components/TextArea.svelte';
-	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { describeError, errorText } from '$lib/api/errors';
 	import NumberInput from '$lib/features/models/NumberInput.svelte';
-	import { formatNumber } from '$lib/format';
-	import type { MessageKey } from '$lib/i18n';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import OptionalNumber from './OptionalNumber.svelte';
 	import { parseCustom } from './request';
-	import { chatDefaults, defaultSamplers, engineDefaults, type ChatSettings, type ReasoningChoice, type StatsMode } from './settings';
+	import { chatDefaults, type ChatSettings, type ReasoningChoice, type StatsMode } from './settings';
 	import { SUMMARY_PROMPT } from './compaction';
 	import { TITLE_TEMPLATE } from './title';
-	import { budgetLevels, timeKeys, tokenKeys } from './reasoning';
+	import { budgetLevels, reasoningName, timeKeys, tokenKeys } from './reasoning';
 
 	// Settings > Chat (4.1 to 4.7): the defaults of every new chat. A value equal to the default is not stored,
 	// and an empty number means the engine decides (its value shows faded in the box).
@@ -33,24 +29,18 @@
 	let saved = $state(false);
 	let savedTimer: ReturnType<typeof setTimeout> | undefined;
 	let system = $state('');
-	let samplers = $state('');
 	let custom = $state('');
 	let customBad = $state(false);
 	let template = $state('');
 	let summary = $state('');
-	let temperature = $state(0.8);
-	let topP = $state(0.95);
 	let stop = $state('');
 
 	$effect.pre(() => {
 		system = s.systemPrompt;
 		stop = s.stop;
-		samplers = s.samplers;
 		custom = s.customJson;
 		template = s.titleTemplate;
 		summary = s.compactPrompt;
-		temperature = s.temperature ?? engineDefaults.temperature;
-		topP = s.top_p ?? engineDefaults.top_p;
 	});
 
 	async function save(patch: Partial<ChatSettings>) {
@@ -74,8 +64,7 @@
 		void save({ customJson: text });
 	}
 
-	const reasoningText: Record<ReasoningChoice, MessageKey> = { model: 'chat.reasonModel', off: 'chat.reasonOff', low: 'chat.reasonLow', medium: 'chat.reasonMedium', high: 'chat.reasonHigh', max: 'chat.reasonMax' };
-	const reasoningOptions = $derived([...new Set(['model', 'off', ...budgetLevels, 'minimal', 'xhigh', s.reasoning])].map((value) => ({ value, label: reasoningText[value] ? i18n.t(reasoningText[value]) : value })));
+	const reasoningOptions = $derived([...new Set(['model', 'off', ...budgetLevels, 'minimal', 'xhigh', s.reasoning])].map((value) => ({ value, label: reasoningName(value, i18n.t) })));
 	const budgetFields = $derived(s.reasoningUnit === 'tokens' ? tokenKeys : timeKeys);
 	const budgetUnits = $derived([
 		{ value: 'tokens' as const, label: i18n.t('cs.reasonTokenUnit') },
@@ -95,16 +84,10 @@
 		{ value: 'enter', label: 'Enter' },
 		{ value: 'ctrl-enter', label: 'Ctrl+Enter' }
 	];
-	const fixed = (value: number, digits = 2) => formatNumber(i18n.locale, value, digits);
-	const engine = (key: keyof typeof engineDefaults) => String(engineDefaults[key]);
 </script>
 
 {#snippet toggle(key: 'autoCompact' | 'backend_sampling' | 'pdfAsImage' | 'liveMarkdown' | 'copyTextAsPlain' | 'showThinking' | 'statsOnAll' | 'autoScroll' | 'fullHeight' | 'userMarkdown' | 'continueButton' | 'thinkingMarkdown' | 'showSystem' | 'rawOutput' | 'preEncode' | 'excludeReasoning' | 'rawSwitch', ids: { controlId: string; titleId: string; descId: string | undefined })}
 	<Switch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={s[key]} onchange={(event) => void save({ [key]: event.currentTarget.checked })} />
-{/snippet}
-
-{#snippet field(key: keyof typeof engineDefaults, label: MessageKey, min: number, max: number, decimal: boolean)}
-	<label class="mf"><span>{i18n.t(label)}</span><OptionalNumber value={s[key]} placeholder={engine(key)} {min} {max} {decimal} onCommit={(value) => void save({ [key]: value })} /></label>
 {/snippet}
 
 <div class="spanel-inner" data-panel="chat">
@@ -131,9 +114,9 @@
 		</SettingRow>
 		{#each budgetLevels as level (level)}
 			{@const key = budgetFields[level]}
-			<SettingRow icon="brain" min="advanced" title={i18n.t(reasoningText[level] ?? 'cs.reasoning')} description={i18n.t('cs.reasonLimitDesc')}>
+			<SettingRow icon="brain" min="advanced" title={reasoningName(level, i18n.t)} description={i18n.t('cs.reasonLimitDesc')}>
 				{#snippet control()}
-					<OptionalNumber value={s[key]} placeholder={String(chatDefaults[key])} min={-1} max={2147483} label={i18n.t(reasoningText[level] ?? 'cs.reasoning')} onCommit={(value) => void save({ [key]: value ?? chatDefaults[key] })} />
+					<OptionalNumber value={s[key]} placeholder={String(chatDefaults[key])} min={-1} max={2147483} label={reasoningName(level, i18n.t)} onCommit={(value) => void save({ [key]: value ?? chatDefaults[key] })} />
 				{/snippet}
 			</SettingRow>
 		{/each}
@@ -149,82 +132,15 @@
 		</SettingRow>
 	</SettingGroup>
 
-	<SettingGroup title={i18n.t('cs.sampling')} min="advanced">
-		<SettingRow icon="bolt" title={i18n.t('chat.temperature')} description={i18n.t('cs.temperatureDesc')}>
-			{#snippet control()}
-				<Range min={0} max={2} step={0.05} bind:value={temperature} format={(value) => fixed(value)} aria-label={i18n.t('cs.temperatureLabel')} onchange={() => void save({ temperature })} />
-			{/snippet}
-		</SettingRow>
-		<SettingRow icon="gauge" title={i18n.t('chat.topP')} description={i18n.t('cs.topPDesc')}>
-			{#snippet control()}
-				<Range min={0} max={1} step={0.05} bind:value={topP} format={(value) => fixed(value)} aria-label={i18n.t('cs.topPLabel')} onchange={() => void save({ top_p: topP })} />
-			{/snippet}
-		</SettingRow>
-		<SettingRow icon="list" title={i18n.t('cs.topK')} description={i18n.t('cs.topKDesc')}>
-			{#snippet control(ids)}
-				<OptionalNumber value={s.top_k} placeholder={engine('top_k')} min={0} max={1000} labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ top_k: value })} />
-			{/snippet}
-		</SettingRow>
-		<SettingRow icon="gauge" title={i18n.t('cs.minP')} description={i18n.t('cs.minPDesc')}>
-			{#snippet control(ids)}
-				<OptionalNumber value={s.min_p} placeholder={engine('min_p')} min={0} max={1} decimal labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ min_p: value })} />
-			{/snippet}
-		</SettingRow>
+	<SettingGroup title={i18n.t('smp.lengthStop')} min="advanced">
 		<SettingRow icon="lines" title={i18n.t('chat.maxTokens')} description={i18n.t('cs.maxTokensDesc')}>
 			{#snippet control(ids)}
 				<OptionalNumber value={s.max_tokens} placeholder={i18n.t('cs.none')} min={1} max={1_000_000} labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ max_tokens: value })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="key" title={i18n.t('chat.seed')} description={i18n.t('cs.seedDesc')}>
-			{#snippet control(ids)}
-				<OptionalNumber value={s.seed} placeholder={i18n.t('cs.none')} min={-1} max={4_294_967_295} labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ seed: value })} />
-			{/snippet}
-		</SettingRow>
 		<SettingRow icon="pause" layout="stack" title={i18n.t('chat.stopStrings')} description={i18n.t('cs.stopDesc')}>
 			{#snippet control(ids)}
 				<textarea class="field mono short" id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} spellcheck="false" bind:value={stop} onchange={() => void save({ stop })}></textarea>
-			{/snippet}
-		</SettingRow>
-		<SettingRow icon="refresh" layout="stack" min="developer" title={i18n.t('cs.penalties')} description={i18n.t('cs.penaltiesDesc')}>
-			{#snippet control()}
-				<div class="mfields">
-					{@render field('repeat_penalty', 'cs.repeat', 0, 10, true)}
-					{@render field('presence_penalty', 'cs.presence', -10, 10, true)}
-					{@render field('frequency_penalty', 'cs.frequency', -10, 10, true)}
-					{@render field('repeat_last_n', 'cs.lastN', -1, 1_000_000, false)}
-				</div>
-			{/snippet}
-		</SettingRow>
-		<SettingRow icon="grid" layout="stack" min="developer" title={i18n.t('cs.dry')} description={i18n.t('cs.dryDesc')}>
-			{#snippet control()}
-				<div class="mfields">
-					{@render field('dry_multiplier', 'cs.dryMultiplier', 0, 10, true)}
-					{@render field('dry_base', 'cs.dryBase', 1, 10, true)}
-					{@render field('dry_allowed_length', 'cs.dryAllowed', 0, 1000, false)}
-					{@render field('dry_penalty_last_n', 'cs.lastN', -1, 1_000_000, false)}
-				</div>
-			{/snippet}
-		</SettingRow>
-		<SettingRow icon="sparkle" layout="stack" min="developer" title={i18n.t('cs.xtc')} description={i18n.t('cs.xtcDesc')}>
-			{#snippet control()}
-				<div class="mfields">
-					{@render field('xtc_probability', 'cs.xtcProbability', 0, 1, true)}
-					{@render field('xtc_threshold', 'cs.xtcThreshold', 0, 1, true)}
-				</div>
-			{/snippet}
-		</SettingRow>
-		<SettingRow icon="gauge" layout="stack" min="developer" title={i18n.t('cs.typical')} description={i18n.t('cs.typicalDesc')}>
-			{#snippet control()}
-				<div class="mfields">
-					{@render field('typ_p', 'cs.typP', 0, 1, true)}
-					{@render field('dynatemp_range', 'cs.dynatempRange', 0, 5, true)}
-					{@render field('dynatemp_exponent', 'cs.dynatempExponent', 0, 10, true)}
-				</div>
-			{/snippet}
-		</SettingRow>
-		<SettingRow icon="list" layout="stack" min="developer" title={i18n.t('cs.samplers')} description={i18n.t('cs.samplersDesc')}>
-			{#snippet control(ids)}
-				<TextField variant="mono" id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} placeholder={defaultSamplers} bind:value={samplers} onchange={() => void save({ samplers: samplers.trim() })} />
 			{/snippet}
 		</SettingRow>
 		<SettingRow icon="cpu" min="developer" title={i18n.t('cs.backendSampling')} description={i18n.t('cs.backendSamplingDesc')}>
@@ -362,5 +278,4 @@
 	.bad-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12.5px; color: var(--danger); }
 	.bad-note :global(svg.i) { width: 14px; height: 14px; }
 	.note-text { color: var(--text-2); }
-	.spanel-inner :global(.range-wrap) { min-width: 220px; }
 </style>

@@ -6,6 +6,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
+	import { useCopied } from '$lib/design-system/copied.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { copyText, fileStem, saveFile } from '$lib/files';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
@@ -14,6 +15,7 @@
 	import { focusComposer } from './focus';
 	import { diagramOf } from './mermaid';
 	import { createPreview, removePreview } from './preview';
+	import SidePanel from './SidePanel.svelte';
 
 	// One page, drawing or diagram of the conversation, beside it: how it looks or its code, its versions, and a file of it. A page
 	// and a drawing run in a closed frame with no network (preview.ts); a diagram is drawn by the app.
@@ -29,6 +31,7 @@
 	const i18n = useI18n();
 	const scope = useUiScope();
 	const toast = useToast();
+	const copied = useCopied();
 	const EXTENSIONS = { html: 'html', svg: 'svg', mermaid: 'mmd' } as const;
 	let panel = $state<HTMLElement | null>(null);
 	let tab = $state<'view' | 'code'>('view');
@@ -95,15 +98,11 @@
 		focusComposer();
 	}
 
-	function keydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || event.defaultPrevented) return;
-		event.preventDefault();
-		void close();
-	}
-
 	async function copy() {
-		if (await copyText(code)) toast.show(i18n.t('art.copied', { name }));
+		const done = await copyText(code);
+		if (done) toast.say(i18n.t('art.copied', { name }));
 		else toast.show(i18n.t('chat.copyFailed'), { tone: 'error' });
+		return done;
 	}
 
 	function save() {
@@ -118,15 +117,7 @@
 	}
 </script>
 
-<!-- Esc is a shortcut; the panel has a close button. -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside bind:this={panel} class="art-panel" role={covering ? 'dialog' : undefined} aria-labelledby="art-name" data-artifact={artifact.key} onkeydown={keydown}>
-	<div class="art-head">
-		<span class="at"><Icon name={ARTIFACT_ICONS[type]} /></span>
-		<h2 id="art-name"><bdi>{name}</bdi></h2>
-		<span class="pill pill-off">{i18n.t(`art.${type}`)}</span>
-		<IconButton size="sm" icon="x" label={i18n.t('art.close')} onclick={() => void close()} />
-	</div>
+<SidePanel bind:ref={panel} icon={ARTIFACT_ICONS[type]} title={name} kind={i18n.t(`art.${type}`)} closeLabel={i18n.t('art.close')} {covering} artifact={artifact.key} onClose={() => void close()}>
 	<div class="art-tools">
 		<Segmented size="sm" label={i18n.t('art.viewOrCode')} options={[{ value: 'view', label: i18n.t('art.view') }, { value: 'code', label: i18n.t('art.code') }]} bind:value={tab} />
 		{#if count > 1}
@@ -138,7 +129,7 @@
 			</span>
 		{/if}
 		<span class="grow"></span>
-		<IconButton size="sm" icon="copy" label={i18n.t('art.copy')} title={i18n.t('art.copy')} onclick={() => void copy()} />
+		<IconButton size="sm" icon={copied.icon()} label={i18n.t('art.copy')} title={i18n.t('art.copy')} onclick={() => void copy().then((done) => done && copied.mark())} />
 		<IconButton size="sm" icon="download" label={i18n.t('art.save')} title={i18n.t('art.save')} onclick={save} />
 		<IconButton size="sm" icon="expand" label={i18n.t('art.enlarge')} title={i18n.t('art.enlarge')} disabled={type === 'mermaid' && !(diagram && 'svg' in diagram)} onclick={enlarge} />
 	</div>
@@ -147,7 +138,7 @@
 	{/if}
 	<div class="art-stage">
 		{#if tab === 'code'}
-			<CodeBlock text={code} title={type} copyLabel={i18n.t('chat.copy')} onCopy={() => void copy()} />
+			<CodeBlock text={code} title={type} copyLabel={i18n.t('chat.copy')} onCopy={copy} />
 		{:else if type === 'mermaid'}
 			{#if diagram && 'svg' in diagram}
 				<!-- Drawn and cleaned by mermaid.ts. -->
@@ -162,14 +153,9 @@
 		{/if}
 	</div>
 	<div class="art-foot"><Icon name="lock" />{i18n.t(type === 'mermaid' ? 'art.safeDiagram' : online ? 'art.safeOnline' : 'art.safe')}</div>
-</aside>
+</SidePanel>
 
 <style>
-	.art-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-inline-start: 1px solid var(--border); background: var(--layer); animation: fade var(--m-panel) var(--ease); }
-	.art-head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding-inline: 14px 8px; border-bottom: 1px solid var(--border); background: var(--surface); }
-	.at { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border); color: var(--accent); flex: none; }
-	.at :global(svg.i) { width: 16px; height: 16px; }
-	h2 { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.art-tools { flex: none; display: flex; align-items: center; gap: 6px; padding-block: 8px; padding-inline: 10px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
 	.grow { flex: 1; }
 	.art-ver { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--text-2); }

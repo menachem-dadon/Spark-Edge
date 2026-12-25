@@ -29,8 +29,8 @@ test('a setting opens in its topic, in sight and marked', async ({ page }) => {
 
 test('the English name and the words of the description find a setting too', async ({ page }) => {
 	await openApp(page, 'settings', { level: 'developer' });
-	await field(page).fill('temperature');
-	await expect(hits(page).first()).toContainText('טמפרטורה');
+	await field(page).fill('max tokens');
+	await expect(hits(page).first()).toContainText('אורך תשובה מרבי');
 	await field(page).fill('gated');
 	await expect(hits(page)).toHaveText(['חשבון Hugging Face']);
 	await field(page).fill('אין כזה');
@@ -42,14 +42,14 @@ test('the English name and the words of the description find a setting too', asy
 
 test('a setting of a higher level says so, and shows after the level changes', async ({ page }) => {
 	await openApp(page, 'settings', { level: 'basic' });
-	await field(page).fill('Top K');
-	const hit = hits(page).filter({ hasText: 'Top K' });
+	await field(page).fill('Stop Strings');
+	const hit = hits(page).filter({ hasText: 'Stop Strings' });
 	await expect(hit.locator('.badge-lvl')).toBeVisible();
 	await hit.click();
 	await expect(page.locator('.toast')).toContainText('מופיעה רק ברמת הפירוט "מתקדם"');
 	await expect(marked(page)).toHaveCount(0);
 	await page.locator('.toast').getByRole('button', { name: 'מעבר לרמה הזו' }).click();
-	await expect(marked(page).locator('.srow-title')).toContainText('Top K');
+	await expect(marked(page).locator('.srow-title')).toContainText('Stop Strings');
 	await expect(marked(page)).toBeInViewport({ ratio: 1 });
 	await expect(hit.locator('.badge-lvl')).toHaveCount(0);
 });
@@ -84,7 +84,7 @@ test('a setting that depends on another one says why it is not there', async ({ 
 test('the search window finds the settings, and opens one from another screen', async ({ page }) => {
 	await openApp(page, 'models', { level: 'basic' });
 	await page.keyboard.press('Control+k');
-	await page.keyboard.type('seed');
+	await page.keyboard.type('stop strings');
 	const row = found(page).filter({ hasText: 'ברמת פירוט: מתקדם' });
 	await expect(row).toHaveCount(1);
 	await expect(row).toContainText('צ\'אט');

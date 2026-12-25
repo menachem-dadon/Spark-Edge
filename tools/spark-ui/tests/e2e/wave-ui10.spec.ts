@@ -2,7 +2,7 @@
 // (a model file, a model of the taskbar menu, the Explorer menu), and the settings of the notifications and the shortcut.
 // The window itself, the shortcut and the notifications belong to the manager (test_windows_entry.py and the C++ tests).
 import { expect, test, type Page } from '@playwright/test';
-import { axe, openApp } from './helpers';
+import { axe, openApp, said } from './helpers';
 import { answers, chatState, composer, loaded, send, toast } from './tools-helpers';
 
 const GB = 1024 ** 3;
@@ -190,7 +190,7 @@ test.describe('what Windows asks to open', () => {
 		await sheet(page).getByRole('button', { name: 'הוספה לספרייה' }).click();
 		await expect(sheet(page)).toBeHidden();
 		await expect(page).toHaveURL(/#\/models\/.+/);
-		await expect(toast(page)).toContainText('נוסף לספרייה');
+		await expect(said(page)).toContainText('נוסף לספרייה');
 	});
 
 	test('a new model file can start a chat at once', async ({ page }) => {
@@ -214,7 +214,7 @@ test.describe('what Windows asks to open', () => {
 		test(`a file with a problem says why: ${problem}`, async ({ page }) => {
 			await openFromWindows(page, file({ problem, model: undefined }));
 			await expect(sheet(page)).toContainText(text);
-			await expect(sheet(page).locator('.sheet-foot button')).toHaveCount(1);
+			await expect(sheet(page).locator('.window-foot button')).toHaveCount(1);
 			expect(await axe(page)).toEqual([]);
 		});
 	}

@@ -34,6 +34,7 @@ import type { AgentList, ConnectionInput, ConnectionPreview, ConnectionTest, Sav
 import type { Conversation, ConversationList, ConversationSummary, StoredAttachment } from '$lib/features/chat/types';
 import type { Project, ProjectContent, ProjectFields, ProjectFileInput, ProjectList } from '$lib/features/projects/types';
 import type { Prompt, PromptInput, PromptList } from '$lib/features/prompts/types';
+import type { ModelSampling, SamplingProfile, SamplingState } from '$lib/features/sampling/values';
 import type {
 	McpContent,
 	McpImportResult,
@@ -99,6 +100,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const post = <T>(path: string, body: unknown = {}) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });
 const remove = <T>(path: string) => request<T>(path, { method: 'DELETE' });
+const saveSamplingOf = async (body: object) => (await request<{ profile: ModelSampling | null }>('/api/sampling-profiles/model', { method: 'PUT', body: JSON.stringify(body) })).profile;
 const query = (values: Record<string, string | number>) => new URLSearchParams(Object.entries(values).map(([key, value]) => [key, String(value)])).toString();
 
 const project = (id: string) => '/api/projects/' + encodeURIComponent(id);
@@ -191,8 +193,9 @@ export const api = {
 	changeVoiceModel: (action: 'download' | 'cancel' | 'remove', model: string) => post<VoiceState>(`/api/voice/models/${action}`, { model }),
 	// The file that lets a model hear. It downloads into the folder of the model.
 	addPart: (model: string) => post<DownloadsState>('/api/downloads/part', { model }),
-	// Asks Hugging Face, in the background, for the parts that the models of the library miss.
-	findParts: () => post<{ searching: number }>('/api/library/parts', {}),
+	// Asks Hugging Face, in the background, for the parts and the recommended values that the models of the library miss. With a
+	// model: forgets what is known about it and searches again.
+	findParts: (model?: string) => post<{ searching: number }>('/api/library/parts', model ? { model } : {}),
 	// Changes the expert cache of a model that runs with a fixed size, before its next token and without loading it again.
 	resizeExpertCache: (model: string, cacheMib: number) => post<ModelProfileState>('/api/model-cache', { model, cache_mib: cacheMib }),
 	getModelTemplate: (model: string) => request<ModelTemplate>('/api/model-template?' + query({ model })),
@@ -264,6 +267,15 @@ export const api = {
 	createPrompt: (prompt: PromptInput & Partial<Prompt>) => post<Prompt>('/api/prompts', prompt),
 	savePrompt: (id: string, prompt: PromptInput, revision: number) => request<Prompt>('/api/prompts/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ ...prompt, revision }) }),
 	deletePrompt: (id: string) => remove<{ ok: boolean }>('/api/prompts/' + encodeURIComponent(id)),
+
+	// The sampling profiles of the user, and what the user saved for each model. Null gives a model the values of its maker back.
+	getSampling: () => request<SamplingState>('/api/sampling-profiles'),
+	createSampling: (profile: Pick<SamplingProfile, 'name' | 'values'> & Partial<SamplingProfile>) => post<SamplingProfile>('/api/sampling-profiles', profile),
+	saveSampling: (id: string, profile: Pick<SamplingProfile, 'name' | 'values'>, revision: number) => request<SamplingProfile>('/api/sampling-profiles/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify({ ...profile, revision }) }),
+	deleteSampling: (id: string) => remove<{ ok: boolean }>('/api/sampling-profiles/' + encodeURIComponent(id)),
+	saveModelSampling: (model: string, profile: Pick<ModelSampling, 'own' | 'name' | 'values'> | null, revision: number) => saveSamplingOf({ model, profile, revision }),
+	// From a backup: the model is named by its file, as it can have another id here.
+	restoreModelSampling: (key: string, profile: Pick<ModelSampling, 'own' | 'name' | 'values'>) => saveSamplingOf({ key, profile, revision: 0 }),
 
 	// Projects. The list has the files without their text; one project comes with it.
 	getProjects: () => request<ProjectList>('/api/projects'),

@@ -1,4 +1,4 @@
-// The Tools screen, the sheets of MCP servers, and the tools inside a conversation.
+// The Tools screen, the windows of MCP servers, and the tools inside a conversation.
 export const heTools = {
 	'tools.areas': 'אזורי הכלים',
 	'tools.tabServers': 'שרתי MCP',

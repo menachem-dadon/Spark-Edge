@@ -67,19 +67,9 @@ const index: Partial<Record<SettingsPanel, Partial<Record<MessageKey, readonly R
 			['cs.metaUser'],
 			['cs.metaLocale', 'cs.metaLocaleDesc']
 		],
-		'cs.sampling': [
-			['chat.temperature', 'cs.temperatureDesc', 'advanced'],
-			['chat.topP', 'cs.topPDesc', 'advanced'],
-			['cs.topK', 'cs.topKDesc', 'advanced'],
-			['cs.minP', 'cs.minPDesc', 'advanced'],
+		'smp.lengthStop': [
 			['chat.maxTokens', 'cs.maxTokensDesc', 'advanced'],
-			['chat.seed', 'cs.seedDesc', 'advanced'],
 			['chat.stopStrings', 'cs.stopDesc', 'advanced'],
-			['cs.penalties', 'cs.penaltiesDesc', 'developer'],
-			['cs.dry', 'cs.dryDesc', 'developer'],
-			['cs.xtc', 'cs.xtcDesc', 'developer'],
-			['cs.typical', 'cs.typicalDesc', 'developer'],
-			['cs.samplers', 'cs.samplersDesc', 'developer'],
 			['cs.backendSampling', 'cs.backendSamplingDesc', 'developer']
 		],
 		'cs.writing': [

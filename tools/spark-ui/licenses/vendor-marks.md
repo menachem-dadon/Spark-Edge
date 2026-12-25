@@ -7,6 +7,7 @@ The SVG marks in `src/lib/assets/vendors` come from [LobeHub Icons 1.107.0](http
 | dicta.jpg | [DictaLM model card asset](https://huggingface.co/dicta-il/dictalm2.0/blob/0897a013bab8163321943a22e17a611bdc1172f6/dicta-logo.jpg) | Apache-2.0 repository |
 | minicpm.png | [MiniCPM repository asset](https://github.com/OpenBMB/MiniCPM/blob/29148046773a8a083a690323479c9636fbdffc4e/assets/minicpm_logo.png) | Apache-2.0 repository, OpenBMB |
 | eleutherai.png | [EleutherAI logo](https://commons.wikimedia.org/wiki/File:EleutherAI_logo.png) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), Sid Black, unmodified |
+| google-color.svg | [Google Favicon 2025](https://commons.wikimedia.org/wiki/File:Google_Favicon_2025.svg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) per source, Google LLC trademark, unmodified |
 | naver.svg | [NAVER logotype](https://commons.wikimedia.org/wiki/File:Naver_Logotype.svg) | Public domain text logo per source, NAVER Corporation trademark |
 
 The following assets are resized PNG copies of the model makers' public Hugging Face profile images. The marks belong to their respective owners.

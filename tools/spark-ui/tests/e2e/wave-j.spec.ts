@@ -281,6 +281,13 @@ test.describe('the frame', () => {
 				}).map((element) => element.className || element.tagName);
 			});
 			expect(loose, area).toEqual([]);
+			// A box that only hides its overflow must hand the wheel over too: a name cut at its end once stopped the list under it.
+			const stuck = await page.evaluate(() =>
+				[...document.querySelectorAll('body *')]
+					.filter((element) => getComputedStyle(element).overflowY === 'hidden' && getComputedStyle(element).overscrollBehaviorY !== 'auto' && element.checkVisibility())
+					.map((element) => element.className || element.tagName)
+			);
+			expect(stuck, area).toEqual([]);
 		}
 	});
 });

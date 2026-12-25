@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { countOldMessages, mapConversation, placeFiles, type OldMessage } from '$lib/features/chat/import';
 import { hasMath, renderMarkdown } from '$lib/features/chat/markdown';
-import { readDefaults } from '$lib/features/chat/engine';
 import { buildPreEncode, buildRequest, parseCustom, stopStrings } from '$lib/features/chat/request';
 import { readReasoningCapabilities, reasoningRequest } from '$lib/features/chat/reasoning';
 import { chatDefaults, effectiveSettings, importOldSettings, readSettings } from '$lib/features/chat/settings';
@@ -107,8 +106,8 @@ describe('chat settings', () => {
 	});
 
 	it('lets a conversation change only its own settings', () => {
-		const settings = effectiveSettings({ ...chatDefaults, systemPrompt: 'base', temperature: 0.7 }, { temperature: 1.2, sendKey: 'ctrl-enter', systemPrompt: 'own' });
-		expect(settings.temperature).toBe(1.2);
+		const settings = effectiveSettings({ ...chatDefaults, systemPrompt: 'base' }, { max_tokens: 90, sendKey: 'ctrl-enter', systemPrompt: 'own' });
+		expect(settings.max_tokens).toBe(90);
 		expect(settings.systemPrompt).toBe('own');
 		expect(settings.sendKey).toBe('enter');
 	});
@@ -189,13 +188,8 @@ describe('the request to the engine', () => {
 		for (const name of ['seed', 'stop', 'json_schema']) expect(name in plain, name).toBe(false);
 		expect(plain.tools).toHaveLength(1);
 		expect(stopStrings('')).toEqual([]);
-		// A conversation keeps its own seed, stop strings and schema.
-		expect(effectiveSettings(chatDefaults, { seed: 7, stop: 'x', json_schema: '{}' })).toMatchObject({ seed: 7, stop: 'x', json_schema: '{}' });
-	});
-
-	it('reads the values the model recommends from the engine, and leaves out what is not a number', () => {
-		expect(readDefaults({ temperature: 0.7, top_k: 20, top_p: 0.8, min_p: 0, seed: 5, repeat_penalty: 'x', presence_penalty: Number.NaN })).toEqual({ temperature: 0.7, top_k: 20, top_p: 0.8, min_p: 0 });
-		expect(readDefaults(undefined)).toEqual({});
+		// A conversation keeps its own stop strings and schema, and the seed comes with its sampling values.
+		expect(effectiveSettings(chatDefaults, { stop: 'x', json_schema: '{}' }, { seed: 7 })).toMatchObject({ seed: 7, stop: 'x', json_schema: '{}' });
 	});
 
 	it('reads the cache ahead without writing', async () => {

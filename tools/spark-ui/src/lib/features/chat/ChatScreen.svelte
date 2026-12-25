@@ -5,6 +5,7 @@
 	import { api } from '$lib/api/client';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import Late from '$lib/design-system/components/Late.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import type ProjectScreen from '$lib/features/projects/ProjectScreen.svelte';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
@@ -12,30 +13,30 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { usePreferences } from '$lib/state/preferences.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
-	import ChatErrorDialog from './ChatErrorDialog.svelte';
 	import ChatHead from './ChatHead.svelte';
 	import { useChat } from './chat.svelte';
 	import Composer from './Composer.svelte';
 	import ConversationList from './ConversationList.svelte';
 	import ConversationTabs from './ConversationTabs.svelte';
-	import FindBar from './FindBar.svelte';
 	import { composerField, copyDone, focusComposer, focusFind, focusListToggle, pressDone, typesToComposer } from './focus';
 	import Inspector from './Inspector.svelte';
 	import MessageList from './MessageList.svelte';
 	import { useModelAbilities } from './model-abilities.svelte';
 	import NewChat from './NewChat.svelte';
+	import { chatPlaces, type ChatPlace } from './places';
 	import type { Attachment } from './types';
 	import { textOf, turnsOf } from './turns';
-	import ViewerSheet from './ViewerSheet.svelte';
 
 	// The chat screen (3.x): the list of conversations, the open conversation or a new one, and its settings.
 	interface Props {
 		id?: string;
 		// The project whose screen is open instead of a conversation.
 		project?: string;
+		// The prompt library or the recycle bin, when one of them is open instead.
+		place?: ChatPlace | null;
 	}
 
-	let { id = '', project = '' }: Props = $props();
+	let { id = '', project = '', place = null }: Props = $props();
 	const chat = useChat();
 	const projects = useProjects();
 	const opened = $derived(projects.find(project));
@@ -52,7 +53,7 @@
 	let renaming = $state<string | null>(null);
 
 	const settings = $derived(chat.settings);
-	const comparison = $derived(project ? null : chat.compare.open);
+	const comparison = $derived(project || place ? null : chat.compare.open);
 	const abilities = useModelAbilities(chat, live);
 	const info = $derived(abilities.info);
 
@@ -69,36 +70,64 @@
 		if (narrow.current) untrack(() => (chat.inspectorOpen = false));
 	});
 
-	// An artifact takes the place of the settings of the conversation, which come back when it closes. Opening them closes it.
+	// An artifact or an attached file takes the place of the settings of the conversation, which come back when it closes. Opening
+	// them closes it.
 	const artifact = $derived(chat.artifacts.shown);
-	let artifactWas = false;
+	const file = $derived(chat.openFile);
+	const beside = $derived(artifact !== null || file !== null);
+	let besideWas = false;
 	let settingsWere = false;
 	$effect(() => {
-		const open = artifact !== null;
+		const open = beside;
 		const settingsOpen = chat.inspectorOpen;
 		untrack(() => {
-			if (open && !artifactWas) {
+			if (open && !besideWas) {
 				settingsWere = settingsOpen && !covering.current;
 				chat.inspectorOpen = false;
 			} else if (open && settingsOpen) {
-				chat.artifacts.close();
-			} else if (!open && artifactWas && settingsWere && !covering.current) {
+				closeBeside();
+			} else if (!open && besideWas && settingsWere && !covering.current) {
 				chat.inspectorOpen = true;
 			}
-			artifactWas = open;
+			besideWas = open;
 		});
 	});
 	$effect(() => {
 		void id;
 		void project;
-		untrack(() => chat.artifacts.close());
+		void place;
+		untrack(closeBeside);
 	});
+	// Only one of them shows. The focus goes back to the button of the file when its panel closes.
+	let opener: Element | null = null;
+	$effect.pre(() => {
+		if (!file) return;
+		untrack(() => {
+			if (!document.activeElement?.closest('.side-panel')) opener = document.activeElement;
+			chat.artifacts.close();
+		});
+	});
+	$effect(() => {
+		if (artifact) untrack(() => (chat.openFile = null));
+	});
+
+	function closeBeside() {
+		chat.artifacts.close();
+		chat.openFile = null;
+	}
+
+	async function closeFile() {
+		chat.openFile = null;
+		await tick();
+		if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+		else focusComposer();
+	}
 
 	// Only a choice in a wide window is kept: over the conversation the list opens for a moment.
 	function toggleList() {
-		// Beside an artifact, a window that is not wide has no room for the list.
-		if (artifact && covering.current) {
-			chat.artifacts.close();
+		// Beside an artifact or a file, a window that is not wide has no room for the list.
+		if (beside && covering.current) {
+			closeBeside();
 			chat.listOpen = true;
 			return;
 		}
@@ -113,17 +142,23 @@
 
 	// The conversation of the address, or a new one. Only the address moves it: a new conversation gets its
 	// address after its first message is sent.
+	let address = '';
 	$effect(() => {
 		const wanted = id;
 		const inside = project;
+		const away = place !== null;
 		untrack(() => {
 			if (narrow.current) chat.listOpen = false;
+			// The library and the bin leave the conversation behind them as it is, and so does the way back from them.
+			if (away) return;
+			const back = address === `${inside}/${wanted}`;
+			address = `${inside}/${wanted}`;
 			if (inside) {
-				chat.startIn(inside);
+				if (!back) chat.startIn(inside);
 				return;
 			}
 			if (!wanted) {
-				chat.close();
+				if (!back) chat.close();
 				return;
 			}
 			if (chat.current?.id !== wanted) openAddress(wanted);
@@ -157,7 +192,7 @@
 			const active = document.activeElement;
 			if (overlay && !overlayWas) {
 				void tick().then(() => {
-					if (chat.inspectorOpen && covering.current) document.querySelector<HTMLElement>('.inspector .insp-head button')?.focus({ preventScroll: true });
+					if (chat.inspectorOpen && covering.current) document.querySelector<HTMLElement>('.inspector')?.focus({ preventScroll: true });
 				});
 			} else if (inspectorWas && !open && (!active || active === document.body || active.closest('.inspector, [data-toggle="inspector"]'))) {
 				focusComposer(document.querySelector('.inspector'));
@@ -167,7 +202,8 @@
 		});
 	});
 
-	const covered = $derived((narrow.current && chat.listOpen) || (covering.current && chat.inspectorOpen));
+	const settingsOpen = $derived(chat.inspectorOpen && !place);
+	const covered = $derived((narrow.current && chat.listOpen) || (covering.current && settingsOpen));
 
 	// A press on the dim part beside them closes them, and the focus goes to the message box.
 	function closeCovers() {
@@ -196,7 +232,7 @@
 
 	// The name of the conversation in the title bar, after the area.
 	$effect(() => {
-		shell.detail = opened ? opened.name : chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new');
+		shell.detail = place ? i18n.t(chatPlaces[place].title) : opened ? opened.name : chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new');
 		return () => (shell.detail = undefined);
 	});
 
@@ -238,11 +274,12 @@
 		if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
 		if (!event.shiftKey && event.code === 'BracketRight') {
 			event.preventDefault();
+			if (place) return;
 			chat.inspectorOpen = !chat.inspectorOpen;
 			return;
 		}
 		if (!event.shiftKey || (event.code !== 'KeyR' && event.code !== 'KeyC')) return;
-		if (comparison) return event.preventDefault();
+		if (comparison || place) return event.preventDefault();
 		const answer = turnsOf(chat.path).findLast((turn) => turn.kind === 'answer');
 		// Ctrl+Shift+R also reloads the page in a browser: the chat takes it even without an answer.
 		event.preventDefault();
@@ -278,13 +315,14 @@
 		const focusable = [...panel.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), summary')].filter((element) => element.checkVisibility());
 		const first = focusable[0];
 		const last = focusable.at(-1);
-		if (event.shiftKey ? document.activeElement !== first : document.activeElement !== last) return;
+		// The panel itself has the focus when it opens.
+		if (event.shiftKey ? document.activeElement !== first && document.activeElement !== panel : document.activeElement !== last) return;
 		event.preventDefault();
 		(event.shiftKey ? last : first)?.focus();
 	}
 
 	function hasFiles(event: DragEvent) {
-		return event.dataTransfer?.types.includes('Files') ?? false;
+		return !place && (event.dataTransfer?.types.includes('Files') ?? false);
 	}
 
 	function dragEnter(event: DragEvent) {
@@ -314,61 +352,77 @@
 </script>
 
 <svelte:window onkeydown={keydown} />
-<div class={['chat', !chat.inspectorOpen && 'insp-closed', !chat.listOpen && 'list-closed', artifact && 'art-open']} data-chat>
+<div class={['chat', !settingsOpen && 'insp-closed', !chat.listOpen && 'list-closed', beside && 'side-open']} data-chat>
 	<!-- One head over the list, the conversation and its settings, so its buttons keep their place when a side opens. -->
-	<ChatHead project={opened?.name} onRename={(target) => (renaming = target)} onToggleList={toggleList} />
-	<ConversationList {project} {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
+	<ChatHead project={opened?.name} {place} onRename={(target) => (renaming = target)} onToggleList={toggleList} />
+	<ConversationList {project} {place} {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
 	<!-- The drop target is the whole conversation; the message box has its own button to choose files. -->
 	<!-- A press on an empty part is a mouse shortcut: the keyboard reaches the message box with Ctrl+L or by typing. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-	<div class="chat-main" inert={artifact !== null && narrow.current} ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={mainPress} oncopy={copyDone}>
-		{#if settings.tabs}<ConversationTabs />{/if}
-		{#if finding && chat.current?.id === id}<FindBar />{/if}
-		{#if comparison}
-			{#await import('./CompareView.svelte') then { default: CompareView }}
-				{#key comparison}<CompareView {comparison} {settings} />{/key}
-			{/await}
-		{:else if chat.current}
-			<MessageList {settings} />
-		{:else if project}
-			{#if opened}
-				{#await import('$lib/features/projects/ProjectScreen.svelte') then { default: Screen }}
-					{#key project}<Screen bind:this={projectScreen} project={opened} contextSize={info?.contextSize ?? 0} />{/key}
-				{/await}
+	<div class="chat-main" inert={beside && narrow.current} ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={mainPress} oncopy={copyDone}>
+		{#if place}
+			{#if place === 'prompts'}
+				{#await import('$lib/features/prompts/PromptLibrary.svelte') then { default: PromptLibrary }}<PromptLibrary />{/await}
 			{:else}
-				<p class="loading" role="status">{projects.error ? i18n.t('chat.actionFailed', { error: projects.error }) : i18n.t('project.loading')}</p>
+				{#await import('./BinScreen.svelte') then { default: BinScreen }}<BinScreen />{/await}
 			{/if}
 		{:else}
-			<NewChat {attachments} onSuggest={(text) => composer?.fill(text)} />
+			{#if settings.tabs}<ConversationTabs />{/if}
+			{#if finding && chat.current?.id === id}
+				{#await import('./FindBar.svelte') then { default: FindBar }}<FindBar />{/await}
+			{/if}
+			{#if comparison}
+				{#await import('./CompareView.svelte') then { default: CompareView }}
+					{#key comparison}<CompareView {comparison} {settings} />{/key}
+				{/await}
+			{:else if chat.current}
+				<MessageList {settings} />
+			{:else if project}
+				{#if opened}
+					{#await import('$lib/features/projects/ProjectScreen.svelte') then { default: Screen }}
+						{#key project}<Screen bind:this={projectScreen} project={opened} contextSize={info?.contextSize ?? 0} />{/key}
+					{/await}
+				{:else}
+					<p class="loading" role="status">{projects.error ? i18n.t('chat.actionFailed', { error: projects.error }) : i18n.t('project.loading')}</p>
+				{/if}
+			{:else}
+				<NewChat {attachments} onSuggest={(text) => composer?.fill(text)} />
+			{/if}
+			{#if chat.legacyToolsConflict}
+				<div class="callout info tools-transition">
+					<p role="status">{i18n.t('chat.toolsLegacy')}</p>
+					<Button size="sm" onclick={() => void chat.followGlobalTools().catch(() => undefined)}>{i18n.t('chat.toolsUseGlobal')}</Button>
+				</div>
+			{/if}
+			<Composer bind:this={composer} {settings} can={comparison ? comparison.can : abilities.can} reasoning={info?.reasoning} reasoningProfile={abilities.reasoningProfile} reasoningSaved={abilities.reasoningSaved} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
 		{/if}
-		{#if chat.legacyToolsConflict}
-			<div class="callout info tools-transition">
-				<p role="status">{i18n.t('chat.toolsLegacy')}</p>
-				<Button size="sm" onclick={() => void chat.followGlobalTools().catch(() => undefined)}>{i18n.t('chat.toolsUseGlobal')}</Button>
-			</div>
-		{/if}
-		<Composer bind:this={composer} {settings} can={comparison ? comparison.can : abilities.can} reasoning={info?.reasoning} reasoningProfile={abilities.reasoningProfile} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
 		{#if dragging > 0}
 			<div class="drop-overlay" aria-hidden="true">
 				<div class="drop-card"><Icon name="upload" /><b>{i18n.t(opened ? 'project.dropTitle' : 'chat.dropTitle')}</b><span>{i18n.t(opened ? 'project.dropText' : 'chat.dropText')}</span></div>
 			</div>
 		{/if}
 	</div>
-	<Inspector {settings} contextSize={info?.contextSize ?? 0} defaults={info?.defaults} covering={covering.current} />
+	<Inspector {settings} contextSize={info?.contextSize ?? 0} open={settingsOpen} covering={covering.current} reasoning={info?.reasoning} reasoningProfile={abilities.reasoningProfile} reasoningSaved={abilities.reasoningSaved} />
 	{#if artifact}
 		{#await import('./ArtifactPanel.svelte') then { default: ArtifactPanel }}
 			<ArtifactPanel artifact={artifact.artifact} version={artifact.version} covering={narrow.current} />
 		{/await}
 	{/if}
+	{#if file}
+		{#await import('./FilePanel.svelte') then { default: FilePanel }}
+			<FilePanel {file} covering={narrow.current} onClose={() => void closeFile()} />
+		{/await}
+	{/if}
 	{#if covered}
-		<!-- The keyboard closes the panels with Esc or with their close button. -->
+		<!-- The keyboard closes the panels with Esc or with their button in the head. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class="cover-dim" aria-hidden="true" onclick={closeCovers}></div>
+		<div class={['cover-dim', !(narrow.current && chat.listOpen) && 'clear']} aria-hidden="true" onclick={closeCovers}></div>
 	{/if}
 </div>
 <div class="sr-only" role="status">{chat.copied ? i18n.t('chat.copied') : ''}</div>
-<ViewerSheet />
-<ChatErrorDialog />
+<Late when={chat.viewer !== null} load={() => import('./FullView.svelte')}>{#snippet children({ default: FullView })}<FullView />{/snippet}</Late>
+<!-- It loads with the first answer, so it is here also when the server stops in the middle. -->
+<Late when={chat.error !== null || Object.keys(chat.running).length > 0} load={() => import('./ChatErrorDialog.svelte')}>{#snippet children({ default: ChatErrorDialog })}<ChatErrorDialog />{/snippet}</Late>
 
 <style>
 	.chat { display: grid; grid-template-columns: var(--list-w) minmax(0, 1fr) var(--insp-w) 0px; grid-template-rows: auto minmax(0, 1fr); height: 100%; transition: grid-template-columns var(--m-panel) var(--ease); }
@@ -378,10 +432,10 @@
 	.chat.list-closed { grid-template-columns: 0px minmax(0, 1fr) var(--insp-w) 0px; }
 	.chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr) 0px 0px; }
 	.chat.list-closed :global(.conv-list) { visibility: hidden; overflow: hidden; border: 0; }
-	.chat > :global(.art-panel) { grid-column: 4; }
-	.chat.art-open { grid-template-columns: var(--list-w) minmax(0, 1fr) 0px minmax(0, 1fr); }
-	.chat.art-open.list-closed { grid-template-columns: 0px minmax(0, 1fr) 0px minmax(0, 1fr); }
-	.chat.art-open :global(.inspector) { border: 0; visibility: hidden; }
+	.chat > :global(.side-panel) { grid-column: 4; }
+	.chat.side-open { grid-template-columns: var(--list-w) minmax(0, 1fr) 0px minmax(0, 1fr); }
+	.chat.side-open.list-closed { grid-template-columns: 0px minmax(0, 1fr) 0px minmax(0, 1fr); }
+	.chat.side-open :global(.inspector) { border: 0; visibility: hidden; }
 	.tools-transition { margin: 0 16px 8px; align-items: center; }
 	.tools-transition p { flex: 1; margin: 0; }
 	.chat-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
@@ -396,17 +450,19 @@
 		/* A side that lies over the conversation starts under the head: its place is the second row of the grid. */
 		.chat :global(.inspector) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset-block: 0; inset-inline-end: 0; width: var(--insp-w); z-index: 5; box-shadow: var(--shadow); }
 		.chat.insp-closed :global(.inspector) { display: none; }
-		.chat.art-open, .chat.art-open.list-closed { grid-template-columns: 0px minmax(0, 1fr) minmax(0, 1.15fr); }
-		.chat.art-open :global(.conv-list) { visibility: hidden; overflow: hidden; border: 0; }
-		.chat > :global(.art-panel) { grid-column: 3; }
+		.chat.side-open, .chat.side-open.list-closed { grid-template-columns: 0px minmax(0, 1fr) minmax(0, 1.15fr); }
+		.chat.side-open :global(.conv-list) { visibility: hidden; overflow: hidden; border: 0; }
+		.chat > :global(.side-panel) { grid-column: 3; }
+		/* The settings lie over the conversation without a shade, so what they change stays in sight. */
+		.cover-dim.clear { background: none; }
 		.cover-dim { position: absolute; grid-area: 2 / 1 / 3 / -1; inset: 0; z-index: 4; background: color-mix(in srgb, var(--text) 18%, transparent); animation: fade var(--m-fast) var(--ease); }
 	}
 	@media (max-width: 999px) {
 		.chat, .chat.list-closed, .chat.list-closed.insp-closed { grid-template-columns: minmax(0, 1fr); }
 		.chat :global(.conv-list) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset-block: 0; inset-inline-start: 0; width: min(var(--list-w), 85%); z-index: 6; background: var(--layer); box-shadow: var(--shadow); }
-		.chat.list-closed :global(.conv-list), .chat.art-open :global(.conv-list) { display: none; }
-		.chat.art-open, .chat.art-open.list-closed { grid-template-columns: minmax(0, 1fr); }
-		.chat > :global(.art-panel) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset: 0; z-index: 6; }
+		.chat.list-closed :global(.conv-list), .chat.side-open :global(.conv-list) { display: none; }
+		.chat.side-open, .chat.side-open.list-closed { grid-template-columns: minmax(0, 1fr); }
+		.chat > :global(.side-panel) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset: 0; z-index: 6; }
 		.chat :global(.inspector) { width: min(var(--insp-w), 85%); }
 	}
 </style>

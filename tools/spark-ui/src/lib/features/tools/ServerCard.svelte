@@ -7,7 +7,7 @@
 	import Menu from '$lib/design-system/components/Menu.svelte';
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import type { IconName } from '$lib/design-system/icons';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -21,7 +21,8 @@
 	interface Props {
 		server: McpServer;
 		onEdit: () => void;
-		onResources: () => void;
+		// The button stands for the place where the resources open.
+		onResources: (button: HTMLElement) => void;
 	}
 
 	let { server, onEdit, onResources }: Props = $props();
@@ -98,7 +99,7 @@
 			undo: () =>
 				void tools
 					.restore(id)
-					.then(() => toast.show(i18n.t('tools.restored', { name })))
+					.then(() => toast.say(i18n.t('tools.restored', { name })))
 					.catch((reason: unknown) => toast.show(i18n.t('tools.saveFailed', { error: problemText(reason, i18n.t) }), { tone: 'error' }))
 		});
 	}
@@ -197,7 +198,7 @@
 				{#if server.templates?.length}<span>{i18n.t('tools.templatesCount', { count: server.templates.length })}</span>{/if}
 				{#if server.prompts?.length}<span>{i18n.t('tools.promptsCount', { count: server.prompts.length })}</span>{/if}
 				<span class="grow"></span>
-				{#if server.resources?.length || server.templates?.length}<LinkButton iconEnd="next" onclick={onResources}>{i18n.t('tools.browseResources')}</LinkButton>{/if}
+				{#if server.resources?.length || server.templates?.length}<LinkButton iconEnd="next" onclick={(event) => onResources(event.currentTarget as HTMLElement)}>{i18n.t('tools.browseResources')}</LinkButton>{/if}
 				<IconButton size="sm" icon="list" label={i18n.t('tools.log')} title={i18n.t('tools.log')} onclick={() => void showLog()} />
 				<IconButton size="sm" icon="refresh" label={i18n.t('tools.refresh')} title={i18n.t('tools.refresh')} disabled={busy} onclick={() => void refresh()} />
 				<IconButton size="sm" icon="edit" label={i18n.t('tools.edit')} title={i18n.t('tools.edit')} onclick={onEdit} />
@@ -207,7 +208,7 @@
 	{/if}
 </section>
 
-<Sheet bind:open={logOpen} title={`${i18n.t('tools.log')} \u00b7 ${server.name}`}>
+<Dialog bind:open={logOpen} size="large" title={`${i18n.t('tools.log')} \u00b7 ${server.name}`}>
 	{#if log?.length}
 		<!-- A long log scrolls inside, and the keyboard must reach it. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -215,7 +216,7 @@
 	{:else}
 		<p class="muted">{i18n.t('tools.logEmpty')}</p>
 	{/if}
-</Sheet>
+</Dialog>
 
 <style>
 	.srv { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
@@ -241,6 +242,6 @@
 	.srv-note :global(svg.i) { width: 14px; height: 14px; }
 	.srv-foot { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--layer); font-size: 12.5px; color: var(--text-2); }
 	.srv-foot .grow { flex: 1; }
-	.log { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--code-bg); font: 12px/1.6 var(--font-mono); direction: ltr; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 70vh; overflow: auto; }
+	.log { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--code-bg); font: 12px/1.6 var(--font-mono); direction: ltr; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; }
 	.log .bad { color: var(--danger); }
 </style>

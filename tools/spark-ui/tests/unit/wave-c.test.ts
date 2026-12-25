@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { formatNumber } from '$lib/format';
 import { isOldContext, messageMeta, sparkInstructions } from '$lib/features/chat/message-meta';
-import { readReasoningCapabilities, ReasoningTimer, reasoningMenu, reasoningRequest } from '$lib/features/chat/reasoning';
+import { readReasoningCapabilities, ReasoningTimer, reasoningMenu, reasoningRequest, reasoningStops, restingLevel } from '$lib/features/chat/reasoning';
+import { translate, type MessageKey, type Params } from '$lib/i18n';
 import { buildPreEncode, buildRequest } from '$lib/features/chat/request';
 import { chatDefaults } from '$lib/features/chat/settings';
 import { timingsOf, turnsOf } from '$lib/features/chat/turns';
@@ -105,6 +106,36 @@ describe('Wave C reasoning requests', () => {
 		expect(reasoningMenu(unsupported).choices).toEqual([]);
 		expect(await request('high', unsupported)).not.toHaveProperty('thinking_budget_tokens');
 		expect(await request('model')).not.toHaveProperty('reasoning_effort');
+	});
+
+	it('gives the slider a point for every level, and says what each one means', () => {
+		const t = (key: MessageKey, params?: Params) => translate('en', key, params);
+		const budget = reasoningStops(reasoningMenu(toggle), { ...chatDefaults, reasoningMedium: 3000 }, { tokens: { low: 100 } }, t);
+		expect(budget.map((stop) => [stop.value, stop.label, stop.hint])).toEqual([
+			['off', 'Off', 'Answers at once, without thinking'],
+			['low', 'Low', 'Up to 100 tokens'],
+			['medium', 'Medium', 'Up to 3,000 tokens'],
+			['high', 'High', 'Up to 8,192 tokens'],
+			['max', 'Maximum', 'Unlimited']
+		]);
+		const time = reasoningStops(reasoningMenu(toggle), { ...chatDefaults, reasoningUnit: 'time', reasoningLowSeconds: 45, reasoningMediumSeconds: 120 }, {}, t);
+		expect(time.slice(1, 3).map((stop) => stop.hint)).toEqual(['Up to 45 seconds', 'Up to 2 minutes']);
+		expect(reasoningStops(reasoningMenu(native), chatDefaults, {}, t).map((stop) => stop.label)).toEqual(['Off', 'Low', 'High', 'Very high']);
+		// A level that only this model knows keeps its name.
+		expect(reasoningStops(reasoningMenu(native, { levels: ['deep'] }), chatDefaults, {}, t).at(-1)).toMatchObject({ value: 'deep', label: 'deep' });
+	});
+
+	it('knows where the default of a model stands, or that nobody knows', () => {
+		const budget = reasoningMenu(toggle);
+		expect(restingLevel(budget, toggle, 'default')).toBe('max');
+		expect(restingLevel(budget, toggle, 'off')).toBe('off');
+		expect(restingLevel(budget, toggle, 'low')).toBe('low');
+		expect(restingLevel(budget, toggle, undefined)).toBeUndefined();
+		expect(restingLevel(reasoningMenu(native), native, 'default')).toBeUndefined();
+		const known = readReasoningCapabilities({ supports_thinking: true, reasoning_effort_levels: ['low', 'high'], reasoning_effort_default: 'high' });
+		expect(restingLevel(reasoningMenu(known), known, 'default')).toBe('high');
+		expect(restingLevel(reasoningMenu(known), known, 'medium')).toBeUndefined();
+		expect(restingLevel(reasoningMenu(readReasoningCapabilities({})), undefined, 'default')).toBeUndefined();
 	});
 
 	it('uses the native off toggle first, the profile next and a zero budget last', async () => {

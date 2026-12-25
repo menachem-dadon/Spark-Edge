@@ -1,4 +1,4 @@
-// The Agents screen and the sheet that connects an agent.
+// The Agents screen and the window that connects an agent.
 export const heAgents = {
 	'agents.recheck': 'בדיקה מחדש',
 	'agents.rechecked': { one: 'נבדק מחדש: סוכן אחד מותקן במחשב.', other: 'נבדק מחדש: {count} סוכנים מותקנים במחשב.' },

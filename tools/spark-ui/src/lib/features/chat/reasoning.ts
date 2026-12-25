@@ -1,3 +1,4 @@
+import type { MessageKey, Params } from '$lib/i18n';
 import type { ChatSettings } from './settings';
 import type { ChatMessage } from './types';
 
@@ -7,6 +8,8 @@ export interface ReasoningCapabilities {
 	prefix: boolean;
 	levels: string[];
 	rejected: string[];
+	// The level that the template of the model takes when the request names none.
+	standard?: string;
 }
 
 export interface ReasoningProfile {
@@ -32,7 +35,8 @@ export function readReasoningCapabilities(raw: unknown): ReasoningCapabilities {
 		toggle: caps.supports_thinking_toggle === true,
 		prefix: caps.reasoning_effort_changes_prefix === true,
 		levels,
-		rejected: strings(caps.reasoning_effort_rejected)
+		rejected: strings(caps.reasoning_effort_rejected),
+		...(typeof caps.reasoning_effort_default === 'string' && caps.reasoning_effort_default ? { standard: caps.reasoning_effort_default } : {})
 	};
 }
 
@@ -51,6 +55,41 @@ export function budgetFor(settings: ChatSettings, profile: ReasoningProfile, lev
 	return settings.reasoningUnit === 'time'
 		? profile.seconds?.[level] ?? settings[timeKeys[level]]
 		: profile.tokens?.[level] ?? settings[tokenKeys[level]];
+}
+
+type Translate = (key: MessageKey, params?: Params) => string;
+type Menu = ReturnType<typeof reasoningMenu>;
+
+const names: Record<string, MessageKey> = { model: 'chat.reasonModel', off: 'chat.reasonOff', minimal: 'chat.reasonMinimal', low: 'chat.reasonLow', medium: 'chat.reasonMedium', high: 'chat.reasonHigh', xhigh: 'chat.reasonXhigh', max: 'chat.reasonMax' };
+
+// A level that only one model knows keeps its own name.
+export function reasoningName(level: string, t: Translate): string {
+	const key = Object.hasOwn(names, level) ? names[level] : undefined;
+	return key ? t(key) : level;
+}
+
+export function budgetText(limit: number, unit: ChatSettings['reasoningUnit'], t: Translate): string {
+	if (limit < 0) return t('chat.reasonUnlimited');
+	if (unit === 'tokens') return t('chat.reasonTokens', { count: limit });
+	return limit >= 60 && limit % 60 === 0 ? t('chat.reasonMinutes', { count: limit / 60 }) : t('chat.reasonSeconds', { count: limit });
+}
+
+// The points of the slider. "Model" is not one of them: it is the state in which nobody chose.
+export function reasoningStops(menu: Menu, settings: ChatSettings, profile: ReasoningProfile, t: Translate) {
+	return menu.choices
+		.filter((level) => level !== 'model')
+		.map((level) => ({
+			value: level,
+			label: reasoningName(level, t),
+			hint: level === 'off' ? t('chat.reasonOffHint') : menu.native.length ? t('chat.reasonNativeHint') : budgetText(budgetFor(settings, profile, level as BudgetLevel), settings.reasoningUnit, t)
+		}));
+}
+
+// The level that the model works at when the conversation chooses none. "saved" is the depth on the page of the model.
+export function restingLevel(menu: Menu, caps: ReasoningCapabilities | undefined, saved: string | undefined): string | undefined {
+	if (!saved || !menu.choices.length) return undefined;
+	const level = saved !== 'default' ? saved : menu.native.length ? caps?.standard : 'max';
+	return level && menu.choices.includes(level) ? level : undefined;
 }
 
 export function reasoningRequest(settings: ChatSettings, caps: ReasoningCapabilities | undefined, profile: ReasoningProfile = {}, previous: TemplateReasoning = {}) {

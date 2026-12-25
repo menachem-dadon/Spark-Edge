@@ -69,7 +69,7 @@
 			const { model, projector } = pickFiles(item, catalog, total);
 			if (!model || catalog.access === 'account' || catalog.access === 'terms') return onOpen(item.repo);
 			live.apply('downloads', await api.addDownload(model.url, projector ? [projector.url] : []));
-			toast.show(i18n.t('discover.started'));
+			toast.say(i18n.t('discover.started'));
 		} catch (reason) {
 			actions.error(reason);
 		} finally {

@@ -125,7 +125,7 @@ test('Esc closes the settings and focuses the composer, while the list returns f
 	await openApp(page, 'chat', { level: 'advanced', live: busyEngine() });
 	const chat = page.locator('[data-chat]');
 	await expect(chat).not.toHaveClass(/insp-closed/);
-	await page.locator('.inspector').getByRole('button').first().focus();
+	await page.locator('.inspector textarea').first().focus();
 	await page.keyboard.press('Escape');
 	await expect(chat).toHaveClass(/insp-closed/);
 	await expect(composer(page)).toBeFocused();

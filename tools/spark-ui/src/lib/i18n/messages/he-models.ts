@@ -47,7 +47,9 @@ export const heModels = {
 	'library.loading': 'טוען את הספרייה...',
 
 	'model.moe': 'MoE · {total}',
-	'model.moeActive': 'MoE · {total}, {active} פעילים',
+	'model.moeActive': '{active} פעילים',
+	'model.moeHint': 'מודל של מומחים (MoE). המספר הוא כל הפרמטרים שיש בו.',
+	'model.activeHint': 'כמה מהפרמטרים עובדים בכל מילה. ככל שהמספר קטן יותר, הכתיבה מהירה יותר.',
 	'model.dense': 'צפוף · {total}',
 	'model.ple': 'PLE · {count}',
 	'model.pleHint': 'טבלאות PLE: מילון נלווה של המודל. הן לא נספרות בגודל של המודל, וכמעט לא מאטות את הכתיבה.',
@@ -109,6 +111,9 @@ export const heModels = {
 	'model.more': 'עוד',
 	'model.moreFor': 'פעולות על {model}',
 
+	'model.byItself': 'נטען לבד לפי הצורך',
+	'model.menuFindParts': 'חיפוש רכיבים מחדש',
+	'model.partsSearching': 'מחפשים ב-Hugging Face רכיבים ל-{model}. אם יימצאו, הכפתור יופיע ליד המודל.',
 	'model.menuPage': 'עמוד המודל וההגדרות',
 	'model.menuRename': 'שינוי השם שמוצג',
 	'model.menuReveal': 'הצגה בתיקייה',
@@ -330,7 +335,7 @@ export const heModels = {
 	'group.engine': 'מנוע וכרטיס מסך',
 	'row.engine': 'המנוע של המודל הזה',
 	'row.engineDesc': 'ברירת המחדל נקבעת בהגדרות, תחת "מנוע וחומרה".',
-	'row.engineDefault': 'לפי ברירת המחדל',
+	'row.engineDefault': 'ברירת המחדל',
 	'row.gpuLayers': 'שכבות בכרטיס המסך (GPU layers)',
 	'row.gpuLayersDesc': 'כמה שכבות רצות בכרטיס המסך. 0 = הכול על המעבד, -1 = כמה שאפשר.',
 	'row.gpuCache': 'מטמון מומחים בכרטיס המסך (VRAM)',
@@ -443,12 +448,8 @@ export const heModels = {
 	'row.reasoning': 'עומק חשיבה כברירת מחדל',
 	'row.reasoningDesc': 'כמה המודל חושב לפני שהוא עונה. אפשר לשנות בכל שיחה.',
 	'row.reasoningUnsupported': 'בתבנית השיחה של המודל הזה לא נמצאה חשיבה, ולכן ייתכן שההגדרה לא תשפיע.',
-	'row.reasoningDefault': 'לפי המודל',
-	'row.reasoningOff': 'כבוי',
-	'row.reasoningLow': 'נמוך',
-	'row.reasoningMedium': 'בינוני',
-	'row.reasoningHigh': 'גבוה',
-	'row.reasoningMax': 'מקסימלי',
+	'row.reasoningDefault': 'ברירת המחדל',
+	'row.reasoningDefaultHint': 'המודל מחליט בעצמו כמה לחשוב',
 
 	'group.advanced': 'מתקדם',
 	'row.threads': 'מעבדים לחישוב (threads)',
@@ -510,6 +511,7 @@ export const heModels = {
 	'side.whyDense': 'המהירות נקבעת בעיקר לפי המעבד והזיכרון. מודל קטן יותר או דחיסה חזקה יותר יכתבו מהר יותר.',
 	'side.unload': 'פריקה',
 	'side.loadNow': 'טעינה',
+	'side.purposeBody': 'הוא נטען לבד כשתוכנה מבקשת אותו דרך השרת, ויורד לבד.',
 	'side.offBody': 'המודל לא בזיכרון. הוא נטען לבד כשפותחים איתו שיחה, או בלחיצה על "טעינה".',
 
 	'models.actionFailed': '{action} לא הצליח: {error}'

@@ -1,6 +1,6 @@
 // Conversations in a file, for a backup or another computer (3.30). Our file is text with one JSON record in a line: a header,
-// then each attached file once, then the conversations that use it. A backup of the program also has the prompts of the library and
-// the projects with their files. Files of the llama.cpp interface can be read too: JSON,
+// then each attached file once, then the conversations that use it. A backup of the program also has the prompts of the library, the
+// sampling profiles, and the projects with their files. Files of the llama.cpp interface can be read too: JSON,
 // JSON lines, or a zip of them. The kind comes from the contents, so the name of the file does not matter.
 import { api, ApiError, attachmentUrl } from '$lib/api/client';
 import { blobOf, mapConversation, placeFiles, type OldConversation, type OldMessage, type PendingFile } from './import';
@@ -8,6 +8,7 @@ import { newId } from './tree';
 import { unzip, ZipError } from './zip';
 import type { ProjectContent } from '$lib/features/projects/types';
 import type { Prompt, PromptInput } from '$lib/features/prompts/types';
+import type { ModelSampling, SamplingProfile } from '$lib/features/sampling/values';
 import type { Attachment, Conversation } from './types';
 
 const FORMAT = 'spark-edge-conversations';
@@ -24,11 +25,15 @@ export interface TransferItem {
 	missing: number;
 }
 
+// A sampling profile of the user, or what the user saved for one model, by the key of its file.
+export type SamplingContent = { key: null; profile: SamplingProfile } | { key: string; profile: ModelSampling };
+
 // What a file has.
 export interface Transfer {
 	items: TransferItem[];
 	prompts: Prompt[];
 	projects: ProjectContent[];
+	sampling: SamplingContent[];
 }
 
 export interface TransferResult {
@@ -170,11 +175,18 @@ function oldItem(conv: unknown, messages: readonly unknown[]): TransferItem | nu
 	return { ...mapConversation(old as unknown as OldConversation, kept as unknown as OldMessage[]), missing: 0 };
 }
 
+// Null is the name of what the user changed in the profile of a maker.
+function isSampling(value: unknown): boolean {
+	const profile = record(value);
+	return Boolean(profile && (profile.name === null || typeof profile.name === 'string') && record(profile.values));
+}
+
 async function readLines(file: Blob): Promise<Transfer> {
 	const files = new Map<string, { name: string; data: string }>();
 	const result: TransferItem[] = [];
 	const prompts: Prompt[] = [];
 	const projects: ProjectContent[] = [];
+	const sampling: SamplingContent[] = [];
 	let own = false;
 	let session: { conv: unknown; messages: unknown[] } | null = null;
 	const close = () => {
@@ -191,6 +203,8 @@ async function readLines(file: Blob): Promise<Transfer> {
 		else if (own && item.type === 'conversation' && isConversation(item.conversation)) result.push(ownItem(item.conversation, files));
 		else if (own && item.type === 'prompt' && isPrompt(item.prompt)) prompts.push(item.prompt);
 		else if (own && item.type === 'project' && isProject(item.project)) projects.push(item.project);
+		else if (own && item.type === 'sampling-profile' && isSampling(item.profile)) sampling.push({ key: null, profile: item.profile as SamplingProfile });
+		else if (own && item.type === 'model-sampling' && typeof item.key === 'string' && item.key && isSampling(item.profile)) sampling.push({ key: item.key, profile: item.profile as ModelSampling });
 		else if (item.type === 'session') {
 			close();
 			const { type: _, harness: __, ...conv } = item;
@@ -198,7 +212,7 @@ async function readLines(file: Blob): Promise<Transfer> {
 		} else if (item.type === 'message' && session) (session as { messages: unknown[] }).messages.push(item.message);
 	}
 	close();
-	return { items: result, prompts, projects };
+	return { items: result, prompts, projects, sampling };
 }
 
 // The conversations and the prompts in a file that the user chose. Without any of them it is some other file.
@@ -208,16 +222,16 @@ export async function readTransfer(file: Blob): Promise<Transfer> {
 		if (head[0] === 0x50 && head[1] === 0x4b && head[2] === 3 && head[3] === 4) {
 			const entries = await unzip(new Uint8Array(await file.arrayBuffer()), { only: (name) => name.toLowerCase().endsWith('.jsonl'), limit: MOST_BYTES });
 			const lists = await Promise.all(entries.map((entry) => readLines(entry.blob)));
-			return { items: lists.flatMap((list) => list.items), prompts: lists.flatMap((list) => list.prompts), projects: lists.flatMap((list) => list.projects) };
+			return { items: lists.flatMap((list) => list.items), prompts: lists.flatMap((list) => list.prompts), projects: lists.flatMap((list) => list.projects), sampling: lists.flatMap((list) => list.sampling) };
 		}
 		const first = parse((await linesOf(file).next()).value ?? '');
 		if (first && (first.type === FORMAT || first.type === 'session')) return await readLines(file);
 		// The first format of the llama.cpp interface: one conversation, or a list of them.
 		const whole: unknown = JSON.parse(await file.text());
 		const list = Array.isArray(whole) ? whole : [whole];
-		return { items: list.map((item) => oldItem(record(item)?.conv, Array.isArray(record(item)?.messages) ? (record(item)?.messages as unknown[]) : [])).filter((item) => item !== null), prompts: [], projects: [] };
+		return { items: list.map((item) => oldItem(record(item)?.conv, Array.isArray(record(item)?.messages) ? (record(item)?.messages as unknown[]) : [])).filter((item) => item !== null), prompts: [], projects: [], sampling: [] };
 	} catch (reason) {
-		if (reason instanceof TransferError || reason instanceof ZipError || reason instanceof SyntaxError) return { items: [], prompts: [], projects: [] };
+		if (reason instanceof TransferError || reason instanceof ZipError || reason instanceof SyntaxError) return { items: [], prompts: [], projects: [], sampling: [] };
 		throw reason;
 	}
 }
@@ -275,6 +289,22 @@ export async function importPrompts(prompts: readonly Prompt[]): Promise<{ done:
 		try {
 			const input: PromptInput & Partial<Prompt> = { id, name, shortcut, kind, text, example, created_at };
 			await api.createPrompt(input);
+			result.done += 1;
+		} catch (reason) {
+			if (reason instanceof ApiError && (reason.status === 409 || reason.status === 422)) result.skipped += 1;
+			else result.failed += 1;
+		}
+	}
+	return result;
+}
+
+// Adds the sampling profiles, before the conversations that use them. A name that is taken, or a model that has something saved
+// already, stays as it is here.
+export async function importSampling(sampling: readonly SamplingContent[]): Promise<{ done: number; skipped: number; failed: number }> {
+	const result = { done: 0, skipped: 0, failed: 0 };
+	for (const { key, profile } of sampling) {
+		try {
+			await (key === null ? api.createSampling(profile) : api.restoreModelSampling(key, { own: profile.own, name: profile.name, values: profile.values }));
 			result.done += 1;
 		} catch (reason) {
 			if (reason instanceof ApiError && (reason.status === 409 || reason.status === 422)) result.skipped += 1;

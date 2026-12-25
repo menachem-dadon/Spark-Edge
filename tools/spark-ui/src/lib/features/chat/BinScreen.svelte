@@ -1,15 +1,17 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import BackLink from '$lib/design-system/components/BackLink.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Page from '$lib/design-system/components/Page.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { ago } from '$lib/time';
 	import { useChat } from './chat.svelte';
+	import { wayBack } from './places';
 	import type { ConversationSummary } from './types';
 
 	// The recycle bin: every deleted conversation, with the days it has left, to restore it or to delete it for good.
@@ -22,18 +24,13 @@
 	// The row, or the whole bin, that waits for a yes before it is deleted.
 	let asking = $state('');
 	let busy = $state(false);
-	let now = $state(Date.now());
+	const now = Date.now();
 	let list = $state<HTMLElement | null>(null);
 
 	const days = $derived(live.application?.trash_days ?? 30);
 	const nameOf = (item: ConversationSummary) => item.name || i18n.t('chat.untitled');
 
-	$effect(() => {
-		if (!shell.binOpen) return;
-		now = Date.now();
-		asking = '';
-		void chat.refresh();
-	});
+	onMount(() => void chat.refresh());
 
 	function about(item: ConversationSummary): string {
 		const deleted = item.deleted_at ?? 0;
@@ -44,11 +41,11 @@
 		return `${when} \u00b7 ${left ? i18n.t('bin.left', { count: left }) : i18n.t('bin.leftToday')}`;
 	}
 
-	// The focus goes to the row that took the place of the one that left, or to the button that closes the sheet.
+	// The focus goes to the row that took the place of the one that left, or to the way back.
 	async function focusRow(index: number) {
 		await tick();
 		const rows = list?.querySelectorAll<HTMLElement>('[data-restore]');
-		(rows?.[Math.min(index, rows.length - 1)] ?? document.querySelector<HTMLElement>('[data-bin-close]'))?.focus();
+		(rows?.[Math.min(index, rows.length - 1)] ?? document.querySelector<HTMLElement>('main a[data-back]'))?.focus();
 	}
 
 	async function ask(id: string) {
@@ -68,7 +65,7 @@
 		if (busy) return;
 		busy = true;
 		try {
-			toast.show(await task());
+			toast.say(await task());
 			asking = '';
 		} catch (reason) {
 			toast.show(i18n.t('chat.actionFailed', { error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
@@ -88,7 +85,7 @@
 
 	const empty = () => run(0, async () => i18n.t('bin.emptied', { count: await chat.emptyTrash() }));
 
-	// Esc goes back from the question first, and then closes the sheet.
+	// Esc goes back from the question.
 	function keydown(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || !asking) return;
 		event.preventDefault();
@@ -98,9 +95,17 @@
 </script>
 
 <svelte:window onkeydowncapture={keydown} />
-<Sheet bind:open={shell.binOpen} title={i18n.t('chat.bin')}>
-	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="trash" /></span>{/snippet}
-	<div class="callout info"><Icon name="info" /><div>{days === 0 ? i18n.t('bin.aboutNever') : i18n.t('bin.about', { count: days })}</div></div>
+<Page section>
+	{#snippet head()}
+		<div class="page-head">
+			<BackLink href={wayBack(shell.back, chat)} label={i18n.t('chat.goBack')} />
+			<div class="grow">
+				<h2 class="page-title">{i18n.t('chat.bin')}</h2>
+				<div class="page-sub">{days === 0 ? i18n.t('bin.aboutNever') : i18n.t('bin.about', { count: days })}</div>
+			</div>
+			<Button variant="danger" icon="trash" disabled={busy || chat.trash.length === 0 || asking === 'all'} data-bin-empty onclick={() => void ask('all')}>{i18n.t('bin.empty')}</Button>
+		</div>
+	{/snippet}
 	{#if asking === 'all'}
 		<div class="callout err" role="group" aria-label={i18n.t('bin.empty')}>
 			<Icon name="alert" />
@@ -139,16 +144,14 @@
 			{/each}
 		</ul>
 	{/if}
-	{#snippet footer()}
-		<Button variant="danger" icon="trash" disabled={busy || chat.trash.length === 0 || asking === 'all'} data-bin-empty onclick={() => void ask('all')}>{i18n.t('bin.empty')}</Button>
-		<span class="grow"></span>
-		<Button variant="ghost" data-bin-close onclick={() => (shell.binOpen = false)}>{i18n.t('common.close')}</Button>
-	{/snippet}
-</Sheet>
+</Page>
 
 <style>
-	.rows { list-style: none; margin: 0; padding: 0; }
-	li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; }
+	.page-head { align-items: flex-start; gap: 12px; margin-block-end: 18px; }
+	.grow { flex: 1; min-width: 0; }
+	.callout { margin-block-end: 14px; }
+	.rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
+	li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 16px; }
 	li + li { border-top: 1px solid var(--border); }
 	.t { display: block; font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }

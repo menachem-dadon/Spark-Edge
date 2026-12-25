@@ -90,7 +90,7 @@ export const heServer = {
 	'server.keyRevoked': 'המפתח "{name}" בוטל.',
 	'server.keyCreate': 'יצירת מפתח',
 
-	'server.keySheet': 'מפתח גישה חדש',
+	'server.keyNew': 'מפתח גישה חדש',
 	'server.keyName': 'שם המפתח',
 	'server.keyNamePlaceholder': 'למשל: הטלפון שלי',
 	'server.keyNameHint': 'השם עוזר לזכור מי משתמש במפתח. אפשר ליצור מפתח נפרד לכל תוכנה או מכשיר.',

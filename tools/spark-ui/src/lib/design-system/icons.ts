@@ -39,6 +39,7 @@ export const icons = {
 	"panel-open": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M15 4v16M9 10l2 2-2 2\"/>",
 	"panel-closed": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M15 4v16M10 10l-2 2 2 2\"/>",
 	"check": "<path d=\"M5 12l5 5L20 7\"/>",
+	"help": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 16.5v.01M12 13.5a2 2 0 0 0 .9-3.8 2 2 0 0 0-2.4.5\"/>",
 	"info": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8h.01M11 12h1v4h1\"/>",
 	"clock": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 3\"/>",
 	"db": "<ellipse cx=\"12\" cy=\"6\" rx=\"8\" ry=\"3\"/><path d=\"M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6\"/>",

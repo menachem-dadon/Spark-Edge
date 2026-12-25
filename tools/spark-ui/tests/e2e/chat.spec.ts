@@ -2,7 +2,7 @@
 // of Appearance, against the test manager in server.mjs and the chat stand-in in chat-server.mjs.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { axe, openApp, type OpenOptions } from './helpers';
+import { axe, openApp, said, type OpenOptions } from './helpers';
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -241,7 +241,7 @@ test.describe('writing and answers', () => {
 		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 	});
 
-	test('a model that cannot turn thinking off marks "Off" with the info icon of the design system', async ({ page }) => {
+	test('a model that cannot turn thinking off says so under the slider, with the info icon of the design system', async ({ page }) => {
 		await page.route('**/props?*', async (route) => {
 			const response = await route.fetch();
 			const body = (await response.json()) as Record<string, unknown>;
@@ -249,11 +249,10 @@ test.describe('writing and answers', () => {
 		});
 		await openChat(page);
 		await page.getByRole('button', { name: /^חשיבה:/ }).click();
-		const off = page.getByRole('menuitem').filter({ hasText: 'כבוי' });
-		const sign = off.getByRole('img', { name: 'כיבוי בכפייה. המודל לא אומן על מצב זה.' });
-		await expect(sign).toBeVisible();
-		await expect(sign.locator('svg.i')).toHaveCount(1);
-		await expect(off).not.toContainText('\u24d8');
+		const note = page.getByRole('dialog').locator('.notes p');
+		await expect(note).toContainText('לא אומן');
+		await expect(note.locator('svg.i')).toHaveCount(1);
+		await expect(note).not.toContainText('\u24d8');
 	});
 
 	test('a time budget waits for the first thinking token and sends one control request', async ({ page }) => {
@@ -306,7 +305,7 @@ test.describe('writing and answers', () => {
 		await expect(menu.locator('.pill-live')).toHaveText(['טעון']);
 		await expect(menu.locator('.hex-tile.live')).toHaveCount(0);
 		await menu.locator('[data-model="gemma-3-12b"]').click();
-		await expect(toast(page)).toContainText('Gemma 3 12B נטען');
+		await expect(said(page)).toContainText('Gemma 3 12B נטען');
 		await expect(page.locator('.chat-head .model-chip')).toContainText('Gemma 3 12B');
 	});
 
@@ -352,9 +351,9 @@ test.describe('files and code', () => {
 		const parts = last?.content as { type: string; text?: string; image_url?: { url: string } }[];
 		expect(parts.some((part) => part.type === 'text' && part.text?.includes('the notes of the meeting'))).toBe(true);
 		expect(parts.some((part) => part.type === 'image_url' && part.image_url?.url.startsWith('data:image/png;base64,'))).toBe(true);
-		// A click on the picture opens it.
+		// A click on the picture opens it beside the conversation.
 		await userMessages(page).getByRole('button', { name: 'תצוגה של dot.png' }).click();
-		await expect(page.getByRole('dialog', { name: 'dot.png' }).getByRole('img', { name: 'dot.png' })).toBeVisible();
+		await expect(page.locator('.side-panel').getByRole('img', { name: 'dot.png' })).toBeVisible();
 	});
 
 	test('a long paste becomes a file', async ({ page }) => {
@@ -365,7 +364,7 @@ test.describe('files and code', () => {
 			data.setData('text/plain', 'שורה ארוכה. '.repeat(300));
 			element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
 		});
-		await expect(toast(page)).toContainText('הטקסט הארוך צורף כקובץ');
+		await expect(said(page)).toContainText('הטקסט הארוך צורף כקובץ');
 		await expect(page.getByRole('list', { name: 'קבצים מצורפים' })).toContainText('טקסט מודבק 1.txt');
 		await expect(composer(page)).toHaveValue('');
 	});
@@ -385,7 +384,7 @@ test.describe('files and code', () => {
 		const block = answers(page).locator('.codeblock').first();
 		await expect(block).toContainText('html');
 		await block.getByRole('button', { name: 'העתקה' }).click();
-		await expect(toast(page)).toContainText('הקוד הועתק.');
+		await expect(said(page)).toContainText('הקוד הועתק.');
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('<b>שלום</b>');
 		// The page shows inside the message in place of its code.
 		await expect(block.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
@@ -421,7 +420,7 @@ test.describe('the list of conversations', () => {
 		await renamed.hover();
 		await renamed.getByRole('button', { name: 'פעולות על "סיכום המאמר"' }).click();
 		await page.getByRole('menuitem', { name: 'הצמדה' }).click();
-		await expect(toast(page)).toContainText('השיחה הוצמדה');
+		await expect(said(page)).toContainText('השיחה הוצמדה');
 		await expect(page.locator('.conv-list')).toContainText('מוצמדות');
 
 		const other = page.locator('.conv-row').filter({ hasText: 'תכנון זיכרון' });
@@ -616,13 +615,12 @@ test.describe('the list of conversations', () => {
 });
 
 test.describe('settings of the conversation and of the chat', () => {
-	test('the speed shows in the performance group also while the answer is written', async ({ page }) => {
+	test('the speed shows next to the model also while the answer is written', async ({ page }) => {
 		await openChat(page, { level: 'advanced' });
 		await script(page, { reply: 'ב'.repeat(20), chunk: 2, delayMs: 15, holdAt: 5 });
 		await send(page, 'תענה');
 		await expect(page.locator('.gen-status')).toContainText('כותב');
 		const inspector = page.getByRole('complementary', { name: 'הגדרות השיחה' });
-		await inspector.locator('summary').filter({ hasText: 'ביצועים' }).click();
 		await expect(inspector.getByText('מהירות כתיבה', { exact: true })).toBeVisible();
 		await expect(sendButton(page)).toHaveAccessibleName('עצירה');
 		await script(page, { holdAt: null });
@@ -635,54 +633,57 @@ test.describe('settings of the conversation and of the chat', () => {
 		await send(page, 'שאלה');
 		await expect(answers(page)).toContainText('שלום!');
 		const inspector = page.getByRole('complementary', { name: 'הגדרות השיחה' });
-		await inspector.getByRole('textbox', { name: 'הנחיית מערכת' }).fill('עונים בקצרה.');
-		await inspector.getByRole('textbox', { name: 'הנחיית מערכת' }).blur();
+		const system = inspector.getByRole('textbox', { name: 'הנחיה לשיחה הזו' });
+		await system.fill('עונים בקצרה.');
+		await system.blur();
 		await expect.poll(async () => (await state(page)).conversations[0]?.settings.systemPrompt).toBe('עונים בקצרה.');
 		await answers(page).getByRole('button', { name: 'יצירה מחדש' }).click();
 		await expect(answers(page).getByRole('group', { name: 'גרסאות של ההודעה' })).toContainText('2/2');
 		expect((await state(page)).requests.at(-1)?.body.messages[0]).toEqual({ role: 'system', content: expect.stringMatching(/^עונים בקצרה\.\n\nYou are /) });
+		// A group that was closed stays closed the next time, and says how many settings in it changed.
+		await inspector.locator('[data-group="model"] summary').click();
+		await inspector.locator('[data-group="system"] summary').click();
+		await expect(inspector.locator('[data-group="system"] summary')).toContainText('שינוי אחד');
+		await page.reload();
+		await expect(inspector.locator('[data-group="system"] summary')).toContainText('שינוי אחד');
 		await expect(inspector.getByText('מהירות כתיבה', { exact: true })).toBeHidden();
-		await inspector.locator('summary').filter({ hasText: 'ביצועים' }).click();
-		await expect(inspector.getByText('מהירות כתיבה', { exact: true })).toBeVisible();
-		await inspector.getByRole('button', { name: 'איפוס', exact: true }).click();
-		await page.getByRole('alertdialog').getByRole('button', { name: 'איפוס הגדרות' }).click();
-		await expect(inspector).toContainText('לפי ברירות המחדל');
-		await expect(inspector.getByRole('textbox', { name: 'הנחיית מערכת' })).toHaveValue('');
+		await expect(system).toBeHidden();
+		await inspector.locator('[data-group="system"] summary').click();
+		await inspector.locator('[data-group="system"]').getByRole('button', { name: 'חזרה לברירת המחדל שבהגדרות' }).click();
+		await expect(system).toHaveValue('');
+		await expect(system).toHaveAccessibleDescription('מההגדרות');
 		// The inspector closes and opens from the head of the chat.
-		await page.getByRole('button', { name: 'סגירת הלוח' }).click();
+		await page.locator('.chat-head [data-toggle="inspector"]').click();
 		await expect(page.locator('.chat')).toHaveClass(/insp-closed/);
 		await page.locator('.chat-head').getByRole('button', { name: 'הגדרות השיחה' }).click();
 		await expect(page.locator('.chat')).not.toHaveClass(/insp-closed/);
 	});
 
-	test('reset previews the visible overrides and preserves reasoning and hidden imported settings', async ({ page }) => {
-		await openApp(page, 'models', { live: loaded(), level: 'advanced' });
-		const id = await seed(page, 'הגדרות שמורות', 'שאלה', 'תשובה', {
-			settings: { systemPrompt: 'בקצרה', temperature: 0.4, max_tokens: 16384, reasoning: 'low', json_schema: '{"type":"object"}', dry_multiplier: 0.7 }
-		});
+	test('what an older version saved in a conversation is an unsaved change of the profile, and leaves only when it is asked to', async ({ page }) => {
+		await openApp(page, 'models', { live: loaded(), level: 'developer' });
+		const settings = { systemPrompt: 'בקצרה', temperature: 0.4, max_tokens: 16384, reasoning: 'low', json_schema: '{"type":"object"}', dry_multiplier: 0.7 };
+		const id = await seed(page, 'הגדרות שמורות', 'שאלה', 'תשובה', { settings });
 		await page.goto(`/#/chat/${id}`);
 		const panel = page.getByRole('complementary', { name: 'הגדרות השיחה' });
-		const limit = panel.getByRole('slider', { name: 'אורך תשובה מרבי (Max Tokens)' });
-		await expect(limit).toHaveValue('8192');
-		await expect(limit).toHaveAttribute('aria-valuetext', /16,?384/);
-		expect((await state(page)).conversations[0]?.settings?.max_tokens).toBe(16384);
-		await expect(panel.getByRole('textbox', { name: 'הנחיית מערכת' })).toHaveAccessibleDescription('הוגדר בשיחה');
-		await panel.getByRole('button', { name: 'איפוס', exact: true }).click();
-		const reset = page.getByRole('alertdialog');
-		await expect(reset.getByRole('listitem')).toHaveCount(3);
-		await reset.getByRole('button', { name: 'ביטול' }).click();
-		await expect(panel.getByRole('textbox', { name: 'הנחיית מערכת' })).toHaveValue('בקצרה');
-		await panel.getByRole('button', { name: 'איפוס', exact: true }).click();
-		await reset.getByRole('button', { name: 'איפוס הגדרות' }).click();
-		await expect.poll(async () => (await state(page)).conversations[0]?.settings).toEqual({
-			reasoning: 'low', json_schema: '{"type":"object"}', dry_multiplier: 0.7
-		});
-		await expect(panel.getByRole('textbox', { name: 'הנחיית מערכת' })).toHaveValue('');
+		await expect(panel.locator('.unsaved')).toContainText('2 שינויים לא נשמרו');
+		await expect(panel.locator('[data-setting="Temperature"]').getByRole('textbox')).toHaveValue('0.4');
+		await panel.locator('[data-group="length"] summary').click();
+		const limit = panel.locator('[data-setting="Max tokens"]');
+		await expect(limit.getByRole('slider')).toHaveValue('8192');
+		await expect(limit.getByRole('slider')).toHaveAttribute('aria-valuetext', '16384');
+		await expect(limit.getByRole('textbox')).toHaveValue('16384');
+		expect((await state(page)).conversations[0]?.settings).toEqual(settings);
+		await panel.getByRole('button', { name: 'ביטול השינויים' }).click();
+		const { temperature: _, dry_multiplier: __, ...others } = settings;
+		await expect.poll(async () => (await state(page)).conversations[0]?.settings).toEqual(others);
+		await toast(page).getByRole('button', { name: 'ביטול' }).click();
+		await expect.poll(async () => (await state(page)).conversations[0]?.settings).toEqual(settings);
 	});
 
 	test('the answer length slider sends its stepped limit or uses the default at the end', async ({ page }) => {
 		await openChat(page, { level: 'advanced' });
-		const limit = page.getByRole('slider', { name: 'אורך תשובה מרבי (Max Tokens)' });
+		const limit = page.locator('[data-setting="Max tokens"]').getByRole('slider', { name: 'אורך תשובה מרבי' });
+		await page.locator('[data-group="length"] summary').click();
 		await expect(limit).toHaveAttribute('step', '256');
 		await expect(limit).toHaveValue('8192');
 		await limit.press('ArrowDown');
@@ -703,8 +704,12 @@ test.describe('settings of the conversation and of the chat', () => {
 
 	test('the thinking depth is a choice of each conversation', async ({ page }) => {
 		await openChat(page);
-		await page.getByRole('button', { name: 'חשיבה: לפי המודל' }).click();
-		await page.getByRole('menuitem', { name: /^כבוי/ }).click();
+		await page.getByRole('button', { name: 'חשיבה: ברירת המחדל' }).click();
+		const depth = page.getByRole('dialog').getByRole('slider', { name: 'עומק חשיבה' });
+		await expect(depth).toBeFocused();
+		await depth.press('Home');
+		await expect(depth).toHaveAttribute('aria-valuetext', 'כבוי, עונה מיד, בלי לחשוב');
+		await page.keyboard.press('Escape');
 		await expect(page.getByRole('button', { name: 'חשיבה: כבוי' })).toBeVisible();
 		await send(page, 'שאלה');
 		await expect(answers(page)).toContainText('שלום!');
@@ -845,7 +850,7 @@ test.describe('detail levels of the chat', () => {
 		await openChat(page, { level: 'basic' });
 		await send(page, 'שאלה');
 		await expect(answers(page)).toContainText('שלום!');
-		await expect(page.getByRole('slider', { name: 'Top P' })).toHaveCount(0);
+		await expect(page.locator('[data-setting="Top P"]')).toHaveCount(0);
 		await expect(page.locator('.composer .chip').filter({ hasText: 'כלים' })).toHaveCount(0);
 		await expect(answers(page).locator('.engine-card')).not.toContainText('עד המילה הראשונה');
 	});
@@ -854,11 +859,10 @@ test.describe('detail levels of the chat', () => {
 		await openChat(page, { level: 'advanced' });
 		await send(page, 'שאלה');
 		await expect(answers(page)).toContainText('שלום!');
-		await page.locator('.inspector summary').filter({ hasText: 'דגימה ופלט' }).click();
-		await expect(page.getByRole('slider', { name: 'Top P' })).toBeVisible();
+		await expect(page.locator('[data-setting="Top P"]').getByRole('slider')).toBeVisible();
 		await expect(page.locator('.composer .chip').filter({ hasText: 'כלים' })).toBeVisible();
 		await expect(answers(page).locator('.engine-card')).toContainText('עד המילה הראשונה');
-		await expect(answers(page).locator('.engine-card')).toContainText('מהמטמון');
+		await expect(answers(page).locator('.engine-card')).toContainText('כבר היו במטמון');
 	});
 });
 

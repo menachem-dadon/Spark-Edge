@@ -1,19 +1,19 @@
 // Wave UI-11, part 3: the pages, drawings and diagrams that a model made, beside the conversation (15.17).
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { axe, go } from './helpers';
+import { axe, go, said } from './helpers';
 import { ask, composer, open, script, store, toast } from './ui11-helpers';
 
 const fence = (language: string, code: string) => `\`\`\`${language}\n${code}\n\`\`\``;
 const site = (title: string, body: string) => `<!doctype html>\n<html><head><title>${title}</title></head><body>${body}</body></html>`;
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>כוורת</title><circle id="c" cx="5" cy="5" r="4"/></svg>';
 const FLOW = 'flowchart TD\n A[Start] --> B[End]';
-const panel = (page: Page) => page.locator('.art-panel');
+const panel = (page: Page) => page.locator('.side-panel');
 // The frame of an artifact inside the message, and its button that opens it beside the conversation.
 const block = (page: Page, name: string) => page.locator('.msg-ai [data-made]').filter({ hasText: name });
 const card = (page: Page, name: string) => block(page, name).locator('[data-beside]');
 const full = (page: Page) => page.locator('.full');
-const inner = (page: Page) => page.frameLocator('.art-panel iframe');
+const inner = (page: Page) => page.frameLocator('.side-panel iframe');
 
 async function show(page: Page, texts: string[], options: Parameters<typeof open>[1] = {}): Promise<void> {
 	await open(page, options);
@@ -49,7 +49,7 @@ test.describe('artifacts', () => {
 		await panel(page).getByRole('button', { name: 'קוד', exact: true }).click();
 		await expect(panel(page).locator('pre')).toContainText('<p id="p">one</p>');
 		await panel(page).getByRole('button', { name: 'העתקת הקוד' }).click();
-		await expect(toast(page)).toContainText('הועתק');
+		await expect(said(page)).toContainText('הועתק');
 		expect((await page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r\n', '\n')).toBe(site('חנות', '<p id="p">one</p>'));
 		const download = page.waitForEvent('download');
 		await panel(page).getByRole('button', { name: 'שמירה כקובץ' }).click();
@@ -240,7 +240,7 @@ test.describe('artifacts', () => {
 	test('in a middle window it takes the place of the list, and in a narrow one it covers the conversation', async ({ page }) => {
 		await page.setViewportSize({ width: 1000, height: 700 });
 		await show(page, three, { locale: 'en' });
-		await page.locator('.inspector .insp-head button').click();
+		await page.locator('[data-toggle="inspector"]').click();
 		await page.locator('[data-beside]').nth(1).click();
 		await expect(page.locator('.conv-list')).toBeHidden();
 		await expect(page.locator('.chat-main')).toBeVisible();

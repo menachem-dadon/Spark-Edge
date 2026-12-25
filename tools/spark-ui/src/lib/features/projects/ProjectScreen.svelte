@@ -99,7 +99,7 @@
 	async function save(from: Project, changes: Partial<ProjectFields>, done: string) {
 		try {
 			known = await projects.save(from, changes);
-			if (done) toast.show(done);
+			if (done) toast.say(done);
 		} catch (reason) {
 			failed(reason);
 		}
@@ -148,7 +148,7 @@
 		} finally {
 			reading -= 1;
 		}
-		if (added) toast.show(i18n.t('project.fileAdded', { count: added }));
+		if (added) toast.say(i18n.t('project.fileAdded', { count: added }));
 	}
 
 	function picked(event: Event & { currentTarget: HTMLInputElement }) {
@@ -160,7 +160,7 @@
 	async function removeFile(file: ProjectFile, index: number) {
 		try {
 			await projects.removeFile(project.id, file.id);
-			toast.show(i18n.t('project.fileRemoved'));
+			toast.say(i18n.t('project.fileRemoved'));
 		} catch (reason) {
 			failed(reason);
 		}
@@ -177,7 +177,7 @@
 		await goto('#/chat');
 		try {
 			await projects.remove(id);
-			toast.show(i18n.t('project.deleted', { name: title }));
+			toast.say(i18n.t('project.deleted', { name: title }));
 		} catch (reason) {
 			failed(reason);
 		}

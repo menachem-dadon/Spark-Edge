@@ -4,8 +4,9 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import FormField from '$lib/design-system/components/FormField.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import { useCopied } from '$lib/design-system/copied.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { copyText } from '$lib/files';
 	import { useLive } from '$lib/state/live.svelte';
@@ -23,6 +24,7 @@
 	const i18n = useI18n();
 	const live = useLive();
 	const toast = useToast();
+	const copied = useCopied();
 
 	let name = $state('');
 	let key = $state('');
@@ -54,18 +56,19 @@
 	}
 
 	async function copy() {
-		const done = await copyText(key);
-		toast.show(i18n.t(done ? 'server.keyCopied' : 'server.copyFailed'), done ? {} : { tone: 'error' });
+		if (!(await copyText(key))) return toast.show(i18n.t('server.copyFailed'), { tone: 'error' });
+		copied.mark();
+		toast.say(i18n.t('server.keyCopied'));
 	}
 </script>
 
-<Sheet bind:open title={key ? i18n.t('server.keyReady', { name: name.trim() }) : i18n.t('server.keySheet')}>
+<Dialog bind:open size={key ? 'medium' : 'small'} title={key ? i18n.t('server.keyReady', { name: name.trim() }) : i18n.t('server.keyNew')}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="key" /></span>{/snippet}
 	{#if key}
 		<div class="callout ok" role="status"><Icon name="check" /><div>{i18n.t('server.keyOnce')}</div></div>
 		<div class="input-row">
 			<TextField variant="mono" readonly value={key} aria-label={i18n.t('server.keyReady', { name: name.trim() })} onfocus={(event) => event.currentTarget.select()} />
-			<Button icon="copy" onclick={() => void copy()}>{i18n.t('server.keyCopy')}</Button>
+			<Button icon={copied.icon()} onclick={() => void copy()}>{i18n.t('server.keyCopy')}</Button>
 		</div>
 	{:else}
 		{#if forNetwork}<div class="callout info"><Icon name="info" /><div>{i18n.t('server.keyForLan')}</div></div>{/if}
@@ -78,7 +81,6 @@
 		{#if problem}<div class="callout err" role="alert"><Icon name="alert" /><div>{problem}</div></div>{/if}
 	{/if}
 	{#snippet footer()}
-		<span class="grow"></span>
 		{#if key}
 			<Button variant="primary" onclick={() => (open = false)}>{i18n.t('server.keyDone')}</Button>
 		{:else}
@@ -86,4 +88,4 @@
 			<Button variant="primary" disabled={busy || !name.trim()} onclick={() => void create()}>{i18n.t('server.keyMake')}</Button>
 		{/if}
 	{/snippet}
-</Sheet>
+</Dialog>

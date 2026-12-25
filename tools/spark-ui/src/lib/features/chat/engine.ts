@@ -16,21 +16,6 @@ export interface ModelProps {
 	reasoning: ReasoningCapabilities;
 	vision: boolean;
 	audio: boolean;
-	// The values the engine uses when a request does not set them: the ones the model file recommends, or its own.
-	defaults: ModelDefaults;
-}
-
-export const defaultKeys = ['temperature', 'top_p', 'top_k', 'min_p', 'repeat_penalty', 'presence_penalty', 'frequency_penalty'] as const;
-export type ModelDefaults = Partial<Record<(typeof defaultKeys)[number], number>>;
-
-export function readDefaults(params: unknown): ModelDefaults {
-	const result: ModelDefaults = {};
-	if (!params || typeof params !== 'object') return result;
-	for (const key of defaultKeys) {
-		const value = (params as Record<string, unknown>)[key];
-		if (typeof value === 'number' && Number.isFinite(value)) result[key] = value;
-	}
-	return result;
 }
 
 async function failure(response: Response): Promise<ApiError> {
@@ -133,7 +118,7 @@ export async function modelProps(model: string): Promise<ModelProps | null> {
 		if (!response.ok) return known;
 		const body = (await response.json()) as { default_generation_settings?: { n_ctx?: number; params?: unknown }; modalities?: { vision?: boolean; audio?: boolean }; chat_template_caps?: unknown };
 		const settings = body.default_generation_settings;
-		const result = { contextSize: settings?.n_ctx ?? 0, vision: body.modalities?.vision === true, audio: body.modalities?.audio === true, defaults: readDefaults(settings?.params), reasoning: readReasoningCapabilities(body.chat_template_caps) };
+		const result = { contextSize: settings?.n_ctx ?? 0, vision: body.modalities?.vision === true, audio: body.modalities?.audio === true, reasoning: readReasoningCapabilities(body.chat_template_caps) };
 		props.set(model, result);
 		stale.delete(model);
 		return result;

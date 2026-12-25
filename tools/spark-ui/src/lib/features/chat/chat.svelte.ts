@@ -24,6 +24,8 @@ import { blobOf, countOldMessages, mapConversation, OLD_SETTINGS_KEY, placeFiles
 import { buildPreEncode, buildRequest } from './request';
 import { isOldContext, messageMeta, sparkInstructions } from './message-meta';
 import { ReasoningTimer, reasoningRequest } from './reasoning';
+import type { SamplingStore } from '$lib/features/sampling/sampling.svelte';
+import { activeProfile, PROFILE_KEY, requestSampling, samplingKeys, samplingOf, type SamplingValues } from '$lib/features/sampling/values';
 import { chatDefaults, effectiveSettings, importOldSettings, readSettings, type ChatSettings, type ConversationKey } from './settings';
 import { applyEvent, driveBytes, measureDrive, newRunning, type Running } from './running';
 import { CompareStore } from './compare.svelte';
@@ -77,8 +79,8 @@ const IMPORT_VERSION = 2;
 // Each file of the copy stays well under the 64 MiB that the manager takes in one request.
 const BACKUP_PART_BYTES = 48 * 1024 * 1024;
 
-// What the one viewer of the chat screen shows: a page or a diagram over the whole window, or an attached file.
-export type Viewer = { kind: 'html'; code: string; online?: boolean; title?: string } | { kind: 'diagram'; svg: string; title?: string } | { kind: 'file'; attachment: Attachment };
+// What shows over the whole window: a page or a diagram.
+export type Viewer = { kind: 'html'; code: string; online?: boolean; title?: string } | { kind: 'diagram'; svg: string; title?: string };
 
 export interface Draft {
 	settings: Record<string, unknown>;
@@ -153,6 +155,8 @@ export class ChatStore {
 	copied = $state('');
 	#copiedTimer: ReturnType<typeof setTimeout> | undefined;
 	viewer = $state<Viewer | null>(null);
+	// The attached file that shows beside the conversation.
+	openFile = $state.raw<Attachment | null>(null);
 	listError = $state<string | null>(null);
 	notice = $state<Notice | null>(null);
 	// Files that another screen sends to the message box, such as a resource of an MCP server.
@@ -189,7 +193,8 @@ export class ChatStore {
 		readonly live: LiveState,
 		readonly tools: ToolsStore,
 		readonly storage: Storage | undefined = globalThis.localStorage,
-		readonly projects?: ProjectStore
+		readonly projects?: ProjectStore,
+		readonly sampling?: SamplingStore
 	) {
 		this.starters = new StarterDeck(storage);
 		globalThis.addEventListener?.('beforeunload', () => (this.#leaving = true));
@@ -202,7 +207,22 @@ export class ChatStore {
 
 	// The settings of the open conversation, or of the new chat.
 	get settings(): ChatSettings {
-		return effectiveSettings(this.current ? { ...this.defaults, reasoning: 'model' } : this.defaults, this.current?.settings ?? this.draft.settings);
+		return effectiveSettings(this.current ? { ...this.defaults, reasoning: 'model' } : this.defaults, this.overrides, this.#samplingOf(this.overrides, this.model || this.standby));
+	}
+
+	// What the open conversation, or the new chat, changed for itself.
+	get overrides(): Record<string, unknown> {
+		return this.current?.settings ?? this.draft.settings;
+	}
+
+	#samplingOf(overrides: Record<string, unknown>, id: string): SamplingValues {
+		const model = this.live.library?.models.find((item) => item.id === id);
+		return requestSampling(activeProfile(overrides[PROFILE_KEY], model, this.sampling ?? { profiles: [], models: {} }), samplingOf(overrides), model);
+	}
+
+	// The settings of an answer. Two models of a comparison can have different sampling profiles.
+	#settingsOf(conversation: Conversation, model: string, defaults: ChatSettings = { ...this.defaults, reasoning: 'model' }): ChatSettings {
+		return effectiveSettings(defaults, conversation.settings, this.#samplingOf(conversation.settings, model));
 	}
 
 	async saveDefaults(patch: Partial<ChatSettings>): Promise<void> {
@@ -692,6 +712,47 @@ export class ChatStore {
 		await this.save(this.current);
 	}
 
+	// Another sampling profile for this conversation: nothing for the one of its model, "none", or the id of a profile of the user.
+	// The values that were not saved go with the old one. Returns what brings them back.
+	chooseSampling(choice: string | undefined): (() => void) | null {
+		const conversation = this.current;
+		const before = { ...$state.snapshot(this.overrides) };
+		const settings: Record<string, unknown> = Object.fromEntries(Object.entries(before).filter(([key]) => key !== PROFILE_KEY && !(samplingKeys as readonly string[]).includes(key)));
+		if (choice) settings[PROFILE_KEY] = choice;
+		this.#putSettings(settings);
+		if (Object.keys(samplingOf(before)).length === 0) return null;
+		return () => {
+			if (this.current !== conversation) return;
+			const others = Object.fromEntries(Object.entries(this.overrides).filter(([key]) => key !== PROFILE_KEY));
+			const lost = samplingOf(before);
+			this.#putSettings({ ...others, ...lost, ...(PROFILE_KEY in before ? { [PROFILE_KEY]: before[PROFILE_KEY] } : {}) });
+		};
+	}
+
+	// For a save of the sampling values that starts now. The result runs when it ended: what was saved is no longer a change of the
+	// conversation it began in. choice: the profile the conversation uses from now on, or an empty text for the one of its model.
+	savingSampling(): (saved: SamplingValues, choice?: string) => void {
+		const began = this.current;
+		return (saved, choice) => {
+			const conversation = began ?? this.current;
+			const settings: Record<string, unknown> = { ...(conversation?.settings ?? this.draft.settings) };
+			// A value that moved again since then stays a change.
+			for (const key of samplingKeys) if (key in saved && settings[key] === saved[key]) delete settings[key];
+			if (choice) settings[PROFILE_KEY] = choice;
+			else if (choice === '') delete settings[PROFILE_KEY];
+			this.#putSettings(settings, conversation);
+		};
+	}
+
+	#putSettings(settings: Record<string, unknown>, conversation: Conversation | null = this.current): void {
+		if (!conversation) {
+			this.draft.settings = settings;
+			return;
+		}
+		conversation.settings = settings;
+		void this.save(conversation);
+	}
+
 	async rename(id: string, name: string): Promise<void> {
 		await this.#patch(id, { name: name.trim() });
 	}
@@ -1032,7 +1093,7 @@ export class ChatStore {
 		this.chosen = model;
 		const running = this.#begin(conversation.id, { message: first.message, model, ...(first.kind === 'replay' ? { resumed: true, started: first.started } : {}) });
 		const { signal } = running.controller;
-		const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
+		const settings = this.#settingsOf(conversation, model);
 		let kit: ToolKit | null = null;
 		// 0: no limit on tool rounds
 		let allowed = this.tools.settings.behavior.max_rounds || Infinity;
@@ -1116,7 +1177,7 @@ export class ChatStore {
 			let body = helperTitleBody(titlePrompt(titleTemplate, first.content || spoken(first.extra), answer.content));
 			if (!helper) {
 				const tools = kit ?? (await this.#kit(conversation, model, controller.signal));
-				const settings = effectiveSettings(this.defaults, conversation.settings);
+				const settings = this.#settingsOf(conversation, model, this.defaults);
 				body = ownTitleBody(await this.#quietBody(conversation, path, model, settings, tools), titleTemplate, first.content, answer.content);
 			}
 			const title = await writeTitle(body, conversation.id, controller.signal);
@@ -1181,7 +1242,7 @@ export class ChatStore {
 	// The request for one answer of a comparison: as in the chat, without tools. seconds: how long the model may think.
 	async compareBody(conversation: Conversation, message: ChatMessage, model: string, signal: AbortSignal): Promise<{ body: Record<string, unknown>; seconds: number | undefined }> {
 		this.#preEncode?.abort();
-		const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
+		const settings = this.#settingsOf(conversation, model);
 		const kit = await this.#kit(conversation, model, signal, false);
 		const props = await engine.modelProps(model);
 		const path = pathTo(conversation.messages, message.parent);
@@ -1313,7 +1374,7 @@ export class ChatStore {
 		if (!target) return { kind: 'model' };
 		const { model } = target;
 		const conversation = this.#cache.get(id) ?? (await this.#reload(id));
-		const known = early?.(conversation, effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings));
+		const known = early?.(conversation, this.#settingsOf(conversation, model));
 		if (known && known.kind !== 'summary') return known;
 		const release = await this.lock(id);
 		if (!release) return { kind: 'busy' };
@@ -1326,7 +1387,7 @@ export class ChatStore {
 			// A model that loads now tells the size of its context only at the end.
 			while (!(await engine.modelProps(model)) && this.#runs(model) && !signal.aborted) await new Promise((resolve) => setTimeout(resolve, 500));
 			signal.throwIfAborted();
-			const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
+			const settings = this.#settingsOf(conversation, model);
 			const done = await run(conversation, running, await this.#kit(conversation, model, signal), settings);
 			if (!done) return { kind: 'short', covered: 0, least: 0 };
 			return done.kind === 'summary' ? { kind: 'done', before: done.compact.before ?? 0, after: done.compact.after ?? 0 } : done;
@@ -1642,7 +1703,7 @@ export class ChatStore {
 		this.#preEncode = controller;
 		this.#background.set(controller, model);
 		try {
-			const settings = effectiveSettings({ ...this.defaults, reasoning: 'model' }, conversation.settings);
+			const settings = this.#settingsOf(conversation, model);
 			const path = pathTo(conversation.messages, conversation.current);
 			const props = await engine.modelProps(model);
 			const previous = this.#lastTemplateReasoning(conversation, model);

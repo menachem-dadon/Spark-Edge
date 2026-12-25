@@ -19,7 +19,7 @@
 	const MAX = 8;
 	// The largest size that a small diagram gets by itself.
 	const FIT_MAX = 2;
-	const viewer = $derived(chat.viewer?.kind === 'file' ? null : chat.viewer);
+	const viewer = $derived(chat.viewer);
 	const title = $derived(viewer?.title ?? i18n.t(viewer?.kind === 'diagram' ? 'chat.diagram' : 'chat.codePreview'));
 	// The page tried to load from the internet, and the reader allowed it for this view.
 	let blocked = $state(false);

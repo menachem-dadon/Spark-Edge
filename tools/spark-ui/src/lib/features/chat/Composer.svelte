@@ -8,13 +8,12 @@
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import Menu from '$lib/design-system/components/Menu.svelte';
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
+	import Popover from '$lib/design-system/components/Popover.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import ResourceSheet from '$lib/features/tools/ResourceSheet.svelte';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { suggestPrompts, usePrompts } from '$lib/features/prompts/prompts.svelte';
 	import type { Prompt } from '$lib/features/prompts/types';
 	import { firstVariable, variablesOf } from '$lib/features/prompts/variables';
-	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { insertSpeech, VOICE_FILE } from '$lib/features/voice/message';
 	import RecordingBar from '$lib/features/voice/RecordingBar.svelte';
 	import { useVoice, voiceProblem, type EndReason } from '$lib/features/voice/voice.svelte';
@@ -31,13 +30,14 @@
 	import ContextRing from './ContextRing.svelte';
 	import GenStatus from './GenStatus.svelte';
 	import LiveMarkdown from './LiveMarkdown.svelte';
-	import PromptSheet from './PromptSheet.svelte';
-	import type { ChatSettings, ReasoningChoice } from './settings';
+	import { chatPlaces } from './places';
+	import type { ChatSettings } from './settings';
 	import { findPrompts, replaceTrigger, shareRows, triggerAt, type ServerPrompt, type Trigger } from './suggest';
 	import SuggestMenu, { type Suggestion } from './SuggestMenu.svelte';
 	import ToolsPopover from './ToolsPopover.svelte';
 	import type { Attachment } from './types';
-	import { budgetFor, reasoningMenu, type BudgetLevel, type ReasoningCapabilities, type ReasoningProfile } from './reasoning';
+	import { reasoningMenu, reasoningName, type ReasoningCapabilities, type ReasoningProfile } from './reasoning';
+	import ReasoningSlider from './ReasoningSlider.svelte';
 
 	// The message box (3.12 to 3.18, 15.2, 15.3): text, attached files, files of the working folder after "@", prompts of the
 	// library and of MCP servers after "/", speech, the thinking depth, the tools, and send or stop.
@@ -47,18 +47,18 @@
 		contextSize: number;
 		reasoning?: ReasoningCapabilities;
 		reasoningProfile?: ReasoningProfile;
+		reasoningSaved?: string;
 		onFilesChanged?: (files: readonly Attachment[]) => void;
 		// The box of the small window for a quick question: the text, the files, the thinking depth and send, and the
 		// conversation stays in its window.
 		compact?: boolean;
 	}
 
-	let { settings, can, contextSize, reasoning, reasoningProfile = {}, onFilesChanged, compact = false }: Props = $props();
+	let { settings, can, contextSize, reasoning, reasoningProfile = {}, reasoningSaved, onFilesChanged, compact = false }: Props = $props();
 	const chat = useChat();
 	const tools = useTools();
 	const library = usePrompts();
 	const projects = useProjects();
-	const shell = useShell();
 	const voice = useVoice();
 	const i18n = useI18n();
 	const toast = useToast();
@@ -82,7 +82,9 @@
 	let filling = $state<ServerPrompt | null>(null);
 	let fillingOwn = $state<Prompt | null>(null);
 	let resources = $state(false);
-	let speechSheet = $state(false);
+	// The whole message box: the small forms open above it, where the list of "/" was.
+	let box = $state<HTMLElement | null>(null);
+	let speechOpen = $state(false);
 
 	const conversationId = $derived(chat.current?.id);
 	const running = $derived(conversationId ? chat.running[conversationId] : undefined);
@@ -95,19 +97,12 @@
 	const used = $derived(running && running.prompt > 0 ? running.prompt + running.tokens : (usedTokens(chat.path) ?? 0));
 	// The project that the first message of a new conversation goes into.
 	const project = $derived(chat.current ? undefined : projects.find(chat.draft.project));
-	const reasoningText: Partial<Record<ReasoningChoice, MessageKey>> = { model: 'chat.reasonModel', off: 'chat.reasonOff', low: 'chat.reasonLow', medium: 'chat.reasonMedium', high: 'chat.reasonHigh', max: 'chat.reasonMax' };
 	const menuReasoning = $derived(reasoningMenu(reasoning, reasoningProfile));
 	const chosenReasoning = $derived(menuReasoning.choices.includes(settings.reasoning) ? settings.reasoning : 'model');
-	const reasoningLabel = (choice: string) => reasoningText[choice] ? i18n.t(reasoningText[choice]) : choice;
-	function reasoningHint(choice: string): string | undefined {
-		if (choice === 'model' || choice === 'off' || menuReasoning.native.length) return;
-		const budget = budgetFor(settings, reasoningProfile, choice as BudgetLevel);
-		if (budget < 0) return i18n.t('chat.reasonUnlimited');
-		if (settings.reasoningUnit === 'tokens') return i18n.t('chat.reasonTokens', { count: budget });
-		return budget >= 60 && budget % 60 === 0
-			? i18n.t('chat.reasonMinutes', { count: budget / 60 })
-			: i18n.t('chat.reasonSeconds', { count: budget });
-	}
+	let depthOpen = $state(false);
+	let depth = $state<ReturnType<typeof ReasoningSlider> | null>(null);
+	// The conversation chose its own thinking depth.
+	const ownReasoning = $derived(Object.hasOwn(chat.current?.settings ?? chat.draft.settings, 'reasoning'));
 	const problemText: Record<FileProblem, MessageKey> = { empty: 'chat.fileEmpty', unreadable: 'chat.fileUnreadable', vision: 'chat.fileVision', audio: 'chat.fileAudio', tooLarge: 'chat.fileTooLarge' };
 	const ownPrompts = $derived(trigger?.kind === 'prompt' ? suggestPrompts(library.list, trigger.query) : []);
 	const prompts = $derived(shareRows(ownPrompts, trigger?.kind === 'prompt' ? findPrompts(tools.servers, trigger.query) : [], MENU_ITEMS));
@@ -267,7 +262,7 @@
 				else replaceWith(own.text);
 			} else if (!item) {
 				chat.draftText = '';
-				shell.promptsOpen = true;
+				void goto(chatPlaces.prompts.href);
 			} else if (item.prompt.arguments?.length) {
 				filling = item;
 			} else {
@@ -353,12 +348,12 @@
 		field?.focus();
 	}
 
-	// The microphone: one press opens it and the next one ends the recording. Without a speech model the sheet offers one.
+	// The microphone: one press opens it and the next one ends the recording. Without a speech model a window offers one.
 	async function speak() {
 		if (voice.phase === 'recording') return finishSpeaking(false);
 		if (voice.phase !== 'idle') return;
 		if (!voice.ready && !voice.asMessage(can.audio)) {
-			if (voice.available) speechSheet = true;
+			if (voice.available) speechOpen = true;
 			else toast.show(i18n.t('voice.unavailable'), { tone: 'error' });
 			return;
 		}
@@ -508,7 +503,7 @@
 		const file = pasteAsFile(value, settings.pasteToFile, pastedName(++pasted));
 		if (!file) return;
 		event.preventDefault();
-		toast.show(i18n.t('chat.pastedToast'));
+		toast.say(i18n.t('chat.pastedToast'));
 		void addFiles([file]);
 	}
 
@@ -547,6 +542,12 @@
 		});
 	}
 
+	// A form above the message box closed: the focus goes to the box.
+	function toField(): boolean {
+		field?.focus();
+		return true;
+	}
+
 	// The prompt that was chosen after "/", in place of the sign and the words after it.
 	function replaceWith(text: string) {
 		fillingOwn = null;
@@ -572,12 +573,12 @@
 		{#if !comparison}<GenStatus {running} model={chat.model} {last} />{/if}
 		<!-- A press on the edges of the box is a mouse shortcut: the keyboard reaches the field with Tab. -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div class="composer" onmousedown={boxPress}>
+		<div class="composer" bind:this={box} onmousedown={boxPress}>
 			{#if menu}<SuggestMenu id="{uid}-menu" title={menu.title} items={menu.items} footer={menu.footer} empty={menu.empty} {selected} onChoose={choose} />{/if}
 			{#if chat.draftFiles.length || preparing}
 				<div class="files" role="list" aria-label={i18n.t('chat.attachments')}>
 					{#each chat.draftFiles as file, index (index)}
-						<span role="listitem"><AttachmentChip {file} onOpen={() => (chat.viewer = { kind: 'file', attachment: file })} onRemove={() => (chat.draftFiles = chat.draftFiles.filter((_, at) => at !== index))} /></span>
+						<span role="listitem"><AttachmentChip {file} onOpen={() => (chat.openFile = file)} onRemove={() => (chat.draftFiles = chat.draftFiles.filter((_, at) => at !== index))} /></span>
 					{/each}
 					{#if preparing}<span class="preparing" role="listitem"><span class="gen-dot" aria-hidden="true"></span>{i18n.t('chat.preparing')}</span>{/if}
 				</div>
@@ -592,28 +593,31 @@
 					{#snippet trigger({ props })}<IconButton {...props} icon="clip" label={i18n.t('chat.attach')} />{/snippet}
 					<MenuItem icon="clip" onSelect={() => picker?.click()}>{i18n.t('chat.attachFile')}</MenuItem>
 					<MenuItem icon="folder" hint="@" onSelect={mention}>{i18n.t('chat.attachMention')}</MenuItem>
-					<LevelGate min="advanced"><MenuItem icon="plug" onSelect={() => (resources = true)}>{i18n.t('chat.attachMcp')}</MenuItem></LevelGate>
+					<LevelGate min="advanced"><MenuItem icon="plug" onSelect={() => setTimeout(() => (resources = true))}>{i18n.t('chat.attachMcp')}</MenuItem></LevelGate>
 				</Menu>
 				<input bind:this={picker} type="file" multiple hidden onchange={picked} />
 				{#if !compact}
-					<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} aria-haspopup="dialog" onclick={() => (shell.promptsOpen = true)} />
+					<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} onclick={() => void goto(chatPlaces.prompts.href)} />
 					{#if !comparison}<LevelGate min="advanced"><ToolsPopover /></LevelGate>{/if}
 				{/if}
 				{#if menuReasoning.choices.length}
-					<Menu label={i18n.t('chat.reasoningMenu')} onCloseFocus={menuClosed}>
-						{#snippet trigger({ props })}<button {...props} class="chip"><Icon name="brain" />{i18n.t('chat.reasoning', { value: reasoningLabel(chosenReasoning) })}</button>{/snippet}
-						{#each menuReasoning.choices as choice (choice)}
-							<MenuItem icon={choice === chosenReasoning ? 'check' : 'brain'} hint={reasoningHint(choice)} onSelect={() => void chat.setConversationSettings({ reasoning: choice })}>
-								{reasoningLabel(choice)}
-								{#if choice === 'off' && menuReasoning.forcedOff}
-									<span role="img" title={i18n.t('chat.reasonForcedOff')} aria-label={i18n.t('chat.reasonForcedOff')}><Icon name="info" /></span>
-								{/if}
-							</MenuItem>
-						{/each}
-						{#if reasoning?.prefix && menuReasoning.native.length && chat.path.length}
-							<MenuItem icon="brain" disabled>{i18n.t('chat.reasonPrefix')}</MenuItem>
-						{/if}
-					</Menu>
+					<!-- From the edge that stays in place, as the name of the level in the button changes its width. -->
+					<Popover label={i18n.t('chat.reasoningMenu')} side="top" align="start" width={300} bind:open={depthOpen} onCloseFocus={menuClosed} onOpenFocus={() => depth?.focus()}>
+						{#snippet trigger({ props })}<button {...props} class="chip"><Icon name="brain" /><span>{i18n.t('chat.reasoning', { value: reasoningName(chosenReasoning, i18n.t) })}</span></button>{/snippet}
+						<div class="depth">
+							<ReasoningSlider
+								bind:this={depth}
+								{settings}
+								caps={reasoning}
+								profile={reasoningProfile}
+								saved={reasoningSaved}
+								own={ownReasoning}
+								started={chat.path.length > 0}
+								onChange={(level) => void chat.setConversationSettings({ reasoning: level })}
+								onReset={() => void chat.resetConversationSettings(['reasoning'])}
+							/>
+						</div>
+					</Popover>
 				{/if}
 				{#if running?.phase === 'thinking'}
 					<IconButton icon="play" flip label={i18n.t('chat.thinkingEnd')} title={i18n.t('chat.thinkingEndHint')} aria-disabled={ending} data-end-thinking onclick={() => void endThinking()} />
@@ -629,14 +633,18 @@
 		{#if !compact}<div class="composer-hint"><Icon name="lock" />{i18n.t('chat.hint')}</div>{/if}
 	</div>
 </div>
-<PromptSheet chosen={filling} onClose={() => (filling = null)} onInsert={(chosen, values) => void insertPrompt(chosen, values)} />
+<Late when={filling !== null} load={() => import('./PromptValues.svelte')}>
+	{#snippet children({ default: PromptValues })}<PromptValues chosen={filling} anchor={box} onClose={() => (filling = null)} onInsert={(chosen, values) => void insertPrompt(chosen, values)} onCloseFocus={toField} />{/snippet}
+</Late>
 <Late when={fillingOwn !== null} load={() => import('$lib/features/prompts/PromptFill.svelte')}>
-	{#snippet children({ default: PromptFill })}<PromptFill prompt={fillingOwn} onClose={() => (fillingOwn = null)} onInsert={replaceWith} onCloseFocus={() => (composerField()?.focus(), true)} />{/snippet}
+	{#snippet children({ default: PromptFill })}<PromptFill prompt={fillingOwn} anchor={box} side="top" onClose={() => (fillingOwn = null)} onInsert={replaceWith} onCloseFocus={toField} />{/snippet}
 </Late>
-<Late when={speechSheet && !compact} load={() => import('$lib/features/voice/SpeechSheet.svelte')}>
-	{#snippet children({ default: SpeechSheet })}<SpeechSheet bind:open={speechSheet} onStart={() => void speak()} onCloseFocus={() => (composerField()?.focus(), true)} />{/snippet}
+<Late when={speechOpen && !compact} load={() => import('$lib/features/voice/SpeechDialog.svelte')}>
+	{#snippet children({ default: SpeechDialog })}<SpeechDialog bind:open={speechOpen} onStart={() => void speak()} onCloseFocus={toField} />{/snippet}
 </Late>
-<ResourceSheet open={resources} onOpenChange={(value) => (resources = value)} />
+<Late when={resources} load={() => import('$lib/features/tools/ResourcePicker.svelte')}>
+	{#snippet children({ default: ResourcePicker })}<ResourcePicker open={resources} anchor={box} side="top" onOpenChange={(value) => (resources = value)} onCloseFocus={toField} />{/snippet}
+</Late>
 
 <style>
 	.composer-wrap { flex: none; padding: 6px 24px 14px; }
@@ -656,9 +664,12 @@
 	.files { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px 8px; }
 	.preparing { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); padding-inline: 6px; }
 	.composer-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-	.chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding-inline: 10px; border-radius: 999px; font-size: 12.5px; color: var(--text-2); border: 1px solid var(--border); transition: background var(--m-fast), color var(--m-fast); }
+	.depth { padding: 8px 10px 6px; }
+	.chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 30px; padding-inline: 10px; border-radius: 999px; font-size: 12.5px; color: var(--text-2); border: 1px solid var(--border); transition: background var(--m-fast), color var(--m-fast); }
 	.chip:hover { background: var(--fill); color: var(--text); }
 	.chip :global(svg.i) { width: 15px; height: 15px; }
+	/* One line also in a narrow message box. */
+	.chip span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.spacer { flex: 1; }
 	.composer-row :global([data-mic][aria-pressed='true']) { background: var(--danger-soft); color: var(--danger); }
 	.send-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }

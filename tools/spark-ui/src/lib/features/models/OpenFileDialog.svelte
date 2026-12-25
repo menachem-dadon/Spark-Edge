@@ -4,7 +4,7 @@
 	import type { LibraryModel } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
@@ -58,7 +58,7 @@
 			live.apply('library', state);
 			const added = state.models.find((item) => item.path === file.path);
 			if (!added) return;
-			toast.show(i18n.t('open.added', { model: added.display_name }));
+			toast.say(i18n.t('open.added', { model: added.display_name }));
 			then(added);
 		} catch (reason) {
 			actions.error(reason);
@@ -68,7 +68,7 @@
 	}
 </script>
 
-<Sheet open={file !== undefined} title={i18n.t('open.title')} onOpenChange={(open) => !open && close()}>
+<Dialog open={file !== undefined} title={i18n.t('open.title')} onOpenChange={(open) => !open && close()}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="file" /></span>{/snippet}
 	{#if file}
 		{#if problem}
@@ -89,20 +89,19 @@
 		<div class="place"><span>{i18n.t('open.path')}</span><bdi class="path" dir="ltr">{file.path}</bdi></div>
 	{/if}
 	{#snippet footer()}
-		{#if problem || !model}
-			<span class="grow"></span>
-		{:else if known}
-			{#if chats}<Button variant="primary" onclick={() => chat(known)}>{i18n.t('open.chat')}</Button>{/if}
-			<Button onclick={() => show(known)}>{i18n.t('open.page')}</Button>
-			<span class="grow"></span>
-		{:else}
-			{#if chats}<Button variant="primary" disabled={busy} onclick={() => void add(chat)}>{i18n.t('open.addChat')}</Button>{/if}
-			<Button disabled={busy} onclick={() => void add(show)}>{i18n.t('open.add')}</Button>
-			<span class="grow"></span>
-		{/if}
 		<Button variant="ghost" onclick={close}>{i18n.t('common.close')}</Button>
+		<span class="grow"></span>
+		{#if problem || !model}
+			<!-- Only the close button. -->
+		{:else if known}
+			<Button variant={chats ? 'default' : 'primary'} onclick={() => show(known)}>{i18n.t('open.page')}</Button>
+			{#if chats}<Button variant="primary" onclick={() => chat(known)}>{i18n.t('open.chat')}</Button>{/if}
+		{:else}
+			<Button variant={chats ? 'default' : 'primary'} disabled={busy} onclick={() => void add(show)}>{i18n.t('open.add')}</Button>
+			{#if chats}<Button variant="primary" disabled={busy} onclick={() => void add(chat)}>{i18n.t('open.addChat')}</Button>{/if}
+		{/if}
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	.model { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

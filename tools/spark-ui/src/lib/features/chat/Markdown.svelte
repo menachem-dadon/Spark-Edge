@@ -37,6 +37,7 @@
 	const PAGE_MAX = 640;
 	const CODE = '.codeblock, .mermaid-block';
 	const CODE_MAX = 480;
+	const COPIED_MS = 3000;
 	let root = $state<HTMLElement | null>(null);
 	type Block = { source: string; nodes: ChildNode[] };
 	let drawn = new Map<number, Block>();
@@ -244,6 +245,18 @@
 			if (block.dataset.page && !block.hasAttribute('data-open') && !block.hasAttribute('data-ready')) setUpPage(block);
 			place(block, follow?.has(block));
 		}
+	}
+
+	// The copy button shows a check mark for a moment.
+	function showCopied(button: HTMLElement) {
+		const icon = button.querySelector('svg.i');
+		if (!icon) return;
+		icon.innerHTML = icons.check;
+		button.classList.add('copied');
+		setTimeout(() => {
+			icon.innerHTML = icons.copy;
+			button.classList.remove('copied');
+		}, COPIED_MS);
 	}
 
 	const svgIcon = (path: string) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${path}</svg>`;
@@ -626,7 +639,10 @@
 			}
 			navigator.clipboard
 				.writeText(code)
-				.then(() => toast.show(i18n.t('chat.codeCopied')))
+				.then(() => {
+					toast.say(i18n.t('chat.codeCopied'));
+					showCopied(button);
+				})
 				.catch(() => toast.show(i18n.t('chat.copyFailed'), { tone: 'error' }));
 		};
 		element.addEventListener('click', click);

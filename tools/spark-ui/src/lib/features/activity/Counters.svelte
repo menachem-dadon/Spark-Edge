@@ -17,6 +17,13 @@
 	const i18n = useI18n();
 	const toast = useToast();
 
+	async function copy(text: string) {
+		const done = await copyText(text);
+		if (done) toast.say(i18n.t('counters.copied'));
+		else toast.show(i18n.t('server.copyFailed'), { tone: 'error' });
+		return done;
+	}
+
 	let values = $state.raw<Counters | null>(null);
 	let failed = $state(false);
 	let runtime = $state('');
@@ -70,7 +77,7 @@
 {#if runtime}
 	<h2 class="section-title">{i18n.t('counters.runtime')}<LevelBadge level="developer" /></h2>
 	<p class="muted about">{i18n.t('counters.runtimeText')}</p>
-	<div class="runtime"><CodeBlock title={i18n.t('counters.runtime')} text={runtime} copyLabel={i18n.t('server.copy')} onCopy={(text) => void copyText(text).then((ok) => toast.show(ok ? i18n.t('counters.copied') : i18n.t('server.copyFailed'), ok ? {} : { tone: 'error' }))} /></div>
+	<div class="runtime"><CodeBlock title={i18n.t('counters.runtime')} text={runtime} copyLabel={i18n.t('server.copy')} onCopy={copy} /></div>
 {/if}
 
 <style>

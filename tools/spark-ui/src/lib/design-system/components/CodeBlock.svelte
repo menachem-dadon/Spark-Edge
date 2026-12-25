@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { useCopied } from '../copied.svelte';
 	import Button from './Button.svelte';
 
 	interface Props {
@@ -7,7 +8,8 @@
 		text: string;
 		title?: string;
 		copyLabel: string;
-		onCopy: (text: string) => void;
+		// False when the copy did not work.
+		onCopy: (text: string) => Promise<boolean>;
 		// File tabs in place of the title.
 		head?: Snippet;
 		children?: Snippet;
@@ -15,12 +17,13 @@
 	}
 
 	let { text, title = '', copyLabel, onCopy, head, children, id }: Props = $props();
+	const copied = useCopied();
 </script>
 
 <div class="codeblock">
 	<div class="codeblock-head">
 		{#if head}{@render head()}{:else}<span>{title}</span>{/if}
-		<Button size="sm" variant="ghost" icon="copy" onclick={() => onCopy(text)}>{copyLabel}</Button>
+		<Button size="sm" variant="ghost" icon={copied.icon()} onclick={() => void onCopy(text).then((done) => done && copied.mark())}>{copyLabel}</Button>
 	</div>
 	<!-- A long line scrolls inside, and the keyboard must reach it. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

@@ -20,7 +20,7 @@
 <div {...attributes} class="ctx" dir={scope.dir} lang={scope.locale}>{@render children()}</div>
 
 <style>
-	/* Above the page, sheets and dialogs. The menu part gives this layer to its wrapper too. */
+	/* Above the page and the dialogs. The menu part gives this layer to its wrapper too. */
 	.ctx { position: relative; z-index: 90; width: 240px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; animation: fade var(--m-menu) var(--ease); }
 	.ctx:focus { outline: none; }
 </style>

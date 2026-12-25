@@ -13,7 +13,7 @@
 	import { isMoe } from '$lib/features/models/model-info';
 	import { useTools } from '$lib/features/tools/tools.svelte';
 	import { formatBytes, formatNumber } from '$lib/format';
-	import { translateParts, type MessageKey } from '$lib/i18n';
+	import { translateParts, type MessageKey, type Params } from '$lib/i18n';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import AnswerPart from './AnswerPart.svelte';
@@ -57,7 +57,11 @@
 		const entry = live.library?.models.find((item) => item.id === writer);
 		return entry !== undefined && isMoe(entry);
 	});
-	const cacheShare = $derived(timings && timings.cache_n !== undefined && timings.prompt_n !== undefined && timings.cache_n + timings.prompt_n > 0 ? timings.cache_n / (timings.cache_n + timings.prompt_n) : undefined);
+	const cache = $derived.by(() => {
+		const cached = timings?.cache_n;
+		const read = timings?.prompt_n;
+		return cached !== undefined && read !== undefined && cached + read > 0 ? { cached, read, total: cached + read } : undefined;
+	});
 	const showCard = $derived(!writing && settings.stats !== 'hidden' && timings !== undefined && (finish === 'stop' || finish === 'length' || finish === 'aborted'));
 	const cut = $derived(!writing && (finish === 'length' || finish === 'aborted'));
 	// The text that the edit button changes: the last one of the answer.
@@ -85,7 +89,7 @@
 		try {
 			const id = await chat.branch(answer.last.id, i18n.t('branch.name', { name: chat.current?.name || i18n.t('chat.untitled') }));
 			if (!id) return;
-			toast.show(i18n.t('branch.opened'));
+			toast.say(i18n.t('branch.opened'));
 			await goto(`#/chat/${id}`);
 		} catch (reason) {
 			toast.show(i18n.t('chat.actionFailed', { error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
@@ -101,8 +105,8 @@
 	}
 </script>
 
-{#snippet stat(key: MessageKey, value: string, icon: 'bolt' | 'clock' | 'db' | 'drive' | 'layers' | 'lines', title: MessageKey)}
-	<span class="ec" title={i18n.t(title)}><Icon name={icon} />{#each parts(key, value) as part, index (index)}{#if part.param}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
+{#snippet stat(key: MessageKey, value: string, icon: 'bolt' | 'clock' | 'db' | 'drive' | 'layers' | 'lines', title: MessageKey, params: Params = {})}
+	<span class="ec" title={i18n.t(title, params)}><Icon name={icon} />{#each parts(key, value) as part, index (index)}{#if part.param}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
 {/snippet}
 
 <!-- A right click on the answer: its actions, as the buttons under it (wave UI-8.2). Selected text and links get the menu of the app. -->
@@ -132,7 +136,7 @@
 			{#if settings.stats === 'full'}
 				<LevelGate min="advanced">
 					{#if firstToken !== undefined}{@render stat('chat.ecFirst', seconds(firstToken), 'clock', 'chat.ecFirstTitle')}{/if}
-					{#if cacheShare !== undefined}{@render stat('chat.ecCache', `${Math.round(cacheShare * 100)}%`, 'db', 'chat.ecCacheTitle')}{/if}
+					{#if cache}{@render stat('chat.ecCache', `${Math.round((cache.cached / cache.total) * 100)}%`, 'db', 'chat.ecCacheTitle', cache)}{/if}
 					{#if moe && timings.drive_bytes !== undefined}{@render stat('chat.ecDrive', formatBytes(i18n.locale, timings.drive_bytes), 'drive', 'chat.ecDriveTitle')}{/if}
 				</LevelGate>
 				<LevelGate min="developer">

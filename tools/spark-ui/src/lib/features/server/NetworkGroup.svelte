@@ -13,7 +13,7 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { ago, day } from '$lib/time';
-	import AccessKeySheet from './AccessKeySheet.svelte';
+	import AccessKeyDialog from './AccessKeyDialog.svelte';
 
 	// The ports, the access of other computers and the access keys (S-02, S-03).
 	interface Props {
@@ -28,7 +28,7 @@
 	const toast = useToast();
 	const actions = useModelActions();
 
-	let sheet = $state(false);
+	let creating = $state(false);
 	let forNetwork = $state(false);
 	let revoked = $state<AccessKey | null>(null);
 	let confirming = $state(false);
@@ -69,7 +69,7 @@
 			live.apply('access', result.access);
 			const open = result.access.network.enabled;
 			if (open && !result.access.network.listening) toast.show(i18n.t('server.lanBlocked'), { tone: 'error' });
-			else toast.show(i18n.t(open ? 'server.lanOn' : 'server.lanOff'));
+			else toast.say(i18n.t(open ? 'server.lanOn' : 'server.lanOff'));
 		});
 
 	// Access from the network needs a key, so the first time asks for one.
@@ -82,7 +82,7 @@
 
 	function create(network: boolean) {
 		forNetwork = network;
-		sheet = true;
+		creating = true;
 	}
 
 	function created() {
@@ -93,7 +93,7 @@
 		run(async () => {
 			const result = await api.removeAccessKey(key.id);
 			live.apply('access', result.access);
-			toast.show(i18n.t('server.keyRevoked', { name: key.name }));
+			toast.say(i18n.t('server.keyRevoked', { name: key.name }));
 		});
 
 	const usedText = (key: AccessKey) => (key.last_used_ms ? i18n.t('server.keyUsed', { when: ago(i18n.locale, i18n.t, key.last_used_ms, now) }) : i18n.t('server.keyUnused'));
@@ -147,7 +147,7 @@
 	</SettingRow>
 </SettingGroup>
 
-<AccessKeySheet bind:open={sheet} {forNetwork} onCreated={created} />
+<AccessKeyDialog bind:open={creating} {forNetwork} onCreated={created} />
 <ConfirmDialog bind:open={confirming} title={i18n.t('server.keyRevokeTitle', { name: revoked?.name ?? '' })} confirm={i18n.t('server.keyRevokeOk')} cancel={i18n.t('server.keyKeep')} onConfirm={() => revoked && void revoke(revoked)}>
 	<p>{i18n.t('server.keyRevokeText')}</p>
 	{#if keys.length === 1}<p>{i18n.t('server.keyRevokeLast')}</p>{/if}

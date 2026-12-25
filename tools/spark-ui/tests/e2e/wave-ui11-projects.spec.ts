@@ -1,7 +1,7 @@
 // Wave UI-11, part 2: projects. Their conversations, instructions, files and model.
 import { expect, test, type Page } from '@playwright/test';
 import { docxOf } from '../unit/zip-file';
-import { axe, go } from './helpers';
+import { axe, go, said } from './helpers';
 import { addProject, ask, composer, menuOf, open, openProject, projects, row, script, state, store, toast } from './ui11-helpers';
 
 const view = (page: Page) => page.locator('[data-project-view]');
@@ -66,7 +66,7 @@ test.describe('the screen of a project', () => {
 		const id = await openProject(page, 'Books', { instructions: 'old' });
 		await instructions(page).fill('new words');
 		await instructions(page).blur();
-		await expect(toast(page)).toContainText('ההוראות נשמרו');
+		await expect(said(page)).toContainText('ההוראות נשמרו');
 		expect((await projects(page))[0]?.instructions).toBe('new words');
 
 		await page.getByRole('button', { name: 'עוד פעולות על הפרויקט' }).click();
@@ -158,7 +158,7 @@ test.describe('the screen of a project', () => {
 		const ask = page.getByRole('alertdialog');
 		await expect(ask).toContainText('השיחות לא יימחקו');
 		await ask.getByRole('button', { name: 'מחיקת הפרויקט' }).click();
-		await expect(toast(page)).toContainText('הפרויקט "Books" נמחק');
+		await expect(said(page)).toContainText('הפרויקט "Books" נמחק');
 		await expect(page).toHaveURL(/#\/chat$/);
 		await expect(page.locator('[data-project]')).toHaveCount(0);
 		await expect(row(page, 'שיחה בפנים')).toBeVisible();
@@ -176,7 +176,7 @@ test.describe('the screen of a project', () => {
 		await open(page);
 		await openProject(page, 'Books');
 		await view(page).getByRole('combobox', { name: 'מודל לשיחות בפרויקט' }).selectOption({ label: 'Gemma 3 12B' });
-		await expect(toast(page)).toContainText('שיחות חדשות בפרויקט ישתמשו ב-Gemma 3 12B');
+		await expect(said(page)).toContainText('שיחות חדשות בפרויקט ישתמשו ב-Gemma 3 12B');
 		await page.locator('[data-project-chat]').click();
 		await expect(page.locator('[data-new-in]')).toContainText('בפרויקט Books');
 		await expect(composer(page)).toBeFocused();
@@ -207,7 +207,7 @@ test.describe('moving a conversation', () => {
 		await page.keyboard.press('ArrowDown');
 		await expect(page.getByRole('menuitem', { name: 'Books' })).toBeFocused();
 		await page.keyboard.press('Enter');
-		await expect(toast(page)).toContainText('השיחה הועברה לפרויקט Books');
+		await expect(said(page)).toContainText('השיחה הועברה לפרויקט Books');
 		await expect(page.locator(`[data-project="${id}"] .n`)).toHaveText('1');
 
 		await row(page, 'שיחה').locator('.conv').click();
@@ -227,7 +227,7 @@ test.describe('moving a conversation', () => {
 		await page.getByRole('menuitem', { name: 'פרויקט חדש' }).click();
 		await sheet(page).getByRole('textbox', { name: 'שם', exact: true }).fill('Third');
 		await page.keyboard.press('Enter');
-		await expect(toast(page).last()).toContainText('הפרויקט "Third" נוצר, והשיחה הועברה אליו');
+		await expect(said(page)).toContainText('הפרויקט "Third" נוצר, והשיחה הועברה אליו');
 		await expect(page.locator('.conv-proj').filter({ hasText: 'Third' }).locator('.n')).toHaveText('1');
 	});
 

@@ -1,7 +1,7 @@
 // Wave K: the last fixes before wave UI-10 (docs/FIXES_PLAN_DEC2026_HE.md). The list of conversations that stays closed, the
 // first-run wizard without a download, stopping a load, embedding models, recommended models and the new ideas of a new chat.
 import { expect, test, type Page } from '@playwright/test';
-import { axe, go, openApp, pushLive } from './helpers';
+import { axe, go, openApp, pushLive, said } from './helpers';
 import { toast } from './tools-helpers';
 
 const QWEN = 'qwen3-30b-a3b';
@@ -170,7 +170,7 @@ test.describe('stopping a load', () => {
 		expect(await axe(page)).toEqual([]);
 		await eject(page).click();
 		await expect(chip(page)).toHaveText('אין מודל טעון');
-		await expect(toast(page)).toContainText('הטעינה נעצרה.');
+		await expect(said(page)).toContainText('הטעינה נעצרה.');
 		await expect(eject(page)).toBeDisabled();
 		expect(await icon()).toBe(unload);
 		await expect(composer(page)).toHaveValue('הודעה שמחכה');
@@ -203,7 +203,7 @@ test.describe('stopping a load', () => {
 		await expect(stop).toBeEnabled();
 		expect(await axe(page)).toEqual([]);
 		await stop.click();
-		await expect(toast(page)).toContainText('הטעינה נעצרה.');
+		await expect(said(page)).toContainText('הטעינה נעצרה.');
 		await expect(row(page, 'Gemma 3 12B').getByRole('button', { name: 'טעינה', exact: true })).toBeEnabled();
 		expect(await status(page, GEMMA)).toBe('unloaded');
 	});
@@ -278,12 +278,16 @@ test.describe('an embedding model', () => {
 	});
 });
 
-test('the per-layer table (PLE) has a tag of its own, and the active weights stay in the first one', async ({ page }) => {
+test('the per-layer table (PLE) has a tag of its own, and the active weights have one too', async ({ page }) => {
 	await openApp(page, 'models');
 	const now = await library(page);
 	const changed = now.models.map((model) => (model.id === QWEN ? { ...model, metadata: { expert_count: 256, params: 35.04e9, active_params: 3.83e9, ple_params: 20.48e9 } } : model));
 	await pushLive(page, { library: { ...now, models: changed } });
-	await expect(row(page, 'Qwen3 30B A3B').locator('.mtags')).toContainText('MoE · 35B, 3.8B פעילים');
+	// Two tags, as one with both languages reads in a wrong order.
+	const tags = row(page, 'Qwen3 30B A3B').locator('.mtags .tag');
+	await expect(tags.nth(0)).toHaveText('MoE · 35B');
+	await expect(tags.nth(1)).toHaveText('3.8B פעילים');
+	await expect(tags.nth(1)).toHaveAttribute('title', /.+/);
 	await expect(row(page, 'Qwen3 30B A3B').locator('.mtags')).toContainText('PLE · 20B');
 });
 
@@ -321,7 +325,7 @@ test.describe('recommended models in Discover', () => {
 		expect(await cards(page).evaluateAll((list) => list.map((card) => card.getAttribute('data-suggestion')))).toEqual(order);
 
 		await page.getByRole('button', { name: 'הורדה של Qwen3.5 4B' }).click();
-		await expect(toast(page)).toBeVisible();
+		await expect(said(page)).not.toBeEmpty();
 		await expect(page.getByRole('button', { name: 'Qwen3.5 4B כבר בהורדה' })).toBeDisabled();
 		const { jobs } = (await (await page.request.get('/api/downloads')).json()) as { jobs: { url: string; extra_urls?: string[] }[] };
 		expect(jobs.at(-1)!.url).toMatch(/unsloth\/Qwen3\.5-4B-GGUF\/.*Qwen3\.5-4B-Q4_K_M\.gguf$/);

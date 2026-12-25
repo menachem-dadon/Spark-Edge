@@ -2,7 +2,7 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import FormField from '$lib/design-system/components/FormField.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import LanguageSelect from './LanguageSelect.svelte';
 	import SpeechModel from './SpeechModel.svelte';
@@ -20,11 +20,11 @@
 	const i18n = useI18n();
 </script>
 
-<Sheet bind:open title={i18n.t('voice.sheetTitle')} {onCloseFocus}>
+<Dialog bind:open title={i18n.t('voice.needsTitle')} {onCloseFocus}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="mic" /></span>{/snippet}
 	<div class="body">
-		<p>{i18n.t('voice.sheetAbout')}</p>
-		<FormField label={i18n.t('voice.language')} hint={i18n.t(voice.settings.language === 'he' ? 'voice.sheetHebrew' : 'voice.sheetOther')}>
+		<p>{i18n.t('voice.needsAbout')}</p>
+		<FormField label={i18n.t('voice.language')} hint={i18n.t(voice.settings.language === 'he' ? 'voice.needsHebrew' : 'voice.needsOther')}>
 			{#snippet children({ id, hintId })}<LanguageSelect {id} block describedby={hintId} />{/snippet}
 		</FormField>
 		{#if voice.model}
@@ -35,10 +35,10 @@
 		{/if}
 	</div>
 	{#snippet footer()}
-		<Button onclick={() => (open = false)}>{i18n.t('common.cancel')}</Button>
+		<Button variant="ghost" onclick={() => (open = false)}>{i18n.t('common.cancel')}</Button>
 		<Button variant="primary" icon="mic" disabled={!voice.ready} onclick={() => ((open = false), onStart())}>{i18n.t('voice.startNow')}</Button>
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	.body { display: grid; gap: 16px; }

@@ -19,35 +19,43 @@ const chatCases: FrameCase[] = [
 	{ name: 'find bar words', theirs: '#findBar .words', ours: '.find-bar .words', props: [...text, 'color', 'flex-grow'] },
 	{ name: 'find bar place', theirs: '#findBar .count', ours: '.find-bar .count', props: [...text, 'color'] },
 	{ name: 'find bar button', theirs: '#findNext', ours: '.find-bar [data-find-next]', props: ['width', 'height', 'color', 'border-top-left-radius'] },
-	{ name: 'library button', theirs: '[data-sheet="promptSheet"]', ours: '.conv-foot button:has-text("ספריית הנחיות")', props: [...flex, 'height', ...paint, ...text] }
+	{ name: 'library button', theirs: '.conv-foot [data-place="promptView"]', ours: '.conv-foot a:has-text("ספריית הנחיות")', props: [...flex, 'height', ...paint, ...text] }
 ];
 
-const B = '#binSheet';
+const PAGE_HEAD = [...flex, 'margin-bottom'];
+const B = '#binView';
 const binCases: FrameCase[] = [
-	{ name: 'bin text', theirs: `${B} .callout.info`, ours: '.sheet .callout.info', props: [...flex, ...box, ...paint, 'font-size'] },
-	{ name: 'bin row', theirs: `${B} .bin-row:nth-child(2)`, ours: '.sheet .rows li:nth-child(2)', props: ['display', 'align-items', 'column-gap', ...box] },
-	{ name: 'bin name', theirs: `${B} .bin-row .t`, ours: '.sheet .rows .t', props: [...text, 'color'] },
-	{ name: 'bin days', theirs: `${B} .bin-row .sub`, ours: '.sheet .rows .sub', props: ['font-size', 'color', 'margin-top'] },
-	{ name: 'restore', theirs: `${B} [data-bin-restore]`, ours: '.sheet [data-restore]', props: [...flex, 'height', ...box, ...paint, ...text] },
-	{ name: 'delete for good', theirs: `${B} [data-bin-ask]`, ours: '.sheet [data-bin-ask]', props: ['width', 'height', 'color'] },
-	{ name: 'empty the bin', theirs: '#binEmptyBtn', ours: '.sheet [data-bin-empty]', props: [...flex, 'height', ...box, ...paint, ...text] },
-	{ name: 'empty the bin icon', theirs: '#binEmptyBtn svg', ours: '.sheet [data-bin-empty] svg', props: ['width', 'height'] },
-	{ name: 'close', theirs: `${B} .sheet-foot [data-close]`, ours: '.sheet [data-bin-close]', props: ['height', ...box, ...paint, ...text] }
+	{ name: 'bin head', theirs: `${B} .page-head`, ours: '.page .page-head', props: PAGE_HEAD },
+	{ name: 'bin title', theirs: `${B} .page-title`, ours: '.page .page-title', props: [...text, 'color', 'line-height'] },
+	{ name: 'bin text', theirs: `${B} .page-sub`, ours: '.page .page-sub', props: [...text, 'color', 'margin-top'] },
+	{ name: 'way back', theirs: `${B} .back-link`, ours: '.page [data-back]', props: ['width', 'height', ...box, 'color'] },
+	{ name: 'open place in the list', theirs: '.conv-foot [aria-current]', ours: '.conv-foot [aria-current]', props: [...paint, 'font-weight'] },
+	{ name: 'bin list', theirs: '#binList', ours: '.page .rows', props: ['border-top-width', 'border-top-color', 'border-top-left-radius', 'background-color'] },
+	{ name: 'bin row', theirs: `${B} .bin-row:nth-child(2)`, ours: '.page .rows li:nth-child(2)', props: ['display', 'align-items', 'column-gap', ...box] },
+	{ name: 'bin name', theirs: `${B} .bin-row .t`, ours: '.page .rows .t', props: [...text, 'color'] },
+	{ name: 'bin days', theirs: `${B} .bin-row .sub`, ours: '.page .rows .sub', props: ['font-size', 'color', 'margin-top'] },
+	{ name: 'restore', theirs: `${B} [data-bin-restore]`, ours: '.page [data-restore]', props: [...flex, 'height', ...box, ...paint, ...text] },
+	{ name: 'delete for good', theirs: `${B} [data-bin-ask]`, ours: '.page [data-bin-ask]', props: ['width', 'height', 'color'] },
+	{ name: 'empty the bin', theirs: '#binEmptyBtn', ours: '.page [data-bin-empty]', props: [...flex, 'height', ...box, ...paint, ...text] },
+	{ name: 'empty the bin icon', theirs: '#binEmptyBtn svg', ours: '.page [data-bin-empty] svg', props: ['width', 'height'] }
 ];
 
-const P = '#promptSheet';
+const P = '#promptView';
 const promptCases: FrameCase[] = [
-	{ name: 'library text', theirs: `${P} .callout.info`, ours: '.sheet .callout.info', props: [...flex, ...box, ...paint, 'font-size'] },
-	{ name: 'variable', theirs: `${P} .callout .pvar`, ours: '.sheet .callout .pvar', props: [...paint, ...text, 'border-top-left-radius', 'padding-inline-start'] },
-	{ name: 'prompt list', theirs: '#prList', ours: '.sheet .list', props: ['display', 'row-gap'] },
-	{ name: 'prompt', theirs: `${P} .pcard:not(#prNew)`, ours: '.sheet [data-prompt]', props: ['display', 'row-gap', ...box, 'background-color'] },
-	{ name: 'prompt name', theirs: `${P} #prList .nm`, ours: '.sheet [data-prompt] .nm', props: [...text, 'color'] },
-	{ name: 'prompt shortcut', theirs: `${P} #prList kbd`, ours: '.sheet [data-prompt] kbd', props: [...box, ...paint, ...text] },
-	{ name: 'prompt kind', theirs: `${P} #prList .tag`, ours: '.sheet [data-prompt] .tag', props: ['font-size', 'color'] },
-	{ name: 'prompt text', theirs: `${P} #prList .pc-text`, ours: '.sheet [data-prompt] .text', props: ['font-size', 'color', 'line-height'] },
-	{ name: 'use', theirs: `${P} [data-use]`, ours: '.sheet [data-prompt] .btn-primary', props: ['height', ...box, ...paint, ...text] },
-	{ name: 'kinds', theirs: '#prCats', ours: '.sheet .seg', props: ['display', 'column-gap', ...box, 'background-color'] },
-	{ name: 'new prompt', theirs: '#prNewBtn', ours: '.sheet [data-new-prompt]', props: [...flex, 'height', ...box, ...paint, ...text] }
+	{ name: 'library head', theirs: `${P} .page-head`, ours: '.page .page-head', props: PAGE_HEAD },
+	{ name: 'library text', theirs: `${P} .page-sub`, ours: '.page .page-sub', props: [...text, 'color', 'margin-top'] },
+	{ name: 'library tools', theirs: `${P} .pr-tools`, ours: '.page .tools', props: [...flex, 'flex-wrap', 'margin-top', 'margin-bottom'] },
+	{ name: 'library search', theirs: '#prSearch', ours: '.page .tools input', props: ['height', 'width', ...box, 'background-color', 'font-size'] },
+	{ name: 'variable', theirs: `${P} .page-sub .pvar`, ours: '.page .page-sub .pvar', props: [...paint, ...text, 'border-top-left-radius', 'padding-inline-start'] },
+	{ name: 'prompt list', theirs: '#prList', ours: '.page .list', props: ['display', 'row-gap', 'column-gap', 'grid-template-columns'] },
+	{ name: 'prompt', theirs: `${P} .pcard:not(#prNew)`, ours: '.page [data-prompt]', props: ['display', 'row-gap', ...box, 'background-color'] },
+	{ name: 'prompt name', theirs: `${P} #prList .nm`, ours: '.page [data-prompt] .nm', props: [...text, 'color'] },
+	{ name: 'prompt shortcut', theirs: `${P} #prList kbd`, ours: '.page [data-prompt] kbd', props: [...box, ...paint, ...text] },
+	{ name: 'prompt kind', theirs: `${P} #prList .tag`, ours: '.page [data-prompt] .tag', props: ['font-size', 'color'] },
+	{ name: 'prompt text', theirs: `${P} #prList .pc-text`, ours: '.page [data-prompt] .text', props: ['font-size', 'color', 'line-height'] },
+	{ name: 'use', theirs: `${P} [data-use]`, ours: '.page [data-prompt] .btn-primary', props: ['height', ...box, ...paint, ...text] },
+	{ name: 'kinds', theirs: '#prCats', ours: '.page .seg', props: ['display', 'column-gap', ...box, 'background-color'] },
+	{ name: 'new prompt', theirs: '#prNewBtn', ours: '.page [data-new-prompt]', props: [...flex, 'height', ...box, ...paint, ...text] }
 ];
 
 const V = '#projectView';
@@ -77,19 +85,21 @@ const projectCases: FrameCase[] = [
 	{ name: 'model', theirs: '#pjModel', ours: `${O} select`, props: ['height', ...box, ...paint, 'font-size'] }
 ];
 
-const S = '#projSheet';
-const sheetCases: FrameCase[] = [
-	{ name: 'sheet text', theirs: `${S} .page-sub`, ours: '.sheet .about', props: ['font-size', 'color'] },
-	{ name: 'sheet label', theirs: `${S} .fld .lbl`, ours: '.sheet label.lbl', props: [...text, 'color'] },
-	{ name: 'sheet name', theirs: '#projName', ours: '.sheet input.field', props: ['height', 'border-top-left-radius', 'background-color', 'font-size'] },
-	{ name: 'drop area', theirs: `${S} .drop`, ours: '.sheet .drop', props: ['display', 'row-gap', ...box, ...paint, 'font-size'] },
-	{ name: 'drop icon', theirs: `${S} .drop > svg`, ours: '.sheet .drop > svg', props: ['width', 'height', 'color'] },
-	{ name: 'create', theirs: '#projCreate', ours: '.sheet [data-create-project]', props: ['height', ...box, ...paint, ...text] }
+const S = '#projWindow';
+const windowCases: FrameCase[] = [
+	{ name: 'window text', theirs: `${S} .page-sub`, ours: '.window .about', props: ['font-size', 'color'] },
+	{ name: 'window label', theirs: `${S} .fld .lbl`, ours: '.window label.lbl', props: [...text, 'color'] },
+	{ name: 'window name', theirs: '#projName', ours: '.window input.field', props: ['height', 'border-top-left-radius', 'background-color', 'font-size'] },
+	{ name: 'drop area', theirs: `${S} .drop`, ours: '.window .drop', props: ['display', 'row-gap', ...box, ...paint, 'font-size'] },
+	{ name: 'drop icon', theirs: `${S} .drop > svg`, ours: '.window .drop > svg', props: ['width', 'height', 'color'] },
+	{ name: 'create', theirs: '#projCreate', ours: '.window [data-create-project]', props: ['height', ...box, ...paint, ...text] }
 ];
 
 const summaryCases: FrameCase[] = [
-	{ name: 'note', theirs: '.compact-note', ours: '.compact-note', props: ['display', 'column-gap', ...box, ...paint, 'font-size', 'line-height'] },
-	{ name: 'note icon', theirs: '.compact-note > svg', ours: '.compact-note > svg', props: ['width', 'height', 'color', 'margin-top'] },
+	{ name: 'note', theirs: '.compact-note', ours: '.compact-note', props: [...box, ...paint, 'font-size', 'line-height'] },
+	{ name: 'note line', theirs: '.compact-note .head', ours: '.compact-note .head', props: ['display', 'column-gap', 'height', ...box, 'color'] },
+	{ name: 'note icon', theirs: '.compact-note .head > svg', ours: '.compact-note .head > svg', props: ['width', 'height', 'color'] },
+	{ name: 'note tokens', theirs: '.compact-note .tokens', ours: '.compact-note .tokens', props: ['display', 'column-gap', 'color'] },
 	{ name: 'note title', theirs: '.compact-note b', ours: '.compact-note b', props: ['color', 'font-weight'] },
 	{ name: 'note button', theirs: '.compact-note .link-btn', ours: '.compact-note .link-btn', props: [...text, 'color'] },
 	{ name: 'summary', theirs: '.compact-sum', ours: '.compact-sum', props: [...box, ...paint, 'margin-top'] }
@@ -114,15 +124,15 @@ const artifactCases: FrameCase[] = [
 	{ name: 'full screen button', theirs: '.made-block [data-full]', ours: '.msg-ai [data-enlarge]', props: ['width', 'height', ...box, 'color'] },
 	{ name: 'beside button', theirs: '.made-block[data-block="icon"] [data-art]', ours: '.msg-ai [data-made=""] [data-beside]', props: ['height', ...box, ...text, ...paint] },
 	{ name: 'open beside button', theirs: '.made-block[data-block="page"] [data-art]', ours: '.msg-ai [data-made="open"] [data-beside]', props: [...paint] },
-	{ name: 'panel', theirs: '#artPanel', ours: '.art-panel', props: ['display', 'flex-direction', 'width', 'background-color', 'border-inline-start-width', 'border-inline-start-color'] },
-	{ name: 'panel head', theirs: '#artPanel .art-head', ours: '.art-panel .art-head', props: [...flex, 'height', ...box, 'border-bottom-width', 'border-bottom-color', 'background-color'] },
-	{ name: 'panel tile', theirs: '#artIcon', ours: '.art-panel .at', props: ['width', 'height', ...box, ...paint] },
-	{ name: 'panel name', theirs: '#artName', ours: '.art-panel h2', props: [...text, 'color'] },
-	{ name: 'panel kind', theirs: '#artType', ours: '.art-panel .pill', props: [...box, ...paint, ...text] },
-	{ name: 'panel tools', theirs: '#artPanel .art-tools', ours: '.art-panel .art-tools', props: [...flex, 'height', ...box, 'border-bottom-width', 'background-color'] },
-	{ name: 'view or code', theirs: '#artPanel .seg', ours: '.art-panel .seg', props: ['display', 'column-gap', 'height', ...box, 'background-color'] },
-	{ name: 'version', theirs: '#artPanel .art-ver', ours: '.art-panel .art-ver', props: [...flex, ...text, 'color'] },
-	{ name: 'version button', theirs: '#artPrev', ours: '.art-panel .art-ver button', props: ['width', 'height', 'color'] },
+	{ name: 'panel', theirs: '#artPanel', ours: '.side-panel', props: ['display', 'flex-direction', 'width', 'background-color', 'border-inline-start-width', 'border-inline-start-color'] },
+	{ name: 'panel head', theirs: '#artPanel .art-head', ours: '.side-panel .side-head', props: [...flex, 'height', ...box, 'border-bottom-width', 'border-bottom-color', 'background-color'] },
+	{ name: 'panel tile', theirs: '#artIcon', ours: '.side-panel .at', props: ['width', 'height', ...box, ...paint] },
+	{ name: 'panel name', theirs: '#artName', ours: '.side-panel h2', props: [...text, 'color'] },
+	{ name: 'panel kind', theirs: '#artType', ours: '.side-panel .pill', props: [...box, ...paint, ...text] },
+	{ name: 'panel tools', theirs: '#artPanel .art-tools', ours: '.side-panel .art-tools', props: [...flex, 'height', ...box, 'border-bottom-width', 'background-color'] },
+	{ name: 'view or code', theirs: '#artPanel .seg', ours: '.side-panel .seg', props: ['display', 'column-gap', 'height', ...box, 'background-color'] },
+	{ name: 'version', theirs: '#artPanel .art-ver', ours: '.side-panel .art-ver', props: [...flex, ...text, 'color'] },
+	{ name: 'version button', theirs: '#artPrev', ours: '.side-panel .art-ver button', props: ['width', 'height', 'color'] },
 	{ name: 'save', theirs: '#artSave', ours: '.art-tools > button:nth-of-type(2)', props: ['width', 'height', 'color'] },
 	{ name: 'stage', theirs: '#artView', ours: '.art-stage', props: ['padding-top', 'padding-inline-start', 'flex-grow'] },
 	{ name: 'frame', theirs: '#artPanel .art-frame', ours: '.art-frame', props: [...box, 'background-color', 'width'] },
@@ -130,24 +140,24 @@ const artifactCases: FrameCase[] = [
 	{ name: 'foot icon', theirs: '#artPanel .art-foot svg', ours: '.art-foot svg', props: ['width', 'height'] }
 ];
 
-const E = '#exportSheet';
+const E = '#exportWindow';
 const exportCases: FrameCase[] = [
-	{ name: 'export label', theirs: `${E} .fld .lbl`, ours: '.sheet .fld .lbl', props: [...text, 'color'] },
-	{ name: 'what', theirs: '#expWhat', ours: '.sheet .seg', props: ['display', 'column-gap', 'height', ...box, 'background-color'] },
-	{ name: 'formats', theirs: '#expFmt', ours: '.sheet .fmt-grid', props: ['display', 'column-gap', 'width'] },
+	{ name: 'export label', theirs: `${E} .fld .lbl`, ours: '.window .fld .lbl', props: [...text, 'color'] },
+	{ name: 'what', theirs: '#expWhat', ours: '.window .seg', props: ['display', 'column-gap', 'height', ...box, 'background-color'] },
+	{ name: 'formats', theirs: '#expFmt', ours: '.window .fmt-grid', props: ['display', 'column-gap', 'width'] },
 	{ name: 'format', theirs: '[data-fmt="md"]', ours: '[data-format="md"]', props: ['display', 'row-gap', 'height', ...box, ...paint] },
 	{ name: 'chosen format', theirs: '[data-fmt="pdf"]', ours: '[data-format="pdf"]', props: ['border-top-color', 'box-shadow'] },
 	{ name: 'format icon', theirs: '[data-fmt="md"] svg', ours: '[data-format="md"] svg', props: ['width', 'height', 'color', 'margin-bottom'] },
 	{ name: 'format name', theirs: '[data-fmt="md"] .nm', ours: '[data-format="md"] .nm', props: [...text, 'color'] },
 	{ name: 'format details', theirs: '[data-fmt="md"] .sub', ours: '[data-format="md"] .sub', props: [...text, 'color'] },
-	{ name: 'preview', theirs: '#expPreview', ours: '.sheet .doc-preview', props: ['display', ...box, 'background-color', 'width'] },
-	{ name: 'paper', theirs: `${E} .doc-page`, ours: '.sheet .doc-page', props: ['padding-top', 'padding-inline-start', 'border-top-left-radius', ...paint, 'box-shadow', 'font-size', 'line-height', 'width', 'height'] },
-	{ name: 'paper title', theirs: `${E} .doc-page h4`, ours: '.sheet .doc-page h1', props: ['font-size', 'color'] },
-	{ name: 'paper details', theirs: `${E} .doc-page .meta`, ours: '.sheet .doc-page .about', props: ['font-size', 'color', 'border-bottom-width', 'border-bottom-color', 'padding-bottom'] },
-	{ name: 'who', theirs: `${E} .doc-page .who`, ours: '.sheet .doc-page .who', props: ['font-weight'] },
-	{ name: 'direction', theirs: '#expDir', ours: '.sheet select', props: ['height', ...box, ...paint, 'font-size'] },
-	{ name: 'option', theirs: `${E} .check`, ours: '.sheet .check', props: [...flex, 'font-size', 'line-height'] },
-	{ name: 'export', theirs: '#expGo', ours: '.sheet [data-export-go]', props: [...flex, 'height', ...box, ...paint, ...text] }
+	{ name: 'preview', theirs: '#expPreview', ours: '.window .doc-preview', props: ['display', ...box, 'background-color', 'width'] },
+	{ name: 'paper', theirs: `${E} .doc-page`, ours: '.window .doc-page', props: ['padding-top', 'padding-inline-start', 'border-top-left-radius', ...paint, 'box-shadow', 'font-size', 'line-height', 'width', 'height'] },
+	{ name: 'paper title', theirs: `${E} .doc-page h4`, ours: '.window .doc-page h1', props: ['font-size', 'color'] },
+	{ name: 'paper details', theirs: `${E} .doc-page .meta`, ours: '.window .doc-page .about', props: ['font-size', 'color', 'border-bottom-width', 'border-bottom-color', 'padding-bottom'] },
+	{ name: 'who', theirs: `${E} .doc-page .who`, ours: '.window .doc-page .who', props: ['font-weight'] },
+	{ name: 'direction', theirs: '#expDir', ours: '.window select', props: ['height', ...box, ...paint, 'font-size'] },
+	{ name: 'option', theirs: `${E} .check`, ours: '.window .check', props: [...flex, 'font-size', 'line-height'] },
+	{ name: 'export', theirs: '#expGo', ours: '.window [data-export-go]', props: [...flex, 'height', ...box, ...paint, ...text] }
 ];
 
 const compareCases: FrameCase[] = [
@@ -224,17 +234,14 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(page.locator('.branch-note')).toBeVisible();
 		expect(await compare(prototype, page, chatCases.filter((item) => !barCases.includes(item)))).toEqual([]);
 
-		await page.locator('.conv-foot').getByRole('button', { name: /סל המחזור/ }).click();
-		await expect(page.locator('.sheet .rows li')).toHaveCount(2);
-		await prototype.locator('.conv-foot [data-sheet="binSheet"]').click();
-		// The first button of the sheet has the focus, and the ring is not a part of the comparison.
+		await page.locator('.conv-foot').getByRole('link', { name: /סל המחזור/ }).click();
+		await expect(page.locator('.page .rows li')).toHaveCount(2);
+		await prototype.locator('.conv-foot [data-place="binView"]').click();
 		expect(await compare(prototype, page, binCases)).toEqual([]);
-		await page.keyboard.press('Escape');
-		await prototype.keyboard.press('Escape');
 
-		await page.locator('.conv-foot').getByRole('button', { name: 'ספריית הנחיות' }).click();
-		await expect(page.locator('.sheet [data-prompt]')).toHaveCount(6);
-		await prototype.locator('.conv-foot [data-sheet="promptSheet"]').click();
+		await page.locator('.conv-foot').getByRole('link', { name: 'ספריית הנחיות' }).click();
+		await expect(page.locator('.page [data-prompt]')).toHaveCount(6);
+		await prototype.locator('.conv-foot [data-place="promptView"]').click();
 		expect(await compare(prototype, page, promptCases)).toEqual([]);
 	});
 }
@@ -257,8 +264,8 @@ for (const theme of ['light', 'dark'] as const) {
 
 		await page.locator('.conv-proj.add').click();
 		await prototype.locator('.conv-proj.add').click();
-		await expect(page.locator('.sheet .drop')).toBeVisible();
-		expect(await compare(prototype, page, sheetCases)).toEqual([]);
+		await expect(page.locator('.window .drop')).toBeVisible();
+		expect(await compare(prototype, page, windowCases)).toEqual([]);
 		await page.keyboard.press('Escape');
 		await prototype.keyboard.press('Escape');
 
@@ -298,7 +305,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await page.getByRole('menuitem', { name: 'ייצוא' }).click();
 		await prototype.locator('#convLists .conv').first().click({ button: 'right' });
 		await prototype.locator('[data-ctx="export"]').click();
-		await expect(page.locator('.sheet .doc-page')).toBeVisible();
+		await expect(page.locator('.window .doc-page')).toBeVisible();
 		expect(await compare(prototype, page, exportCases)).toEqual([]);
 	});
 }

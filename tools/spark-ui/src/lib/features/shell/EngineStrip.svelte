@@ -76,7 +76,7 @@
 		starting = true;
 		try {
 			await api.startServer();
-			toaster.show(i18n.t('strip.starting.toast'));
+			toaster.say(i18n.t('strip.starting.toast'));
 		} catch (error) {
 			toaster.show(errorText(describeError(error, i18n.locale)), { tone: 'error' });
 		} finally {

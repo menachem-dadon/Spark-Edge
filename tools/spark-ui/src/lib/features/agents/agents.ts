@@ -24,7 +24,7 @@ export const exportsOnly = (agent: Agent) => agent.support === 'export' || !agen
 // These keep the model in their own settings file, so connecting changes that file.
 export const changesSettings = (agent: Agent) => agent.id === 'smartiai' || agent.id === 'openclaw';
 
-// What the last step of the sheet does: open the agent, only save its settings, or give the user the files.
+// What the last step of the window does: open the agent, only save its settings, or give the user the files.
 export type AgentFinish = 'run' | 'save' | 'export';
 
 export const finishOf = (agent: Agent): AgentFinish => (agent.support !== 'export' && agent.launch_supported ? 'run' : agent.installed && changesSettings(agent) ? 'save' : 'export');
@@ -103,7 +103,7 @@ export function agentModels(models: readonly LibraryModel[]): LibraryModel[] {
 // A tiny model answers fast but loses its way in the many steps of an agent.
 const tiny = (model: LibraryModel) => (model.metadata?.params ? model.metadata.params < 4e9 : model.size_bytes < 2.5 * 1024 ** 3);
 
-// The model the sheet recommends: it can call tools, has a long context and fits this computer. The largest one that stays in memory
+// The model the window recommends: it can call tools, has a long context and fits this computer. The largest one that stays in memory
 // comes first, after it one that reads from the drive, and a tiny one only when there is no other.
 export function recommendedModel(models: readonly LibraryModel[], memoryBytes: number): LibraryModel | undefined {
 	const rank: Record<Fit, number> = { ok: 0, tight: 0, ssd: 1, slow: 2 };
@@ -142,7 +142,7 @@ const notes: Record<string, MessageKey> = {
 	'no-launch': 'agent.note.no-launch'
 };
 
-// The notes of the manager that the sheet does not already say in another place.
+// The notes of the manager that the window does not already say in another place.
 export function noteKeys(codes: readonly string[]): MessageKey[] {
 	return codes.flatMap((code) => (notes[code] ? [notes[code]] : []));
 }

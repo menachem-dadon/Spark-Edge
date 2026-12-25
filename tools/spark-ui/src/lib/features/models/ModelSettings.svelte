@@ -4,6 +4,7 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
+	import LevelSlider from '$lib/design-system/components/LevelSlider.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
@@ -14,7 +15,7 @@
 	import PartButton from './PartButton.svelte';
 	import NumberInput from './NumberInput.svelte';
 	import OptionalNumber from '$lib/features/chat/OptionalNumber.svelte';
-	import { budgetLevels, type BudgetLevel } from '$lib/features/chat/reasoning';
+	import { budgetLevels, budgetText, reasoningName, type BudgetLevel } from '$lib/features/chat/reasoning';
 	import { capabilitiesOf, isMoe, partKind, type Fit } from './model-info';
 	import { fileNameOf } from './model-names';
 	import { contextLabel, contextOptions, draftMethods, ngramMethods, ngramValue, ngramWrite, specChoiceOf, specChoices, specFiles, specMethodOf, speculativeList, speculativeSave, type NgramField, type SpecChoice } from './profile';
@@ -137,9 +138,11 @@
 		{ value: 'on' as const, label: i18n.t('row.chatContextOn') },
 		{ value: 'off' as const, label: i18n.t('row.chatContextOff') }
 	]);
-	const reasoningChoices = $derived(
-		(['default', 'off', 'low', 'medium', 'high', 'max'] as const).map((value) => ({ value, label: i18n.t(`row.reasoning${value[0]?.toUpperCase()}${value.slice(1)}` as 'row.reasoningOff') }))
-	);
+	// The manager loads the model with these budgets.
+	const reasoningBudgets = { low: 512, medium: 2048, high: 8192, max: -1 } as const;
+	const reasoningStops = $derived((['off', ...budgetLevels] as const).map((level) => ({ value: level, label: reasoningName(level, i18n.t), hint: level === 'off' ? i18n.t('chat.reasonOffHint') : budgetText(reasoningBudgets[level], 'tokens', i18n.t) })));
+	// A depth that was set stays in reach, also for a model that does not seem to think.
+	const canThink = $derived(plan.supports_reasoning !== false || profile.reasoning !== 'default');
 
 	// The chat template: from the model file, or a Jinja file. The preview reads the one in use.
 	let templateOpen = $state(false);
@@ -457,9 +460,23 @@
 {/if}
 
 <SettingGroup title={i18n.t('group.reasoning')}>
-	<SettingRow icon="brain" title={i18n.t('row.reasoning')} description={i18n.t(plan.supports_reasoning === false ? 'row.reasoningUnsupported' : 'row.reasoningDesc')}>
-		{#snippet control({ titleId, descId })}
-			<Select options={reasoningChoices} value={profile.reasoning} aria-labelledby={titleId} aria-describedby={descId} onchange={(value) => onSave({ reasoning: value })} />
+	<SettingRow icon="brain" layout="stack" title={i18n.t('row.reasoning')} description={i18n.t(plan.supports_reasoning === false ? 'row.reasoningUnsupported' : 'row.reasoningDesc')}>
+		{#snippet control({ descId })}
+			{#if canThink}
+				<div class="depth">
+					<LevelSlider
+						label={i18n.t('row.reasoning')}
+						stops={reasoningStops}
+						value={profile.reasoning === 'default' ? null : profile.reasoning}
+						defaultLabel={i18n.t('row.reasoningDefault')}
+						defaultHint={i18n.t('row.reasoningDefaultHint')}
+						resetLabel={i18n.t('chat.reasonReset')}
+						describedby={descId}
+						onChange={(value) => onSave({ reasoning: value as ModelProfile['reasoning'] })}
+						onReset={() => onSave({ reasoning: 'default' })}
+					/>
+				</div>
+			{/if}
 		{/snippet}
 	</SettingRow>
 	<SettingRow icon="edit" min="advanced" title={i18n.t('row.knowledgeCutoff')}>
@@ -538,6 +555,7 @@
 </SettingGroup>
 
 <style>
+	.depth { max-width: 360px; }
 	.mtp-box, .template, .spec { display: grid; gap: 8px; justify-items: start; }
 	.spec .input-row { flex-wrap: wrap; align-items: center; }
 	.spec-note { font-size: 12.5px; margin: 0; }

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import Button from '$lib/design-system/components/Button.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 
 	// What is in Spark Edge and under which license (wave UI-8.1). The list is built with the UI, so it needs no folder.
@@ -28,7 +28,7 @@
 	});
 </script>
 
-<Sheet bind:open title={i18n.t('about.licensesTitle')}>
+<Dialog bind:open size="large" title={i18n.t('about.licensesTitle')}>
 	<p class="muted intro">{i18n.t('about.licensesIntro')}</p>
 	{#if failed}
 		<p class="muted" role="status">{i18n.t('about.licensesFailed')}</p>
@@ -56,8 +56,9 @@
 	{/if}
 	{#snippet footer()}
 		{#if folder}<Button icon="folder" onclick={() => onReveal(folder)}>{i18n.t('about.licensesFolder')}</Button>{/if}
+		<Button variant="primary" onclick={() => (open = false)}>{i18n.t('common.close')}</Button>
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	.intro { margin: 0 0 12px; }

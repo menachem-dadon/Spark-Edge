@@ -64,9 +64,10 @@ describe('the search of the settings', () => {
 	});
 
 	it('finds by the name, by the description and by the name in the other language, with the names first', () => {
-		expect(names('טמפרטורה')[0]).toBe('chat.temperature');
-		expect(names('temperature')[0]).toBe('chat.temperature');
-		expect(names('Top-K')[0]).toBe('cs.topK');
+		expect(names('עצירה')[0]).toBe('chat.stopStrings');
+		expect(names('max tokens')[0]).toBe('chat.maxTokens');
+		// The sampling values are in the profiles, and not in the settings.
+		expect(names('טמפרטורה')).toEqual([]);
 		expect(names('דחיסה')).toEqual(expect.arrayContaining(['cs.compact', 'cs.compactAt']));
 		expect(names('דחיסה אוטומטית')[0]).toBe('cs.compact');
 		expect(names('gated')).toEqual(['storage.account']);
@@ -84,13 +85,13 @@ describe('the search of the settings', () => {
 
 	it('is a command of the search window, which tells the topic and a level that is higher than now', () => {
 		const t = (key: string, params?: Record<string, unknown>) => `${key}${params ? JSON.stringify(params) : ''}`;
-		const entry = settingEntries.find((item) => item.title === 'cs.topK')!;
+		const entry = settingEntries.find((item) => item.title === 'chat.maxTokens')!;
 		let opened = '';
 		const command = settingCommand({ t: t as never, level: 'basic' }, entry, (item) => (opened = item.title));
-		expect(command).toMatchObject({ group: 'settings', label: 'cs.topK', leaves: true });
+		expect(command).toMatchObject({ group: 'settings', label: 'chat.maxTokens', leaves: true });
 		expect(command.hint).toBe('settings.chat, settings.inLevel{"level":"level.advanced"}');
 		command.run();
-		expect(opened).toBe('cs.topK');
+		expect(opened).toBe('chat.maxTokens');
 		expect(settingCommand({ t: t as never, level: 'advanced' }, entry, () => undefined).hint).toBe('settings.chat');
 	});
 });

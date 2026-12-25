@@ -19,6 +19,8 @@ export interface Screen {
 export const screens: readonly Screen[] = [
 	{ name: 'new chat', route: 'chat', min: 'basic', ready: (page) => page.locator('.new-chat') },
 	{ name: 'conversation', route: 'chat/{conversation}', min: 'basic', ready: (page) => page.locator('.msg-ai .md p').first() },
+	{ name: 'prompts', route: 'chat/prompts', min: 'basic', ready: (page) => page.locator('.page [data-prompt]').first() },
+	{ name: 'recycle bin', route: 'chat/bin', min: 'basic', ready: (page) => page.locator('.page [data-restore]').first() },
 	{ name: 'library', route: 'models', min: 'basic', ready: (page) => page.locator('#models-panel [data-model]').first() },
 	{ name: 'model page', route: 'models/qwen3-30b-a3b', min: 'basic', ready: (page) => page.locator('.mhead h1') },
 	{ name: 'discover', route: 'discover', min: 'basic', ready: (page) => page.locator('#models-tab-discover[aria-selected="true"]') },
@@ -68,7 +70,7 @@ export function busyEngine() {
 	};
 }
 
-// A stored conversation with a question, an answer with a list, code and a table, and a second question.
+// A stored conversation with a question and an answer with code, a table and a list. Another one waits in the recycle bin.
 export async function seedConversation(page: Page, name = 'Plan for the week'): Promise<string> {
 	const now = Date.now();
 	const user = { id: 'u1', parent: null, children: ['a1'], role: 'user', content: 'How do I list files in PowerShell?', created_at: now };
@@ -83,8 +85,12 @@ export async function seedConversation(page: Page, name = 'Plan for the week'): 
 		finish: 'stop',
 		timings: { predicted_n: 20, predicted_per_second: 3.1, prompt_n: 30, cache_n: 10 }
 	};
-	const response = await page.request.post('/api/conversations', { data: { name, model: 'qwen3-30b-a3b', settings: {}, messages: [user, answer], current: 'a1' } });
-	return ((await response.json()) as { id: string }).id;
+	const store = async (title: string) => {
+		const response = await page.request.post('/api/conversations', { data: { name: title, model: 'qwen3-30b-a3b', settings: {}, messages: [user, answer], current: 'a1' } });
+		return ((await response.json()) as { id: string }).id;
+	};
+	await page.request.delete(`/api/conversations/${await store('An old plan')}`);
+	return store(name);
 }
 
 // Moves to a screen as a link in the app does, so the page does not load again.

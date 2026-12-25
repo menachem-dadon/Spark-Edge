@@ -5,7 +5,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useChat } from '$lib/features/chat/chat.svelte';
 	import type { Conversation } from '$lib/features/chat/types';
@@ -154,7 +154,7 @@
 	}
 </script>
 
-<Sheet open={target !== null} title={i18n.t(`export.${what}Title`)} onOpenChange={(open) => !open && close()}>
+<Dialog open={target !== null} size="large" filled={progress !== null} title={i18n.t(`export.${what}Title`)} onOpenChange={(open) => !open && close()}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="download" /></span>{/snippet}
 	<fieldset class="form" disabled={progress !== null}>
 		{#if choices.length > 1}
@@ -195,11 +195,10 @@
 	</fieldset>
 	{#if progress}<p class="working" role="status"><span class="gen-dot" aria-hidden="true"></span>{progress.done < progress.total ? i18n.t('data.exporting', progress) : i18n.t('export.writing')}</p>{/if}
 	{#snippet footer()}
-		<span class="grow"></span>
 		<Button variant="ghost" onclick={progress ? stop : close}>{i18n.t(progress ? 'export.stop' : 'common.cancel')}</Button>
 		<Button variant="primary" icon="download" data-export-go disabled={progress !== null || chosen.length === 0} onclick={() => void start()}>{i18n.t('data.export')}</Button>
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	.form { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
@@ -236,5 +235,4 @@
 	.checks { display: grid; gap: 10px; }
 	.checks .hint { display: block; }
 	.working { display: flex; align-items: center; gap: 8px; margin-block: 14px 0; margin-inline: 0; font-size: 13px; }
-	.grow { flex: 1; }
 </style>

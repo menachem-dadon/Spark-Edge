@@ -1,6 +1,6 @@
 // Wave UI-11, part 2: the summary of a long conversation, by itself and by hand, and what happens when nothing fits.
 import { expect, test, type Page } from '@playwright/test';
-import { axe, go } from './helpers';
+import { axe, go, said } from './helpers';
 import { addProject, ask, composer, isSummary, menuOf, note, open, script, state, store, toast, type Sent } from './ui11-helpers';
 import { cards, open as openWithTools } from './tools-helpers';
 
@@ -38,15 +38,15 @@ test.describe('by hand', () => {
 	test('the note shows the summary, and the next message starts from it', async ({ page }) => {
 		await openWith(page, [long(500), long(500), 'last question', 'last answer'], { summary: '## Goal\n\nWrite a **book**.' });
 		await compactNow(page);
-		await expect(note(page)).toContainText('השיחה נדחסה.');
-		await expect(toast(page)).toContainText(/ההקשר בשימוש ירד מ-.+ ל-.+ טוקנים/);
+		await expect(note(page)).toContainText('השיחה נדחסה');
+		await expect(said(page)).toContainText(/ההקשר בשימוש ירד מ-.+ ל-.+ טוקנים/);
 		// It stands where the conversation was at that moment, after the messages that stayed word for word.
 		const order = () => page.locator('.msg-user, .msg-ai, .compact-note').evaluateAll((items) => items.map((item) => item.className.split(' ')[0]));
 		expect(await order()).toEqual(['msg-user', 'msg-ai', 'msg-user', 'msg-ai', 'compact-note']);
+		await note(page).getByRole('button', { name: 'השיחה נדחסה' }).click();
 		await expect(note(page)).toContainText('והאחרונות שבהן נשארו מילה במילה');
-		await note(page).getByRole('button', { name: 'הצגת הסיכום' }).click();
 		await expect(note(page).locator('.compact-sum strong')).toHaveText('book');
-		await note(page).getByRole('button', { name: 'הסתרת הסיכום' }).click();
+		await note(page).getByRole('button', { name: 'השיחה נדחסה' }).click();
 		await expect(note(page).locator('.compact-sum')).toBeHidden();
 		await ask(page, 'next');
 		await expect(answers(page)).toHaveCount(3);
@@ -63,12 +63,12 @@ test.describe('by hand', () => {
 		await compactNow(page);
 		await expect(note(page)).toBeVisible();
 		await page.reload();
-		await note(page).getByRole('button', { name: 'הצגת הסיכום' }).click();
+		await note(page).getByRole('button', { name: 'השיחה נדחסה' }).click();
 		await expect(note(page)).toContainText('first try');
 		await script(page, { summary: 'second try' });
 		await note(page).getByRole('button', { name: 'סיכום מחדש' }).click();
 		await expect(note(page)).toContainText('second try');
-		await expect(toast(page).last()).toContainText('הסיכום נכתב מחדש');
+		await expect(said(page)).toContainText('הסיכום נכתב מחדש');
 		// The model reads the messages again for it, and not the first summary.
 		const again = (await state(page)).requests.filter(isSummary).at(-1);
 		expect(JSON.stringify(again?.body.messages)).not.toContain('first try');
@@ -83,7 +83,7 @@ test.describe('by hand', () => {
 		await expect(status(page)).toContainText(/מסכם את השיחה: נכתבו \d+ טוקנים/);
 		await expect(answers(page).last().getByRole('button', { name: 'ענף חדש מהתשובה הזו' })).toBeVisible();
 		await page.getByRole('button', { name: 'עצירת הסיכום' }).click();
-		await expect(toast(page)).toContainText('הדחיסה נעצרה, והשיחה לא השתנתה');
+		await expect(said(page)).toContainText('הדחיסה נעצרה, והשיחה לא השתנתה');
 		await expect(note(page)).toHaveCount(0);
 		await ready(page);
 		expect(await summarized(page)).toBeUndefined();
@@ -134,6 +134,7 @@ test.describe('by hand', () => {
 		await script(page, { summary: 'two' });
 		await compactNow(page);
 		await expect(note(page)).toHaveCount(2);
+		for (const item of await note(page).all()) await item.getByRole('button', { name: 'השיחה נדחסה' }).click();
 		await expect(note(page).first()).toContainText('נכללו בסיכום חדש יותר');
 		await expect(note(page).first().getByRole('button', { name: 'ביטול הדחיסה' })).toHaveCount(0);
 		await expect(note(page).last().getByRole('button', { name: 'ביטול הדחיסה' })).toBeVisible();
@@ -277,7 +278,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(status(page)).toContainText('מסכם');
 		expect(await axe(page)).toEqual([]);
 		await script(page, { holdAt: null });
-		await note(page).getByRole('button', { name: 'הצגת הסיכום' }).click();
+		await note(page).getByRole('button', { name: 'השיחה נדחסה' }).click();
 		await expect(toast(page)).toHaveCount(0, { timeout: 8000 });
 		expect(await axe(page)).toEqual([]);
 		await expect(composer(page)).toBeVisible();

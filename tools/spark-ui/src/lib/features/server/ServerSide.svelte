@@ -54,7 +54,7 @@
 		busy = ids.length > 1 ? 'all' : (ids[0] ?? '');
 		try {
 			for (const id of ids) await api.unloadModel(id);
-			toast.show(text);
+			toast.say(text);
 		} catch (reason) {
 			actions.error(reason);
 		} finally {

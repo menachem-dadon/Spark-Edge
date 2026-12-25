@@ -14,6 +14,7 @@
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import { useModelActions } from './actions.svelte';
 	import ModelImage from './ModelImage.svelte';
+	import ModelSampling from './ModelSampling.svelte';
 	import ModelSettings from './ModelSettings.svelte';
 	import ModelSide from './ModelSide.svelte';
 	import ParamTags from './ParamTags.svelte';
@@ -100,7 +101,7 @@
 			loadedAt = Date.now();
 			loadSeconds = loadStartedAt ? Math.round((loadedAt - loadStartedAt) / 100) / 10 : 0;
 			if (reloadingSince) {
-				toast.show(i18n.t('page.reloaded', { seconds: formatNumber(i18n.locale, (Date.now() - reloadingSince) / 1000) }));
+				toast.say(i18n.t('page.reloaded', { seconds: formatNumber(i18n.locale, (Date.now() - reloadingSince) / 1000) }));
 				reloadingSince = 0;
 			}
 		}
@@ -129,14 +130,14 @@
 		if (!profile?.applied_profile) return;
 		save(profileChanges(profile.profile, profile.applied_profile));
 		await queue;
-		toast.show(i18n.t('page.discarded'));
+		toast.say(i18n.t('page.discarded'));
 	}
 
 	async function reloadNow() {
 		try {
 			reloadingSince = Date.now();
 			profile = await api.applyModel(id);
-			toast.show(i18n.t('page.reloading'));
+			toast.say(i18n.t('page.reloading'));
 		} catch (reason) {
 			reloadingSince = 0;
 			actions.error(reason);
@@ -148,7 +149,7 @@
 		try {
 			profile = await api.resetModelProfile(id, profile.revision);
 			settingsKey++;
-			toast.show(i18n.t('page.defaultsDone'));
+			toast.say(i18n.t('page.defaultsDone'));
 		} catch (reason) {
 			actions.error(reason);
 		}
@@ -160,7 +161,7 @@
 		if (profile?.profile.cache !== mib) return;
 		try {
 			profile = await api.resizeExpertCache(id, mib);
-			toast.show(i18n.t('row.cacheApplied'));
+			toast.say(i18n.t('row.cacheApplied'));
 		} catch (reason) {
 			actions.error(reason);
 		}
@@ -213,6 +214,8 @@
 						<!-- "Reload" only for a loaded model; a model that is not loaded gets "Load" in the same place, and "Stop" while it loads. -->
 						{#if status === 'loading'}
 							<Button icon="x" onclick={() => void actions.stopAndUnload(model.id)}>{i18n.t('model.stopLoad')}</Button>
+						{:else if model.purpose}
+							<!-- It loads by itself when a program asks for it, so there is nothing to press. -->
 						{:else if loaded}
 							<Button icon="refresh" disabled={!model.available} onclick={() => void actions.reload(model)}>{i18n.t('page.reload')}</Button>
 						{:else}
@@ -258,6 +261,7 @@
 						{#key settingsKey}
 							<ModelSettings {model} settings={profile} {loaded} paging={metrics?.paging} {fit} {engines} onSave={save} onApplyCache={(mib) => void applyCache(mib)} onError={actions.error} />
 						{/key}
+						{#if !model.purpose}<ModelSampling {model} />{/if}
 						<div class="inline-actions defaults"><Button variant="ghost" icon="undo" disabled={!profile.is_override} onclick={() => void defaults()}>{i18n.t('page.defaults')}</Button></div>
 					{:else}
 						<p class="muted">{i18n.t('library.loading')}</p>
@@ -275,7 +279,7 @@
 						{loadStartedAt}
 						{loadedAt}
 						{loadSeconds}
-						onCancel={() => void actions.unload(model).then((ok) => ok && toast.show(i18n.t('page.cancelled')))}
+						onCancel={() => void actions.unload(model).then((ok) => ok && toast.say(i18n.t('page.cancelled')))}
 						onLoad={() => void actions.load(model)}
 						onUnload={() => void actions.unload(model)}
 					/>

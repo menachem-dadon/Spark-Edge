@@ -50,7 +50,7 @@
 	{#if message.extra?.length}
 		<div class="files" role="list" data-part={message.id} aria-label={i18n.t('chat.attachments')}>
 			{#each message.extra as file, index (index)}
-				<span role="listitem"><AttachmentChip {file} onOpen={() => (chat.viewer = { kind: 'file', attachment: file })} /></span>
+				<span role="listitem"><AttachmentChip {file} onOpen={() => (chat.openFile = file)} /></span>
 			{/each}
 		</div>
 	{/if}

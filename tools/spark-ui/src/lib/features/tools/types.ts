@@ -78,7 +78,7 @@ export interface McpState {
 	servers: McpServer[];
 }
 
-// What the sheet sends. A null value keeps the one the manager has.
+// What the window sends. A null value keeps the one the manager has.
 export interface McpServerInput {
 	id?: string;
 	name?: string;

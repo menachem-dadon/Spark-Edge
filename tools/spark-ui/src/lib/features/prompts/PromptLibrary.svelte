@@ -1,11 +1,16 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
+	import BackLink from '$lib/design-system/components/BackLink.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import Page from '$lib/design-system/components/Page.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { useChat } from '$lib/features/chat/chat.svelte';
+	import { wayBack } from '$lib/features/chat/places';
+	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { translateParts } from '$lib/i18n';
 	import { useI18n } from '$lib/state/ui-scope';
 	import PromptCard from './PromptCard.svelte';
@@ -15,14 +20,8 @@
 	import type { Prompt } from './types';
 
 	// The prompt library: texts for requests that come again, to find, to use, to write and to change.
-	interface Props {
-		open: boolean;
-		// The text goes to the message box, and the library closes.
-		onUse: (text: string) => void;
-		onCloseFocus: () => boolean;
-	}
-
-	let { open = $bindable(), onUse, onCloseFocus }: Props = $props();
+	const chat = useChat();
+	const shell = useShell();
 	const prompts = usePrompts();
 	const i18n = useI18n();
 	const toast = useToast();
@@ -38,16 +37,22 @@
 	});
 
 	$effect(() => {
-		if (!open) return;
 		void prompts.live.prompts;
 		void prompts.load();
 	});
-	$effect.pre(() => {
-		if (!open) return;
-		query = '';
-		filter = 'all';
-		editing = '';
-	});
+
+	// The search takes the focus. The router puts it on the page after a move, so this runs after it too.
+	const start = () => search?.focus({ preventScroll: true });
+	onMount(start);
+	afterNavigate(start);
+
+	const back = $derived(wayBack(shell.back, chat));
+
+	// The text goes to the message box of the conversation that the library was opened from.
+	function use(text: string) {
+		chat.incomingText = text;
+		void goto(back.startsWith('#/chat') ? back : wayBack('', chat));
+	}
 
 	async function saved(prompt: Prompt) {
 		const added = editing === 'new';
@@ -57,7 +62,7 @@
 			filter = 'all';
 			query = '';
 		}
-		toast.show(i18n.t('prompts.saved', { key: slashed(prompt.shortcut) }));
+		toast.say(i18n.t('prompts.saved', { key: slashed(prompt.shortcut) }));
 		await focusAfter(added ? '' : prompt.id);
 	}
 
@@ -88,26 +93,33 @@
 	}
 </script>
 
-<Sheet bind:open title={i18n.t('chat.prompts')} {onCloseFocus}>
-	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="book" /></span>{/snippet}
-	<div class="callout info">
-		<Icon name="info" />
-		<div>{#each translateParts(i18n.locale, 'prompts.about', { key: '/', example: i18n.t('prompts.variable') }) as part, index (index)}{#if part.param === 'key'}<kbd>{part.text}</kbd>{:else if part.param}<PromptText text={part.text} />{:else}{part.text}{/if}{/each}</div>
-	</div>
-	<TextField search placeholder={i18n.t('prompts.search')} aria-label={i18n.t('prompts.search')} bind:value={query} bind:ref={search} />
-	<Segmented
-		size="sm"
-		label={i18n.t('prompts.filter')}
-		options={[
-			{ value: 'all', label: i18n.t('palette.all') },
-			{ value: 'mine', label: i18n.t('prompts.mine') },
-			{ value: 'writing', label: i18n.t('prompts.kind.writing') },
-			{ value: 'code', label: i18n.t('prompts.kind.code') },
-			{ value: 'translate', label: i18n.t('prompts.kind.translate') }
-		]}
-		bind:value={filter}
-	/>
-	{#if editing === 'new'}<PromptForm onSaved={(prompt) => void saved(prompt)} onCancel={cancel} />{/if}
+<Page section>
+	{#snippet head()}
+		<div class="page-head">
+			<BackLink href={back} label={i18n.t('chat.goBack')} />
+			<div class="grow">
+				<h2 class="page-title">{i18n.t('chat.prompts')}</h2>
+				<div class="page-sub">{#each translateParts(i18n.locale, 'prompts.about', { key: '/', example: i18n.t('prompts.variable') }) as part, index (index)}{#if part.param === 'key'}<kbd>{part.text}</kbd>{:else if part.param}<PromptText text={part.text} />{:else}{part.text}{/if}{/each}</div>
+			</div>
+			<Button variant="primary" icon="plus" data-new-prompt onclick={() => (editing = 'new')}>{i18n.t('prompts.new')}</Button>
+		</div>
+		<div class="tools">
+			<TextField search placeholder={i18n.t('prompts.search')} aria-label={i18n.t('prompts.search')} bind:value={query} bind:ref={search} />
+			<Segmented
+				size="sm"
+				label={i18n.t('prompts.filter')}
+				options={[
+					{ value: 'all', label: i18n.t('palette.all') },
+					{ value: 'mine', label: i18n.t('prompts.mine') },
+					{ value: 'writing', label: i18n.t('prompts.kind.writing') },
+					{ value: 'code', label: i18n.t('prompts.kind.code') },
+					{ value: 'translate', label: i18n.t('prompts.kind.translate') }
+				]}
+				bind:value={filter}
+			/>
+		</div>
+	{/snippet}
+	{#if editing === 'new'}<div class="new"><PromptForm onSaved={(prompt) => void saved(prompt)} onCancel={cancel} /></div>{/if}
 	{#if prompts.error}
 		<p class="note" role="alert">{i18n.t('prompts.failed', { error: prompts.error })}</p>
 	{:else if !prompts.loaded}
@@ -119,21 +131,23 @@
 		<ul class="list" aria-label={i18n.t('chat.prompts')}>
 			{#each shown as prompt (prompt.id)}
 				{#if editing === prompt.id}
-					<li><PromptForm {prompt} onSaved={(changed) => void saved(changed)} onCancel={cancel} /></li>
+					<li class="wide"><PromptForm {prompt} onSaved={(changed) => void saved(changed)} onCancel={cancel} /></li>
 				{:else}
-					<PromptCard {prompt} {onUse} onEdit={() => (editing = prompt.id)} onRemove={() => void remove(prompt)} />
+					<PromptCard {prompt} onUse={use} onEdit={() => (editing = prompt.id)} onRemove={() => void remove(prompt)} />
 				{/if}
 			{/each}
 		</ul>
 	{/if}
-	{#snippet footer()}
-		<Button icon="plus" data-new-prompt onclick={() => (editing = 'new')}>{i18n.t('prompts.new')}</Button>
-		<span class="grow"></span>
-		<Button variant="ghost" onclick={() => (open = false)}>{i18n.t('common.close')}</Button>
-	{/snippet}
-</Sheet>
+</Page>
 
 <style>
-	.list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+	.page-head { align-items: flex-start; gap: 12px; }
+	.grow { flex: 1; min-width: 0; }
+	.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 18px 14px; }
+	.tools > :global(:first-child) { flex: 1 1 260px; max-width: 420px; }
+	.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+	/* The form has more fields than a card has room for. */
+	.wide { grid-column: 1 / -1; }
+	.new { margin-block-end: 12px; }
 	.note { margin: 0; font-size: 13px; color: var(--text-2); }
 </style>

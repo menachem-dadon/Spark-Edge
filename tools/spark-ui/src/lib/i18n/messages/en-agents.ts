@@ -1,4 +1,4 @@
-// The Agents screen and the sheet that connects an agent.
+// The Agents screen and the window that connects an agent.
 export const enAgents = {
 	'agents.recheck': 'Check again',
 	'agents.rechecked': { one: 'Checked again: one agent is installed on this computer.', other: 'Checked again: {count} agents are installed on this computer.' },

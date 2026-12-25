@@ -10,6 +10,7 @@ import { createChat } from './chat-server.mjs';
 import { createModels } from './models-server.mjs';
 import { createProjects } from './projects-server.mjs';
 import { createPrompts } from './prompts-server.mjs';
+import { createSampling } from './sampling-server.mjs';
 import { createSettings, freshApplication } from './settings-server.mjs';
 import { createTools } from './tools-server.mjs';
 import { createVoice } from './voice-server.mjs';
@@ -97,6 +98,8 @@ const settings = createSettings({
 
 // Wave UI-11: the prompt library.
 const prompts = createPrompts({ publish: () => publish('prompts') });
+// Wave UI-13: the sampling profiles.
+const sampling = createSampling({ publish: () => publish('sampling'), library: () => live.library?.models ?? [] });
 const projects = createProjects({ publish: () => publish('projects'), conversations: (id) => chat.leaveProject(id) });
 
 const voice = createVoice({ publish: () => publish('voice') });
@@ -113,6 +116,7 @@ function reset() {
 	models.reset();
 	chat.reset();
 	prompts.reset();
+	sampling.reset();
 	projects.reset();
 	voice.reset();
 	tools.reset();
@@ -126,7 +130,7 @@ function reset() {
 }
 
 function topics() {
-	return { ...live, application, ui, conversations, prompts: prompts.state(), projects: projects.state(), voice: voice.state(), mcp, ...agents.topics() };
+	return { ...live, application, ui, conversations, prompts: prompts.state(), sampling: sampling.state(), projects: projects.state(), voice: voice.state(), mcp, ...agents.topics() };
 }
 
 function event(topic, value) {
@@ -209,6 +213,10 @@ createServer(async (req, res) => {
 	}
 	if (/^\/api\/prompts(\/|$)/.test(url.pathname)) {
 		const answer = prompts.handle(req.method, url, req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req));
+		if (answer) return send(res, answer[0], answer[1]);
+	}
+	if (/^\/api\/sampling-profiles(\/|$)/.test(url.pathname)) {
+		const answer = sampling.handle(req.method, url, req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req));
 		if (answer) return send(res, answer[0], answer[1]);
 	}
 	if (/^\/api\/projects(\/|$)/.test(url.pathname)) {

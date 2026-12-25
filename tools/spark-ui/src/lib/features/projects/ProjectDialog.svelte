@@ -7,7 +7,7 @@
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import TextArea from '$lib/design-system/components/TextArea.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
@@ -38,7 +38,7 @@
 	let over = $state(false);
 	let picker = $state<HTMLInputElement | null>(null);
 	let form = $state<HTMLElement | null>(null);
-	// The files of a sheet that was closed do not go into the next one.
+	// The files of a window that was closed do not go into the next one.
 	let opened = 0;
 
 	const models = $derived([
@@ -107,7 +107,7 @@
 			const project = await projects.create({ name: name.trim(), instructions: instructions.trim(), model }, files);
 			if (conversation) await chat.move(conversation, project.id);
 			shell.projectOpen = false;
-			toast.show(i18n.t(conversation ? 'project.createdWith' : 'project.created', { name: project.name }));
+			toast.say(i18n.t(conversation ? 'project.createdWith' : 'project.created', { name: project.name }));
 			if (!conversation) await goto(`#/chat/project/${project.id}`);
 		} catch (reason) {
 			problem = i18n.t('chat.actionFailed', { error: reason instanceof Error ? reason.message : String(reason) });
@@ -117,7 +117,7 @@
 	}
 </script>
 
-<Sheet bind:open={shell.projectOpen} title={i18n.t('chat.newProject')}>
+<Dialog bind:open={shell.projectOpen} filled={files.length > 0 || reading > 0} title={i18n.t('chat.newProject')}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="folder" /></span>{/snippet}
 	<div class="form" bind:this={form}>
 		<div class="about">{i18n.t('project.about')}</div>
@@ -152,11 +152,10 @@
 		{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 	</div>
 	{#snippet footer()}
-		<span class="grow"></span>
 		<Button variant="ghost" onclick={() => (shell.projectOpen = false)}>{i18n.t('common.cancel')}</Button>
 		<Button variant="primary" data-create-project disabled={saving || reading > 0} onclick={() => void create()}>{i18n.t('project.create')}</Button>
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	.form { display: grid; gap: 14px; }

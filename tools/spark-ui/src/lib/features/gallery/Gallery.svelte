@@ -16,7 +16,7 @@
 	import MenusDemo from './demos/MenusDemo.svelte';
 	import RowsDemo from './demos/RowsDemo.svelte';
 	import SegmentedDemo from './demos/SegmentedDemo.svelte';
-	import SheetDemo from './demos/SheetDemo.svelte';
+	import DialogDemo from './demos/DialogDemo.svelte';
 	import SignatureDemo from './demos/SignatureDemo.svelte';
 	import SwitchDemo from './demos/SwitchDemo.svelte';
 	import ToastDemo from './demos/ToastDemo.svelte';
@@ -41,7 +41,7 @@
 		{ id: 'segmented', title: 'gallery.segmented', description: 'gallery.segmentedDesc', demo: SegmentedDemo },
 		{ id: 'fields', title: 'gallery.fields', description: 'gallery.fieldsDesc', demo: FieldsDemo },
 		{ id: 'rows', title: 'gallery.rows', description: 'gallery.rowsDesc', demo: RowsDemo, wide: true },
-		{ id: 'sheet', title: 'gallery.sheets', description: 'gallery.sheetsDesc', demo: SheetDemo, tall: true },
+		{ id: 'dialog', title: 'gallery.dialogs', description: 'gallery.dialogsDesc', demo: DialogDemo, tall: true },
 		{ id: 'menus', title: 'gallery.menus', description: 'gallery.menusDesc', demo: MenusDemo, tall: true },
 		{ id: 'page', title: 'gallery.page', description: 'gallery.pageDesc', demo: PageDemo, tall: true },
 		{ id: 'toast', title: 'gallery.toasts', description: 'gallery.toastsDesc', demo: ToastDemo },

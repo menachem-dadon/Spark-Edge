@@ -23,6 +23,8 @@ export interface ModelActions {
 	reveal(path: string): Promise<void>;
 	copyPath(path: string): Promise<void>;
 	locate(model: LibraryModel): Promise<void>;
+	// Looks again for the parts of a model (sight, hearing, faster writing) that came out after the last search.
+	findParts(model: LibraryModel): Promise<void>;
 	// replace: the screen that asked for it leaves the history.
 	chat(model: LibraryModel, replace?: boolean): void;
 }
@@ -90,7 +92,7 @@ export function useModelActions(): ModelActions {
 	async function load(model: LibraryModel): Promise<boolean> {
 		try {
 			if (!(await loadChosen(model))) return false;
-			toast.show(i18n.t('model.loadStarted', { model: model.display_name }));
+			toast.say(i18n.t('model.loadStarted', { model: model.display_name }));
 			return true;
 		} catch (reason) {
 			error(reason);
@@ -104,13 +106,13 @@ export function useModelActions(): ModelActions {
 		unload: (model) =>
 			attempt(async () => {
 				await api.unloadModel(model.id);
-				toast.show(i18n.t('page.unloaded'));
+				toast.say(i18n.t('page.unloaded'));
 			}),
 		stopAndUnload: async (id) => {
 			const loading = chats.asked === id || runtimeStatus(live.models, id) === 'loading';
 			try {
 				if (!(await unloadChosen(id))) return false;
-				toast.show(i18n.t(loading ? 'page.loadStopped' : 'page.unloaded'));
+				toast.say(i18n.t(loading ? 'page.loadStopped' : 'page.unloaded'));
 				return true;
 			} catch (reason) {
 				error(reason);
@@ -122,7 +124,7 @@ export function useModelActions(): ModelActions {
 			attempt(async () => {
 				await api.unloadModel(model.id);
 				if (!(await loadChosen(model))) return;
-				toast.show(i18n.t('model.loadStarted', { model: model.display_name }));
+				toast.say(i18n.t('model.loadStarted', { model: model.display_name }));
 			}),
 		favorite: async (model, value) => {
 			await attempt(async () => apply(await api.updateLibrary({ id: model.id, favorite: value })));
@@ -130,7 +132,7 @@ export function useModelActions(): ModelActions {
 		rename: (model, name) =>
 			attempt(async () => {
 				apply(await api.updateLibrary({ id: model.id, display_name: name }));
-				toast.show(i18n.t('model.renamed'));
+				toast.say(i18n.t('model.renamed'));
 			}),
 		remove: async (model) => {
 			await attempt(async () => {
@@ -142,7 +144,7 @@ export function useModelActions(): ModelActions {
 							apply(await api.addToLibrary(model.path));
 							const back = await api.updateLibrary({ id: model.id, display_name: model.display_name, favorite: model.favorite });
 							apply(back);
-							toast.show(i18n.t('model.restored', { model: model.display_name }));
+							toast.say(i18n.t('model.restored', { model: model.display_name }));
 						})
 				});
 			});
@@ -167,7 +169,14 @@ export function useModelActions(): ModelActions {
 				const chosen = await api.browseModelFile('model');
 				if (chosen.cancelled || !chosen.path) return;
 				apply(await api.updateLibrary({ id: model.id, path: chosen.path }));
-				toast.show(i18n.t('model.located', { model: model.display_name }));
+				toast.say(i18n.t('model.located', { model: model.display_name }));
+			});
+		},
+		// The answer comes with the library when the search ends.
+		findParts: async (model) => {
+			await attempt(async () => {
+				await api.findParts(model.id);
+				toast.show(i18n.t('model.partsSearching', { model: model.display_name }));
 			});
 		},
 		// A new conversation with this model, which starts to load now when it is off.

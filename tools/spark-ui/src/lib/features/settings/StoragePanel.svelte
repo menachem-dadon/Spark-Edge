@@ -80,7 +80,7 @@
 			const result = await api.addModelFolder(chosen.path);
 			live.apply('library', await api.getLibrary());
 			await refresh();
-			toast.show(i18n.t(result.listed ? 'add.folderListed' : 'add.folderAdded', { count: result.models }));
+			toast.say(i18n.t(result.listed ? 'add.folderListed' : 'add.folderAdded', { count: result.models }));
 		});
 
 	const removeFolder = (folder: ModelFolder) =>
@@ -88,7 +88,7 @@
 			await api.removeModelFolder(folder.path);
 			live.apply('library', await api.getLibrary());
 			await refresh();
-			toast.show(i18n.t('storage.folderRemoved'));
+			toast.say(i18n.t('storage.folderRemoved'));
 		});
 
 	const changeDownloadFolder = () =>
@@ -96,7 +96,7 @@
 			const chosen = await api.browseFolder();
 			if (chosen.cancelled || !chosen.path) return;
 			downloads = await api.setDownloadSettings({ directory: chosen.path });
-			toast.show(i18n.t('storage.downloadFolderChanged'));
+			toast.say(i18n.t('storage.downloadFolderChanged'));
 		});
 
 	const setDownloads = (patch: Partial<Pick<DownloadSettings, 'verify' | 'huggingface'>>) =>
@@ -110,13 +110,13 @@
 			if (!value) return;
 			downloads = await api.connectAccount(value);
 			token = '';
-			toast.show(i18n.t('storage.connected'));
+			toast.say(i18n.t('storage.connected'));
 		});
 
 	const disconnect = () =>
 		run(async () => {
 			downloads = await api.disconnectAccount();
-			toast.show(i18n.t('storage.disconnected'));
+			toast.say(i18n.t('storage.disconnected'));
 		});
 
 	// The chat cache settings belong to the model server; they take effect when it restarts.

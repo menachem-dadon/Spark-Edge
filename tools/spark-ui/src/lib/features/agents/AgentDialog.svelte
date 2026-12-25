@@ -7,7 +7,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import Steps from '$lib/design-system/components/Steps.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
@@ -77,7 +77,7 @@
 	const loading = $derived(live.models.find((item) => item.id === model && item.status.value === 'loading'));
 	const testText = $derived(loading ? i18n.t('agent.testLoading', { percent: Math.round(loadFraction(loading.status) * 100) }) : i18n.t('agent.testing'));
 
-	// The sheet starts from the saved connection, or empty. Later changes of the live state do not touch what was chosen.
+	// The form starts from the saved connection, or empty. Later changes of the live state do not touch what was chosen.
 	let was = false;
 	$effect.pre(() => {
 		if (open && !was) {
@@ -187,11 +187,11 @@
 			if (finish === 'run') {
 				const loaded = isLoaded(runtimeStatus(live.models, model));
 				await api.launchConnection(id);
-				toast.show(i18n.t(loaded ? 'agents.opened' : 'agents.openedLoading', { agent: name, model: chosen?.display_name ?? model }));
+				toast[loaded ? 'say' : 'show'](i18n.t(loaded ? 'agents.opened' : 'agents.openedLoading', { agent: name, model: chosen?.display_name ?? model }));
 			} else if (finish === 'export') {
 				if (preview) for (const item of filesToSave(agent, preview)) saveFile(item.content, item.name);
 				toast.show(i18n.t('agents.exported', { agent: name }));
-			} else toast.show(i18n.t('agents.saved', { agent: name }));
+			} else toast.say(i18n.t('agents.saved', { agent: name }));
 			onSaved();
 			open = false;
 		} catch (reason) {
@@ -203,14 +203,16 @@
 
 	async function copy(text: string) {
 		const done = await copyText(text);
-		toast.show(i18n.t(done ? 'agent.copied' : 'agent.copyFailed'), done ? {} : { tone: 'error' });
+		if (done) toast.say(i18n.t('agent.copied'));
+		else toast.show(i18n.t('agent.copyFailed'), { tone: 'error' });
+		return done;
 	}
 
 	const testError = (failed: ConnectionTest) =>
 		failed.ok || !failed.error ? '' : problemText(new ApiError(503, failed.error.message, failed.error.code), agent?.name ?? '', i18n.locale, i18n.t);
 </script>
 
-<Sheet bind:open title={agent ? i18n.t(agent.support === 'export' || !agent.installed ? 'agent.titleExport' : 'agent.title', { agent: agent.name }) : ''}>
+<Dialog bind:open size="large" filled={step > 0} title={agent ? i18n.t(agent.support === 'export' || !agent.installed ? 'agent.titleExport' : 'agent.title', { agent: agent.name }) : ''}>
 	{#snippet tile()}{#if agent}<AgentMark id={agent.id} />{/if}{/snippet}
 	{#if agent}
 		<Steps steps={stepNames} current={step} label={i18n.t('agent.steps')} />
@@ -262,7 +264,7 @@
 					<LevelGate min="advanced">
 						<div class="fld">
 							<span class="lbl">{i18n.t('agent.files')}</span>
-							<CodeBlock id="{uid}-file" text={shownFile.content} copyLabel={i18n.t('agent.copy')} onCopy={(text) => void copy(text)}>
+							<CodeBlock id="{uid}-file" text={shownFile.content} copyLabel={i18n.t('agent.copy')} onCopy={copy}>
 								{#snippet head()}
 									<div class="file-tabs" role="group" aria-label={i18n.t('agent.filesLabel')}>
 										{#each preview?.files ?? [] as item, index (item.name)}<button type="button" aria-pressed={item === shownFile} aria-controls="{uid}-file" onclick={() => (file = index)}>{item.name}</button>{/each}
@@ -312,7 +314,7 @@
 			<Button variant="primary" disabled={!ready || busy} onclick={() => void next()}>{i18n.t('common.next')}</Button>
 		{/if}
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	.fld { display: grid; gap: 6px; }

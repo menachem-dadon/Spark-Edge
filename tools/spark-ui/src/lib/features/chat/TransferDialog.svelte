@@ -2,7 +2,7 @@
 	import { onDestroy, untrack } from 'svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import Sheet from '$lib/design-system/components/Sheet.svelte';
+	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { saveFile } from '$lib/files';
@@ -10,7 +10,8 @@
 	import { useChat } from './chat.svelte';
 	import { usePrompts } from '$lib/features/prompts/prompts.svelte';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
-	import { exportConversations, importConversations, importProjects, importPrompts, type Transfer, type TransferResult } from './transfer';
+	import { useSampling } from '$lib/features/sampling/sampling.svelte';
+	import { exportConversations, importConversations, importProjects, importPrompts, importSampling, type Transfer, type TransferResult } from './transfer';
 
 	// Chooses which conversations go into a file, or come from one (3.30).
 	interface Props {
@@ -25,6 +26,7 @@
 	const toast = useToast();
 	const library = usePrompts();
 	const store = useProjects();
+	const profiles = useSampling();
 	let query = $state('');
 	let chosen = $state<Set<string>>(new Set());
 	// The prompts that a backup has with its conversations.
@@ -33,6 +35,9 @@
 	// And its projects. They come in before their conversations, so each one finds its place.
 	let withProjects = $state(true);
 	const projects = $derived(mode?.kind === 'import' ? mode.projects : []);
+	// And its sampling profiles, also before the conversations that use them.
+	let withSampling = $state(true);
+	const sampling = $derived(mode?.kind === 'import' ? mode.sampling : []);
 	let progress = $state<{ done: number; total: number } | null>(null);
 	let controller: AbortController | null = null;
 
@@ -60,7 +65,7 @@
 	const some = $derived(!all && shown.some((row) => chosen.has(row.key)));
 	const date = $derived(new Intl.DateTimeFormat(i18n.locale, { dateStyle: 'medium' }));
 
-	// Every conversation is chosen when the sheet opens.
+	// Every conversation is chosen when the window opens.
 	$effect.pre(() => {
 		void mode;
 		untrack(() => {
@@ -68,11 +73,12 @@
 			progress = null;
 			withPrompts = true;
 			withProjects = true;
+			withSampling = true;
 			chosen = new Set(mode ? rowKeys() : []);
 		});
 	});
 
-	const nothing = $derived(chosen.size === 0 && !(withPrompts && prompts.length > 0) && !(withProjects && projects.length > 0));
+	const nothing = $derived(chosen.size === 0 && !(withPrompts && prompts.length > 0) && !(withProjects && projects.length > 0) && !(withSampling && sampling.length > 0));
 
 	function rowKeys(): string[] {
 		return mode?.kind === 'import' ? mode.items.map((_, index) => String(index)) : chat.list.map((item) => item.id);
@@ -115,6 +121,13 @@
 					if (added.skipped) more.push(i18n.t('data.projectsSkipped', { count: added.skipped }));
 					if (added.failed) more.push(i18n.t('data.projectsFailed', { count: added.failed }));
 				}
+				if (withSampling && sampling.length) {
+					const added = await importSampling(sampling);
+					await profiles.load(true);
+					if (added.done) more.push(i18n.t('data.samplingImported', { count: added.done }));
+					if (added.skipped) more.push(i18n.t('data.samplingSkipped', { count: added.skipped }));
+					if (added.failed) more.push(i18n.t('data.samplingFailed', { count: added.failed }));
+				}
 				const taken = new Set(chat.list.map((item) => item.id));
 				const result = await importConversations(keys.map((key) => items[Number(key)]).filter((item) => item !== undefined), taken, onProgress, signal);
 				await chat.refresh();
@@ -143,7 +156,7 @@
 	}
 </script>
 
-<Sheet open={mode !== null} title={i18n.t(mode?.kind === 'import' ? 'data.importTitle' : 'data.exportTitle')} onOpenChange={(open) => !open && close()}>
+<Dialog open={mode !== null} filled={progress !== null} title={i18n.t(mode?.kind === 'import' ? 'data.importTitle' : 'data.exportTitle')} onOpenChange={(open) => !open && close()}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name={mode?.kind === 'import' ? 'upload' : 'download'} /></span>{/snippet}
 	{#if projects.length}
 		<label class="check every"><input type="checkbox" bind:checked={withProjects} disabled={progress !== null} /><span><b>{i18n.t('data.projectsToo', { count: projects.length })}</b></span></label>
@@ -151,7 +164,10 @@
 	{#if prompts.length}
 		<label class="check every"><input type="checkbox" bind:checked={withPrompts} disabled={progress !== null} /><span><b>{i18n.t('data.promptsToo', { count: prompts.length })}</b></span></label>
 	{/if}
-	{#if rows.length === 0 && prompts.length === 0 && projects.length === 0}
+	{#if sampling.length}
+		<label class="check every"><input type="checkbox" bind:checked={withSampling} disabled={progress !== null} /><span><b>{i18n.t('data.samplingToo', { count: sampling.length })}</b></span></label>
+	{/if}
+	{#if rows.length === 0 && prompts.length === 0 && projects.length === 0 && sampling.length === 0}
 		<p class="muted">{i18n.t('data.none')}</p>
 	{:else if rows.length > 0}
 		{#if rows.length > 8}<TextField search placeholder={i18n.t('data.filter')} aria-label={i18n.t('data.filter')} bind:value={query} />{/if}
@@ -164,11 +180,10 @@
 	{/if}
 	{#if progress}<p class="working" role="status"><span class="gen-dot" aria-hidden="true"></span>{i18n.t(mode?.kind === 'import' ? 'data.importing' : 'data.exporting', progress)}</p>{/if}
 	{#snippet footer()}
-		<span class="grow"></span>
 		<Button variant="ghost" onclick={close}>{i18n.t('common.cancel')}</Button>
 		<Button variant="primary" disabled={nothing || progress !== null} onclick={() => void start()}>{i18n.t(mode?.kind === 'import' ? 'data.import' : 'data.export')}</Button>
 	{/snippet}
-</Sheet>
+</Dialog>
 
 <style>
 	.every { padding: 4px 14px; }

@@ -1,7 +1,7 @@
 // Wave UI-6: the Server screen (state, addresses, samples, loading, network, keys, exit), against agents-server.mjs.
 import { expect, test, type Page } from '@playwright/test';
 import { callsTo, fits, manager, narrow, open, requests, toast } from './agents-helpers';
-import { axe, pushLive } from './helpers';
+import { axe, pushLive, said } from './helpers';
 
 const row = (page: Page, title: string) => page.locator('.srow').filter({ has: page.getByText(title, { exact: true }) });
 const key = { id: 'k1', name: 'Phone', hint: 'sk-spark-...a41f', created_ms: Date.now() - 1000, last_used_ms: Date.now() - 125_000 };
@@ -35,7 +35,7 @@ test.describe('the state of the server', () => {
 		await expect(page.locator('[data-card="clients"]')).toContainText('עוד אף תוכנה לא ביקשה תשובה.');
 		expect(await axe(page)).toEqual([]);
 		await page.getByRole('main').getByRole('button', { name: 'הפעלה', exact: true }).click();
-		await expect(toast(page).last()).toContainText('מתחיל');
+		await expect(said(page)).toContainText('מתחיל');
 	});
 
 	test('a crash shows what the engine said', async ({ page }) => {
@@ -53,7 +53,7 @@ test.describe('the state of the server', () => {
 		const asked: unknown[] = [];
 		page.on('request', (request) => request.url().endsWith('/models/unload') && asked.push(request.postDataJSON()));
 		await loaded.getByRole('button', { name: 'פריקת כל המודלים' }).click();
-		await expect(toast(page)).toContainText('כל המודלים נפרקו מהזיכרון.');
+		await expect(said(page)).toContainText('כל המודלים נפרקו מהזיכרון.');
 		expect(asked).toEqual([{ model: 'qwen4-35b' }, { model: 'qwen3.5-2b' }]);
 	});
 
@@ -94,7 +94,7 @@ test.describe('addresses and samples', () => {
 		await page.locator('.samples').getByText('Python', { exact: true }).click();
 		await expect(block).toContainText('"qwen4-35b"');
 		await block.getByRole('button', { name: 'העתקה' }).click();
-		await expect(toast(page).last()).toContainText('הדוגמה הועתקה.');
+		await expect(said(page)).toContainText('הדוגמה הועתקה.');
 		expect((await clipboard(page)).replaceAll('\r\n', '\n')).toBe(await block.locator('pre').innerText());
 	});
 
@@ -163,7 +163,11 @@ test.describe('the network and the keys', () => {
 		await sheet.getByRole('button', { name: 'יצירה' }).click();
 		await expect(sheet).toContainText('הוא יוצג רק פעם אחת.');
 		await expect(sheet.getByRole('textbox')).toHaveValue(/^sk-spark-[0-9a-f]{20}/);
-		// The notice is above the sheet and can be pressed, and the sheet stays open.
+		await sheet.getByRole('button', { name: 'העתקת המפתח' }).click();
+		await expect(said(page)).not.toBeEmpty();
+		await expect(toast(page)).toHaveCount(0);
+		// A copy that failed has a notice. It is above the sheet and can be pressed, and the sheet stays open.
+		await page.evaluate(() => (navigator.clipboard.writeText = () => Promise.reject(new Error('no'))));
 		await sheet.getByRole('button', { name: 'העתקת המפתח' }).click();
 		await expect(toast(page)).toBeVisible();
 		const place = (await toast(page).boundingBox())!;
@@ -208,7 +212,7 @@ test.describe('the network and the keys', () => {
 		await expect(page.locator('.lan')).toContainText('http://192.168.1.20:');
 		expect(await axe(page)).toEqual([]);
 		await lan.click();
-		await expect(toast(page).last()).toContainText('הגישה מהרשת נסגרה.');
+		await expect(said(page)).toContainText('הגישה מהרשת נסגרה.');
 		await expect(page.locator('.lan')).toHaveCount(0);
 	});
 
