@@ -29,6 +29,8 @@ def own(bin_dir_option):
         instance = Manager(bin_dir_option, root / "manager-state", root / "manager.log", env={"SPARKMOE_PAIR_IDLE_SECONDS": "4"})
         try:
             instance.start(models, models_max=1)
+            # The least that a user can keep for Windows, so the other programs of a busy computer do not decide the plans.
+            instance.api("POST", "/api/application", {"memory_reserve_mib": 512})
             for model in (FIRST, THIRD):
                 instance.configure(model, mode="off", batch_size=64, ubatch_size=64, context_shift=True, **SMALL)
             # the second model keeps its automatic settings
