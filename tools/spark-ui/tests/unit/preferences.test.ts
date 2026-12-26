@@ -35,6 +35,19 @@ describe('preferences', () => {
 		expect(new Preferences(localStorage).listOpen).toBe(false);
 	});
 
+	it('keeps the settings of the conversation closed until they are opened once, and then remembers them (wave UI-14)', async () => {
+		const set = vi.spyOn(api, 'setUiPreferences').mockImplementation(async (values) => ui(2, values));
+		const first = new Preferences(localStorage);
+		expect(first.inspectorOpen).toBe(false);
+		first.applyUi(ui(1));
+		expect(first.inspectorOpen).toBe(false);
+		await first.setInspectorOpen(true);
+		expect(set).toHaveBeenCalledWith({ inspectorOpen: true });
+		expect(new Preferences(localStorage).inspectorOpen).toBe(true);
+		first.applyUi(ui(3, { inspectorOpen: false }));
+		expect(new Preferences(localStorage).inspectorOpen).toBe(false);
+	});
+
 	it('ignores stored values it does not know', () => {
 		localStorage.setItem(STORAGE_KEY, JSON.stringify({ theme: 'blue', level: 'expert', locale: 'fr' }));
 		const prefs = new Preferences(localStorage);
@@ -176,6 +189,22 @@ describe('preferences', () => {
 		finish(ui(2, { theme: 'dark', level: 'basic' }));
 		expect(await saving).toBe(true);
 		expect(prefs.level).toBe('developer');
+	});
+
+	it('does not let an event from before a save undo it, when the answer to the save came first', async () => {
+		vi.spyOn(api, 'getApplication').mockResolvedValue(settings(1));
+		vi.spyOn(api, 'getUiPreferences').mockResolvedValue(ui(1));
+		vi.spyOn(api, 'setUiPreferences').mockImplementation(async (values) => ui(3, values));
+		const prefs = new Preferences(localStorage);
+		await prefs.connect();
+		expect(await prefs.setListOpen(false)).toBe(true);
+		// Late, on its slower connection: the list stays closed, and the rest of the event applies.
+		prefs.applyUi(ui(2, { listOpen: true, inspectorOpen: true }));
+		expect([prefs.listOpen, prefs.inspectorOpen]).toEqual([false, true]);
+		prefs.applyUi(ui(3, { listOpen: false }));
+		// The stream passed the save. From here it is always right, also when the manager counts from the start again.
+		prefs.applyUi(ui(1, { listOpen: true }));
+		expect(prefs.listOpen).toBe(true);
 	});
 
 	it('reports a theme the manager did not save, and keeps it in this window', async () => {

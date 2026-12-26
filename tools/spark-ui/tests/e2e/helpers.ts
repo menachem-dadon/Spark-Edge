@@ -15,13 +15,15 @@ export interface OpenOptions {
 	live?: Record<string, unknown>;
 	// "new": the first-run wizard never ran, so it opens by itself on an empty library. Else it is done, as for a returning user.
 	onboarding?: 'done' | 'new';
+	// The settings of the conversation are open beside it, as a user who opened them once has them. Null: nobody opened them yet.
+	inspector?: boolean | null;
 }
 
 // Opens a screen of the app with the chosen display settings already stored in the manager, as a returning user would have them.
 export async function openApp(page: Page, route: string, options: OpenOptions = {}): Promise<void> {
 	await page.request.post('/api/test/reset');
 	if (options.locale && options.locale !== 'he') await page.request.post('/api/application', { data: { locale: options.locale, revision: 1 } });
-	const values = { theme: options.theme ?? 'light', level: options.level ?? 'basic' };
+	const values = { theme: options.theme ?? 'light', level: options.level ?? 'basic', ...(options.inspector === null ? {} : { inspectorOpen: options.inspector ?? true }) };
 	await page.request.post('/api/ui-preferences', { data: { values: { ...values, onboarding: options.onboarding === 'new' ? null : 'done' } } });
 	if (options.live) await page.request.post('/api/test/live', { data: options.live });
 	// The browser copy paints the first frame. Seed it once per tab, so a reload keeps what the test chose in the page.
@@ -76,6 +78,8 @@ export interface AxeViolation {
 
 // Runs axe for WCAG 2.2 A and AA. Returns the violations in a short, readable form.
 export async function axe(page: Page): Promise<string[]> {
+	// A side panel that still fades in has pale words for a moment.
+	await expect(page.locator('[data-moving]')).toHaveCount(0);
 	await page.evaluate(axeSource);
 	const violations = await page.evaluate(async () => {
 		const result = await (window as unknown as { axe: { run: (context: Document, options: object) => Promise<{ violations: AxeViolation[] }> } }).axe.run(document, {

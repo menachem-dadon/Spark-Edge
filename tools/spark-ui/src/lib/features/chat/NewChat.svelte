@@ -60,7 +60,7 @@
 </div>
 
 <style>
-	.new-chat { flex: 1; overflow: auto; display: grid; place-items: center; text-align: center; padding: 24px; }
+	.new-chat { flex: 1; overflow: auto; display: grid; place-items: center; text-align: center; padding: 24px; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: calc(24px + var(--list-now)); }
 	.new-chat h2 { font: 600 26px/1.3 var(--font-display); margin: 14px 0 6px; }
 	.new-chat p { color: var(--text-2); margin: 0 0 18px; }
 	.nc-proj { display: flex; width: fit-content; align-items: center; gap: 8px; margin: 2px auto 0; padding: 4px 12px; border-radius: 999px; background: var(--layer); border: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); }

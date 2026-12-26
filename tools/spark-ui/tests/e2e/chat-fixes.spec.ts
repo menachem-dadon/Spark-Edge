@@ -802,8 +802,8 @@ test.describe('Code blocks and the thinking (8.3.5)', () => {
 		const pre = answers(page).locator('.codeblock pre');
 		const position = () => pre.evaluate((element) => ({ top: element.scrollTop, room: element.scrollHeight - element.clientHeight }));
 		await expect.poll(async () => (await position()).top).toBeGreaterThan(100);
-		const box = (await list(page).boundingBox())!;
-		await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2);
+		const [box, side] = [(await list(page).boundingBox())!, (await page.locator('.conv-list').boundingBox())!];
+		await page.mouse.move(side.x - 12, box.y + box.height / 2);
 		await page.mouse.wheel(0, -150);
 		const end = page.getByRole('button', { name: 'להודעה האחרונה' });
 		await expect(end).toBeVisible();

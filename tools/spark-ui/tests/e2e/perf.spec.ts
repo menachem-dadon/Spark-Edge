@@ -5,11 +5,13 @@ import { openApp } from './helpers';
 
 // The budgets. The numbers each run measured are printed, so a slow change shows before it fails.
 const FIRST_VIEW_MS = 1000;
-const START_SCRIPT_BYTES = 1024 * 1024;
+const START_SCRIPT_BYTES = 900 * 1024;
 const OPEN_LONG_MS = 1000;
 const DRAWN_MESSAGES = 80;
-// A frame every 50 ms at least (20 frames a second), and no single task that blocks the window for more than 200 ms.
+// A fast scroll has a frame every 50 ms at least (20 frames a second), and an answer that streams has 40 a second. No single task
+// blocks the window for more than 200 ms.
 const FRAME_P95_MS = 50;
+const STREAM_P95_MS = 25;
 const LONG_TASK_MS = 200;
 
 const GB = 1024 ** 3;
@@ -184,6 +186,6 @@ test('an answer of 5,000 tokens streams without blocking the window', async ({ p
 	const streamMs = Date.now() - started;
 	const result = await stopWatch(page);
 	report('5000 tokens', { streamMs, frameP95: percentile(result.gaps, 0.95), frameMax: Math.max(...result.gaps), longTaskMax: Math.max(0, ...result.tasks), longTasks: result.tasks.length, frames: result.gaps.length });
-	expect(percentile(result.gaps, 0.95)).toBeLessThan(FRAME_P95_MS);
+	expect(percentile(result.gaps, 0.95)).toBeLessThan(STREAM_P95_MS);
 	expect(Math.max(0, ...result.tasks)).toBeLessThan(LONG_TASK_MS);
 });

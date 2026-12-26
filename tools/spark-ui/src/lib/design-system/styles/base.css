@@ -39,6 +39,9 @@ svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none;
 * { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+/* These areas keep the room of their scroll bar, so their content does not move when a bar comes or goes. In the window of the
+   program the bars float over the content and take no room (desktop-window.cpp). */
+:where(.msgs, .conv-scroll, .inspector, .proj, .cmp-body) { scrollbar-gutter: stable; }
 kbd { font: 11px/1.4 var(--font); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); }
 
 /* In the desktop window Windows draws Mica behind the page, so the window chrome stays transparent. */
@@ -48,6 +51,18 @@ kbd { font: 11px/1.4 var(--font); padding: 1px 6px; border-radius: 5px; border: 
 
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* The room that the open list of conversations covers at the start of the chat (ChatScreen). It is not inherited: a part that
+   needs it asks for it by name, so a change of it costs these parts only and not the style of every element in the chat. */
+@property --list-now { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --insp-now { syntax: '<length>'; inherits: false; initial-value: 0px; }
+
+/* A closed side panel stays on the page, out of its place to the side where it lives. motion.ts slides it there and back, and
+   keeps it in sight on the way. */
+[data-away] { --away: -1; visibility: hidden; transform: translateX(calc(var(--away) * 100%)); }
+[data-away='end'], [data-away='start']:dir(rtl) { --away: 1; }
+[data-away='end']:dir(rtl) { --away: -1; }
+[data-away][data-moving] { visibility: visible; }
 
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }

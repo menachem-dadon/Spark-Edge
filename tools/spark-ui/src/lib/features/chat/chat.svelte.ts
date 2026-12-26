@@ -149,8 +149,9 @@ export class ChatStore {
 	tabs = $state<string[]>([]);
 	// The recycle bin, the last deleted first.
 	trash = $state<ConversationSummary[]>([]);
-	inspectorOpen = $state(true);
-	// The list of conversations at the side (2.4). The preferences keep how the user left it (ChatScreen).
+	// The settings of the conversation and the list of conversations (2.4), at its two sides. The preferences keep how the user
+	// left them (ChatScreen).
+	inspectorOpen = $state(false);
 	listOpen = $state(true);
 	// The message that was copied a moment ago: its copy button shows a check mark instead of a notice over the screen.
 	copied = $state('');

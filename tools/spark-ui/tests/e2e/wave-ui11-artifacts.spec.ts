@@ -240,7 +240,6 @@ test.describe('artifacts', () => {
 	test('in a middle window it takes the place of the list, and in a narrow one it covers the conversation', async ({ page }) => {
 		await page.setViewportSize({ width: 1000, height: 700 });
 		await show(page, three, { locale: 'en' });
-		await page.locator('[data-toggle="inspector"]').click();
 		await page.locator('[data-beside]').nth(1).click();
 		await expect(page.locator('.conv-list')).toBeHidden();
 		await expect(page.locator('.chat-main')).toBeVisible();

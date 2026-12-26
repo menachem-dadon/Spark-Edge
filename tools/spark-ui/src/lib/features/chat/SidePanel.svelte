@@ -3,6 +3,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import type { IconName } from '$lib/design-system/icons';
+	import { sheet } from '$lib/design-system/motion';
 
 	// Something to look at beside the conversation, which stays in sight and in use: an artifact or an attached file.
 	interface Props {
@@ -32,7 +33,7 @@
 
 <!-- Esc is a shortcut; the panel has a close button. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside bind:this={ref} class="side-panel" role={covering ? 'dialog' : undefined} aria-labelledby="{uid}-name" data-artifact={artifact} onkeydown={keydown}>
+<aside bind:this={ref} class="side-panel" role={covering ? 'dialog' : undefined} aria-labelledby="{uid}-name" data-artifact={artifact} onkeydown={keydown} transition:sheet|global>
 	<div class="side-head">
 		<span class="at"><Icon name={icon} /></span>
 		<h2 id="{uid}-name"><bdi>{title}</bdi></h2>
@@ -43,7 +44,7 @@
 </aside>
 
 <style>
-	.side-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-inline-start: 1px solid var(--border); background: var(--layer); animation: fade var(--m-panel) var(--ease); }
+	.side-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-inline-start: 1px solid var(--border); background: var(--layer); will-change: transform; }
 	.side-head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding-inline: 14px 8px; border-bottom: 1px solid var(--border); background: var(--surface); }
 	.at { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border); color: var(--accent); flex: none; }
 	.at :global(svg.i) { width: 16px; height: 16px; }

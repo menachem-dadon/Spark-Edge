@@ -667,7 +667,8 @@
 	.md :global(blockquote) { margin: 0 0 10px; padding-inline-start: 14px; border-inline-start: 3px solid var(--border); color: var(--text-2); }
 	.md :global(hr) { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
 	.md :global(table) { border-collapse: collapse; margin: 0 0 12px; font-size: .92em; display: block; overflow-x: auto; max-width: 100%; }
-	.md :global(th), .md :global(td) { border: 1px solid var(--border); padding: 6px 10px; text-align: start; }
+	/* A number or an English name has a direction of its own, and still stands at the start of its column in the table. */
+	.md :global(th), .md :global(td) { border: 1px solid var(--border); padding: 6px 10px; text-align: -webkit-match-parent; }
 	.md :global(th) { background: var(--layer); font-weight: 600; }
 	.md :global(:not(pre) > code) { font: .86em var(--font-mono); background: var(--surface-2); padding: 1px 6px; border-radius: 6px; direction: ltr; unicode-bidi: isolate; }
 	.md :global(.codeblock) { direction: ltr; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin: 4px 0 12px; background: var(--code-bg); }

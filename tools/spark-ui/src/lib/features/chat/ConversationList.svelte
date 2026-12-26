@@ -22,12 +22,13 @@
 		project: string;
 		// The prompt library or the recycle bin, when one of them is open.
 		place: ChatPlace | null;
+		open: boolean;
 		onRename: (id: string) => void;
 		renaming: string | null;
 		onRenamed: () => void;
 	}
 
-	let { project, place, onRename, renaming, onRenamed }: Props = $props();
+	let { project, place, open, onRename, renaming, onRenamed }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const toast = useToast();
@@ -87,7 +88,7 @@
 	}
 </script>
 
-<aside class="conv-list" aria-label={i18n.t('chat.list')}>
+<aside class="conv-list" aria-label={i18n.t('chat.list')} inert={!open} data-away={open ? undefined : 'start'}>
 	<div class="conv-top">
 		<div class="conv-new">
 			<Button variant="primary" icon="compose" onclick={() => openNewChat(chat)}>{i18n.t('chat.new')}<kbd>{'Ctrl N'}</kbd></Button>
@@ -145,7 +146,7 @@
 </aside>
 
 <style>
-	.conv-list { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--border); }
+	.conv-list { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--border); background: var(--layer); will-change: transform; }
 	.conv-top { padding: 14px 12px 6px; display: grid; gap: 8px; }
 	.conv-top :global(.btn-primary) { justify-content: flex-start; }
 	.conv-new { display: flex; align-items: center; gap: 6px; }

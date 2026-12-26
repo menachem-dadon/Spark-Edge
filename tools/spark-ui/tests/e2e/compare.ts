@@ -26,7 +26,11 @@ export interface FrameCase {
 export async function readFrame(page: Page, selector: string, props: string[], pseudo?: string): Promise<Record<string, string>> {
 	return page.locator(selector).first().evaluate((el, { props, pseudo }) => {
 		const style = getComputedStyle(el, pseudo);
-		return Object.fromEntries(props.map((name) => [name, style.getPropertyValue(name).trim()]));
+		const values = Object.fromEntries(props.map((name) => [name, style.getPropertyValue(name).trim()]));
+		// The scroll areas of the chat go on under the list of conversations (wave UI-14). The room of the list is not their padding.
+		const under = parseFloat(style.getPropertyValue('--list-now')) || 0;
+		if (under && !pseudo && values['padding-inline-start']) values['padding-inline-start'] = `${parseFloat(values['padding-inline-start']) - under}px`;
+		return values;
 	}, { props, pseudo });
 }
 

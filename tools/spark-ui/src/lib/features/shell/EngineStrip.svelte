@@ -2,6 +2,7 @@
 	import { api } from '$lib/api/client';
 	import { describeError, errorText } from '$lib/api/errors';
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import type { IconName } from '$lib/design-system/icons';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { formatGigabytes, formatNumber, formatRate } from '$lib/format';
 	import { translateParts, type MessageKey, type Params } from '$lib/i18n';
@@ -64,6 +65,13 @@
 		return i18n.t(message.key, message.params);
 	});
 
+	// Every number has a place of its own at the end of the strip, as wide as its longest text. Without a value it dims and stays,
+	// so its neighbors do not move.
+	const NONE = '\u2013';
+	const tier = $derived(view.tier && view.tier.ramBytes + view.tier.driveBytes > 0 ? view.tier : undefined);
+	const memory = $derived(view.memoryTotalBytes ? formatGigabytes(i18n.locale, view.memoryTotalBytes) + 'GB' : '');
+	const longest = (first: string, second: string) => (first.length > second.length ? first : second);
+
 	function parts(key: MessageKey, params: Params) {
 		return translateParts(i18n.locale, key, params);
 	}
@@ -99,6 +107,13 @@
 	}
 </script>
 
+{#snippet slot(name: string, icon: IconName, key: MessageKey, params: Params | false | '', widest: Params)}
+	<span class={['es-item', !params && 'none']} data-strip={name} aria-hidden={!params || undefined}>
+		<Icon name={icon} />
+		<span class="fit" data-size={i18n.t(key, widest)}>{#if params}<span>{#each parts(key, params) as part, i (i)}{#if part.param && part.param !== 'total'}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>{:else}{NONE}{/if}</span>
+	</span>
+{/snippet}
+
 <footer class="engine-strip" data-state={view.state} aria-label={i18n.t('strip.label')}>
 	{#if percent !== undefined}
 		<!-- A thin bar of one color along the top of the strip. The text next to the model says the same percent. -->
@@ -107,7 +122,7 @@
 	<span class="es-item" data-strip="state">
 		{#if view.state === 'starting'}<span class="gen-dot" aria-hidden="true"></span>{:else}<span class={['live-dot', dot]} aria-hidden="true"></span>{/if}
 		{#if hasModel}<b><bdi>{view.modelName}</bdi></b>{/if}
-		<span aria-live="polite">{stateText}</span>
+		<span class="text" aria-live="polite">{stateText}</span>
 		{#if reason}<span class="reason" data-strip="reason" title={reason}>{reason}</span>{/if}
 		{#if view.otherLoaded > 0}<span class="more">{i18n.t('strip.more', { count: view.otherLoaded })}</span>{/if}
 	</span>
@@ -123,30 +138,17 @@
 	{#if view.state === 'stopped' || view.state === 'safe'}
 		<button type="button" class="es-link" onclick={startServer} disabled={starting}><Icon name="power" />{i18n.t('strip.start')}</button>
 	{/if}
-	{#if view.tier && view.tier.ramBytes + view.tier.driveBytes > 0}
-		<span class="es-item" title={i18n.t('strip.tierTitle')} data-strip="tier">
-			<span class="tier mini" aria-hidden="true"><span class="ram" style:flex={view.tier.ramBytes}></span>{#if view.tier.driveBytes > 0}<span class="ssd" style:flex={view.tier.driveBytes}></span>{/if}</span>
-			{i18n.t(view.tier.throughDrive ? 'strip.throughDrive' : 'strip.inMemory')}
+	<span class="slots">
+		<span class={['es-item', !tier && 'none']} title={i18n.t('strip.tierTitle')} data-strip="tier" aria-hidden={!tier || undefined}>
+			<span class="tier mini" aria-hidden="true">{#if tier}<span class="ram" style:flex={tier.ramBytes}></span>{#if tier.driveBytes > 0}<span class="ssd" style:flex={tier.driveBytes}></span>{/if}{/if}</span>
+			<span class="fit" data-size={longest(i18n.t('strip.throughDrive'), i18n.t('strip.inMemory'))}>{tier ? i18n.t(tier.throughDrive ? 'strip.throughDrive' : 'strip.inMemory') : NONE}</span>
 		</span>
-	{/if}
-	{#if hasModel && view.tokensPerSecond !== undefined}
-		<span class="es-item" data-strip="speed">
-			<Icon name="bolt" />
-			<span>{#each parts('strip.speed', { value: formatNumber(i18n.locale, view.tokensPerSecond) }) as part, i (i)}{#if part.param}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
-		</span>
-	{/if}
-	{#if level.atLeast('advanced') && view.driveBytesPerSecond !== undefined}
-		<span class="es-item" data-strip="drive">
-			<Icon name="drive" />
-			<span>{#each parts('strip.drive', { value: formatRate(i18n.locale, view.driveBytesPerSecond) }) as part, i (i)}{#if part.param}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
-		</span>
-	{/if}
-	{#if level.atLeast('advanced') && view.memoryTotalBytes}
-		<span class="es-item" data-strip="memory">
-			<Icon name="cpu" />
-			<span>{#each parts('strip.memory', { used: formatGigabytes(i18n.locale, view.memoryUsedBytes ?? 0), total: formatGigabytes(i18n.locale, view.memoryTotalBytes) + 'GB' }) as part, i (i)}{#if part.param === 'used'}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
-		</span>
-	{/if}
+		{@render slot('speed', 'bolt', 'strip.speed', hasModel && view.tokensPerSecond !== undefined && { value: formatNumber(i18n.locale, view.tokensPerSecond) }, { value: formatNumber(i18n.locale, 188.8) })}
+		{#if level.atLeast('advanced')}
+			{@render slot('drive', 'drive', 'strip.drive', view.driveBytesPerSecond !== undefined && { value: formatRate(i18n.locale, view.driveBytesPerSecond) }, { value: formatRate(i18n.locale, 888 * 2 ** 20) })}
+			{@render slot('memory', 'cpu', 'strip.memory', memory && { used: formatGigabytes(i18n.locale, view.memoryUsedBytes ?? 0), total: memory }, { used: formatGigabytes(i18n.locale, 88.8 * 2 ** 30), total: memory || '88GB' })}
+		{/if}
+	</span>
 	{#if version}<a class="version" href="#/settings/about" title={i18n.t('strip.version', { version })} aria-label={i18n.t('strip.version', { version })} data-strip="version"><bdi>{version}</bdi></a>{/if}
 </footer>
 
@@ -160,7 +162,13 @@
 	.reason { color: var(--text); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 	.es-link { display: flex; align-items: center; gap: 4px; height: 24px; padding-inline: 8px; border-radius: 6px; color: var(--text-2); font-size: 12.5px; text-decoration: none; }
 	.es-link:hover { background: var(--fill); color: var(--text); }
-	.version { margin-inline-start: auto; flex: none; padding-inline: 8px 4px; border-radius: 6px; font-size: 11.5px; color: var(--text-2); text-decoration: none; }
+	.es-link { flex: none; }
+	.slots { display: flex; flex: none; margin-inline-start: auto; }
+	.slots .es-item { transition: opacity var(--m-snappy) var(--spring-snappy); }
+	.none { opacity: .5; }
+	.fit { display: inline-grid; font-variant-numeric: tabular-nums; }
+	.fit::after { content: attr(data-size); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+	.version { flex: none; padding-inline: 8px 4px; border-radius: 6px; font-size: 11.5px; color: var(--text-2); text-decoration: none; }
 	.version:hover { color: var(--text); }
 	.es-link:disabled { opacity: 0.6; cursor: default; }
 	.es-link :global(svg.i) { width: 14px; height: 14px; }
@@ -169,7 +177,8 @@
 	/* A narrow window (200% zoom): the numbers that the activity screen also shows give way first. */
 	.engine-strip { overflow: hidden; }
 	[data-strip='state'] { min-width: 0; flex-shrink: 1; }
-	[data-strip='state'] b { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-	@media (max-width: 999px) { [data-strip='drive'], [data-strip='memory'] { display: none; } }
+	[data-strip='state'] :is(b, .text) { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	@media (max-width: 1180px) { [data-strip='drive'] { display: none; } }
+	@media (max-width: 999px) { [data-strip='memory'] { display: none; } }
 	@media (max-width: 799px) { [data-strip='tier'] { display: none; } }
 </style>

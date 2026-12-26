@@ -1,5 +1,6 @@
 // Single source for every design value. The CSS variables and the contrast tests both read these objects.
 // Values match docs/ui-prototype/index.html, the approved target design.
+import { springCurve, springDefaults, springDuration } from './motion';
 
 export const palettes = {
 	light: {
@@ -118,6 +119,14 @@ export const foundations = {
 	mPanel: '260ms',
 	mSidebar: '320ms',
 	ease: 'cubic-bezier(.2, .8, .2, 1)',
+	// The three springs of motion.ts as CSS curves, each with its own time: "transition: scale var(--m-snappy) var(--spring-snappy)".
+	// A browser that does not know linear() drops the whole transition, and the change is there at once.
+	mSnappy: springDuration(springDefaults.snappy),
+	mSmooth: springDuration(springDefaults.smooth),
+	mLively: springDuration(springDefaults.lively),
+	springSnappy: springCurve(springDefaults.snappy),
+	springSmooth: springCurve(springDefaults.smooth),
+	springLively: springCurve(springDefaults.lively),
 	sparkA: '#38BDF8',
 	sparkB: '#8B5CF6',
 	railW: '76px',

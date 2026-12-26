@@ -275,8 +275,19 @@ describe('Markdown', () => {
 
 	it('gives each block its own direction, so English runs left to right in a Hebrew window (wave UI-8)', async () => {
 		const html = await renderMarkdown('# Title\n\nText\n\n- one\n\n> quote\n\n| a | b |\n| - | - |\n| 1 | 2 |', labels);
-		for (const tag of ['h1', 'p', 'blockquote', 'table', 'th', 'td']) expect(html, tag).toMatch(new RegExp(`<${tag} dir="auto"`));
+		for (const tag of ['h1', 'p', 'th', 'td']) expect(html, tag).toMatch(new RegExp(`<${tag} dir="auto"`));
+		for (const tag of ['blockquote', 'table']) expect(html, tag).toMatch(new RegExp(`<${tag} dir="ltr"`));
 		expect(await renderMarkdown('```js\nlet a;\n```', labels)).toContain('class="codeblock" dir="ltr"');
+	});
+
+	it('gives a table and a quote the direction of their words, so a Hebrew table starts on the right (wave UI-14)', async () => {
+		const [size, model] = [String.fromCodePoint(0x5d2, 0x5d5, 0x5d3, 0x5dc), String.fromCodePoint(0x5de, 0x5d5, 0x5d3, 0x5dc)];
+		const table = (rows: string[][]) => renderMarkdown([rows[0]!, rows[0]!.map(() => '-'), ...rows.slice(1)].map((row) => `| ${row.join(' | ')} |`).join('\n'), labels);
+		expect(await table([[model, size], ['Qwen3 30B A3B', '17 GB'], ['Gemma 3 12B Instruct', '8 GB']])).toContain('<table dir="rtl"');
+		expect(await table([['RAM', `${size} ${size}`], ['a', 'b']])).toContain('<table dir="rtl"');
+		expect(await table([['Model', 'Size'], ['Qwen3', `17 ${size}`]])).toContain('<table dir="ltr"');
+		expect(await table([['1', '2'], ['3', '4']])).toContain('<table dir="auto"');
+		expect(await renderMarkdown(`> ${size} ${model}`, labels)).toContain('<blockquote dir="rtl"');
 	});
 
 	it('gives a list and its items one direction, so the bullets stay on the side of the text', async () => {

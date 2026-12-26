@@ -19,9 +19,10 @@
 		place?: ChatPlace | null;
 		onRename: (id: string) => void;
 		onToggleList: () => void;
+		onToggleSettings: () => void;
 	}
 
-	let { project, place = null, onRename, onToggleList }: Props = $props();
+	let { project, place = null, onRename, onToggleList, onToggleSettings }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const live = useLive();
@@ -73,11 +74,13 @@
 	{:else}
 		<IconButton icon="dots" label={i18n.t('chat.more')} disabled />
 	{/if}
-	<IconButton icon={settingsOpen ? 'panel-open' : 'panel-closed'} flip label={i18n.t('chat.inspector')} title={i18n.t(settingsOpen ? 'chat.inspectorHide' : 'chat.inspectorShow')} data-toggle="inspector" pressed={settingsOpen} disabled={place !== null} onclick={() => (chat.inspectorOpen = !chat.inspectorOpen)} />
+	<IconButton icon={settingsOpen ? 'panel-open' : 'panel-closed'} flip label={i18n.t('chat.inspector')} title={i18n.t(settingsOpen ? 'chat.inspectorHide' : 'chat.inspectorShow')} data-toggle="inspector" pressed={settingsOpen} disabled={place !== null} onclick={onToggleSettings} />
 </div>
 
 <style>
 	.chat-head { height: 52px; flex: none; display: flex; align-items: center; gap: 6px; padding-inline: 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
+	/* The name of the conversation slides away from this place while the button comes in. */
+	.chat-head :global([data-action='new-chat']) { animation: fade var(--m-panel) var(--ease); }
 	.chat-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; padding-inline-start: 6px; }
 	/* One frame for the name of the model and the button that unloads it, with a thin line between them. Its width does not
 	   follow the name, so the arrow and the unload button keep their place when a model loads or leaves. */

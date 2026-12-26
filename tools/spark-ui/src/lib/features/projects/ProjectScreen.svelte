@@ -272,7 +272,7 @@
 <ConfirmDialog bind:open={deleting} title={i18n.t('project.deleteAsk', { name: project.name })} confirm={i18n.t('project.delete')} onConfirm={() => void remove()}><p>{i18n.t('project.deleteText')}</p></ConfirmDialog>
 
 <style>
-	.proj { flex: 1; min-height: 0; overflow: auto; }
+	.proj { flex: 1; min-height: 0; overflow: auto; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: var(--list-now); }
 	.proj-inner { max-width: 940px; margin: 0 auto; padding: 26px 24px 32px; display: grid; gap: 18px; }
 	.proj-head { display: flex; align-items: center; gap: 14px; }
 	.proj-head .grow { flex: 1; min-width: 0; }

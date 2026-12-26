@@ -136,7 +136,7 @@
 	}
 </script>
 
-<aside class="inspector" role={covering && open ? 'dialog' : undefined} aria-modal={covering && open ? true : undefined} aria-label={i18n.t('chat.inspector')} inert={!open} tabindex="-1">
+<aside class="inspector" role={covering && open ? 'dialog' : undefined} aria-modal={covering && open ? true : undefined} aria-label={i18n.t('chat.inspector')} inert={!open} data-away={open ? undefined : 'end'} tabindex="-1">
 	<div class="insp-inner">
 		<div class="insp-head"><h2>{i18n.t('chat.inspector')}</h2></div>
 
@@ -259,10 +259,8 @@
 </Late>
 
 <style>
-	.inspector { outline: none; background: var(--layer); border-inline-start: 1px solid var(--border); overflow-x: hidden; overflow-y: auto; min-width: 0; }
-	.insp-inner { width: var(--insp-w); padding: 12px 18px 28px; }
-	/* Over the conversation the panel has its own width: the content takes it. */
-	@media (max-width: 1180px) { .insp-inner { width: auto; } }
+	.inspector { outline: none; background: var(--layer); border-inline-start: 1px solid var(--border); overflow-x: hidden; overflow-y: auto; min-width: 0; will-change: transform; }
+	.insp-inner { padding: 12px 18px 28px; }
 	/* The title stays in sight while the settings scroll. */
 	.insp-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; height: 40px; margin: -12px -18px 0; padding: 12px 18px 0; box-sizing: content-box; background: var(--layer); }
 	.insp-head h2 { font-size: 14px; margin: 0; }

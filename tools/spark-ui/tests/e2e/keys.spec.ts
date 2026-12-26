@@ -124,6 +124,9 @@ test('Esc closes the settings and focuses the composer, while the list returns f
 	await page.setViewportSize({ width: 1100, height: 800 });
 	await openApp(page, 'chat', { level: 'advanced', live: busyEngine() });
 	const chat = page.locator('[data-chat]');
+	// A window that opens this small starts on the conversation, also when a wide one remembers open settings (wave UI-14).
+	await expect(chat).toHaveClass(/insp-closed/);
+	await page.locator('.chat-head [data-toggle="inspector"]').click();
 	await expect(chat).not.toHaveClass(/insp-closed/);
 	await page.locator('.inspector textarea').first().focus();
 	await page.keyboard.press('Escape');

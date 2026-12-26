@@ -57,7 +57,7 @@
 </div>
 
 <style>
-	.find-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--border); background: var(--layer); font-size: 13px; }
+	.find-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 16px; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: calc(16px + var(--list-now)); border-bottom: 1px solid var(--border); background: var(--layer); font-size: 13px; }
 	.find-bar > :global(svg.i) { width: 16px; height: 16px; color: var(--text-2); }
 	.words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 	.find-bar :global(.prev svg.i) { rotate: 180deg; }

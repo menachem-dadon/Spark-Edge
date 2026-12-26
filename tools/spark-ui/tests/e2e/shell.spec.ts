@@ -249,7 +249,11 @@ test.describe('engine strip', () => {
 		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
 		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('אין מודל טעון');
 		await expect(strip(page).locator('[data-strip="memory"]')).toHaveText('זיכרון 6.4 מתוך 16GB');
-		await expect(strip(page).locator('[data-strip="speed"]')).toHaveCount(0);
+		// The numbers of a model keep their places, dim and without a value.
+		for (const name of ['tier', 'speed', 'drive']) {
+			await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveText('\u2013');
+			await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveAttribute('aria-hidden', 'true');
+		}
 	});
 
 	test('shows the loaded model, how it runs, its speed and the drive reads', async ({ page }) => {

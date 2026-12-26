@@ -563,6 +563,8 @@ struct desktop_window::implementation {
         auto environment_options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
         if (!environment_options) { fail("environment options", E_OUTOFMEMORY); return; }
         environment_options->put_ReleaseChannels(COREWEBVIEW2_RELEASE_CHANNELS_STABLE);
+        // Thin scroll bars that float over the page, so a bar that comes or goes moves nothing. An older WebView2 keeps its own.
+        environment_options->put_ScrollBarStyle(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY);
         SetTimer(window.load(), startup_timer, 20000, nullptr);
         const HRESULT result = create_environment(nullptr, config.user_data_directory.c_str(), environment_options.Get(),
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([this, lifetime](HRESULT status, ICoreWebView2Environment * created) -> HRESULT {

@@ -9,6 +9,7 @@
 	import { levels, themeChoices, usePreferences, type Level, type ThemeChoice } from '$lib/state/preferences.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import GalleryFrame from './GalleryFrame.svelte';
+	import MotionLab from './MotionLab.svelte';
 	import ButtonsDemo from './demos/ButtonsDemo.svelte';
 	import FieldsDemo from './demos/FieldsDemo.svelte';
 	import PageDemo from './demos/PageDemo.svelte';
@@ -91,8 +92,14 @@
 	</SettingGroup>
 
 	<nav class="toc" aria-label={i18n.t('gallery.sections')}>
-		{#each sections as section (section.id)}<a href="#{section.id}" onclick={(event) => { event.preventDefault(); document.getElementById(section.id)?.scrollIntoView({ block: 'start' }); }}>{i18n.t(section.title)}</a>{/each}
+		{#each [{ id: 'motion', title: 'gallery.motion' } as const, ...sections] as section (section.id)}<a href="#{section.id}" onclick={(event) => { event.preventDefault(); document.getElementById(section.id)?.scrollIntoView({ block: 'start' }); }}>{i18n.t(section.title)}</a>{/each}
 	</nav>
+
+	<section class="gsec" id="motion" aria-labelledby="motion-title">
+		<h2 class="section-title" id="motion-title">{i18n.t('gallery.motion')}</h2>
+		<p class="section-desc">{i18n.t('gallery.motionDesc')}</p>
+		<MotionLab />
+	</section>
 
 	{#each sections as section (section.id)}
 		<section class="gsec" id={section.id} aria-labelledby="{section.id}-title">

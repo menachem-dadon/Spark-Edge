@@ -1,3 +1,4 @@
+import { FADE_MS, reducedMotion } from './motion';
 import { foundations } from './tokens';
 
 // The window frame (wave UI-8.2): dialogs and menus stay below the title bar and never cover the window buttons.
@@ -18,10 +19,10 @@ export function focusFirstField(event: Event, body: HTMLElement | null): void {
 	if (field instanceof HTMLInputElement) field.select();
 }
 
-// A press beside a form that has something typed in it shakes the form a little and leaves it open.
+// A press beside a form that has something typed in it shakes the form a little and leaves it open. With less motion it only dims.
 export function shake(node: HTMLElement | null): void {
-	if (!node || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-	node.animate([{ transform: 'none' }, { transform: 'scale(1.012)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
+	if (reducedMotion()) node?.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: FADE_MS });
+	else node?.animate([{ transform: 'none' }, { transform: 'scale(1.012)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
 }
 
 // The room a menu keeps from the edges of the window. On top it also keeps clear of the title bar.

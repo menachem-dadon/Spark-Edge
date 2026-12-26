@@ -26,7 +26,6 @@ export class MessageWindow {
 	#heights = new Map<string, { height: number; kind: Kind }>();
 	#sum: Record<Kind, number> = { user: 0, answer: 0 };
 	#count: Record<Kind, number> = { user: 0, answer: 0 };
-	#width = 0;
 
 	reset(): void {
 		this.#heights.clear();
@@ -92,7 +91,8 @@ export class MessageWindow {
 		this.#set(start, Math.min(Math.max(this.end, start + 1), count));
 	}
 
-	// New heights from the drawn messages. Returns true when one changed.
+	// New heights from the drawn messages, also after the column got another width. The others keep the height they had then: it
+	// is closer than a guess, so the text in sight does not move. Returns true when one changed.
 	measured(entries: readonly ResizeObserverEntry[]): boolean {
 		let changed = false;
 		for (const entry of entries) {
@@ -115,19 +115,6 @@ export class MessageWindow {
 		}
 		if (changed) this.version += 1;
 		return changed;
-	}
-
-	// The list has a new width, so every height may be different: they are measured again.
-	resized(width: number): boolean {
-		if (Math.abs(width - this.#width) < 1) return false;
-		const first = this.#width === 0;
-		this.#width = width;
-		if (first) return false;
-		this.#heights.clear();
-		this.#sum = { user: 0, answer: 0 };
-		this.#count = { user: 0, answer: 0 };
-		this.version += 1;
-		return true;
 	}
 
 	// Chooses the messages to draw from the scroll position. Every place comes from the same heights as the spacers, so

@@ -39,11 +39,12 @@ interface Stored {
 	level?: unknown;
 	locale?: unknown;
 	listOpen?: unknown;
+	inspectorOpen?: unknown;
 }
 
-type UiKey = 'theme' | 'level' | 'listOpen';
+type UiKey = 'theme' | 'level' | 'listOpen' | 'inspectorOpen';
 
-// The manager stores the theme, the level and whether the list of conversations is open (/api/ui-preferences) and the language (/api/application).
+// The manager stores the theme, the level and which side panels of the chat are open (/api/ui-preferences) and the language (/api/application).
 // This browser keeps a copy only to paint the first frame right, before the manager answers.
 export class Preferences {
 	theme = $state<ThemeChoice>('system');
@@ -51,6 +52,8 @@ export class Preferences {
 	locale = $state<Locale>('he');
 	// The list of conversations beside the chat, as the user left it in a wide window.
 	listOpen = $state(true);
+	// The settings of the conversation on its other side: closed until the user opens them once.
+	inspectorOpen = $state(false);
 	systemDark = $state(false);
 	readonly resolvedTheme: Theme = $derived(this.theme === 'system' ? (this.systemDark ? 'dark' : 'light') : this.theme);
 	#appRevision: number | null = null;
@@ -58,6 +61,8 @@ export class Preferences {
 	#uiRevision = 0;
 	// Values this window is saving. A live event with an older value must not undo them.
 	readonly #saving = new Map<UiKey, unknown>();
+	// The revision that saved each value, until the live events reach it. An older event can still arrive after the answer to the save.
+	readonly #saved = new Map<UiKey, number>();
 	readonly #storage: Storage | undefined;
 
 	constructor(storage?: Storage) {
@@ -72,6 +77,7 @@ export class Preferences {
 		if (isLevel(stored.level)) this.level = stored.level;
 		if (isLocale(stored.locale)) this.locale = stored.locale;
 		if (typeof stored.listOpen === 'boolean') this.listOpen = stored.listOpen;
+		if (typeof stored.inspectorOpen === 'boolean') this.inspectorOpen = stored.inspectorOpen;
 	}
 
 	get connected(): boolean {
@@ -91,7 +97,7 @@ export class Preferences {
 
 	#cache(): void {
 		try {
-			this.#storage?.setItem(STORAGE_KEY, JSON.stringify({ theme: this.theme, level: this.level, locale: this.locale, listOpen: this.listOpen }));
+			this.#storage?.setItem(STORAGE_KEY, JSON.stringify({ theme: this.theme, level: this.level, locale: this.locale, listOpen: this.listOpen, inspectorOpen: this.inspectorOpen }));
 		} catch {
 			// Storage can be full or blocked. The choice still applies until the window closes.
 		}
@@ -106,6 +112,7 @@ export class Preferences {
 			const saved = await api.setUiPreferences({ [key]: value });
 			if (this.#saving.get(key) === value) this.#saving.delete(key);
 			this.#applyAnswer(saved);
+			if (this.#uiRevision === saved.revision) this.#saved.set(key, saved.revision);
 			return true;
 		} catch {
 			if (this.#saving.get(key) === value) this.#saving.delete(key);
@@ -126,6 +133,11 @@ export class Preferences {
 	setListOpen(value: boolean): Promise<boolean> {
 		this.listOpen = value;
 		return this.#saveUi('listOpen', value);
+	}
+
+	setInspectorOpen(value: boolean): Promise<boolean> {
+		this.inspectorOpen = value;
+		return this.#saveUi('inspectorOpen', value);
 	}
 
 	// Reads the stored choices from the manager. Without a manager (a development server) the browser copy stays.
@@ -162,22 +174,31 @@ export class Preferences {
 		if (ui.revision >= this.#uiRevision) this.applyUi(ui);
 	}
 
+	#mine(key: UiKey): boolean {
+		return this.#saving.has(key) || this.#saved.has(key);
+	}
+
 	// Applies the UI preferences of a live event, also one that another window caused.
 	applyUi(ui: UiPreferences): void {
 		this.#uiConnected = true;
 		this.#uiRevision = ui.revision;
-		const { theme, level, listOpen } = ui.values;
+		for (const [key, revision] of this.#saved) if (ui.revision >= revision) this.#saved.delete(key);
+		const { theme, level, listOpen, inspectorOpen } = ui.values;
 		let changed = false;
-		if (isThemeChoice(theme) && !this.#saving.has('theme') && theme !== this.theme) {
+		if (isThemeChoice(theme) && !this.#mine('theme') && theme !== this.theme) {
 			this.theme = theme;
 			changed = true;
 		}
-		if (isLevel(level) && !this.#saving.has('level') && level !== this.level) {
+		if (isLevel(level) && !this.#mine('level') && level !== this.level) {
 			this.level = level;
 			changed = true;
 		}
-		if (typeof listOpen === 'boolean' && !this.#saving.has('listOpen') && listOpen !== this.listOpen) {
+		if (typeof listOpen === 'boolean' && !this.#mine('listOpen') && listOpen !== this.listOpen) {
 			this.listOpen = listOpen;
+			changed = true;
+		}
+		if (typeof inspectorOpen === 'boolean' && !this.#mine('inspectorOpen') && inspectorOpen !== this.inspectorOpen) {
+			this.inspectorOpen = inspectorOpen;
 			changed = true;
 		}
 		if (changed) this.#cache();

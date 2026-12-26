@@ -14,7 +14,7 @@ const root = join(here, '../..');
 const results = join(root, 'test-results');
 const timesFile = join(results, 'times.json');
 const failedFile = join(results, 'failed.json');
-const ALONE = ['perf.spec.ts'];
+const ALONE = ['perf.spec.ts', 'wave-ui14-motion.spec.ts'];
 const args = process.argv.slice(2);
 const groupCount = Math.max(1, Number(args.find((arg) => arg.startsWith('--groups='))?.slice(9) ?? 3));
 const basePort = Number(process.env.SPARK_UI_TEST_PORT ?? 4179);

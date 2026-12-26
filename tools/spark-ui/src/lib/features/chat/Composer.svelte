@@ -648,8 +648,9 @@
 </Late>
 
 <style>
-	.composer-wrap { flex: none; padding: 6px 24px 14px; }
-	.composer-wrap.compact { padding: 4px 12px 12px; }
+	/* It goes on under the list of conversations, as the messages do (ChatScreen). */
+	.composer-wrap { --pad: 24px; flex: none; padding: 6px var(--pad) 14px; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: calc(var(--pad) + var(--list-now)); }
+	.composer-wrap.compact { --pad: 12px; padding-block: 4px 12px; }
 	.composer-inner { max-width: var(--read-w); margin: 0 auto; }
 	.composer { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-composer); box-shadow: 0 2px 12px rgba(32, 41, 67, .06); padding: 10px 10px 8px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
 	.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }

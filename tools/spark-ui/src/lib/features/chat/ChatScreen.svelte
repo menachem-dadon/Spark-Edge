@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { api } from '$lib/api/client';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Late from '$lib/design-system/components/Late.svelte';
+	import { dim, drawAhead, glide, springs, type Spring } from '$lib/design-system/motion';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import type ProjectScreen from '$lib/features/projects/ProjectScreen.svelte';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
@@ -56,27 +57,36 @@
 	const abilities = useModelAbilities(chat, live);
 	const info = $derived(abilities.info);
 
-	// The list opens as the user left it, also after another screen or a new start.
-	// In a narrow window (200% zoom) the list and the settings cover the conversation, so they start closed.
-	const narrow = new MediaQuery('max-width: 999px');
-	// Up to this width the settings of the conversation lie over it, as in the prototype.
-	const covering = new MediaQuery('max-width: 1180px');
-	$effect(() => {
-		const open = prefs.listOpen && !narrow.current;
-		untrack(() => (chat.listOpen = open));
-	});
-	$effect(() => {
-		if (narrow.current) untrack(() => (chat.inspectorOpen = false));
-	});
-
 	// An artifact or an attached file takes the place of the settings of the conversation, which come back when it closes. Opening
 	// them closes it.
 	const artifact = $derived(chat.artifacts.shown);
 	const file = $derived(chat.openFile);
 	const beside = $derived(artifact !== null || file !== null);
-	let besideWas = false;
 	let settingsWere = false;
-	$effect(() => {
+
+	// The two sides open as the user left them, also after another screen or a new start.
+	// Where the list or the settings cover the conversation, they start closed.
+	const narrow = new MediaQuery('max-width: 999px');
+	// Up to this width the settings of the conversation lie over it, as in the prototype.
+	const covering = new MediaQuery('max-width: 1180px');
+	$effect.pre(() => {
+		const open = prefs.listOpen && !narrow.current;
+		untrack(() => (chat.listOpen = open));
+	});
+	$effect.pre(() => {
+		const open = prefs.inspectorOpen && !covering.current;
+		untrack(() => {
+			// An artifact or a file has their place now: they come back when it closes.
+			if (beside) settingsWere = open;
+			else chat.inspectorOpen = open;
+		});
+	});
+	$effect.pre(() => {
+		if (narrow.current) untrack(() => (chat.inspectorOpen = false));
+	});
+
+	let besideWas = false;
+	$effect.pre(() => {
 		const open = beside;
 		const settingsOpen = chat.inspectorOpen;
 		untrack(() => {
@@ -132,6 +142,11 @@
 		}
 		chat.listOpen = !chat.listOpen;
 		if (!narrow.current) void prefs.setListOpen(chat.listOpen);
+	}
+
+	function toggleSettings() {
+		chat.inspectorOpen = !chat.inspectorOpen;
+		if (!covering.current) void prefs.setInspectorOpen(chat.inspectorOpen);
 	}
 
 	// The list, answers to resume and the import from the old UI, once the preferences (with the import flag) arrived.
@@ -204,6 +219,32 @@
 	const settingsOpen = $derived(chat.inspectorOpen && !place);
 	const covered = $derived((narrow.current && chat.listOpen) || (covering.current && settingsOpen));
 
+	// The columns change at once, and then everything slides from where it was (motion.ts): the panels, and what stands in the
+	// column of the conversation.
+	const PARTS = '.conv-list, .inspector, .side-panel, .chat-title, .msgs-inner, .composer-inner, .new-chat > *, .proj-inner, .page-inner, .conv-tabs > *, .find-bar > *, .cmp-bar, .cmp-prompt, .cmp-cols, .tools-transition';
+	let screen = $state<HTMLElement | null>(null);
+	const listShown = $derived(chat.listOpen && !(beside && covering.current));
+	const sides = $derived([beside, settingsOpen, listShown]);
+	let sidesWere: boolean[] | undefined;
+	let slide: ((spring: Spring) => void) | undefined;
+	let slideOpens = false;
+	$effect.pre(() => {
+		const now = sides;
+		untrack(() => {
+			const changed = sidesWere?.findIndex((open, index) => open !== now[index]) ?? -1;
+			sidesWere = now;
+			if (!screen || changed < 0) return;
+			slideOpens = now[changed]!;
+			slide = glide(screen.querySelectorAll<HTMLElement>(PARTS));
+		});
+	});
+	$effect(() => {
+		void sides;
+		slide?.(slideOpens ? springs.smooth : springs.snappy);
+		slide = undefined;
+	});
+	onMount(() => drawAhead(() => screen?.querySelectorAll<HTMLElement>('[data-away]') ?? []));
+
 	// A press on the dim part beside them closes them, and the focus goes to the message box.
 	function closeCovers() {
 		if (narrow.current) chat.listOpen = false;
@@ -274,7 +315,7 @@
 		if (!event.shiftKey && event.code === 'BracketRight') {
 			event.preventDefault();
 			if (place) return;
-			chat.inspectorOpen = !chat.inspectorOpen;
+			toggleSettings();
 			return;
 		}
 		if (!event.shiftKey || (event.code !== 'KeyR' && event.code !== 'KeyC')) return;
@@ -351,10 +392,10 @@
 </script>
 
 <svelte:window onkeydown={keydown} />
-<div class={['chat', !settingsOpen && 'insp-closed', !chat.listOpen && 'list-closed', beside && 'side-open']} data-chat>
+<div bind:this={screen} class={['chat', !settingsOpen && 'insp-closed', !chat.listOpen && 'list-closed', beside && 'side-open']} data-chat>
 	<!-- One head over the list, the conversation and its settings, so its buttons keep their place when a side opens. -->
-	<ChatHead project={opened?.name} {place} onRename={(target) => (renaming = target)} onToggleList={toggleList} />
-	<ConversationList {project} {place} {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
+	<ChatHead project={opened?.name} {place} onRename={(target) => (renaming = target)} onToggleList={toggleList} onToggleSettings={toggleSettings} />
+	<ConversationList open={listShown} {project} {place} {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
 	<!-- The drop target is the whole conversation; the message box has its own button to choose files. -->
 	<!-- A press on an empty part is a mouse shortcut: the keyboard reaches the message box with Ctrl+L or by typing. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -417,7 +458,7 @@
 	{#if covered}
 		<!-- The keyboard closes the panels with Esc or with their button in the head. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class={['cover-dim', !(narrow.current && chat.listOpen) && 'clear']} aria-hidden="true" onclick={closeCovers}></div>
+		<div class={['cover-dim', !(narrow.current && chat.listOpen) && 'clear']} aria-hidden="true" transition:dim onclick={closeCovers}></div>
 	{/if}
 </div>
 <div class="sr-only" role="status">{chat.copied ? i18n.t('chat.copied') : ''}</div>
@@ -426,44 +467,46 @@
 <Late when={chat.error !== null || Object.keys(chat.running).length > 0} load={() => import('./ChatErrorDialog.svelte')}>{#snippet children({ default: ChatErrorDialog })}<ChatErrorDialog />{/snippet}</Late>
 
 <style>
-	.chat { display: grid; grid-template-columns: var(--list-w) minmax(0, 1fr) var(--insp-w) 0px; grid-template-rows: auto minmax(0, 1fr); height: 100%; transition: grid-template-columns var(--m-panel) var(--ease); }
-	.chat.insp-closed { grid-template-columns: var(--list-w) minmax(0, 1fr) 0px 0px; }
+	/* The panels lie over the columns that wait for them, each on a layer of its own. So a panel that opens or closes costs one
+	   layout, and then only the layers move. */
+	.chat { position: relative; display: grid; grid-template-columns: var(--list-now) minmax(0, 1fr) var(--insp-now) 0px; grid-template-rows: auto minmax(0, 1fr); height: 100%; overflow: clip; background: var(--surface); --list-now: var(--list-w); --insp-now: var(--insp-w); }
+	.chat.list-closed { --list-now: 0px; }
+	.chat.insp-closed { --insp-now: 0px; }
+	.chat.side-open { grid-template-columns: var(--list-now) minmax(0, 1fr) 0px minmax(0, 1fr); }
 	.chat > :global(.chat-head) { grid-column: 1 / -1; }
-	.chat.insp-closed :global(.inspector) { border: 0; }
-	.chat.list-closed { grid-template-columns: 0px minmax(0, 1fr) var(--insp-w) 0px; }
-	.chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr) 0px 0px; }
-	.chat.list-closed :global(.conv-list) { visibility: hidden; overflow: hidden; border: 0; }
-	.chat > :global(.side-panel) { grid-column: 4; }
-	.chat.side-open { grid-template-columns: var(--list-w) minmax(0, 1fr) 0px minmax(0, 1fr); }
-	.chat.side-open.list-closed { grid-template-columns: 0px minmax(0, 1fr) 0px minmax(0, 1fr); }
-	.chat.side-open :global(.inspector) { border: 0; visibility: hidden; }
+	.chat > :global(:is(.conv-list, .inspector, .side-panel)) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset-block: 0; }
+	.chat > :global(.conv-list) { inset-inline-start: 0; width: var(--list-w); z-index: 3; }
+	.chat > :global(.inspector) { inset-inline-end: 0; width: var(--insp-w); z-index: 1; }
+	/* Its width does not follow "side-open", so it keeps it while it leaves. */
+	.chat > :global(.side-panel) { inset-inline-end: 0; width: calc((100% - var(--list-now)) / 2); z-index: 2; --list-now: inherit; }
+	/* An artifact or a file slides over the settings, and shows them again when it leaves. */
+	@media (min-width: 1181px) { .chat.side-open > :global(.inspector) { transform: none; } }
 	.tools-transition { margin: 0 16px 8px; align-items: center; }
 	.tools-transition p { flex: 1; margin: 0; }
-	.chat-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
+	/* The column goes on under the list and keeps the room of the list free (--list-now). So its areas that scroll do not move when
+	   the list opens or closes: only their content does, and it comes out from under the list. */
+	.chat-main { grid-area: 2 / 1 / 3 / 3; position: relative; z-index: 0; --list-now: inherit; padding-inline-start: var(--list-now); display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
 	.loading { flex: 1; margin: 0; padding: 26px 24px; font-size: 13px; color: var(--text-2); }
-	.drop-overlay { position: absolute; inset: 8px; z-index: 6; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, transparent); pointer-events: none; }
+	.chat-main :global(:is(.page, .page-top, .page-scroll)) { --list-now: inherit; }
+	.chat-main :global(:is(.page-top, .page-scroll)) { margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: var(--list-now); }
+	.drop-overlay { position: absolute; inset: 8px; --list-now: inherit; inset-inline-start: calc(8px + var(--list-now)); z-index: 6; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, transparent); pointer-events: none; }
 	.drop-card { display: grid; justify-items: center; gap: 6px; text-align: center; font-size: 13px; color: var(--text-2); }
 	.drop-card b { font-size: 16px; color: var(--text); }
 	.drop-card :global(svg.i) { width: 28px; height: 28px; color: var(--accent); }
+	.cover-dim { position: absolute; grid-area: 2 / 1 / 3 / -1; inset: 0; z-index: 4; background: color-mix(in srgb, var(--text) 18%, transparent); }
+	/* The settings lie over the conversation without a shade, so what they change stays in sight. */
+	.cover-dim.clear { background: none; }
 	@media (max-width: 1180px) {
-		.chat, .chat.insp-closed { grid-template-columns: var(--list-w) minmax(0, 1fr); position: relative; }
-		.chat.list-closed, .chat.list-closed.insp-closed { grid-template-columns: 0px minmax(0, 1fr); }
-		/* A side that lies over the conversation starts under the head: its place is the second row of the grid. */
-		.chat :global(.inspector) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset-block: 0; inset-inline-end: 0; width: var(--insp-w); z-index: 5; box-shadow: var(--shadow); }
-		.chat.insp-closed :global(.inspector) { display: none; }
-		.chat.side-open, .chat.side-open.list-closed { grid-template-columns: 0px minmax(0, 1fr) minmax(0, 1.15fr); }
-		.chat.side-open :global(.conv-list) { visibility: hidden; overflow: hidden; border: 0; }
-		.chat > :global(.side-panel) { grid-column: 3; }
-		/* The settings lie over the conversation without a shade, so what they change stays in sight. */
-		.cover-dim.clear { background: none; }
-		.cover-dim { position: absolute; grid-area: 2 / 1 / 3 / -1; inset: 0; z-index: 4; background: color-mix(in srgb, var(--text) 18%, transparent); animation: fade var(--m-fast) var(--ease); }
+		.chat { grid-template-columns: var(--list-now) minmax(0, 1fr); }
+		.chat.side-open { grid-template-columns: 0px minmax(0, 1fr) minmax(0, 1.15fr); --list-now: 0px; }
+		.chat > :global(.side-panel) { width: calc(100% * 1.15 / 2.15); }
+		.chat > :global(.inspector) { z-index: 5; box-shadow: var(--shadow); }
 	}
 	@media (max-width: 999px) {
-		.chat, .chat.list-closed, .chat.list-closed.insp-closed { grid-template-columns: minmax(0, 1fr); }
-		.chat :global(.conv-list) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset-block: 0; inset-inline-start: 0; width: min(var(--list-w), 85%); z-index: 6; background: var(--layer); box-shadow: var(--shadow); }
-		.chat.list-closed :global(.conv-list), .chat.side-open :global(.conv-list) { display: none; }
-		.chat.side-open, .chat.side-open.list-closed { grid-template-columns: minmax(0, 1fr); }
-		.chat > :global(.side-panel) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset: 0; z-index: 6; }
-		.chat :global(.inspector) { width: min(var(--insp-w), 85%); }
+		.chat, .chat.side-open { grid-template-columns: minmax(0, 1fr); --list-now: 0px; }
+		.chat-main { grid-area: 2 / 1; }
+		.chat > :global(.conv-list) { width: min(var(--list-w), 85%); z-index: 6; box-shadow: var(--shadow); }
+		.chat > :global(.side-panel) { width: 100%; z-index: 6; }
+		.chat > :global(.inspector) { width: min(var(--insp-w), 85%); }
 	}
 </style>

@@ -118,14 +118,21 @@ function safeLinks() {
 // Each paragraph, heading, list, quote and table takes its direction from its own first letters (dir="auto"), so an
 // English answer runs left to right in the Hebrew window and the other way around (plan 6, messages; U-07).
 const blocks = new Set(['p', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'table', 'th', 'td', 'dt', 'dd']);
-// The browser leaves out the text of a child that has a direction of its own, so "auto" on a list sees no letters and falls back
-// to left to right, with the bullets on the wrong side. So the list says one direction itself, and its items follow it.
+// The browser leaves out the text of a child that has a direction of its own, so "auto" on a list, a table or a quote sees no
+// letters and falls back to left to right: bullets, the first column and the line of the quote on the wrong side. So these say
+// one direction themselves.
+const holders = new Set(['ul', 'ol', 'table', 'blockquote']);
+// Hebrew titles make a Hebrew table, also when its cells are names of models and numbers.
+function holderDirection(node: Element) {
+	const head = node.tagName === 'table' ? node.children.find((child) => child.type === 'element' && child.tagName === 'thead') : undefined;
+	return head && directionOf(textOf(head as Element)) === 'rtl' ? 'rtl' : directionOf(textOf(node));
+}
 function autoDirection() {
 	return (tree: Root) => {
 		visit(tree, 'element', (node: Element, _index, parent) => {
 			if (!blocks.has(node.tagName) || node.properties.dir !== undefined) return;
 			if (node.tagName === 'li' || (parent?.type === 'element' && parent.tagName === 'li' && node.tagName === 'p')) return;
-			node.properties.dir = (node.tagName === 'ul' || node.tagName === 'ol' ? directionOf(textOf(node)) : undefined) ?? 'auto';
+			node.properties.dir = (holders.has(node.tagName) ? holderDirection(node) : undefined) ?? 'auto';
 		});
 	};
 }

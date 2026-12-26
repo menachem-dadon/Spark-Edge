@@ -11,7 +11,7 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { useUiScope } from '$lib/state/ui-scope';
-	import { reducedMotion } from '../motion';
+	import { FADE_MS, Mover, reducedMotion, springs } from '../motion';
 	import IconButton from './IconButton.svelte';
 
 	// A slider between named levels, from the lowest to the highest: the name of the level in the middle, what it means under it,
@@ -58,32 +58,15 @@
 	let width = $state(0);
 	let track = $state<HTMLElement | null>(null);
 	let input = $state<HTMLInputElement | null>(null);
-	// Where the thumb is drawn, from 0 at the lowest level to 1 at the highest.
+	// Where the thumb is, from 0 at the lowest level to 1 at the highest. It can swing a little past its target.
 	let place = $state(untrack(() => Math.max(0, at) / last));
-	let target = untrack(() => place);
-	let speed = 0;
-	let frame = 0;
+	const mover = new Mover(untrack(() => place), (value) => (place = value), () => springs.thumb);
+	// The two ends of the track are walls: a swing past them is small, so the thumb stays on the track.
+	const WALL = 0.2;
+	const drawn = $derived(place > 1 ? 1 + (place - 1) * WALL : place < 0 ? place * WALL : place);
 	// The name slides the way the thumb moved: 1 is to a higher level.
 	let way = $state(0);
 	let before = untrack(() => at);
-
-	function step() {
-		frame = 0;
-		if (dragging) place += (target - place) * 0.45;
-		else {
-			speed = (speed + (target - place) * 0.16) * 0.68;
-			place += speed;
-		}
-		if (reducedMotion() || (Math.abs(target - place) < 0.0008 && Math.abs(speed) < 0.0008)) {
-			place = target;
-			speed = 0;
-		} else frame = requestAnimationFrame(step);
-	}
-
-	function moveTo(next: number) {
-		target = next;
-		if (!frame) frame = requestAnimationFrame(step);
-	}
 
 	// Also a level that was chosen somewhere else.
 	$effect.pre(() => {
@@ -92,10 +75,10 @@
 		untrack(() => {
 			if (now !== before) way = now > before ? 1 : -1;
 			before = now;
-			if (!dragging && now >= 0) moveTo(now / count);
+			if (!dragging && now >= 0) mover.settle(now / count);
 		});
 	});
-	onDestroy(() => cancelAnimationFrame(frame));
+	onDestroy(() => mover.stop());
 
 	function follow(event: PointerEvent) {
 		if (!track) return;
@@ -106,7 +89,7 @@
 		const off = exact - near;
 		held = near;
 		// A point pulls the thumb: close to it the thumb moves less than the pointer.
-		moveTo((near + Math.sign(off) * Math.min(0.5, 2 * off * off)) / last);
+		mover.follow((near + Math.sign(off) * Math.min(0.5, 2 * off * off)) / last);
 	}
 
 	function press(event: PointerEvent) {
@@ -124,7 +107,7 @@
 		const level = held;
 		if (keep && level !== null && level !== saved) onChange(stops[level]!.value);
 		held = null;
-		moveTo(Math.max(0, at) / last);
+		mover.settle(Math.max(0, at) / last);
 	}
 
 	function choose(level: number) {
@@ -151,7 +134,7 @@
 		input?.focus({ preventScroll: true });
 	}
 
-	const motion = (from: number) => ({ x: from * SHIFT * way * (scope.dir === 'rtl' ? -1 : 1), duration: reducedMotion() || !way ? 0 : 150 });
+	const motion = (from: number) => (!way ? { duration: 0 } : reducedMotion() ? { x: 0, duration: FADE_MS } : { x: from * SHIFT * way * (scope.dir === 'rtl' ? -1 : 1), duration: 150 });
 	const under = (index: number) => at >= 0 && Math.abs(index / last - place) * (width - THUMB) < THUMB / 2;
 </script>
 
@@ -165,9 +148,9 @@
 	<div class="hint" aria-hidden="true">{hint}</div>
 	<!-- The pointer moves the thumb here; the keyboard and screen readers use the input inside. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="slide" bind:this={track} bind:clientWidth={width} style:--place={place} onpointerdown={press} onpointermove={(event) => dragging && follow(event)} onpointerup={() => release(true)} onpointercancel={() => release(false)}>
+	<div class="slide" bind:this={track} bind:clientWidth={width} style:--place={drawn} onpointerdown={press} onpointermove={(event) => dragging && follow(event)} onpointerup={() => release(true)} onpointercancel={() => release(false)}>
 		<div class="track"></div>
-		{#if at >= 0}<div class="fill"></div>{/if}
+		{#if at >= 0}<div class="mask"><div class="fill"><div class="paint"></div></div></div>{/if}
 		{#each stops as stop, index (stop.value)}
 			<i class={['dot', at >= 0 && index / last < place && 'on', under(index) && 'under']} style:--at={index / last}></i>
 		{/each}
@@ -197,13 +180,18 @@
 	.top > :global(.reset) { position: absolute; inset-inline-end: 0; }
 	.hint { min-height: 20px; font-size: 13px; line-height: 20px; color: var(--text-2); }
 	/* A drag along the track moves the thumb; one across it still scrolls the panel on a touch screen. */
-	.slide { position: relative; height: 44px; margin-top: 6px; touch-action: pan-y; cursor: pointer; user-select: none; }
-	.track, .fill { position: absolute; inset: 8px 0; border-radius: 999px; }
+	.slide { position: relative; height: 44px; margin-top: 6px; touch-action: pan-y; cursor: pointer; user-select: none; container-type: inline-size; --dir: 1; }
+	.slide:dir(rtl) { --dir: -1; }
+	.track, .mask { position: absolute; inset: 8px 0; border-radius: 999px; }
 	.track { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
-	/* The colors belong to the track, so the fill shows more of them as the level rises. */
-	.fill { background: linear-gradient(90deg, var(--action), var(--brand)); clip-path: inset(0 calc((1 - var(--place)) * (100% - 32px)) 0 0 round 999px); transition: opacity var(--m-fast) var(--ease); }
-	.fill:dir(rtl) { background: linear-gradient(270deg, var(--action), var(--brand)); clip-path: inset(0 0 0 calc((1 - var(--place)) * (100% - 32px)) round 999px); }
-	.thumb { position: absolute; top: 6px; inset-inline-start: calc(var(--place) * (100% - 32px)); width: 32px; height: 32px; border-radius: 50%; background: #fff; border: 1px solid rgba(15, 23, 42, .16); box-shadow: 0 1px 4px rgba(15, 23, 42, .28); transition: scale var(--m-fast) cubic-bezier(.3, 1.6, .5, 1); }
+	/* Only "translate" changes while the thumb moves, so a frame needs no layout and no paint. The colors belong to the track:
+	   they stay in place while the round end of the fill moves over them, and a higher level shows more of them. */
+	.mask, .fill { overflow: hidden; }
+	.fill, .paint { position: absolute; inset: 0; will-change: translate; --left: calc((1 - var(--place)) * (100cqw - 32px) * var(--dir)); }
+	.fill { border-radius: 999px; translate: calc(-1 * var(--left)) 0; transition: opacity var(--m-fast) var(--ease); }
+	.paint { translate: var(--left) 0; background: linear-gradient(90deg, var(--action), var(--brand)); }
+	.paint:dir(rtl) { background: linear-gradient(270deg, var(--action), var(--brand)); }
+	.thumb { position: absolute; top: 6px; inset-inline-start: 0; translate: calc(var(--place) * (100cqw - 32px) * var(--dir)) 0; will-change: translate; width: 32px; height: 32px; border-radius: 50%; background: #fff; border: 1px solid rgba(15, 23, 42, .16); box-shadow: 0 1px 4px rgba(15, 23, 42, .28); transition: scale var(--m-fast) cubic-bezier(.3, 1.6, .5, 1); }
 	.slide:hover .thumb { scale: 1.05; }
 	.drag .thumb { scale: 1.12; }
 	.dot { position: absolute; top: 20px; inset-inline-start: calc(14px + var(--at) * (100% - 32px)); width: 4px; height: 4px; border-radius: 50%; background: var(--text-2); opacity: .55; transition: background var(--m-fast), opacity var(--m-fast); }
@@ -216,7 +204,7 @@
 	.slide:has(input:focus-visible) .track { outline: 2px solid var(--focus); outline-offset: 3px; }
 	@media (forced-colors: active) {
 		.track { border: 1px solid CanvasText; }
-		.fill { background: Highlight; forced-color-adjust: none; }
+		.paint { background: Highlight; forced-color-adjust: none; }
 		.thumb { background: ButtonText; }
 		.dot { background: CanvasText; }
 	}

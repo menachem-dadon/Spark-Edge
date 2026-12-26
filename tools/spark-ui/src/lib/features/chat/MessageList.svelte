@@ -188,15 +188,13 @@
 		mutations.observe(inner, { childList: true });
 		observer.observe(inner);
 		watch();
-		// A new width changes every height: the measures start again.
-		const width = new ResizeObserver(() => {
-			if (view.resized(element.clientWidth)) measure();
-		});
-		width.observe(element);
+		// A list of another size shows other messages.
+		const size = new ResizeObserver(() => measure());
+		size.observe(element);
 		return () => {
 			observer.disconnect();
 			mutations.disconnect();
-			width.disconnect();
+			size.disconnect();
 		};
 	});
 
@@ -326,8 +324,9 @@
 </div>
 
 <style>
-	.msgs-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-	.msgs { flex: 1; overflow: auto; padding: 28px 24px 12px; }
+	/* The area that scrolls goes on under the open list (ChatScreen), so only the messages in it move when the list opens. */
+	.msgs-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); }
+	.msgs { flex: 1; overflow: auto; padding: 28px 24px 12px; --list-now: inherit; padding-inline-start: calc(24px + var(--list-now)); }
 	.msgs-inner { max-width: var(--read-w); margin: 0 auto; display: flex; flex-direction: column; gap: 24px; font-size: calc(var(--fs-body) * var(--chat-scale, 1)); }
 	/* At the end the list follows the end itself; in the middle the browser keeps the text in place (scroll anchoring). */
 	.msgs.pinned { overflow-anchor: none; }
@@ -337,7 +336,7 @@
 	.system .sys-title { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
 	.system .sys-title :global(svg.i) { width: 14px; height: 14px; }
 	.system p { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.7; }
-	.msgs-wrap :global(.to-end) { position: absolute; bottom: 12px; inset-inline-start: 50%; translate: -50% 0; background: var(--surface); border: 1px solid var(--border); border-radius: 50%; box-shadow: var(--shadow-sm); }
+	.msgs-wrap :global(.to-end) { position: absolute; bottom: 12px; --list-now: inherit; inset-inline-start: calc(50% + var(--list-now) / 2); translate: -50% 0; background: var(--surface); border: 1px solid var(--border); border-radius: 50%; box-shadow: var(--shadow-sm); }
 	.msgs-wrap :global(.to-end:dir(rtl)) { translate: 50% 0; }
 	.msgs-wrap :global(.to-end:hover) { background: var(--surface-2); }
 </style>
