@@ -29,6 +29,8 @@
 	const loading = $derived(runtimeStatus(live.models, running?.model ?? model) === 'loading' || (running !== undefined && chat.asked === running.model));
 	const standby = $derived(live.library?.models.find((entry) => entry.id === chat.standby)?.display_name ?? chat.standby);
 	const name = $derived(live.library?.models.find((entry) => entry.id === (running?.model ?? model))?.display_name ?? model);
+	// Its words come one after another, on the screen or beside the button of the thinking.
+	const flows = $derived(running?.phase === 'thinking' || running?.phase === 'writing');
 	const speed = $derived(speedOf(live.metrics?.models[running?.model ?? model]));
 	type View = { icon: 'file' | 'models' | 'shield' | 'dot'; key: MessageKey; params: Params; progress?: number; phase: MessageKey };
 	const view = $derived.by((): View | null => {
@@ -84,7 +86,7 @@
 	<span class="sr-only" role="status">{spoken}</span>
 	{#if view}
 		<span class="line" aria-hidden={running ? 'true' : undefined}>
-			{#if view.icon === 'dot'}<span class="gen-dot"></span>{:else}<Icon name={view.icon} class="gs-ico" />{/if}
+			{#if view.icon === 'dot'}<span class={['gen-dot', flows && 'still']}></span>{:else}<Icon name={view.icon} class="gs-ico" />{/if}
 			<span>{#each translateParts(i18n.locale, view.key, view.params) as part, index (index)}{#if part.param && part.param !== 'model'}<b>{part.text}</b>{:else if part.param}<bdi>{part.text}</bdi>{:else}{part.text}{/if}{/each}</span>
 			{#if view.progress !== undefined}<span class="mini-progress"><i style:width="{Math.round(view.progress * 100)}%"></i></span>{/if}
 		</span>

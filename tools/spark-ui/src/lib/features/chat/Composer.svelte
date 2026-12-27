@@ -9,6 +9,8 @@
 	import Menu from '$lib/design-system/components/Menu.svelte';
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import Popover from '$lib/design-system/components/Popover.svelte';
+	import { growing, type Growing } from '$lib/design-system/growing';
+	import { swap } from '$lib/design-system/motion';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { suggestPrompts, usePrompts } from '$lib/features/prompts/prompts.svelte';
@@ -29,6 +31,7 @@
 	import ContextRing from './ContextRing.svelte';
 	import GenStatus from './GenStatus.svelte';
 	import LiveMarkdown from './LiveMarkdown.svelte';
+	import { warmMarkdown } from './markdown-library';
 	import { chatPlaces } from './places';
 	import type { ChatSettings } from './settings';
 	import { findPrompts, replaceTrigger, shareRows, triggerAt, type ServerPrompt, type Trigger } from './suggest';
@@ -51,9 +54,11 @@
 		// The box of the small window for a quick question: the text, the files, the thinking depth and send, and the
 		// conversation stays in its window.
 		compact?: boolean;
+		// In a new conversation the box stands in the middle of the screen, and the ideas are under it.
+		centered?: boolean;
 	}
 
-	let { settings, can, contextSize, reasoning, reasoningProfile = {}, reasoningSaved, onFilesChanged, compact = false }: Props = $props();
+	let { settings, can, contextSize, reasoning, reasoningProfile = {}, reasoningSaved, onFilesChanged, compact = false, centered = false }: Props = $props();
 	const chat = useChat();
 	const tools = useTools();
 	const library = usePrompts();
@@ -83,6 +88,7 @@
 	let resources = $state(false);
 	// The whole message box: the small forms open above it, where the list of "/" was.
 	let box = $state<HTMLElement | null>(null);
+	let wrap = $state<HTMLElement | null>(null);
 	let speechOpen = $state(false);
 
 	const conversationId = $derived(chat.current?.id);
@@ -152,6 +158,27 @@
 		if (field) untrack(grow);
 	});
 
+	// Every change of the height of the box, and its way from the middle of the screen to the bottom and back, is a movement. The
+	// lines above and under the box go with its edges, and so do the ideas of a new conversation.
+	let height: Growing | undefined;
+	function around(): HTMLElement[] {
+		const ideas = wrap?.parentElement?.querySelector<HTMLElement>(':scope > .new-ideas:not([inert])');
+		return [...(box?.parentElement?.children ?? []), ideas].filter((node): node is HTMLElement => node instanceof HTMLElement && node !== box);
+	}
+	$effect(() => {
+		if (!box) return;
+		const motion = (height = growing(box, { edge: () => (centered ? 'top' : 'bottom'), around }));
+		return () => motion.end();
+	});
+	$effect.pre(() => {
+		void centered;
+		untrack(() => height?.hold());
+	});
+	$effect(() => {
+		void centered;
+		untrack(() => height?.moved());
+	});
+
 	// The box takes the focus back at the end of an answer and after a stop (8.3.7). A summary of the conversation that starts
 	// after the answer does not hold it.
 	let wasRunning = false;
@@ -199,6 +226,13 @@
 	function closeMenu() {
 		trigger = null;
 		searching?.abort();
+	}
+
+	// The answer shows its first words sooner when the code that draws them is already here.
+	function typed() {
+		void warmMarkdown();
+		grow();
+		suggest();
 	}
 
 	// Opens the menu while the words after "/" or "@" are typed, and closes it after them.
@@ -463,7 +497,8 @@
 		queueMicrotask(grow);
 		const id = await (comparison ? comparison.send(message, extra) : chat.send(message, extra));
 		if (!id) {
-			// Nothing was sent (no model is loaded, or the model is missing): the text comes back to the box.
+			// Nothing was sent (no model is loaded, or the model is missing): the text comes back to the box, without a movement.
+			height?.still();
 			chat.draftText = message;
 			chat.draftFiles = extra;
 			queueMicrotask(grow);
@@ -567,7 +602,7 @@
 
 <svelte:window onkeydowncapture={escape} />
 
-<div class={['composer-wrap', compact && 'compact']}>
+<div class={['composer-wrap', compact && 'compact']} bind:this={wrap}>
 	<div class="composer-inner">
 		{#if !comparison}<GenStatus {running} model={chat.model} {last} />{/if}
 		<!-- A press on the edges of the box is a mouse shortcut: the keyboard reaches the field with Tab. -->
@@ -583,7 +618,7 @@
 				</div>
 			{/if}
 			<div class="box">
-				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={comparison ? i18n.t('compare.placeholder') : project ? i18n.t('project.placeholder', { name: project.name }) : i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu && (menu.items.length || menu.footer) ? `${uid}-menu-${selected}` : undefined} oninput={() => (grow(), suggest())} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
+				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={comparison ? i18n.t('compare.placeholder') : project ? i18n.t('project.placeholder', { name: project.name }) : i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu && (menu.items.length || menu.footer) ? `${uid}-menu-${selected}` : undefined} oninput={typed} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
 				{#if settings.liveMarkdown}<LiveMarkdown {field} text={chat.draftText} />{/if}
 			</div>
 			{#if recording}
@@ -628,7 +663,7 @@
 					{#if !comparison}<ContextRing {used} total={contextSize} />{/if}
 					{#if micBeside}<IconButton icon="mic" label={i18n.t(recording ? 'voice.stop' : 'chat.mic')} title={i18n.t(recording ? 'voice.stop' : 'chat.mic')} pressed={recording} disabled={voice.phase === 'working'} data-mic onclick={() => void speak()} />{/if}
 				{/if}
-				<button class={['send-btn', writing && 'stop']} aria-label={i18n.t(sendButton.label)} title={speaks ? i18n.t('chat.mic') : undefined} onclick={press}><Icon name={sendButton.icon} /></button>
+				<button class={['send-btn', writing && 'stop']} aria-label={i18n.t(sendButton.label)} title={speaks ? i18n.t('chat.mic') : undefined} onclick={press}>{#key sendButton.icon}<span class="glyph" in:swap out:swap><Icon name={sendButton.icon} /></span>{/key}</button>
 			</div>
 		</div>
 		{#if !compact}<div class="composer-hint"><Icon name="lock" />{i18n.t('chat.hint')}</div>{/if}
@@ -652,8 +687,11 @@
 	.composer-wrap { --pad: 24px; flex: none; padding: 6px var(--pad) 14px; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: calc(var(--pad) + var(--list-now)); }
 	.composer-wrap.compact { --pad: 12px; padding-block: 4px 12px; }
 	.composer-inner { max-width: var(--read-w); margin: 0 auto; }
-	.composer { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-composer); box-shadow: 0 2px 12px rgba(32, 41, 67, .06); padding: 10px 10px 8px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
-	.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+	.composer { --edge: var(--border); --glow: 0 2px 12px rgba(32, 41, 67, .06); position: relative; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-composer); box-shadow: var(--glow); padding: 10px 10px 8px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.composer:focus-within { --edge: var(--accent); --glow: 0 0 0 3px var(--accent-soft); }
+	/* While its height changes, a layer behind its parts draws the box and stretches (growing.ts). */
+	.composer[data-growing] { isolation: isolate; background: none; border-color: transparent; box-shadow: none; transition: none; }
+	.composer[data-growing]::before { content: ''; position: absolute; z-index: -1; inset: -1px; background: var(--surface); border: 1px solid var(--edge); border-radius: inherit; box-shadow: var(--glow); }
 	.composer textarea { display: block; width: 100%; min-height: 30px; max-height: 200px; resize: none; border: 0; outline: 0; background: transparent; padding: 4px 10px; font-size: 15px; line-height: 1.6; }
 	.box { position: relative; }
 	/* The formatted lines show in its place; the cursor and the selection stay. */
@@ -677,6 +715,7 @@
 	.send-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
 	.send-btn:hover { background: var(--action-hover); }
 	.send-btn:active { transform: scale(.94); }
+	.glyph { grid-area: 1 / 1; display: grid; }
 	/* About half of the button, so the arrow and the stop square are clear (8.3.6). */
 	.send-btn :global(svg.i) { width: 22px; height: 22px; stroke-width: 2; }
 	.composer-hint { text-align: center; font-size: 11.5px; color: var(--text-2); margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 6px; }

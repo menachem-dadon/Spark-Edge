@@ -31,12 +31,14 @@
 		last: boolean;
 		busy: boolean;
 		followCode: boolean;
+		// The answer fills the screen under its question, also while it is short.
+		roomy: boolean;
 		// The summaries that were made at one message, and whether there are any.
 		notes: Snippet<[string]>;
 		noted: (message: string) => boolean;
 	}
 
-	let { answer, versions, settings, running, last, busy, followCode, notes, noted }: Props = $props();
+	let { answer, versions, settings, running, last, busy, followCode, roomy, notes, noted }: Props = $props();
 	const chat = useChat();
 	const tools = useTools();
 	const i18n = useI18n();
@@ -46,6 +48,12 @@
 	let raw = $state(false);
 
 	const writing = $derived(running !== undefined && answer.parts.some((part) => part.message.id === running.message));
+	// The numbers and the buttons of an answer that was written here keep their place from its start, so they show up at its end
+	// without moving the text.
+	let wrote = $state(false);
+	$effect.pre(() => {
+		if (writing) wrote = true;
+	});
 	const finish = $derived(finishOf(answer));
 	const failed = $derived(answer.last.role === 'assistant' ? answer.last : undefined);
 	const firstToken = $derived(answer.parts[0]?.message.first_token_ms);
@@ -112,7 +120,7 @@
 <!-- A right click on the answer: its actions, as the buttons under it (wave UI-8.2). Selected text and links get the menu of the app. -->
 <ContextMenu label={i18n.t('chat.answerMenu')} disabled={writing || editing} focusable={false} skip={(event) => generalFirst(event) || linkOf(event.target) !== null}>
 {#snippet target({ props })}
-<div {...props} class={['msg-ai', writing && 'streaming']} data-message={answer.id} aria-busy={writing}>
+<div {...props} class={['msg-ai', writing && 'streaming', roomy && 'roomy', wrote && 'wrote']} data-message={answer.id} aria-busy={writing}>
 	{#each answer.parts as part (part.message.id)}
 		<AnswerPart {part} {settings} {running} {raw} {followCode} editing={editing && part.message.id === edited} onEdited={() => (editing = false)} />
 		<!-- A summary in the middle of an answer, between its rounds of tools. One after the whole answer shows under it. -->
@@ -150,6 +158,8 @@
 		</div>
 	{:else if !writing && finish === 'aborted'}
 		<div class="engine-card"><span class="ec warn"><Icon name="stop" />{i18n.t('chat.stopped')}</span></div>
+	{:else if wrote && settings.stats !== 'hidden' && finish !== 'error'}
+		<div class="card-place"></div>
 	{/if}
 	{#if rounds.length > 1}
 		<LevelGate min="advanced">
@@ -170,6 +180,8 @@
 			{#if cut && settings.continueButton}<button class="continue" disabled={busy} title={i18n.t('chat.continueHint')} onclick={() => void chat.continueAnswer(answer.last.id)}><Icon name="next" flip />{i18n.t('chat.continue')}</button>{/if}
 			{#if versions.length > 1}<VersionNav index={versions.indexOf(answer.id)} count={versions.length} disabled={busy} onStep={(step) => chat.showVersion(answer.id, step)} />{/if}
 		</div>
+	{:else if writing}
+		<div class="tools-place"></div>
 	{/if}
 </div>
 {/snippet}
@@ -183,6 +195,8 @@
 
 <style>
 	.msg-ai { line-height: 1.8; min-width: 0; }
+	/* The question at the top of the list, and this answer over the rest of it (MessageList). Of a very long question the end shows. */
+	.msg-ai.roomy { min-height: calc(100cqh - min(var(--asked, 0px), 40cqh) - 24px); }
 	.limit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--layer); font-size: 13px; }
 	.mid { margin: 14px 0; }
 	.rounds { display: grid; gap: 2px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-2); }
@@ -198,6 +212,11 @@
 	.ec :global(b) { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 	.ec.warn { color: var(--warning); }
 	.msg-tools { display: flex; align-items: center; gap: 2px; margin-top: 6px; }
+	/* One line of the numbers, and the buttons. */
+	.card-place { height: calc(12.5px * 1.8); margin-top: 4px; }
+	.tools-place { height: 30px; margin-top: 6px; }
+	.wrote :is(.engine-card:not(.on-hover), .msg-tools) { animation: shown var(--m-base) var(--ease); }
+	@keyframes shown { from { opacity: 0; } }
 	.continue { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding-inline: 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--accent); }
 	.continue:hover { background: var(--fill-hover); }
 	.continue :global(svg.i) { width: 15px; height: 15px; }

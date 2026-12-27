@@ -14,6 +14,7 @@
 	import ConversationMenu from './ConversationMenu.svelte';
 	import { focusListToggle } from './focus';
 	import { groupList, whenLabel, type ListGroup } from './groups';
+	import { warmMarkdown } from './markdown-library';
 	import { openNewChat } from './new-chat';
 	import { chatPlaces, type ChatPlace } from './places';
 
@@ -120,12 +121,12 @@
 					<div class="conv-row">
 						<ContextMenu label={i18n.t('chat.moreFor', { name: item.name || i18n.t('chat.untitled') })}>
 							{#snippet target({ props })}
-								<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} aria-current={!place && chat.current?.id === item.id ? 'true' : undefined}>
+								<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} onpointerenter={warmMarkdown} onfocus={warmMarkdown} aria-current={!place && chat.current?.id === item.id ? 'true' : undefined}>
 									{#if item.pinned}<Icon name="pin" class="pin" />{/if}
 									{#if item.compare}<Icon name="columns" class="pin" />{:else if item.forked_from}<Icon name="branch" class="pin" />{/if}
 									<span class="t"><bdi>{item.name || i18n.t('chat.untitled')}</bdi></span>
 									<span class="when">{whenLabel(item.updated_at, now, i18n.locale, words)}</span>
-									{#if chat.isRunning(item.id)}<span class="gen-dot run" aria-hidden="true"></span>{/if}
+									{#if chat.isRunning(item.id)}<span class={['gen-dot run', chat.current?.id === item.id && 'still']} aria-hidden="true"></span>{/if}
 								</a>
 							{/snippet}
 							<ConversationMenu id={item.id} pinned={item.pinned} {onRename} />

@@ -111,6 +111,9 @@ for (const [width, locale, most] of [[1400, 'he', SHIFT_WRAPS], [1536, 'he', SHI
 		await openApp(page, 'chat', { live: loaded, locale });
 		await go(page, `chat/${await store(page, 'long', long(30))}`);
 		await expect(page.locator('.msg-ai .md p').last()).toBeVisible();
+		// The messages above are drawn while the window is idle (wave UI-15). They move the list and the text back together, which
+		// the browser counts as a jump.
+		await expect(page.locator('.msgs .spacer')).toHaveCount(0, { timeout: 20_000 });
 		await page.waitForTimeout(500);
 		const shifts: Record<string, number> = {};
 		for (const [side, way] of [['inspector', 'closes'], ['inspector', 'opens'], ['list', 'closes'], ['list', 'opens']] as const) {

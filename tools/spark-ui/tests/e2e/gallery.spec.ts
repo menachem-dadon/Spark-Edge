@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { axe, frame, openGallery, type Level } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { axe, frame, go, openApp, openGallery, type Level } from './helpers';
 
 test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
 	for (const level of ['basic', 'advanced', 'developer'] as Level[]) {
@@ -28,6 +28,53 @@ test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
 		await frame(page, 'menus', 'light-en').getByRole('button', { name: 'Advanced' }).click();
 		await expect(page.getByRole('dialog', { name: 'Choose the detail level' })).toBeVisible();
 		expect(await axe(page)).toEqual([]);
+	});
+});
+
+test.describe('moving in the gallery', () => {
+	const top = (page: Page) => page.locator('.content > .page > .page-scroll').evaluate((node) => Math.round(node.scrollTop));
+
+	test('the wheel scrolls the whole gallery, and the head with its links stays', async ({ page }) => {
+		await openGallery(page, { level: 'developer' });
+		const title = page.getByRole('heading', { level: 1 });
+		const place = await title.boundingBox();
+		await page.mouse.move(700, 600);
+		await page.mouse.wheel(0, 500);
+		await expect.poll(() => top(page)).toBe(500);
+		await page.mouse.wheel(0, 100_000);
+		await expect(page.locator('#tokens [data-frame]').last()).toBeInViewport();
+		expect(await title.boundingBox()).toEqual(place);
+
+		// A link of the head goes to its section, and the wheel goes on from there to the top.
+		await page.getByRole('navigation', { name: 'רכיבים' }).getByRole('link', { name: 'תנועה: הקפיצים' }).click();
+		await expect(page.locator('#motion-title')).toBeInViewport({ ratio: 1 });
+		expect(await title.boundingBox()).toEqual(place);
+		await page.mouse.move(700, 600);
+		await page.mouse.wheel(0, -100_000);
+		await expect.poll(() => top(page)).toBe(0);
+	});
+
+	for (const way of ['the arrow', 'the keyboard'] as const) {
+		test(`${way} goes back to the screen before the gallery`, async ({ page }) => {
+			await openApp(page, 'settings/appearance', { level: 'developer' });
+			await go(page, 'gallery');
+			const back = page.locator('.content > .page > .page-top').getByRole('link', { name: 'חזרה' });
+			await expect(back).toHaveAttribute('href', '#/settings/appearance');
+			if (way === 'the arrow') await back.click();
+			else await page.keyboard.press('Alt+ArrowRight');
+			await expect(page).toHaveURL(/#\/settings\/appearance$/);
+		});
+	}
+
+	test('the gallery and the recycle bin do not lead back to each other', async ({ page }) => {
+		await openApp(page, 'models', { level: 'developer' });
+		await go(page, 'chat/bin');
+		await expect(page.locator('main a[data-back]')).toHaveAttribute('href', '#/models');
+		await go(page, 'gallery');
+		await expect(page.locator('#motion')).toBeAttached();
+		await page.locator('.content > .page > .page-top').getByRole('link', { name: 'חזרה' }).click();
+		await expect(page).toHaveURL(/#\/chat\/bin$/);
+		await expect(page.locator('main a[data-back]')).toHaveAttribute('href', '#/models');
 	});
 });
 

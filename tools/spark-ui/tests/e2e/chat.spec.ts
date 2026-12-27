@@ -324,7 +324,8 @@ test.describe('writing and answers', () => {
 		await openChat(page);
 		await script(page, { delayMs: 200, reply: 'תשובה שלא תגיע לסוף, כי המנוע הופעל מחדש באמצע.' });
 		await send(page, 'שאלה');
-		await expect(page.locator('.msg-ai.streaming')).toBeVisible();
+		// The place of the answer shows before the engine has the question, and only its first words mean that it is written there.
+		await expect(page.locator('.msg-ai.streaming')).toContainText('תשובה');
 		await script(page, { forget: true });
 		await page.reload();
 		await expect(answers(page)).toContainText('נעצר');

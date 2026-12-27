@@ -169,7 +169,9 @@ const chatSpots: Spot[] = [
 ];
 const newChatSpots: Spot[] = [
 	{ name: 'mark above the title', measure: 'centers', theirs: [`${C} .new-chat .brand-mark`, `${C} .new-chat h2`], ours: ['.new-chat .brand-mark', '.new-chat h2'] },
-	{ name: 'title under the mark', measure: 'below', theirs: [`${C} .new-chat .brand-mark`, `${C} .new-chat h2`], ours: ['.new-chat .brand-mark', '.new-chat h2'] }
+	{ name: 'title under the mark', measure: 'below', theirs: [`${C} .new-chat .brand-mark`, `${C} .new-chat h2`], ours: ['.new-chat .brand-mark', '.new-chat h2'] },
+	{ name: 'message box under the title', measure: 'below', theirs: [`${C} .new-chat h2`, `${C} .composer`], ours: ['.new-chat h2', '.composer'] },
+	{ name: 'suggestions under the message box', measure: 'below', theirs: [`${C} .composer`, `${C} .suggests`], ours: ['.composer', '.suggests'] }
 ];
 
 const still = '*, *::before, *::after { animation: none !important; transition: none !important; }';
@@ -197,7 +199,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await prototype.locator('#newChat').click();
 		await expect(prototype.locator('#newChatView')).toBeVisible();
 		await page.goto('/#/chat');
-		await expect(page.locator('.new-chat .suggest').first()).toBeVisible();
+		await expect(page.locator('.new-ideas .suggest').first()).toBeVisible();
 		await page.addStyleTag({ content: still });
 		await rest(page);
 		problems.push(...(await compare(prototype, page, newChatCases)), ...(await compareSpots(prototype, page, newChatSpots)));

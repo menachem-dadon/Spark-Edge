@@ -14,7 +14,7 @@ import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
 import { unified, type PluggableList } from 'unified';
-import { visit } from 'unist-util-visit';
+import { EXIT, visit } from 'unist-util-visit';
 import type { Element, Root, Text } from 'hast';
 import type { Root as MarkdownRoot } from 'mdast';
 import { icons } from '$lib/design-system/icons';
@@ -152,17 +152,32 @@ export function hasMath(text: string): boolean {
 
 type MathPlugins = { remark: PluggableList; rehype: PluggableList };
 let math: Promise<MathPlugins> | null = null;
+let mathNow: MathPlugins | null = null;
 
 function loadMath(): Promise<MathPlugins> {
-	math ??= Promise.all([import('remark-math'), import('rehype-katex'), import('katex/dist/katex.min.css')]).then(([remarkMath, rehypeKatex]) => ({
-		remark: [remarkMath.default],
-		rehype: [[rehypeKatex.default, { throwOnError: false, strict: 'ignore' }]]
-	}));
+	math ??= Promise.all([import('remark-math'), import('rehype-katex'), import('katex/dist/katex.min.css')]).then(
+		([remarkMath, rehypeKatex]) => (mathNow = { remark: [remarkMath.default], rehype: [[rehypeKatex.default, { throwOnError: false, strict: 'ignore' }]] }),
+		(reason) => {
+			math = null;
+			throw reason;
+		}
+	);
 	return math;
+}
+
+// Loads the math when one of the texts may have some.
+export async function loadFor(texts: () => Iterable<string>): Promise<void> {
+	if (mathNow) return;
+	for (const text of texts()) {
+		if (needsMathNormalization(text) || hasMath(text)) return void (await loadMath());
+	}
 }
 
 // The common languages, and the ones a Windows user meets in answers about running models.
 const languages = { ...common, cmake, dockerfile, dos, nginx, powershell };
+// The tables of all these languages take longer to build than a message takes to draw, so they are built once.
+let colorTables: ReturnType<typeof rehypeHighlight> | undefined;
+const colorCode = () => (colorTables ??= rehypeHighlight({ detect: false, languages }));
 
 const parser = (extra: MathPlugins | null) => unified()
 		.use(remarkParse)
@@ -181,10 +196,10 @@ const toHtml = (breaks: boolean) => unified()
 			return literal;
 		} } });
 
-function processor(labels: MarkdownLabels, extra: MathPlugins | null, breaks: boolean, lines: string[], lineBase: number) {
+function processor(labels: MarkdownLabels, extra: MathPlugins | null, breaks: boolean, withCode: boolean, lines: string[], lineBase: number) {
 	return toHtml(breaks)
 		.use(extra?.rehype ?? [])
-		.use(rehypeHighlight, { detect: false, languages })
+		.use(withCode ? [colorCode] : [])
 		.use(codeBlocks(labels, lines, lineBase))
 		.use(safeLinks)
 		.use(autoDirection)
@@ -215,7 +230,7 @@ export async function documentTree(text: string, options: { colors: boolean; dir
 			});
 		})
 		.use(katex)
-		.use(options.colors ? [[rehypeHighlight, { detect: false, languages }]] : [])
+		.use(options.colors ? [colorCode] : [])
 		.use(safeLinks)
 		.run(tree) as Promise<Root>;
 }
@@ -245,15 +260,28 @@ function mathSource(text: string): string {
 	return normalizeMath(text, literal);
 }
 
-export async function prepareMarkdown(text: string, labels: MarkdownLabels, breaks = true, offset = 0, lineBase = 0) {
+export interface MarkdownBlock {
+	key: number;
+	source: string;
+	render: () => string;
+}
+
+// The blocks of a text, or null when the math it has is not loaded yet.
+export function markdownBlocks(text: string, labels: MarkdownLabels, breaks = true, offset = 0, lineBase = 0): MarkdownBlock[] | null {
 	const source = mathSource(text);
-	const extra = hasMath(source) ? await loadMath() : null;
+	const extra = hasMath(source) ? mathNow : null;
+	if (!extra && hasMath(source)) return null;
 	const tree = parser(extra).parse(source);
-	const renderer = processor(labels, extra, breaks, source.split(/\r\n?|\n/), lineBase);
-	const render = (root: MarkdownRoot) => withIcons(sanitize(String(renderer.stringify(renderer.runSync(root)))));
 	// References and footnotes share state across the document.
 	let hasDefinitions = false;
-	visit(tree, ['definition', 'footnoteDefinition'], () => { hasDefinitions = true; });
+	let hasCode = false;
+	visit(tree, ['definition', 'footnoteDefinition', 'code'], (node) => {
+		if (node.type === 'code') hasCode = true;
+		else hasDefinitions = true;
+		if (hasCode && hasDefinitions) return EXIT;
+	});
+	const renderer = processor(labels, extra, breaks, hasCode, source.split(/\r\n?|\n/), lineBase);
+	const render = (root: MarkdownRoot) => withIcons(sanitize(String(renderer.stringify(renderer.runSync(root)))));
 	const blocks = hasDefinitions ? [{ key: offset, source, render: () => render(tree) }] : tree.children.map((node) => {
 		const start = node.position!.start;
 		const end = node.position!.end;
@@ -263,6 +291,46 @@ export async function prepareMarkdown(text: string, labels: MarkdownLabels, brea
 			render: () => render({ type: 'root', children: [node] })
 		};
 	});
+	return blocks;
+}
+
+export async function prepareMarkdown(text: string, labels: MarkdownLabels, breaks = true, offset = 0, lineBase = 0): Promise<MarkdownBlock[]> {
+	const blocks = markdownBlocks(text, labels, breaks, offset, lineBase);
+	if (blocks) return blocks;
+	await loadMath();
+	return markdownBlocks(text, labels, breaks, offset, lineBase) ?? [];
+}
+
+// The finished messages that were drawn, as clean HTML, so a conversation that opens again does not read its text again. The ones
+// that were not needed for the longest time leave first.
+const KEPT_LETTERS = 2_000_000;
+const kept = new Map<string, { blocks: MarkdownBlock[]; letters: number }>();
+let keptLetters = 0;
+
+// "look" is what changes the HTML of the same text: the language of the buttons.
+export function finishedBlocks(text: string, labels: MarkdownLabels, breaks: boolean, look: string): MarkdownBlock[] | null {
+	const name = `${look}:${breaks}\n${text}`;
+	const old = kept.get(name);
+	if (old) {
+		kept.delete(name);
+		kept.set(name, old);
+		return old.blocks;
+	}
+	let letters = name.length;
+	const blocks = markdownBlocks(text, labels, breaks)?.map(({ key, source, render }) => {
+		const html = render();
+		letters += source.length + html.length;
+		return { key, source, render: () => html };
+	});
+	if (!blocks) return null;
+	if (letters > KEPT_LETTERS / 4) return blocks;
+	kept.set(name, { blocks, letters });
+	keptLetters += letters;
+	for (const [first, { letters: size }] of kept) {
+		if (keptLetters <= KEPT_LETTERS) break;
+		kept.delete(first);
+		keptLetters -= size;
+	}
 	return blocks;
 }
 

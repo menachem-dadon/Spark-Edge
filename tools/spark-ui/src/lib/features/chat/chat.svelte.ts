@@ -23,6 +23,7 @@ import { FindState } from './find.svelte';
 import type { OldData, PendingFile } from './import';
 import { hasOldDatabase, OLD_SETTINGS_KEY } from './old-ui';
 import { buildPreEncode, buildRequest } from './request';
+import { loadMarkdown, markdownNow, readyToDraw } from './markdown-library';
 import { isOldContext, messageMeta, sparkInstructions } from './message-meta';
 import { ReasoningTimer, reasoningRequest } from './reasoning';
 import type { SamplingStore } from '$lib/features/sampling/sampling.svelte';
@@ -125,6 +126,8 @@ function reactive<T>(value: T): T {
 export class ChatStore {
 	readonly starters: StarterDeck;
 	starterRevision = $state(0);
+	// The question that just left the message box, until the list shows how it goes to its place.
+	sent = '';
 	list = $state<ConversationSummary[]>([]);
 	listLoaded = $state(false);
 	current = $state<Conversation | null>(null);
@@ -186,6 +189,8 @@ export class ChatStore {
 	// The titles and the reading ahead that this window asked for, with the model that does them.
 	readonly #background = new Map<AbortController, string>();
 	#listRevision = -1;
+	// The conversation that opens now. Another choice meanwhile takes its place.
+	#opening = '';
 	#started = false;
 	#leaving = false;
 	#resumed = false;
@@ -422,15 +427,23 @@ export class ChatStore {
 
 	async open(id: string): Promise<boolean> {
 		if (this.find.conversation !== id) this.find.close();
+		this.#opening = id;
 		let conversation = this.#cache.get(id);
-		if (!conversation) {
+		if (!conversation || !markdownNow()) {
+			// The messages show with their text in the first picture, so what draws them loads together with them.
+			const drawing = loadMarkdown().catch(() => undefined);
 			try {
-				conversation = await this.#reload(id);
+				conversation ??= await this.#reload(id);
 			} catch (reason) {
 				if (reason instanceof ApiError && reason.status === 404) return false;
 				throw reason;
 			}
+			await drawing;
 		}
+		const { messages, current } = conversation;
+		await readyToDraw(() => pathTo(messages, current).map((message) => message.content));
+		// The user went on to another place meanwhile.
+		if (this.#opening !== id) return true;
 		this.compare.forgetNew();
 		this.current = conversation;
 		if (!this.tabs.includes(id)) this.tabs = [...this.tabs, id].slice(-6);
@@ -466,7 +479,7 @@ export class ChatStore {
 		this.find.close();
 		this.starters.reset();
 		this.starterRevision++;
-		this.current = null;
+		this.close();
 		this.draft = { settings: {} };
 	}
 
@@ -482,6 +495,7 @@ export class ChatStore {
 
 	// The current conversation stays in memory when the screen shows the new chat, so its answer keeps writing.
 	close(): void {
+		this.#opening = '';
 		this.current = null;
 	}
 
@@ -491,6 +505,7 @@ export class ChatStore {
 		const conversation = reactive(created);
 		this.#cache.set(created.id, conversation);
 		take?.(conversation);
+		this.#opening = '';
 		this.current = conversation;
 		this.tabs = [...this.tabs, created.id].slice(-6);
 		this.starters.reset();
@@ -527,6 +542,7 @@ export class ChatStore {
 		const answer: ChatMessage = { id: newId(), parent: user.id, children: [], role: 'assistant', content: '', model, created_at: Date.now() };
 		conversation.messages = appendMessage(appendMessage(conversation.messages, user), answer);
 		conversation.current = answer.id;
+		this.sent = user.id;
 		if (!conversation.name) conversation.name = titleFrom(openingWords(content, extra));
 		void this.save(conversation);
 		void this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release, target);

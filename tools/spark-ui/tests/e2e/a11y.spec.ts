@@ -171,7 +171,16 @@ for (const way of ['the setting of the app', 'the choice of Windows'] as const) 
 			await saved;
 			await expect(page.locator('html')).toHaveClass(/reduce-motion/);
 		}
-		const running = () => page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length);
+		// A short fade in place is what less motion has instead of a movement (wave UI-14).
+		const running = () =>
+			page.evaluate(() => {
+				const shortFade = (effect: AnimationEffect | null) => {
+					const { duration, iterations } = effect!.getTiming();
+					const changes = (effect as KeyframeEffect).getKeyframes().flatMap((frame) => Object.keys(frame).filter((name) => !['offset', 'computedOffset', 'easing', 'composite'].includes(name)));
+					return Number(duration) <= 100 && iterations === 1 && changes.every((name) => name === 'opacity');
+				};
+				return document.getAnimations().filter((animation) => animation.playState === 'running' && !shortFade(animation.effect)).length;
+			});
 		// A new chat: the mark that floats is the still image.
 		await go(page, 'chat');
 		await expect(page.locator('.new-chat')).toBeVisible();

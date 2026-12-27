@@ -6,7 +6,7 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Late from '$lib/design-system/components/Late.svelte';
-	import { dim, drawAhead, glide, springs, type Spring } from '$lib/design-system/motion';
+	import { dim, drawAhead, glide, holdPlace, springs, takePlace, yieldPlace, type Spring } from '$lib/design-system/motion';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import type ProjectScreen from '$lib/features/projects/ProjectScreen.svelte';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
@@ -23,6 +23,7 @@
 	import MessageList from './MessageList.svelte';
 	import { useModelAbilities } from './model-abilities.svelte';
 	import NewChat from './NewChat.svelte';
+	import NewIdeas from './NewIdeas.svelte';
 	import { chatPlaces, type ChatPlace } from './places';
 	import type { Attachment } from './types';
 	import { textOf, turnsOf } from './turns';
@@ -54,6 +55,14 @@
 
 	const settings = $derived(chat.settings);
 	const comparison = $derived(project || place ? null : chat.compare.open);
+	// The last conversation of the address that arrived from the manager, or that could not be read. While another one is on its way,
+	// nothing shows in its place. One that arrived and is not there was deleted in another window.
+	let arrived = $state('');
+	// Nothing was written yet: the message box stands in the middle of the screen with a few ideas under it, and goes down with the
+	// first message. A low window has no room for that.
+	const fresh = $derived(!place && !comparison && !chat.current && !project && (!id || arrived === id));
+	const low = new MediaQuery('max-height: 560px');
+	const centered = $derived(fresh && !low.current);
 	const abilities = useModelAbilities(chat, live);
 	const info = $derived(abilities.info);
 
@@ -176,6 +185,7 @@
 				return;
 			}
 			if (chat.current?.id !== wanted) openAddress(wanted);
+			else arrived = wanted;
 		});
 	});
 
@@ -221,7 +231,7 @@
 
 	// The columns change at once, and then everything slides from where it was (motion.ts): the panels, and what stands in the
 	// column of the conversation.
-	const PARTS = '.conv-list, .inspector, .side-panel, .chat-title, .msgs-inner, .composer-inner, .new-chat > *, .proj-inner, .page-inner, .conv-tabs > *, .find-bar > *, .cmp-bar, .cmp-prompt, .cmp-cols, .tools-transition';
+	const PARTS = '.conv-list, .inspector, .side-panel, .chat-title, .msgs-inner, .composer-inner, .new-chat > *, .new-ideas > *, .proj-inner, .page-inner, .conv-tabs > *, .find-bar > *, .cmp-bar, .cmp-prompt, .cmp-cols, .tools-transition';
 	let screen = $state<HTMLElement | null>(null);
 	const listShown = $derived(chat.listOpen && !(beside && covering.current));
 	const sides = $derived([beside, settingsOpen, listShown]);
@@ -243,6 +253,11 @@
 		slide?.(slideOpens ? springs.smooth : springs.snappy);
 		slide = undefined;
 	});
+	// The parts of a new conversation fade in their place while the first message takes the column.
+	$effect.pre(() => {
+		void centered;
+		untrack(() => holdPlace(screen?.querySelectorAll<HTMLElement>('.new-chat, .new-ideas') ?? []));
+	});
 	onMount(() => drawAhead(() => screen?.querySelectorAll<HTMLElement>('[data-away]') ?? []));
 
 	// A press on the dim part beside them closes them, and the focus goes to the message box.
@@ -253,14 +268,14 @@
 	}
 
 	// A press on an empty part of the conversation, out of the text and the buttons, puts the focus in the message box.
-	const EMPTY = '.chat-main, .msgs-wrap, .msgs, .msgs-inner, .spacer, [data-message], .new-chat, .composer-wrap, .composer-inner';
+	const EMPTY = '.chat-main, .msgs-wrap, .msgs, .msgs-inner, .spacer, [data-message], .new-chat, .new-ideas, .composer-wrap, .composer-inner';
 	function mainPress(event: MouseEvent) {
 		if (event.button === 0 && event.target instanceof Element && event.target.matches(EMPTY)) focusComposer();
 		else pressDone(event);
 	}
 
 	function openAddress(wanted: string) {
-		void chat.open(wanted).then(
+		void chat.open(wanted).finally(() => { if (id === wanted) arrived = wanted; }).then(
 			(found) => {
 				if (found || id !== wanted) return;
 				toast.show(i18n.t('chat.notFound'), { tone: 'error' });
@@ -392,6 +407,7 @@
 </script>
 
 <svelte:window onkeydown={keydown} />
+{#snippet ideas()}<NewIdeas {attachments} onSuggest={(text) => composer?.fill(text)} />{/snippet}
 <div bind:this={screen} class={['chat', !settingsOpen && 'insp-closed', !chat.listOpen && 'list-closed', beside && 'side-open']} data-chat>
 	<!-- One head over the list, the conversation and its settings, so its buttons keep their place when a side opens. -->
 	<ChatHead project={opened?.name} {place} onRename={(target) => (renaming = target)} onToggleList={toggleList} onToggleSettings={toggleSettings} />
@@ -427,8 +443,11 @@
 				{:else}
 					<p class="loading" role="status">{projects.error ? i18n.t('chat.actionFailed', { error: projects.error }) : i18n.t('project.loading')}</p>
 				{/if}
+			{:else if fresh}
+				<NewChat children={centered ? undefined : ideas} />
 			{:else}
-				<NewChat {attachments} onSuggest={(text) => composer?.fill(text)} />
+				<!-- A conversation that is on its way from the manager. -->
+				<div class="opening"></div>
 			{/if}
 			{#if chat.legacyToolsConflict}
 				<div class="callout info tools-transition">
@@ -436,7 +455,8 @@
 					<Button size="sm" onclick={() => void chat.followGlobalTools().catch(() => undefined)}>{i18n.t('chat.toolsUseGlobal')}</Button>
 				</div>
 			{/if}
-			<Composer bind:this={composer} {settings} can={comparison ? comparison.can : abilities.can} reasoning={info?.reasoning} reasoningProfile={abilities.reasoningProfile} reasoningSaved={abilities.reasoningSaved} contextSize={info?.contextSize ?? 0} onFilesChanged={(files) => (attachments = files)} />
+			<Composer bind:this={composer} {settings} can={comparison ? comparison.can : abilities.can} reasoning={info?.reasoning} reasoningProfile={abilities.reasoningProfile} reasoningSaved={abilities.reasoningSaved} contextSize={info?.contextSize ?? 0} {centered} onFilesChanged={(files) => (attachments = files)} />
+			{#if centered}<div class="new-ideas" in:takePlace out:yieldPlace>{@render ideas()}</div>{/if}
 		{/if}
 		{#if dragging > 0}
 			<div class="drop-overlay" aria-hidden="true">
@@ -486,6 +506,8 @@
 	/* The column goes on under the list and keeps the room of the list free (--list-now). So its areas that scroll do not move when
 	   the list opens or closes: only their content does, and it comes out from under the list. */
 	.chat-main { grid-area: 2 / 1 / 3 / 3; position: relative; z-index: 0; --list-now: inherit; padding-inline-start: var(--list-now); display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
+	.opening { flex: 1; }
+	.new-ideas { flex: 1 1 0; min-height: 60px; overflow: auto; padding: 0 24px 16px; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: calc(24px + var(--list-now)); }
 	.loading { flex: 1; margin: 0; padding: 26px 24px; font-size: 13px; color: var(--text-2); }
 	.chat-main :global(:is(.page, .page-top, .page-scroll)) { --list-now: inherit; }
 	.chat-main :global(:is(.page-top, .page-scroll)) { margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: var(--list-now); }

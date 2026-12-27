@@ -244,6 +244,7 @@ export const heChat = {
 	'chat.failed': 'נעצר בגלל שגיאה',
 	'chat.details': 'פרטים',
 	'chat.toBottom': 'להודעה האחרונה',
+	'chat.toBottomNew': 'להודעה האחרונה, יש טקסט חדש',
 	'chat.systemShown': 'הנחיית המערכת',
 
 	'chat.engineCard': 'נתוני המנוע לתשובה הזו',

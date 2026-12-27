@@ -215,6 +215,8 @@ test.describe('with less motion', () => {
 				}
 				await go(page, `chat/${await store(page, 'still', ['a', 'b'])}`);
 				await expect(page.locator('.msg-ai')).toBeVisible();
+				// The new chat that was there fades out, and the send button gets the icon of this model (wave UI-15).
+				await expect.poll(() => page.evaluate(() => document.querySelector('.chat')!.getAnimations({ subtree: true }).length)).toBe(0);
 				const press = () =>
 					page.evaluate(async () => {
 						document.querySelector<HTMLElement>('[data-toggle="inspector"]')!.click();

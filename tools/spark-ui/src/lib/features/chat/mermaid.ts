@@ -57,27 +57,38 @@ async function render(source: string, theme: Theme, fontFamily: string): Promise
 	}
 }
 
-export async function diagramOf(source: string, theme: Theme, font: string) {
-	const key = `${theme}\n${font}\n${source}`;
-	let result: Diagram | undefined = cache.get(key);
-	if (result && 'svg' in result) {
-		cache.delete(key);
-		cache.set(key, result);
-	} else {
-		let job = pending.get(key);
-		if (!job) {
-			job = queue.then(() => render(source, theme, font)).then((diagram) => {
-				pending.delete(key);
-				if ('svg' in diagram) {
-					cache.set(key, diagram);
-					if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
-				}
-				return diagram;
-			});
-			pending.set(key, job);
-			queue = job;
-		}
-		result = await job;
+const keyOf = (source: string, theme: Theme, font: string) => `${theme}\n${font}\n${source}`;
+
+// A diagram that was drawn before, without a wait.
+export function diagramNow(source: string, theme: Theme, font: string): { svg: string } | undefined {
+	const key = keyOf(source, theme, font);
+	const known = cache.get(key);
+	if (!known) return undefined;
+	cache.delete(key);
+	cache.set(key, known);
+	return { svg: ownIds(known) };
+}
+
+// Two copies of a diagram on one page need IDs of their own.
+const ownIds = ({ svg, id }: Extract<Diagram, { svg: string }>) => svg.replaceAll(id, `spark-diagram-view-${++serial}`);
+
+export async function diagramOf(source: string, theme: Theme, font: string): Promise<{ svg: string } | Exclude<Diagram, { svg: string }>> {
+	const known = diagramNow(source, theme, font);
+	if (known) return known;
+	const key = keyOf(source, theme, font);
+	let job = pending.get(key);
+	if (!job) {
+		job = queue.then(() => render(source, theme, font)).then((diagram) => {
+			pending.delete(key);
+			if ('svg' in diagram) {
+				cache.set(key, diagram);
+				if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
+			}
+			return diagram;
+		});
+		pending.set(key, job);
+		queue = job;
 	}
-	return 'svg' in result ? { svg: result.svg.replaceAll(result.id, `spark-diagram-view-${++serial}`) } : result;
+	const result = await job;
+	return 'svg' in result ? { svg: ownIds(result) } : result;
 }

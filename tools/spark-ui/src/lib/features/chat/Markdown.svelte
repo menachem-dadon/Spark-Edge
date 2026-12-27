@@ -1,17 +1,21 @@
 <script module lang="ts">
-	let library: Promise<typeof import('./markdown')> | null = null;
-	const markdown = () => (library ??= import('./markdown'));
+	// The height of a page by its code, so a page that shows again takes its room at once.
+	const pageHeights = new Map<string, number>();
+	const PAGES_KEPT = 200;
 </script>
 
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { stretch } from '$lib/design-system/column';
 	import { icons } from '$lib/design-system/icons';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
 	import { ARTIFACT_ICONS, drawingPage, matchBlocks, type MadeBlock } from './artifacts';
-	import type { MarkdownLabels } from './markdown';
+	import type { MarkdownBlock, MarkdownLabels } from './markdown';
+	import type { Pace } from './pace.svelte';
+	import { loadMarkdown, markdownNow } from './markdown-library';
 	import { needsMathNormalization } from './math-text';
-	import { diagramOf } from './mermaid';
+	import { diagramNow, diagramOf } from './mermaid';
 	import { useChat } from './chat.svelte';
 	import { createPreview, removePreview } from './preview';
 
@@ -20,6 +24,8 @@
 		// Single line breaks become line breaks, as people write in a chat.
 		breaks?: boolean;
 		streaming?: boolean;
+		// The even stream that the text of an answer comes from. It gives the last letters their color.
+		pace?: Pace;
 		// Long code blocks start limited in height, with a scroll inside (Settings > Chat > Full height off).
 		fold?: boolean;
 		followCode?: boolean;
@@ -28,7 +34,7 @@
 		onBeside?: (item: MadeBlock) => void;
 	}
 
-	let { text, breaks = true, streaming = false, fold = false, followCode = false, made = [], onBeside }: Props = $props();
+	let { text, breaks = true, streaming = false, pace, fold = false, followCode = false, made = [], onBeside }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
 	const scope = useUiScope();
@@ -46,7 +52,6 @@
 	const diagramJobs = new WeakMap<HTMLElement, symbol>();
 	const online = new Set<string>();
 	const madeItems = new WeakMap<HTMLElement, MadeBlock>();
-	const heights = new Map<string, number>();
 
 	function codeBlocks(nodes: ChildNode[]): HTMLElement[] {
 		return nodes.flatMap((node) => node instanceof HTMLElement
@@ -111,17 +116,50 @@
 	let drawnFormat = '';
 	let drawnStreaming = false;
 
-	async function draw(element: HTMLElement, source: string, labels: MarkdownLabels, lineBreaks: boolean, active: boolean, signal: AbortSignal, format: string) {
-		const { prepareMarkdown } = await markdown();
-		if (signal.aborted) return;
-		const relabel = drawnFormat !== format;
-		// Reparse the tail of an append. References and math normalization can change earlier offsets.
-		const lookBack = active && !relabel && source.startsWith(drawnSource) && !/\[[^\]\r\n]+\]:/.test(source) &&
+	// Letters that go on the last word or the last line change only the last text of the page: no sign among them can mean anything
+	// in Markdown. So most of the drawings of an answer do not read its text again.
+	const LETTERS = /^[\p{L}\p{M}\p{N} ,]+$/u;
+	const WORD = /(\S{1,40})( *)$/u;
+	function addLetters(element: HTMLElement, source: string, format: string): boolean {
+		const added = source.slice(drawnSource.length);
+		if (!drawnStreaming || drawnFormat !== format || !source.startsWith(drawnSource) || !LETTERS.test(added)) return false;
+		const [, word, spaces] = WORD.exec(drawnSource) ?? [];
+		let node: Node | null = element;
+		while (node && !(node instanceof Text)) {
+			if (node instanceof Element && node.matches('a, pre, button, svg, .katex')) return false;
+			node = [...node.childNodes].findLast((child) => !(child instanceof Text) || child.data.trim()) ?? null;
+		}
+		// The page ends with the last word as it is written, so no sign before it waits for its end. A number alone does not give its
+		// line a direction yet: the first letter after it does.
+		if (!node || !word || !/\p{L}/u.test(word)) return false;
+		const length = node.data.trimEnd().length;
+		if (!node.data.slice(0, length).endsWith(word)) return false;
+		node.replaceData(length, node.length - length, spaces + added);
+		// The block keeps the text of its last reading, so the next one draws all of it again: its direction may be another one now.
+		drawnSource = source;
+		return true;
+	}
+
+	// Reparse the tail of an append. References and math normalization can change earlier offsets.
+	function tailOf(source: string, active: boolean, format: string): { offset: number; lineBase: number } {
+		const lookBack = active && drawnFormat === format && source.startsWith(drawnSource) && !/\[[^\]\r\n]+\]:/.test(source) &&
 			!needsMathNormalization(source) ? ([...drawn.keys()].at(-2) ?? 0) : 0;
 		const offset = lookBack ? source.lastIndexOf('\n', lookBack - 1) + 1 : 0;
-		const lineBase = offset ? (source.slice(0, offset).match(/\r\n?|\n/g)?.length ?? 0) : 0;
-		const blocks = await prepareMarkdown(source.slice(offset), labels, lineBreaks, offset, lineBase);
+		return { offset, lineBase: offset ? (source.slice(0, offset).match(/\r\n?|\n/g)?.length ?? 0) : 0 };
+	}
+
+	async function draw(element: HTMLElement, source: string, labels: MarkdownLabels, lineBreaks: boolean, active: boolean, signal: AbortSignal, format: string) {
+		const { prepareMarkdown } = await loadMarkdown();
 		if (signal.aborted) return;
+		const { offset, lineBase } = tailOf(source, active, format);
+		const blocks = await prepareMarkdown(source.slice(offset), labels, lineBreaks, offset, lineBase);
+		if (!signal.aborted) put(element, source, blocks, offset, active, format);
+	}
+
+	// Changes only what the new blocks change. Text before the offset stays as it is.
+	function put(element: HTMLElement, source: string, blocks: readonly MarkdownBlock[], offset: number, active: boolean, format: string) {
+		const relabel = drawnFormat !== format;
+		const first = !drawn.size;
 		const prefix = [...drawn].filter(([key]) => key < offset);
 		const suffix = [...drawn.keys()].filter((key) => key >= offset);
 		const changed = new Set(suffix);
@@ -210,10 +248,11 @@
 		drawnSource = source;
 		drawnFormat = format;
 		element.dataset.ready = '';
-		decorate(codeBlocks(nodes), (active || drawnStreaming) && followCode ? updatedCode : undefined);
+		decorate(codeBlocks(nodes), (active || drawnStreaming) && followCode ? updatedCode : undefined, first);
 		drawnStreaming = active;
 		markMade();
 		if (focus?.isConnected && document.activeElement !== focus) focus.focus({ preventScroll: true });
+		pace?.drawn(element);
 	}
 
 	$effect(() => {
@@ -224,6 +263,14 @@
 		const lineBreaks = breaks;
 		const format = `${i18n.locale}:${lineBreaks}`;
 		const labels = { copy: i18n.t('chat.copy'), preview: i18n.t('chat.codePreview'), code: i18n.t('chat.codeView'), enlarge: i18n.t('chat.codeEnlarge'), diagram: i18n.t('chat.diagram'), diagramWait: i18n.t('chat.diagramWait'), fold: i18n.t('chat.codeFold') };
+		if (active && addLetters(element, source, format)) return untrack(() => pace?.drawn(element));
+		// A message is drawn before its first picture when it can be. After that, once a frame: the even stream already does it.
+		if (!drawn.size || (active && pace)) {
+			const library = markdownNow();
+			const { offset, lineBase } = tailOf(source, active, format);
+			const blocks = active ? library?.markdownBlocks(source.slice(offset), labels, lineBreaks, offset, lineBase) : library?.finishedBlocks(source, labels, lineBreaks, i18n.locale);
+			if (blocks) return untrack(() => put(element, source, blocks, offset, active, format));
+		}
 		const work = new AbortController();
 		const frame = requestAnimationFrame(() => {
 			void draw(element, source, labels, lineBreaks, active, work.signal, format);
@@ -234,7 +281,8 @@
 		};
 	});
 
-	function decorate(blocks: Iterable<HTMLElement>, follow: Set<HTMLElement> | undefined) {
+	// On the first drawing the size observer below measures the code after the layout: a measure here costs a layout for each block.
+	function decorate(blocks: Iterable<HTMLElement>, follow: Set<HTMLElement> | undefined, first: boolean) {
 		for (const block of blocks) {
 			if (block.matches('.mermaid-block')) {
 				if (block.hasAttribute('data-open')) {
@@ -243,7 +291,8 @@
 				continue;
 			}
 			if (block.dataset.page && !block.hasAttribute('data-open') && !block.hasAttribute('data-ready')) setUpPage(block);
-			place(block, follow?.has(block));
+			if (first) scrollOf(block);
+			else place(block, follow?.has(block));
 		}
 	}
 
@@ -362,15 +411,20 @@
 		if (state) state.follow = false;
 	}
 
-	function place(block: HTMLElement, follow = false) {
-		const pre = block.querySelector('pre');
-		if (!pre) return;
+	function scrollOf(block: HTMLElement) {
 		let state = scrolling.get(block);
 		if (!state) {
 			state = { follow: true, top: 0 };
 			scrolling.set(block, state);
 			setFold(block, fold);
 		}
+		return state;
+	}
+
+	function place(block: HTMLElement, follow = false) {
+		const pre = block.querySelector('pre');
+		if (!pre) return;
+		const state = scrollOf(block);
 		if (!pre.clientHeight) return;
 		block.dataset.long = String(pre.scrollHeight > CODE_MAX + 2);
 		if (follow && state.follow && block.dataset.folded === 'true' && block.dataset.long === 'true') {
@@ -490,7 +544,9 @@
 		diagramJobs.set(block, job);
 		diagramSources.set(block, source);
 		block.dataset.drawn = look;
-		const result = await diagramOf(source, look, getComputedStyle(block).fontFamily);
+		const font = getComputedStyle(block).fontFamily;
+		const known = diagramNow(source, look, font);
+		const result = known ?? (await diagramOf(source, look, font));
 		if (!block.isConnected || diagramJobs.get(block) !== job) return;
 		if (!('svg' in result)) {
 			showDiagramIssue(block, result.stage, result.line);
@@ -503,8 +559,10 @@
 		art.innerHTML = result.svg;
 		const zoom = diagramButton(i18n.t('chat.diagramZoom'), 'zoom');
 		zoom.classList.add('diagram-zoom');
+		const move = known ? undefined : stretch(block);
 		block.replaceChildren(art, zoom);
 		drawHead(block);
+		move?.();
 	}
 
 	$effect(() => {
@@ -549,12 +607,17 @@
 			title: i18n.t('chat.codePreview'),
 			onHeight: (height) => {
 				const value = Math.min(PAGE_MAX, Math.max(PAGE_MIN, height));
-				heights.set(code, value);
+				// The first time, the frame grows to the height of its page.
+				const move = pageHeights.has(code) ? undefined : stretch(block);
+				pageHeights.delete(code);
+				pageHeights.set(code, value);
+				if (pageHeights.size > PAGES_KEPT) pageHeights.delete(pageHeights.keys().next().value!);
 				frame.style.height = `${value}px`;
+				move?.();
 			},
 			onBlocked: () => offerNetwork(block, box, code)
 		});
-		frame.style.height = `${heights.get(code) ?? 160}px`;
+		frame.style.height = `${pageHeights.get(code) ?? 160}px`;
 		box.append(frame);
 		block.append(box);
 	}
@@ -663,8 +726,9 @@
 	.md :global(h1) { font-size: 1.35em; }
 	.md :global(h2) { font-size: 1.2em; }
 	.md :global(h3), .md :global(h4) { font-size: 1.05em; }
-	.md :global(a) { color: var(--accent); }
-	.md :global(blockquote) { margin: 0 0 10px; padding-inline-start: 14px; border-inline-start: 3px solid var(--border); color: var(--text-2); }
+	/* --ink: the color of its new letters, while they are written (base.css). */
+	.md :global(a) { color: var(--accent); --ink: var(--accent); }
+	.md :global(blockquote) { margin: 0 0 10px; padding-inline-start: 14px; border-inline-start: 3px solid var(--border); color: var(--text-2); --ink: var(--text-2); }
 	.md :global(hr) { border: 0; border-top: 1px solid var(--border); margin: 14px 0; }
 	.md :global(table) { border-collapse: collapse; margin: 0 0 12px; font-size: .92em; display: block; overflow-x: auto; max-width: 100%; }
 	/* A number or an English name has a direction of its own, and still stands at the start of its column in the table. */
@@ -721,9 +785,9 @@
 	.md :global(.btn[data-beside]) { color: var(--accent); }
 	.md :global(.btn[data-beside][aria-pressed="true"]) { background: var(--accent-soft); }
 	/* Code colors of highlight.js, in the token colors of the prototype. */
-	.md :global(.hljs-keyword), .md :global(.hljs-built_in), .md :global(.hljs-title) { color: var(--accent); }
-	.md :global(.hljs-string), .md :global(.hljs-attr), .md :global(.hljs-symbol) { color: var(--brand); }
-	.md :global(.hljs-number), .md :global(.hljs-literal), .md :global(.hljs-type) { color: var(--success); }
-	.md :global(.hljs-comment), .md :global(.hljs-quote) { color: var(--text-2); font-style: italic; }
-	.md :global(.hljs-meta), .md :global(.hljs-params) { color: var(--warning); }
+	.md :global(.hljs-keyword), .md :global(.hljs-built_in), .md :global(.hljs-title) { color: var(--accent); --ink: var(--accent); }
+	.md :global(.hljs-string), .md :global(.hljs-attr), .md :global(.hljs-symbol) { color: var(--brand); --ink: var(--brand); }
+	.md :global(.hljs-number), .md :global(.hljs-literal), .md :global(.hljs-type) { color: var(--success); --ink: var(--success); }
+	.md :global(.hljs-comment), .md :global(.hljs-quote) { color: var(--text-2); --ink: var(--text-2); font-style: italic; }
+	.md :global(.hljs-meta), .md :global(.hljs-params) { color: var(--warning); --ink: var(--warning); }
 </style>

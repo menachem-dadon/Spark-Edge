@@ -11,8 +11,8 @@
 html, body { margin: 0; height: 100%; }
 /* No area bounces at its end. Only what scrolls has "none": on a box that hides its overflow (a name cut at its end) it stops the
    wheel there, and the list under the pointer does not move. A box inside an area hands the wheel over to that area. */
-:where(html, body, textarea, pre, .msgs, .page-scroll, .page-split, .beside, .mcol, .side-col, .spanel, .snav, .inspector, .window-body, .form-pop-body, .ob-body, .onboard, .conv-scroll, .conv-tabs, .new-chat, .proj, .start, .rail, .compare, .cmp-body, .art-stage, .full-stage, .pal-list) { overscroll-behavior: none; }
-:where(.msgs, .page-scroll, .mcol, .side-col, .spanel, .snav, .inspector, .window-body, .form-pop-body, .ob-body, .conv-scroll, .new-chat, .proj, .cmp-body, .art-stage, .pal-list) :where(*) { overscroll-behavior: auto; }
+:where(html, body, textarea, pre, .msgs, .page-scroll, .page-split, .beside, .mcol, .side-col, .spanel, .snav, .inspector, .window-body, .form-pop-body, .ob-body, .onboard, .conv-scroll, .conv-tabs, .new-chat, .new-ideas, .proj, .start, .rail, .compare, .cmp-body, .art-stage, .full-stage, .pal-list, .slash-list) { overscroll-behavior: none; }
+:where(.msgs, .page-scroll, .mcol, .side-col, .spanel, .snav, .inspector, .window-body, .form-pop-body, .ob-body, .conv-scroll, .new-chat, .new-ideas, .proj, .cmp-body, .art-stage, .pal-list, .slash-list) :where(*) { overscroll-behavior: auto; }
 body { font: var(--fs-control)/1.5 var(--font); color: var(--text); background: var(--bg); overflow: hidden; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; }
@@ -22,6 +22,12 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 /* The words of a search in the conversation (find-marks.ts): every match, and the ones of the message that shows now. */
 ::highlight(spark-find) { background-color: var(--accent-soft); color: var(--text); text-decoration: underline 2px var(--accent); }
 ::highlight(spark-find-now) { background-color: var(--selection); color: var(--on-selection); }
+/* The last letters of an answer that is written now, from the newest (pace.svelte.ts). In a mix, currentColor of a highlight is black
+   and not the color of the text under it, so text of another color than --text also sets --ink. */
+::highlight(spark-new-1) { color: color-mix(in srgb, var(--ink, var(--text)) 25%, transparent); }
+::highlight(spark-new-2) { color: color-mix(in srgb, var(--ink, var(--text)) 50%, transparent); }
+::highlight(spark-new-3) { color: color-mix(in srgb, var(--ink, var(--text)) 72%, transparent); }
+::highlight(spark-new-4) { color: color-mix(in srgb, var(--ink, var(--text)) 88%, transparent); }
 @media (forced-colors: active) {
 	::selection { background-color: Highlight; color: HighlightText; }
 	::highlight(spark-find) { background-color: Mark; color: MarkText; }
@@ -74,6 +80,9 @@ kbd { font: 11px/1.4 var(--font); padding: 1px 6px; border-radius: 5px; border: 
 /* Signature parts that many screens share: the working dot, the live dot and the memory tier bar. The spark line that ran
    across the screen is gone (wave UI-8.2, note 20): a load shows a thin bar with its percent, and writing shows its dot and speed. */
 .gen-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: linear-gradient(135deg, var(--spark-a), var(--spark-b)); animation: pulse 1.2s ease-in-out infinite; }
+/* Words that are written now already show that the model works. The dot blinks only while there is nothing else to see: every
+   frame of it takes time from the model. */
+.gen-dot.still { animation: none; }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); flex: none; }
 .live-dot.busy { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .live-dot.off { background: var(--text-2); box-shadow: 0 0 0 3px var(--fill); }

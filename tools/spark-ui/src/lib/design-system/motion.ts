@@ -107,6 +107,11 @@ export class Mover {
 	value: number;
 	velocity = 0;
 	target: number;
+	// The longest step of one frame, for a way that is left. None unless the owner sets it.
+	limit: ((left: number) => number) | undefined;
+	// The shortest time between two steps, in milliseconds. A slow way needs no more than 60 of them in a second, also on a fast
+	// screen: every step is a new picture, and it takes time from a model that works on the same computer.
+	gap: (() => number) | undefined;
 	#held = false;
 	#frame = 0;
 	#last = 0;
@@ -138,6 +143,16 @@ export class Mover {
 		this.#last = 0;
 	}
 
+	get moving(): boolean {
+		return this.#frame !== 0;
+	}
+
+	// What the number counts from has moved: the place and the target move with it, and the speed goes on.
+	shift(by: number): void {
+		this.value += by;
+		this.target += by;
+	}
+
 	#go(target: number): void {
 		this.target = target;
 		if (reducedMotion()) this.#arrive();
@@ -152,6 +167,7 @@ export class Mover {
 	}
 
 	readonly #step = (now: number): void => {
+		if (this.#last && now - this.#last < (this.gap?.() ?? 0)) return void (this.#frame = requestAnimationFrame(this.#step));
 		// The first frame after a rest moves at once, as if the frame before it was there.
 		const seconds = this.#last ? Math.max(0, now - this.#last) / 1000 : FRAME;
 		this.#last = now;
@@ -162,8 +178,11 @@ export class Mover {
 			this.velocity = -HAND_RATE * left;
 		} else {
 			const next = springAt(this.#spring(), offset, this.velocity, seconds);
-			this.value = this.target + next.offset;
-			this.velocity = next.velocity;
+			const step = next.offset - offset;
+			const longest = this.limit?.(Math.abs(offset)) ?? Infinity;
+			const short = Math.abs(step) > longest;
+			this.value += short ? Math.sign(step) * longest : step;
+			this.velocity = short ? (Math.sign(step) * longest) / seconds : next.velocity;
 		}
 		if (Math.abs(this.value - this.target) < this.#near && Math.abs(this.velocity) * FRAME < this.#near) return this.#arrive();
 		this.#draw(this.value);
@@ -269,6 +288,55 @@ export function sheet(node: HTMLElement): (options?: { direction: 'in' | 'out' }
 		const width = node.offsetWidth * (document.documentElement.dir === 'rtl' ? -1 : 1);
 		return { duration: time * 1000, easing: (t) => (t >= 1 ? 1 : 1 - springAt(spring, 1, 0, t * time).offset), css: (t) => `transform: translateX(${((1 - t) * width).toFixed(2)}px)` };
 	};
+}
+
+// One part that comes from further down the screen to its place, such as a question that leaves the message box. What was there
+// before does not fade.
+export function rise(node: HTMLElement, by: number, spring: Spring, fades = true): void {
+	if (reducedMotion()) return void (fades && node.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS));
+	const time = settleTime(spring);
+	const steps = Math.round(time / FRAME);
+	const frames = Array.from({ length: steps + 1 }, (_, step) => ({
+		translate: `0 ${(step === steps ? 0 : springAt(spring, by, 0, step * FRAME).offset).toFixed(2)}px`,
+		...(fades ? { opacity: Math.min(1, (step * FRAME * 1000) / FADE_MS) } : {})
+	}));
+	node.animate(frames, { duration: time * 1000, easing: 'linear' });
+}
+
+// One icon turns into another in the same place: the old one shrinks into its middle, and the new one grows out of it.
+export function swap(_node: Element): (options?: { direction: 'in' | 'out' }) => Transition {
+	return ({ direction } = { direction: 'in' }) => {
+		if (reducedMotion()) return dim();
+		const time = settleTime(springs.snappy) * (direction === 'in' ? 1 : 0.6);
+		return { duration: time * 1000, easing: (t) => (t >= 1 ? 1 : 1 - springAt(springs.snappy, 1, 0, t * time).offset), css: (t) => `opacity: ${t}; transform: scale(${0.4 + 0.6 * t}) rotate(${(1 - t) * (direction === 'in' ? -45 : 45)}deg)` };
+	};
+}
+
+// A small part over the page, such as the button that goes to the last message: it grows out of its place, and leaves faster.
+export function pop(_node: Element): (options?: { direction: 'in' | 'out' }) => Transition {
+	return ({ direction } = { direction: 'in' }) => {
+		if (reducedMotion()) return dim();
+		const time = settleTime(springs.snappy) * (direction === 'in' ? 1 : 0.6);
+		return { duration: time * 1000, easing: (t) => (t >= 1 ? 1 : 1 - springAt(springs.snappy, 1, 0, t * time).offset), css: (t) => `opacity: ${t}; transform: translateY(${(1 - t) * 10}px) scale(${0.7 + 0.3 * t})` };
+	};
+}
+
+// What gives its place to something else in the same column. It stays where it was, out of the layout, while it fades: call
+// holdPlace before the change.
+const held = new WeakMap<HTMLElement, { top: number; height: number }>();
+export function holdPlace(nodes: Iterable<HTMLElement>): void {
+	for (const node of nodes) held.set(node, { top: node.offsetTop, height: node.offsetHeight });
+}
+const OUT_OF_LAYOUT = ['position', 'z-index', 'top', 'width', 'height', 'min-height'] as const;
+export function yieldPlace(node: HTMLElement): Transition {
+	const { top, height } = held.get(node) ?? { top: node.offsetTop, height: node.offsetHeight };
+	const values = ['absolute', '-1', `${top}px`, '100%', `${height}px`, '0'];
+	OUT_OF_LAYOUT.forEach((name, index) => node.style.setProperty(name, values[index]!));
+	return { duration: FADE_MS, css: (t) => `opacity: ${t}` };
+}
+export function takePlace(node: HTMLElement): Transition {
+	for (const name of OUT_OF_LAYOUT) node.style.removeProperty(name);
+	return dim();
 }
 
 export function dim(_node?: Element): Transition {

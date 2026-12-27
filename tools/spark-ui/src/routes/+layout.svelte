@@ -150,8 +150,9 @@
 	}
 
 	// The way back from the prompt library and the recycle bin. The first load has no address before it (its url is null).
+	// The gallery has a back arrow of its own, so it is no way back: the two arrows would lead to each other.
 	afterNavigate(({ from, to }) => {
-		if (placeOf(to?.route.id) && from?.url && !placeOf(from.route.id)) shell.back = from.url.hash;
+		if (placeOf(to?.route.id) && from?.url && !placeOf(from.route.id) && from.route.id !== '/gallery') shell.back = from.url.hash;
 	});
 
 	const commands = $derived(

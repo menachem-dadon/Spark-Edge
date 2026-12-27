@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
+	import BackLink from '$lib/design-system/components/BackLink.svelte';
+	import Page from '$lib/design-system/components/Page.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
@@ -22,6 +24,9 @@
 	import SwitchDemo from './demos/SwitchDemo.svelte';
 	import ToastDemo from './demos/ToastDemo.svelte';
 	import TokensDemo from './demos/TokensDemo.svelte';
+
+	// The address the gallery was opened from, for its back arrow.
+	let { back }: { back: string } = $props();
 
 	const i18n = useI18n();
 	const prefs = usePreferences();
@@ -66,12 +71,19 @@
 	}
 </script>
 
-<div class="gallery">
-	<header>
-		<h1 class="page-title">{i18n.t('gallery.title')}</h1>
-		<p class="page-sub">{i18n.t('gallery.sub')}</p>
-	</header>
-
+<Page>
+	{#snippet head()}
+		<header class="page-head">
+			<BackLink href={back} label={i18n.t('chat.goBack')} />
+			<div class="grow">
+				<h1 class="page-title">{i18n.t('gallery.title')}</h1>
+				<p class="page-sub">{i18n.t('gallery.sub')}</p>
+			</div>
+		</header>
+		<nav class="toc" aria-label={i18n.t('gallery.sections')}>
+			{#each [{ id: 'motion', title: 'gallery.motion' } as const, ...sections] as section (section.id)}<a href="#{section.id}" onclick={(event) => { event.preventDefault(); document.getElementById(section.id)?.scrollIntoView({ block: 'start' }); }}>{i18n.t(section.title)}</a>{/each}
+		</nav>
+	{/snippet}
 	<SettingGroup title={i18n.t('gallery.display')}>
 		<SettingRow icon="lang" title={i18n.t('gallery.language')} description={i18n.t('gallery.languageDesc')}>
 			{#snippet control({ titleId, descId })}
@@ -91,10 +103,6 @@
 		</SettingRow>
 	</SettingGroup>
 
-	<nav class="toc" aria-label={i18n.t('gallery.sections')}>
-		{#each [{ id: 'motion', title: 'gallery.motion' } as const, ...sections] as section (section.id)}<a href="#{section.id}" onclick={(event) => { event.preventDefault(); document.getElementById(section.id)?.scrollIntoView({ block: 'start' }); }}>{i18n.t(section.title)}</a>{/each}
-	</nav>
-
 	<section class="gsec" id="motion" aria-labelledby="motion-title">
 		<h2 class="section-title" id="motion-title">{i18n.t('gallery.motion')}</h2>
 		<p class="section-desc">{i18n.t('gallery.motionDesc')}</p>
@@ -112,13 +120,14 @@
 			</div>
 		</section>
 	{/each}
-</div>
+</Page>
 
 <style>
-	.gallery { max-width: 1240px; padding: 28px 32px 56px; }
+	.page-head { align-items: flex-start; gap: 12px; }
+	.grow { flex: 1; min-width: 0; }
 	.page-title { font: 600 var(--fs-title)/1.25 var(--font-display); margin: 0; }
 	.page-sub { color: var(--text-2); margin: 6px 0 0; line-height: 1.6; }
-	.toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 22px 0 6px; }
+	.toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 10px; }
 	.toc a { font-size: 12.5px; color: var(--text); text-decoration: none; padding: 4px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
 	.toc a:hover { background: var(--fill-hover); }
 	.gsec { scroll-margin-top: 12px; }

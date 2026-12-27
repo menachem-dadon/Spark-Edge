@@ -247,6 +247,7 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'chat.failed': 'Stopped by an error',
 	'chat.details': 'Details',
 	'chat.toBottom': 'To the last message',
+	'chat.toBottomNew': 'To the last message, there is new text',
 	'chat.systemShown': 'System prompt',
 
 	'chat.engineCard': 'Engine numbers for this answer',

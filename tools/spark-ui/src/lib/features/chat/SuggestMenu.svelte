@@ -36,7 +36,23 @@
 
 	let { id, title, items, footer, empty, selected, onChoose }: Props = $props();
 	const i18n = useI18n();
+	let menu = $state<HTMLElement | null>(null);
 	let list = $state<HTMLElement | null>(null);
+
+	// The message box may stand in the middle of the screen (wave UI-15). When there is no room above it for all the rows, they
+	// scroll. The gap under the menu, and the same one over it.
+	const GAPS = 16;
+	$effect(() => {
+		const box = menu?.offsetParent;
+		const column = menu?.closest('.composer-wrap')?.parentElement;
+		if (!menu || !box || !column) return;
+		const place = () => menu?.style.setProperty('max-height', `${Math.max(0, box.getBoundingClientRect().top - column.getBoundingClientRect().top - GAPS)}px`);
+		place();
+		const size = new ResizeObserver(place);
+		size.observe(box);
+		size.observe(column);
+		return () => size.disconnect();
+	});
 
 	$effect(() => {
 		list?.children[selected]?.scrollIntoView({ block: 'nearest' });
@@ -49,10 +65,11 @@
 	}
 </script>
 
-<div class="slash">
+<div class="slash" bind:this={menu}>
 	<div class="slash-head"><span>{title}</span><span>{i18n.t('slash.keys')}</span></div>
 	{#if items.length === 0}<div class="slash-none" role="status">{empty}</div>{/if}
-	<div role="listbox" {id} aria-label={title} bind:this={list}>
+	<!-- Rows that scroll need a way in with the keyboard, but a press does not take the focus from the box. -->
+	<div class="slash-list" role="listbox" tabindex="0" {id} aria-label={title} bind:this={list} onmousedown={(event) => event.preventDefault()}>
 		{#each items as item, index (item.id)}
 			<!-- svelte-ignore a11y_interactive_supports_focus -->
 			<div class="slash-item" id="{id}-{index}" role="option" aria-selected={selected === index} onmousedown={(event) => choose(event, index)}>
@@ -69,8 +86,9 @@
 </div>
 
 <style>
-	.slash { position: absolute; bottom: calc(100% + 8px); inset-inline: 0; z-index: 20; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); animation: fade var(--m-menu) var(--ease); }
-	.slash-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 6px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+	.slash { display: flex; flex-direction: column; position: absolute; bottom: calc(100% + 8px); inset-inline: 0; z-index: 20; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); animation: fade var(--m-menu) var(--ease); }
+	.slash-list { min-height: 0; overflow: auto; }
+	.slash-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 6px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
 	.slash-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: start; cursor: pointer; }
 	.slash-item[aria-selected="true"], .slash-item:hover { background: var(--fill); }
 	.nm { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

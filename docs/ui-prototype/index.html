@@ -143,6 +143,7 @@ kbd { font: 11px/1.4 var(--font); padding: 1px 6px; border-radius: 5px; border: 
 .engine-strip .strip-progress { position: absolute; inset-inline: 0; top: 0; height: 2px; background: var(--fill); }
 .engine-strip .strip-progress > i { display: block; height: 100%; background: var(--accent); transition: width .25s linear; }
 .gen-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: linear-gradient(135deg, var(--spark-a), var(--spark-b)); animation: pulse 1.2s ease-in-out infinite; }
+.gen-dot.still { animation: none; }
 @keyframes pulse { 50% { opacity: .35; transform: scale(.75); } }
 
 .hive .cell { fill: var(--hive-off); stroke: var(--hive-stroke); stroke-width: 1; transition: fill .5s var(--ease), filter .5s var(--ease); }
@@ -329,6 +330,7 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 
 .composer-wrap { flex: none; padding: 6px 24px 14px; }
 .composer-inner { max-width: var(--read-w); margin: 0 auto; transition: max-width var(--m-panel) var(--ease); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .gen-status { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); padding: 0 10px 8px; min-height: 26px; }
 .gen-status b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .gen-status .mini-progress { width: 90px; height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
@@ -774,7 +776,14 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .menu-foot { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 2px; }
 
 /* ---------- new chat ---------- */
-.new-chat { flex: 1; overflow: auto; display: grid; place-items: center; text-align: center; padding: 24px; }
+/* The message box stands in the middle of the screen with the ideas under it, and goes to the bottom with the first message. A low window has no room for that. */
+.new-chat { flex: 0 1 auto; height: auto; min-height: calc(50% - 80px); overflow: auto; display: grid; place-items: end center; text-align: center; padding: 24px 24px 0; }
+.new-ideas { flex: 1 1 0; min-height: 60px; overflow: auto; padding: 0 24px 16px; }
+@media (max-height: 560px) {
+  .new-chat { flex: 1; min-height: 0; place-items: end center; }
+  .new-ideas { flex: 1; order: 1; }
+  .chat-main > .composer-wrap { order: 2; }
+}
 .new-chat h2 { font: 600 26px/1.3 var(--font-display); margin: 14px 0 6px; }
 .new-chat p { color: var(--text-2); margin: 0 0 18px; }
 .suggests { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 620px; margin: 18px auto 0; }
@@ -1086,8 +1095,9 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 .pc-foot .grow { flex: 1; }
 .pvar { color: var(--brand); background: var(--brand-soft); border-radius: 4px; padding-inline: 3px; font-weight: 600; }
 .composer { position: relative; }
-.slash { position: absolute; bottom: calc(100% + 8px); inset-inline: 0; z-index: 20; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); animation: fade var(--m-menu) var(--ease); }
-.slash-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 6px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+.slash { display: flex; flex-direction: column; position: absolute; bottom: calc(100% + 8px); inset-inline: 0; z-index: 20; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); animation: fade var(--m-menu) var(--ease); }
+.slash-list { min-height: 0; overflow: auto; }
+.slash-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 6px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
 .slash-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: start; cursor: pointer; }
 .slash-item[aria-selected="true"], .slash-item:hover { background: var(--fill); }
 .slash-item .nm { font-weight: 600; font-size: 13.5px; }
@@ -1322,7 +1332,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="conv-group">מוצמדות</div>
             <button class="conv" data-conv="agents" data-pinned="1"><svg class="i pin"><use href="#i-pin"/></svg><span class="t">הגדרות Spark Edge לסוכנים</span></button>
             <div class="conv-group">היום</div>
-            <button class="conv" aria-current="true" id="convActive" data-conv="mem"><span class="t">תכנון זיכרון ל-Qwen4</span><span class="when">עכשיו</span><span class="gen-dot run" id="convSpark" aria-hidden="true"></span></button>
+            <button class="conv" aria-current="true" id="convActive" data-conv="mem"><span class="t">תכנון זיכרון ל-Qwen4</span><span class="when">עכשיו</span><span class="gen-dot still run" id="convSpark" aria-hidden="true"></span></button>
             <button class="conv" data-conv="pdf"><span class="t">סיכום מסמך PDF על שבבים</span><span class="when">11:20</span></button>
             <button class="conv" data-conv="art"><span class="t">דף נחיתה ותרשים ל-Spark Edge</span><span class="when">10:40</span></button>
             <button class="conv" data-conv="py"><span class="t">תיקון פונקציה ב-Python</span><span class="when">09:05</span></button>
@@ -1396,11 +1406,6 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <span class="brand-mark ambient" style="width:132px;height:132px" aria-hidden="true"></span>
               <div class="nc-proj" id="ncProj" hidden><svg class="i"><use href="#i-folder"/></svg>בפרויקט <b id="ncProjName">Spark Edge</b>: ההוראות והקבצים כבר בפנים</div>
               <h2>במה נעבוד היום?</h2>
-              <div class="suggests">
-                <button class="suggest" data-suggest="שלושה רעיונות לארוחת ערב ממצרכים שיש בכל בית. לכל מנה: מצרכים, זמן הכנה ושלבים קצרים."><svg class="i"><use href="#i-list"/></svg>שלושה רעיונות לארוחת ערב ממצרכים שיש בכל בית</button>
-                <button class="suggest" data-suggest="לנסח קצר וברור יותר את הטקסט הבא:&#10;"><svg class="i"><use href="#i-edit"/></svg>לנסח קצר וברור יותר את הטקסט הבא:</button>
-                <button class="suggest" data-suggest="סימולציה של ראיון עבודה, שאלה אחת בכל פעם. לשאול קודם לאיזה תפקיד הראיון. אחרי כל תשובה לתת משוב קצר ולהמשיך לשאלה הבאה."><svg class="i"><use href="#i-chat"/></svg>סימולציה של ראיון עבודה, שאלה אחת בכל פעם</button>
-              </div>
             </div>
           </div>
 
@@ -1472,7 +1477,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <span class="sr-only" id="genAnnouncement" role="status"></span>
               <div class="gen-status" id="genStatus"></div>
               <div class="composer">
-                <div class="slash" id="slashWrap" hidden><div class="slash-head"><span id="slashTitle">הנחיות</span><span>Enter לבחירה · Esc לסגירה</span></div><div class="slash-none" id="slashNone" hidden></div><div role="listbox" id="slashMenu" aria-label="הנחיות מוכנות"></div></div>
+                <div class="slash" id="slashWrap" hidden><div class="slash-head"><span id="slashTitle">הנחיות</span><span>Enter לבחירה · Esc לסגירה</span></div><div class="slash-none" id="slashNone" hidden></div><div class="slash-list" role="listbox" id="slashMenu" aria-label="הנחיות מוכנות"></div></div>
                 <textarea id="composerInput" rows="1" placeholder="מה תרצו לשאול? / להנחיות, @ לקבצים" aria-label="הודעה" aria-controls="slashMenu"></textarea>
                 <div class="rec" id="recBar" hidden><span class="dot"></span><span class="time">0:02</span><span class="meter"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span class="about">מקליט. הדיבור יהפוך לטקסט בתיבה.</span><button class="icon-btn sm" id="recCancel" aria-label="ביטול ההקלטה"><svg class="i"><use href="#i-x"/></svg></button></div>
                 <div class="composer-row">
@@ -1487,6 +1492,14 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
                 </div>
               </div>
               <div class="composer-hint"><svg class="i"><use href="#i-lock"/></svg>Spark Edge רץ במחשב שלך. השיחה לא יוצאת החוצה.</div>
+            </div>
+          </div>
+
+          <div class="new-ideas" id="newIdeas" hidden>
+            <div class="suggests">
+              <button class="suggest" data-suggest="שלושה רעיונות לארוחת ערב ממצרכים שיש בכל בית. לכל מנה: מצרכים, זמן הכנה ושלבים קצרים."><svg class="i"><use href="#i-list"/></svg>שלושה רעיונות לארוחת ערב ממצרכים שיש בכל בית</button>
+              <button class="suggest" data-suggest="לנסח קצר וברור יותר את הטקסט הבא:&#10;"><svg class="i"><use href="#i-edit"/></svg>לנסח קצר וברור יותר את הטקסט הבא:</button>
+              <button class="suggest" data-suggest="סימולציה של ראיון עבודה, שאלה אחת בכל פעם. לשאול קודם לאיזה תפקיד הראיון. אחרי כל תשובה לתת משוב קצר ולהמשיך לשאלה הבאה."><svg class="i"><use href="#i-chat"/></svg>סימולציה של ראיון עבודה, שאלה אחת בכל פעם</button>
             </div>
           </div>
         </div>
@@ -3163,7 +3176,7 @@ api-server/   local API experiments</pre>
   }
   function think(msgEl, textEl, text) {
     announce('חושב');
-    status.innerHTML = '<span class="gen-dot" aria-hidden="true"></span><span aria-hidden="true">חושב · <b>3.1</b> טוקנים לשנייה · <b id="gsThink">0</b> טוקנים</span>';
+    status.innerHTML = '<span class="gen-dot still" aria-hidden="true"></span><span aria-hidden="true">חושב · <b>3.1</b> טוקנים לשנייה · <b id="gsThink">0</b> טוקנים</span>';
     let thought = 0;
     const button = $('#endThinking');
     const end = () => { clearInterval(timer); write(msgEl, textEl, text); };
@@ -3184,7 +3197,7 @@ api-server/   local API experiments</pre>
     const tn = document.createTextNode('');
     textEl.textContent = '';
     textEl.append(tn, caret);
-    status.innerHTML = '<span class="gen-dot" aria-hidden="true"></span><span aria-hidden="true">כותב · <b id="gsSpeed">3.1</b> טוקנים לשנייה · <b id="gsTok">0</b> טוקנים</span>';
+    status.innerHTML = '<span class="gen-dot still" aria-hidden="true"></span><span aria-hidden="true">כותב · <b id="gsSpeed">3.1</b> טוקנים לשנייה · <b id="gsTok">0</b> טוקנים</span>';
     timer = setInterval(() => {
       if (i >= words.length) { finish(msgEl, false); return; }
       tn.data += (i ? ' ' : '') + words[i++];
@@ -3946,6 +3959,7 @@ api-server/   local API experiments</pre>
   let settingsWere = null;
   function showView(id) {
     VIEWS.forEach((v) => ($('#' + v).hidden = v !== id));
+    $('#newIdeas').hidden = id !== 'newChatView';
     $('#composerInput').placeholder = id === 'compareView' ? 'שאלה חדשה לשני המודלים' : 'מה תרצו לשאול? / להנחיות, @ לקבצים';
     if (id !== 'compareView') stopCompare();
     closeArt();
@@ -4707,7 +4721,13 @@ api-server/   local API experiments</pre>
     slash.appendChild(lib);
     slashSel = 0; slashWrap.hidden = false; markSlash();
   }
+  // The rows scroll when there is no room above the message box for all of them.
+  function placeSlash() {
+    const box = $('.composer');
+    slashWrap.style.maxHeight = Math.max(0, box.getBoundingClientRect().top - box.closest('.chat-main').getBoundingClientRect().top - 16) + 'px';
+  }
   function markSlash() {
+    placeSlash();
     const opts = $$('[role="option"]', slash);
     opts.forEach((o, i) => o.setAttribute('aria-selected', String(i === slashSel)));
     const cur = opts[slashSel];
