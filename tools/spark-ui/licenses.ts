@@ -40,7 +40,7 @@ export function fixedParts(repo: string, ui: string): LicensePart[] {
 		{ name: 'Spark Edge', license: 'PolyForm-Noncommercial-1.0.0', url: 'https://polyformproject.org/licenses/noncommercial/1.0.0', text: read(join(repo, 'LICENSE-SPARKMOE-NONCOMMERCIAL.md')) },
 		{ name: 'llama.cpp (ggml)', license: 'MIT', url: 'https://github.com/ggml-org/llama.cpp', text: read(join(repo, 'LICENSE')) },
 		{ name: 'cpp-httplib', license: 'MIT', url: 'https://github.com/yhirose/cpp-httplib', text: licenseIn(join(repo, 'vendor', 'cpp-httplib')) },
-		{ name: 'nlohmann/json', license: 'MIT', url: 'https://github.com/nlohmann/json', text: read(join(repo, 'LICENSES', 'LICENSE-jsonhpp')) },
+		{ name: 'nlohmann/json', license: 'MIT', url: 'https://github.com/nlohmann/json', text: read(join(repo, 'licenses', 'LICENSE-jsonhpp')) },
 		{ name: 'Tabler Icons', license: 'MIT', url: 'https://tabler.io/icons', text: read(join(ui, 'licenses', 'tabler-icons-LICENSE.txt')) },
 		// The logos of the model makers are copied into the UI (src/lib/assets/vendors), so the bundle does not see the package.
 		{ name: 'LobeHub Icons (@lobehub/icons-static-svg)', version: '1.107.0', license: 'MIT', url: 'https://github.com/lobehub/lobe-icons', text: read(join(ui, 'licenses', 'lobe-icons-LICENSE.txt')) },
