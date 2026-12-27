@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { advance, FADE_MS, freshLetters, Pace, WAIT_MS, wholeSigns, type Arrival } from '$lib/features/chat/pace.svelte';
+import { advance, FADE_MS, FADE_STEPS, freshLetters, Pace, QUIET_MS, WAIT_MS, wholeSigns, wholeWords, type Arrival } from '$lib/features/chat/pace.svelte';
 
 // Hebrew and other signs are written as code points: source files are ASCII.
 const FAMILY = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
@@ -68,12 +68,40 @@ describe('signs of more than one character', () => {
 	});
 });
 
-describe('the last letters get their color', () => {
+describe('whole words', () => {
+	const cut = (text: string, to = text.length, from = 0) => text.slice(0, wholeWords(text, from, to));
+	it('a word shows when the space after it came', () => {
+		expect(cut('one two')).toBe('one');
+		expect(cut('one two ')).toBe('one two');
+		expect(cut('one two ', 6)).toBe('one');
+		expect(cut('one')).toBe('');
+		expect(cut('one\n\ntwo')).toBe('one');
+	});
+
+	it('the sign that starts a line comes with the first word after it', () => {
+		expect(cut('one\n- two')).toBe('one');
+		expect(cut('one\n- two ')).toBe('one\n- two');
+		expect(cut('one\n12. two')).toBe('one');
+		expect(cut('one\n### two')).toBe('one');
+		// A line of signs only is a line across the page.
+		expect(cut('one\n\n---\n')).toBe('one\n\n---');
+		expect(cut('2 - 1 ')).toBe('2 - 1');
+	});
+
+	it('a text without spaces does not wait', () => {
+		const text = '\u6F22'.repeat(60);
+		expect(cut(text, 40)).toBe('\u6F22'.repeat(40));
+		expect(cut(text, 20)).toBe('');
+	});
+});
+
+describe('the last words get their color', () => {
 	it('from the newest, in steps, and then none is left', () => {
-		const history = [{ at: 0, count: 5 }, { at: 100, count: 3 }, { at: 200, count: 2 }];
-		expect(freshLetters(history, 200)).toEqual([2, 3, 5, 0]);
-		expect(freshLetters(history, FADE_MS)).toEqual([0, 2, 3, 0]);
-		expect(freshLetters(history, 200 + FADE_MS)).toEqual([0, 0, 0, 0]);
+		const step = FADE_MS / FADE_STEPS;
+		const words = [{ at: 0, from: 10 }, { at: step, from: 15 }, { at: 3 * step, from: 18 }];
+		expect(freshLetters(words, 20, 3 * step)).toEqual([{ step: 0, count: 2 }, { step: 2, count: 3 }, { step: 3, count: 5 }]);
+		expect(freshLetters(words, 20, FADE_MS)).toEqual([{ step: FADE_STEPS - 3, count: 2 }, { step: FADE_STEPS - 1, count: 3 }]);
+		expect(freshLetters(words, 20, FADE_MS * 2)).toEqual([]);
 	});
 });
 
@@ -115,13 +143,66 @@ describe('the text that shows', () => {
 		const pace = new Pace('');
 		pace.push('one two three', true);
 		expect(pace.text).toBe('');
-		run(100);
-		expect(pace.text.length).toBeGreaterThan(0);
-		expect(pace.text.length).toBeLessThan(13);
-		run(200);
+		const seen = new Set<string>();
+		for (let left = 0; left < 300; left += 20) {
+			run(20);
+			seen.add(pace.text);
+		}
+		expect([...seen]).toEqual(['one', 'one two']);
+		// The last word may go on, until nothing comes for a while.
+		run(QUIET_MS);
 		expect(pace.text).toBe('one two three');
 		run(FADE_MS + 50);
 		expect(frames.size + timers.size).toBe(0);
+	});
+
+	it('shows only whole words when a slow model sends a part of a word at a time', () => {
+		const pace = new Pace('');
+		const text = 'reading slowly from the drive ';
+		const seen = new Set<string>();
+		for (let end = 3; end <= text.length; end += 3) {
+			pace.push(text.slice(0, end), true);
+			for (let left = 0; left < 320; left += 50) {
+				run(50);
+				seen.add(pace.text);
+			}
+		}
+		run(300);
+		seen.add(pace.text);
+		expect([...seen]).toEqual(['', 'reading', 'reading slowly', 'reading slowly from', 'reading slowly from the', 'reading slowly from the drive', text]);
+	});
+
+	it('gives the page a text whose open signs are closed, and the message keeps its own', () => {
+		const pace = new Pace('');
+		pace.push('a **bold word** ', true);
+		run(1000);
+		pace.push('a **bold word** and **another one', true);
+		run(300);
+		expect(pace.text).toBe('a **bold word** and **another');
+		expect(pace.view).toBe('a **bold word** and **another**');
+		pace.push('a **bold word** and **another one', false);
+		expect(pace.view).toBe('a **bold word** and **another one');
+		pace.end();
+	});
+
+	it('a word never gets lighter again, also when the text around it is drawn in another way', () => {
+		const root = document.body.appendChild(document.createElement('div'));
+		const pace = new Pace('');
+		const sets = new Map<string, Set<AbstractRange>>();
+		vi.stubGlobal('CSS', { highlights: sets });
+		vi.stubGlobal('Highlight', Set);
+		vi.stubGlobal('StaticRange', class { constructor(value: object) { Object.assign(this, value); } });
+		const light = () => [...sets].flatMap(([name, ranges]) => [...ranges].map((range) => [name.slice(10), range.startContainer.textContent!.slice(range.startOffset, range.endOffset)].join(' ')));
+		pace.push('one **two** ', true);
+		root.innerHTML = '<p>one</p>';
+		pace.drawn(root);
+		expect(light()).toEqual(['1 one']);
+		clock += FADE_MS / 2;
+		root.innerHTML = '<p>one <b>two</b></p>';
+		pace.drawn(root);
+		expect(light().sort()).toEqual(['1  ', '1 two', `${FADE_STEPS / 2 + 1} one`]);
+		pace.end();
+		root.remove();
 	});
 
 	it('shows all of it at once at the end, after a stop and with less motion', () => {
@@ -143,7 +224,7 @@ describe('the text that shows', () => {
 		expect(pace.text).toBe('an old answer');
 		pace.push('', true);
 		expect(pace.text).toBe('');
-		pace.push('new', true);
+		pace.push('new ', true);
 		run(300);
 		expect(pace.text).toBe('new');
 		pace.end();

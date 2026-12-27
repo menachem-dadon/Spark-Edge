@@ -34,8 +34,10 @@ test.describe('a new project', () => {
 		await ask(page, 'כמה עולה ספר?');
 		await expect(page.locator('.msg-ai')).toBeVisible();
 		await expect(page).toHaveURL(/#\/chat\/[0-9a-f]{32}$/);
-		await expect.poll(async () => (await state(page)).conversations.length).toBe(1);
+		// The answer shows a moment before its request leaves.
+		await expect.poll(async () => (await state(page)).requests.length).toBe(1);
 		const { requests, conversations } = await state(page);
+		expect(conversations).toHaveLength(1);
 		expect(conversations[0]?.project).toBe((await projects(page))[0]?.id);
 		const system = requests[0]?.body.messages[0];
 		expect(system?.role).toBe('system');

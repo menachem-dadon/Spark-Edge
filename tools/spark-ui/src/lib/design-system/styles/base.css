@@ -22,12 +22,16 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 /* The words of a search in the conversation (find-marks.ts): every match, and the ones of the message that shows now. */
 ::highlight(spark-find) { background-color: var(--accent-soft); color: var(--text); text-decoration: underline 2px var(--accent); }
 ::highlight(spark-find-now) { background-color: var(--selection); color: var(--on-selection); }
-/* The last letters of an answer that is written now, from the newest (pace.svelte.ts). In a mix, currentColor of a highlight is black
+/* The last words of an answer that is written now, from the newest (pace.svelte.ts). In a mix, currentColor of a highlight is black
    and not the color of the text under it, so text of another color than --text also sets --ink. */
-::highlight(spark-new-1) { color: color-mix(in srgb, var(--ink, var(--text)) 25%, transparent); }
-::highlight(spark-new-2) { color: color-mix(in srgb, var(--ink, var(--text)) 50%, transparent); }
-::highlight(spark-new-3) { color: color-mix(in srgb, var(--ink, var(--text)) 72%, transparent); }
-::highlight(spark-new-4) { color: color-mix(in srgb, var(--ink, var(--text)) 88%, transparent); }
+::highlight(spark-new-1) { color: color-mix(in srgb, var(--ink, var(--text)) 12%, transparent); }
+::highlight(spark-new-2) { color: color-mix(in srgb, var(--ink, var(--text)) 25%, transparent); }
+::highlight(spark-new-3) { color: color-mix(in srgb, var(--ink, var(--text)) 38%, transparent); }
+::highlight(spark-new-4) { color: color-mix(in srgb, var(--ink, var(--text)) 51%, transparent); }
+::highlight(spark-new-5) { color: color-mix(in srgb, var(--ink, var(--text)) 64%, transparent); }
+::highlight(spark-new-6) { color: color-mix(in srgb, var(--ink, var(--text)) 76%, transparent); }
+::highlight(spark-new-7) { color: color-mix(in srgb, var(--ink, var(--text)) 86%, transparent); }
+::highlight(spark-new-8) { color: color-mix(in srgb, var(--ink, var(--text)) 94%, transparent); }
 @media (forced-colors: active) {
 	::selection { background-color: Highlight; color: HighlightText; }
 	::highlight(spark-find) { background-color: Mark; color: MarkText; }

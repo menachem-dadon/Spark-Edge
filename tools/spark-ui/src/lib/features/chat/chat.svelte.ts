@@ -501,17 +501,27 @@ export class ChatStore {
 
 	// The conversation of a first message, open and empty. A comparison takes it before it shows.
 	async create(name: string, model: string, settings: Record<string, unknown> = {}, take?: (conversation: Conversation) => void): Promise<Conversation> {
+		const conversation = await this.#make(name, model, settings);
+		take?.(conversation);
+		this.#enter(conversation);
+		return conversation;
+	}
+
+	async #make(name: string, model: string, settings: Record<string, unknown> = {}): Promise<Conversation> {
 		const created = await api.createConversation({ name, model, settings: { reasoning: this.defaults.reasoning, ...$state.snapshot(this.draft.settings), ...settings }, messages: [], current: null, ...(this.draft.project ? { project: this.draft.project } : {}) });
 		const conversation = reactive(created);
 		this.#cache.set(created.id, conversation);
-		take?.(conversation);
+		return conversation;
+	}
+
+	// The new conversation takes the place of the empty one on the screen.
+	#enter(conversation: Conversation): void {
 		this.#opening = '';
 		this.current = conversation;
-		this.tabs = [...this.tabs, created.id].slice(-6);
+		this.tabs = [...this.tabs, conversation.id].slice(-6);
 		this.starters.reset();
 		this.starterRevision++;
 		this.draft = { settings: {} };
-		return conversation;
 	}
 
 	// Sends a message: creates the conversation when it is new, adds the message and an empty answer, and writes it.
@@ -527,16 +537,21 @@ export class ChatStore {
 			this.error = { kind: 'unavailable', message: '', model };
 			return null;
 		}
+		// A new conversation shows together with its first question, so everything on the screen moves once.
+		const fresh = !conversation;
 		if (!conversation) {
 			try {
-				conversation = await this.create(titleFrom(openingWords(content, extra)), model);
+				conversation = await this.#make(titleFrom(openingWords(content, extra)), model);
 			} catch (reason) {
 				this.#saveError(reason);
 				return null;
 			}
 		}
 		const release = await this.claim(conversation.id);
-		if (!release) return null;
+		if (!release) {
+			if (fresh) this.#enter(conversation);
+			return null;
+		}
 		const user: ChatMessage = { id: newId(), parent: conversation.current, children: [], role: 'user', content, created_at: Date.now(), spark_meta: messageMeta(new Date(), globalThis.navigator?.onLine) };
 		if (extra.length) user.extra = extra;
 		const answer: ChatMessage = { id: newId(), parent: user.id, children: [], role: 'assistant', content: '', model, created_at: Date.now() };
@@ -544,6 +559,7 @@ export class ChatStore {
 		conversation.current = answer.id;
 		this.sent = user.id;
 		if (!conversation.name) conversation.name = titleFrom(openingWords(content, extra));
+		if (fresh) this.#enter(conversation);
 		void this.save(conversation);
 		void this.#answer(conversation, { kind: 'write', message: answer.id, continueLast: false }, release, target);
 		void this.refresh().catch(() => undefined);

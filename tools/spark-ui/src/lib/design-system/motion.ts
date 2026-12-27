@@ -292,15 +292,15 @@ export function sheet(node: HTMLElement): (options?: { direction: 'in' | 'out' }
 
 // One part that comes from further down the screen to its place, such as a question that leaves the message box. What was there
 // before does not fade.
-export function rise(node: HTMLElement, by: number, spring: Spring, fades = true): void {
-	if (reducedMotion()) return void (fades && node.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS));
+export function rise(node: HTMLElement, by: number, spring: Spring, fades = true): Animation | undefined {
+	if (reducedMotion()) return fades ? node.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS) : undefined;
 	const time = settleTime(spring);
 	const steps = Math.round(time / FRAME);
 	const frames = Array.from({ length: steps + 1 }, (_, step) => ({
 		translate: `0 ${(step === steps ? 0 : springAt(spring, by, 0, step * FRAME).offset).toFixed(2)}px`,
 		...(fades ? { opacity: Math.min(1, (step * FRAME * 1000) / FADE_MS) } : {})
 	}));
-	node.animate(frames, { duration: time * 1000, easing: 'linear' });
+	return node.animate(frames, { duration: time * 1000, easing: 'linear' });
 }
 
 // One icon turns into another in the same place: the old one shrinks into its middle, and the new one grows out of it.
@@ -318,6 +318,16 @@ export function pop(_node: Element): (options?: { direction: 'in' | 'out' }) => 
 		if (reducedMotion()) return dim();
 		const time = settleTime(springs.snappy) * (direction === 'in' ? 1 : 0.6);
 		return { duration: time * 1000, easing: (t) => (t >= 1 ? 1 : 1 - springAt(springs.snappy, 1, 0, t * time).offset), css: (t) => `opacity: ${t}; transform: translateY(${(1 - t) * 10}px) scale(${0.7 + 0.3 * t})` };
+	};
+}
+
+// One line takes the place of another: the old one goes up and out, and the new one comes from under it.
+export function roll(_node: Element): (options?: { direction: 'in' | 'out' }) => Transition {
+	return ({ direction } = { direction: 'in' }) => {
+		if (reducedMotion()) return dim();
+		const time = settleTime(springs.smooth);
+		const side = direction === 'in' ? 1 : -1;
+		return { duration: time * 1000, easing: (t) => (t >= 1 ? 1 : 1 - springAt(springs.smooth, 1, 0, t * time).offset), css: (t) => `opacity: ${t}; transform: translateY(${((1 - t) * side * 100).toFixed(2)}%)` };
 	};
 }
 

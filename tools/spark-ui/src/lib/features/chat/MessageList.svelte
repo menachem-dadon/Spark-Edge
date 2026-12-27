@@ -2,7 +2,7 @@
 	import { onDestroy, tick, untrack } from 'svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
-	import { COLUMN_CHANGE } from '$lib/design-system/column';
+	import { bring, COLUMN_CHANGE } from '$lib/design-system/column';
 	import { Mover, pop, rise, springs } from '$lib/design-system/motion';
 	import { useI18n } from '$lib/state/ui-scope';
 	import AssistantMessage from './AssistantMessage.svelte';
@@ -34,7 +34,7 @@
 	let atEnd = $state(true);
 	// Text went up under the upper edge.
 	let scrolled = $state(false);
-	// The reader left the end, and an answer goes on there.
+	// The reader left the end, and new text waits under the view.
 	let unread = $state(false);
 	$effect(() => {
 		if (atEnd) unread = false;
@@ -133,21 +133,14 @@
 	// grows never moves the page by more than this in one frame, unless half a screen of it is waiting.
 	const STEP_PX = 7;
 	const way = new Mover(0, moveTo, () => springs.smooth, 0.3);
-	way.limit = (left) => (asking ? Infinity : Math.max(STEP_PX, (left - visible() / 2) / 8));
+	way.limit = (left) => Math.max(STEP_PX, (left - visible() / 2) / 8);
 	// Under two frames of 144 Hz, so a screen of 120 or 144 Hz takes every second one.
 	const GAP_MS = 12;
-	way.gap = () => (asking ? 0 : GAP_MS);
-	// The list goes to a new question, or to the end because the reader asked for it.
-	let asking = false;
+	way.gap = () => GAP_MS;
 	function moveTo(top: number) {
 		if (!box) return;
 		box.scrollTop = top;
 		lastTop = box.scrollTop;
-		if (top === way.target) asking = false;
-	}
-	function rest() {
-		way.stop();
-		asking = false;
 	}
 
 	// The answer that fills the rest of the screen under its question, from the question to the next one. So a short answer does
@@ -160,7 +153,7 @@
 	const questionHeight = () => messageOf(lastQuestion && keyOf(lastQuestion))?.offsetHeight ?? asked;
 
 	function leave() {
-		rest();
+		way.stop();
 		if (box && box.scrollHeight > box.clientHeight) atEnd = false;
 	}
 
@@ -172,6 +165,7 @@
 		if (by < -0.5 && (byHand() || fromEnd(box) >= 48)) leave();
 		else if (by > 0.5 && fromEnd(box) <= 2) atEnd = true;
 		lastTop = box.scrollTop;
+		look();
 		measure();
 	}
 
@@ -215,7 +209,7 @@
 		if (target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="dialog"]')) return;
 		handAt = performance.now();
 		trip++;
-		rest();
+		way.stop();
 	}
 
 	// A press on the scroll bar itself (the list is the target, not a message in it), or a finger on the list.
@@ -223,7 +217,7 @@
 		if (event.target !== box && event.pointerType !== 'touch') return;
 		holding = true;
 		trip++;
-		rest();
+		way.stop();
 	}
 
 	$effect(() => {
@@ -243,7 +237,7 @@
 	});
 
 	// The reader at the end stays there while the text grows and while the messages take their real height.
-	const following = () => atEnd && (asking || !busy || settings.autoScroll);
+	const following = () => atEnd && (!busy || settings.autoScroll);
 	// The end of an answer still draws its last words, its numbers and its buttons for a moment.
 	const END_MS = 1000;
 	let openedAt = 0;
@@ -274,7 +268,34 @@
 		way.value = way.moving ? Math.min(way.value, end) : box.scrollTop;
 		if (!way.moving) way.velocity = 0;
 		if (way.moving || Math.abs(end - way.value) > 0.5) way.settle(end);
-		else asking = false;
+	}
+
+	// How far the text of the last answer reached when the reader saw its end. Text that came since then and is under the view is
+	// new. Thinking that folds takes its text away, and what comes after that counts from there. The place that waits for the
+	// numbers and the buttons of the answer is not text.
+	let seen = { key: '', reach: 0 };
+	const TEXT = ':scope > :not(.tools-place, .card-place, .engine-card, .msg-tools)';
+	function look() {
+		if (!busy && !unread) return;
+		const key = lastAnswer ? keyOf(lastAnswer) : '';
+		const answer = messageOf(key);
+		const last = answer && [...answer.querySelectorAll<HTMLElement>(TEXT)].findLast((node) => node.offsetHeight > 0);
+		const bottom = last?.getBoundingClientRect().bottom ?? 0;
+		const reach = answer && last ? bottom - answer.getBoundingClientRect().top : 0;
+		if (seen.key !== key || reach < seen.reach) seen = { key, reach: seen.key === key ? reach : 0 };
+		if (atEnd || !box || bottom <= box.getBoundingClientRect().bottom) {
+			seen.reach = reach;
+			unread = false;
+		} else if (busy && reach > seen.reach + 1) unread = true;
+	}
+
+	// What closed over the end, as thinking that folds by itself, may bring the end to a reader who left it.
+	let tall = 0;
+	function meetEnd() {
+		if (!box || !inner) return;
+		const shorter = inner.offsetHeight < tall - 0.5;
+		tall = inner.offsetHeight;
+		if (shorter && !atEnd && !seeking && !holding && fromEnd(box) <= 2 && performance.now() - openedAt > 400) atEnd = true;
 	}
 
 	// The place of the last question in the content. What changed above it (a message that is drawn only now, a true height in
@@ -330,22 +351,49 @@
 		if (!pressed || !box || !inner) return;
 		const { at, height } = pressed;
 		pressed = null;
-		if (performance.now() - at < PRESS_MS && inner.offsetHeight > height + 1 && atEnd && fromEnd(box) > 2) leave();
+		if (performance.now() - at >= PRESS_MS || inner.offsetHeight <= height + 1) return;
+		if (atEnd && fromEnd(box) > 2) leave();
+		// The reader opened it, so it is not new.
+		seen.reach = Infinity;
 	}
 
-	// Down to the end. From far away the list jumps to its last screens, and goes the rest of the way.
+	// Down to the end, or to a new question. The list is there at once, and the messages that show come to their places as pictures
+	// (column.ts), so the way is smooth also while an answer begins. From far away only the last part of the way shows.
 	const FAR = 1.5;
-	async function toEnd(glide: boolean) {
+	async function toEnd(glide: boolean, ready: () => Promise<HTMLElement | null> = async () => null) {
+		way.stop();
+		const old = new Map(glide ? drawnMessages().map((node) => [node, node.getBoundingClientRect().top]) : []);
 		view.showEnd(keys.length, visible(), keys, kinds);
 		atEnd = true;
-		asking = glide;
+		const question = await ready();
 		await tick();
-		if (!box) return;
-		const far = FAR * box.clientHeight;
-		if (glide && fromEnd(box) > far) box.scrollTop = box.scrollHeight - box.clientHeight - far;
+		if (!box || !inner) return;
+		box.scrollTop = box.scrollHeight;
 		lastTop = box.scrollTop;
-		follow(glide);
+		const window = box.getBoundingClientRect();
+		const far = FAR * window.height;
+		// How far the messages go: as far as one of them that was here before. None is left when the list came from far away.
+		const drawn = drawnMessages();
+		const same = drawn.findLast((node) => old.has(node) && node !== question);
+		const gone = same ? old.get(same)! - same.getBoundingClientRect().top : old.size ? far : 0;
+		const by = Math.min(far, Math.max(-far, gone));
+		// A question that was sent now leaves the message box, from its edge or from under it, and its answer goes with it.
+		const edge = Math.min(window.bottom, composerField()?.getBoundingClientRect().top ?? Infinity);
+		const from = question ? Math.max(by, edge - question.getBoundingClientRect().bottom) : by;
+		let passed = false;
+		const parts = [];
+		for (const node of inner.children) {
+			if (!(node instanceof HTMLElement) || !node.offsetHeight) continue;
+			const sent = node === question;
+			passed ||= sent;
+			const start = passed ? from : by;
+			const { top, bottom } = node.getBoundingClientRect();
+			const shows = bottom + Math.max(0, start) > window.top && top + Math.min(0, start) < window.bottom;
+			if (sent || (shows && Math.abs(start) > 0.5)) parts.push({ node, by: start, fades: sent });
+		}
+		bring(inner, parts, springs.smooth);
 	}
+	const drawnMessages = () => [...(inner?.querySelectorAll<HTMLElement>(':scope > [data-message]') ?? [])];
 
 	// An answer begins. A new question goes to the top of the list, and its answer is written under it.
 	let ranIn: string | undefined;
@@ -364,26 +412,17 @@
 		const answer = turns.at(-1);
 		if (!here && !atEnd) return;
 		const text = answer?.kind === 'answer' && answer.parts.some(({ message, results }) => message.content || message.reasoning || results.length > 0);
-		if (answer?.kind === 'answer' && !text) {
+		if (answer?.kind !== 'answer' || text) return here ? toEnd(true) : undefined;
+		await toEnd(here, async () => {
 			roomy = answer.id;
 			// The question is drawn before its height is known.
-			view.showEnd(keys.length, visible(), keys, kinds);
 			await tick();
 			asked = questionHeight();
-			land();
-		} else if (!here) return;
-		await toEnd(here);
-	}
-
-	// A question that was sent now rises to its place from the edge of the message box. In a full list it starts there already, and
-	// the list takes it up.
-	function land() {
-		const key = lastQuestion && keyOf(lastQuestion);
-		const question = messageOf(key);
-		if (!box || !question || chat.sent !== key) return;
-		chat.sent = '';
-		const edge = Math.min(box.getBoundingClientRect().bottom, composerField()?.getBoundingClientRect().top ?? Infinity);
-		rise(question, Math.max(0, edge - question.getBoundingClientRect().bottom), springs.smooth);
+			const key = lastQuestion && keyOf(lastQuestion);
+			if (chat.sent !== key) return null;
+			chat.sent = '';
+			return messageOf(key);
+		});
 	}
 
 	// The drawn messages report their height, so the space of the hidden ones is right after the first look.
@@ -397,8 +436,9 @@
 			keepPressed();
 			keepSteady();
 			keepPlace();
-			if (busy && !atEnd) unread = true;
+			meetEnd();
 			follow(smooth());
+			look();
 		};
 		const observer = new ResizeObserver((entries) => {
 			if (view.measured(entries)) measure();
@@ -436,7 +476,7 @@
 	$effect.pre(() => {
 		const id = conversationId ?? '';
 		untrack(() => {
-			rest();
+			way.stop();
 			roomy = '';
 			unread = false;
 			above = null;
@@ -508,7 +548,16 @@
 
 	// The list goes to the message of the search. The texts and the heights around it may still change, so the place is checked
 	// in each frame until it stays.
+	let seeking = 0;
 	async function goTo(message: string) {
+		seeking++;
+		try {
+			await seek(message);
+		} finally {
+			seeking--;
+		}
+	}
+	async function seek(message: string) {
 		const mine = ++trip;
 		// The words may be in another version of an answer.
 		if (!chat.reveal(message)) return;

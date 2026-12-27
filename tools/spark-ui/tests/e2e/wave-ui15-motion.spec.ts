@@ -124,17 +124,33 @@ test('another line in the message box grows it from its edge, and what is over i
 
 test('the first question takes the message box down from the middle, and rises from it to the top', async ({ page }) => {
 	await open(page);
+	// The graphics card prepares each kind of drawing once. Windows keeps that for the next starts of the program, and the browser of
+	// the tests begins without it, so one question goes before the one that is measured.
+	await script(page, { reply: 'Ready.' });
+	await send(page, 'Before');
+	await expect(page.locator('.msg-ai')).toContainText('Ready.');
+	await page.waitForTimeout(900);
+	await page.keyboard.press('Control+n');
 	await expect(page.locator('.suggest').first()).toBeVisible();
 	await page.waitForTimeout(500);
 	await script(page, { reply: 'A short answer.', delayMs: 60 });
 	await composer(page).fill('The first question');
-	const stop = await watch(page, { row: '.composer .composer-row|top', question: '.msg-user .bubble|top' });
+	const stop = await watch(page, { row: '.composer .composer-row|top', box: '.composer|top', face: '.composer[data-growing]|top', question: '.msg-user .bubble|top' });
 	await composer(page).press('Enter');
 	await expect(page.locator('.msg-ai')).toContainText('A short answer.');
 	await page.waitForTimeout(900);
 	const samples = await stop();
 	const row = known(samples, 'row');
 	const question = known(samples, 'question');
+	// The box goes as one picture with all of its parts, never up, and its face is not drawn apart from them.
+	const box = known(samples, 'box');
+	expect(box.every((top, index) => Math.abs(row[index]! - row[0]! - (top - box[0]!)) < 0.6)).toBe(true);
+	expect(Math.min(...box)).toBeGreaterThan(box[0]! - 0.6);
+	expect(known(samples, 'face')).toEqual([]);
+	// The question leaves when the box does.
+	const left = samples.findIndex((sample) => sample.box! > box[0]! + 2);
+	const shown = samples.findIndex((sample) => sample.question !== null);
+	expect(shown).toBeLessThanOrEqual(left);
 	console.log(`[motion] first question: the box ${Math.round(row[0]!)} -> ${Math.round(row.at(-1)!)}, ${between(row)} places; the question ${Math.round(question[0]!)} -> ${Math.round(question.at(-1)!)}, ${between(question)} places`);
 	expect(row.at(-1)! - row[0]!).toBeGreaterThan(120);
 	expect(between(row)).toBeGreaterThan(8);
@@ -143,6 +159,40 @@ test('the first question takes the message box down from the middle, and rises f
 	// It never goes past its place or back.
 	expect(Math.max(...row)).toBeLessThan(row.at(-1)! + 3);
 	await expect(composer(page)).toBeFocused();
+});
+
+test('a question in a long conversation goes up with the text above it, also while the page is busy', async ({ page }) => {
+	await open(page);
+	await go(page, `chat/${await store(page, 'talk', talk(4))}`);
+	await expect(page.locator('.msg-ai .codeblock').last()).toBeVisible();
+	await page.waitForTimeout(700);
+	await script(page, { reply: 'A short answer.', firstDelayMs: 900, delayMs: 60 });
+	await composer(page).fill('Another question');
+	const stop = await watch(page, { question: '.msg-user .bubble|top', high: '.msgs|scroll' });
+	await composer(page).press('Enter');
+	await expect(page.locator('.msg-user').last()).toContainText('Another question');
+	// The movements are pictures that the browser moves by itself: no work of the page takes part in them.
+	const moving = await page.evaluate(() => document.getAnimations().map(({ effect }) => effect as KeyframeEffect).filter((effect) => (effect.target as Element | null)?.closest('.msgs-inner')).map((effect) => ({ part: (effect.target as Element).className.split(' ')[0], keys: Object.keys(effect.getKeyframes()[0]!) })));
+	const scrolls = await page.evaluate(async () => {
+		const box = document.querySelector('.msgs')!;
+		const seen = new Set<number>();
+		for (let index = 0; index < 20; index++) {
+			seen.add(box.scrollTop);
+			await new Promise(requestAnimationFrame);
+		}
+		return seen.size;
+	});
+	await page.waitForTimeout(700);
+	const samples = await stop();
+	const question = known(samples, 'question').filter((top, index, all) => index > all.findLastIndex((value, at) => at > 0 && value > all[at - 1]! + 5));
+	console.log(`[motion] another question: ${Math.round(question[0]!)} -> ${Math.round(question.at(-1)!)}, ${between(question)} places`);
+	expect(moving.length).toBeGreaterThan(1);
+	for (const { keys } of moving) expect(keys.filter((key) => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)).every((key) => ['translate', 'opacity'].includes(key))).toBe(true);
+	expect(scrolls).toBeLessThanOrEqual(2);
+	expect(question[0]! - question.at(-1)!).toBeGreaterThan(200);
+	expect(between(question)).toBeGreaterThan(8);
+	// Up only.
+	expect(question.every((top, index) => !index || top <= question[index - 1]! + 0.6)).toBe(true);
 });
 
 test('the thinking opens and closes to its edge, and the list keeps its height on the way', async ({ page }) => {

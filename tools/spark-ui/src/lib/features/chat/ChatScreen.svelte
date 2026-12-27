@@ -253,10 +253,14 @@
 		slide?.(slideOpens ? springs.smooth : springs.snappy);
 		slide = undefined;
 	});
-	// The parts of a new conversation fade in their place while the first message takes the column.
+	// The parts of a new conversation fade in their place while the first message takes the column, and the message box slides from
+	// the place it has now.
 	$effect.pre(() => {
 		void centered;
-		untrack(() => holdPlace(screen?.querySelectorAll<HTMLElement>('.new-chat, .new-ideas') ?? []));
+		untrack(() => {
+			holdPlace(screen?.querySelectorAll<HTMLElement>('.new-chat, .new-ideas') ?? []);
+			composer?.hold();
+		});
 	});
 	onMount(() => drawAhead(() => screen?.querySelectorAll<HTMLElement>('[data-away]') ?? []));
 

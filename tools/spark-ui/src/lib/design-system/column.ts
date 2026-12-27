@@ -1,7 +1,7 @@
 // A part in the middle of a long column opens, closes or gets another height: the thinking of an answer, a page that loaded. The
 // layout changes once. Then the part shows up to an edge that moves from its old place to the new one, and what is under it goes
 // with that edge. What is out of sight does not count, so a part of many screens opens as calmly as a short one.
-import { FADE_MS, reducedMotion, settleTime, springAt, springs, type Spring } from './motion';
+import { FADE_MS, reducedMotion, rise, settleTime, springAt, springs, type Spring } from './motion';
 
 const FRAME = 1 / 120;
 // The column that scrolls marks itself with this, and hears from here that its content changed, before anything is measured.
@@ -13,6 +13,36 @@ const runs = new WeakMap<HTMLElement, () => void>();
 const shifts = new WeakMap<HTMLElement, number>();
 
 const between = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+
+// What still goes to its place in a column does not make the column longer meanwhile.
+function shifting(column: HTMLElement): () => void {
+	shifts.set(column, (shifts.get(column) ?? 0) + 1);
+	column.dataset.shifting = '';
+	return () => {
+		const left = (shifts.get(column) ?? 1) - 1;
+		shifts.set(column, left);
+		if (!left) delete column.dataset.shifting;
+	};
+}
+
+// The list went to another place of the column at once, and its messages come there as pictures from where they were: "by" is how
+// far under its place each one starts. The browser moves pictures also while the page is busy, as it is when an answer begins.
+const comes = new WeakMap<HTMLElement, () => void>();
+export function bring(column: HTMLElement, parts: Iterable<{ node: HTMLElement; by: number; fades?: boolean }>, spring: Spring): void {
+	comes.get(column)?.();
+	const going = [...parts].map(({ node, by, fades = false }) => rise(node, by, spring, fades)).filter((animation) => animation !== undefined);
+	const last = going.at(-1);
+	if (!last) return;
+	const done = shifting(column);
+	const end = () => {
+		if (comes.get(column) !== end) return;
+		comes.delete(column);
+		for (const animation of going) animation.cancel();
+		done();
+	};
+	comes.set(column, end);
+	last.onfinish = last.oncancel = end;
+}
 
 // Everything above the part and under it, from its own neighbors up to those of the message.
 function around(part: HTMLElement, column: HTMLElement) {
@@ -102,8 +132,7 @@ export function stretch(part: HTMLElement): (spring?: Spring) => void {
 		for (const node of next.below) if (near(node, from - to)) parts.push(node.animate(frames((left) => ({ translate: `0 ${px(to - newEdge + (from - to) * left)}` })), options));
 		if (another) for (const node of next.above) if (near(node, 0)) parts.push(node.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS));
 		if (Math.abs(lift) > 0.5) for (const node of next.above) if (near(node, lift)) parts.push(node.animate(frames((left) => ({ translate: `0 ${px(lift * left)}` })), options));
-		shifts.set(column, (shifts.get(column) ?? 0) + 1);
-		column.dataset.shifting = '';
+		const done = shifting(column);
 		let ended = false;
 		const end = () => {
 			if (ended) return;
@@ -111,9 +140,7 @@ export function stretch(part: HTMLElement): (spring?: Spring) => void {
 			runs.delete(part);
 			reset();
 			for (const animation of parts) animation.cancel();
-			const left = (shifts.get(column) ?? 1) - 1;
-			shifts.set(column, left);
-			if (!left) delete column.dataset.shifting;
+			done();
 		};
 		runs.set(part, end);
 		parts[0]!.onfinish = parts[0]!.oncancel = end;

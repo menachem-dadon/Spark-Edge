@@ -162,6 +162,62 @@ test.describe('the writing (UI-15.3)', () => {
 			await expect.poll(() => page.evaluate(() => [...CSS.highlights].filter(([name]) => name.startsWith('spark-new')).reduce((sum, [, ranges]) => sum + ranges.size, 0))).toBe(0);
 		});
 
+		// A word that grows letter by letter jumps to the next line, and in Hebrew moves in its line. A letter that gets its color
+		// and loses it again blinks. Both showed most with a slow model.
+		test('a slow model shows whole words only, and no word gets lighter again', async ({ page }) => {
+			await open(page);
+			const reply = 'The engine reads **the hot experts** from the drive, and `keeps them` in memory.\n\n- the first point is here\n- the second one has 3.14 in it\n\nThe last words of the answer.';
+			await script(page, { reply, chunk: 4, delayMs: 130 });
+			await page.evaluate(() => {
+				const seen: { text: string; light: number[] }[] = [];
+				(window as unknown as { seen: typeof seen }).seen = seen;
+				const channel = new MessageChannel();
+				channel.port1.onmessage = () => {
+					const root = document.querySelector('.msg-ai .md');
+					if (root && document.querySelector('.msg-ai.streaming')) {
+						const starts = new Map<Node, number>();
+						let text = '';
+						const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+						while (walker.nextNode()) {
+							starts.set(walker.currentNode, text.length);
+							text += walker.currentNode.textContent;
+						}
+						// How far each letter is on its way to the full color.
+						const light = Array.from(text, () => 99);
+						for (const [name, ranges] of CSS.highlights) {
+							if (!name.startsWith('spark-new-')) continue;
+							for (const range of ranges) for (let at = range.startOffset; at < range.endOffset; at++) light[starts.get(range.startContainer)! + at] = Number(name.slice(10));
+						}
+						seen.push({ text, light });
+					}
+					requestAnimationFrame(next);
+				};
+				const next = () => channel.port2.postMessage(0);
+				requestAnimationFrame(next);
+			});
+			await send(page, 'Write');
+			await expect(page.locator('.msg-ai.streaming .md')).toContainText('The engine');
+			await ended(page);
+			const seen = await page.evaluate(() => (window as unknown as { seen: { text: string; light: number[] }[] }).seen);
+			const all = new Set((await page.locator('.msg-ai .md').innerText()).split(/\s+/));
+			const pieces = new Set<string>();
+			let again = 0;
+			let whole = 0;
+			for (const [index, { text, light }] of seen.entries()) {
+				for (const word of text.split(/\s+/)) if (word && !all.has(word)) pieces.add(word);
+				const before = seen[index - 1];
+				if (!before) continue;
+				for (let at = 0; at < text.length; at++) {
+					if (!text[at]!.trim()) continue;
+					if (at >= before.text.length) whole += light[at] === 99 ? 1 : 0;
+					else if (text.startsWith(before.text) && light[at]! < before.light[at]!) again++;
+				}
+			}
+			expect(seen.length).toBeGreaterThan(50);
+			expect([...pieces]).toEqual([]);
+			expect({ again, whole }).toEqual({ again: 0, whole: 0 });
+		});
+
 		// Each frame of the dot takes time from the model, so it rests while the words show that the model works.
 		test('the dot of an answer rests while its words show, and blinks in the list when another conversation is open', async ({ page }) => {
 			await open(page);
@@ -275,21 +331,22 @@ test.describe('a new chat (UI-15.5)', () => {
 });
 
 test.describe('the thinking, the end button and the edges (UI-15.6)', () => {
-	const thinking = Array.from({ length: 30 }, (_, index) => `Step ${index} of the thinking.`).join('\n');
-
-	test('while the thinking is folded, its last line shows beside the button', async ({ page }) => {
+	test('while the thinking is folded, the step that the model is at shows beside the button', async ({ page }) => {
 		await open(page);
-		await script(page, { reasoning: thinking, reply: 'Done.', chunk: 6, delayMs: 40 });
+		const steps = ['Reading the question', 'Checking the memory', 'Comparing the drives', 'Planning the answer'];
+		await script(page, { reasoning: steps.map((step) => `**${step}**\n\n${'The model writes a few sentences about it here. '.repeat(5)}`).join('\n\n'), reply: 'Done.', chunk: 6, delayMs: 40 });
 		await send(page, 'Think');
 		await expect(page.locator('.think')).toHaveAttribute('aria-expanded', 'true');
 		await expect(page.locator('.think-line')).toHaveCount(0);
 		await page.locator('.think').click();
-		// The line that is being written now, so it can end in the middle of a word.
-		await expect(page.locator('.think-line')).toHaveText(/^Step \d+/);
-		const first = await page.locator('.think-line').textContent();
-		await expect.poll(() => page.locator('.think-line').textContent()).not.toBe(first);
+		const line = page.locator('.think-line .step').last();
+		await expect(line).toHaveText(steps[0]!);
 		expect((await page.locator('.think-row').boundingBox())!.height).toBeLessThan(40);
+		// It stands next to its button, also in Hebrew.
+		const [button, step] = [(await page.locator('.think').boundingBox())!, (await line.boundingBox())!];
+		expect(Math.abs(button.x - (step.x + step.width))).toBeLessThan(16);
 		expect(await axe(page)).toEqual([]);
+		await expect(line).toHaveText(/^(Checking|Comparing|Planning) the \w+$/);
 		// The thinking alone takes more than five seconds.
 		await expect(page.locator('.msg-ai .body')).toContainText('Done.', { timeout: 15000 });
 		await expect(page.locator('.think-line')).toHaveCount(0);
@@ -315,6 +372,20 @@ test.describe('the thinking, the end button and the edges (UI-15.6)', () => {
 		await expect(endButton(page)).toBeHidden();
 	});
 
+	test('thinking that folds by itself brings the end to a reader who left it, and the button goes', async ({ page }) => {
+		await open(page);
+		await script(page, { reasoning: Array.from({ length: 40 }, (_, index) => `Step ${index} of the thinking.`).join('\n\n'), reply: 'Short.', chunk: 30, delayMs: 40 });
+		await send(page, 'Think');
+		await expect.poll(() => page.evaluate(() => { const box = document.querySelector('.msgs'); return box ? box.scrollHeight - box.clientHeight : 0; })).toBeGreaterThan(200);
+		const box = (await list(page).boundingBox())!;
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.wheel(0, -200);
+		await expect(page.locator('.to-end.unread')).toBeVisible();
+		await expect(page.locator('.think')).toHaveAttribute('aria-expanded', 'false', { timeout: 15_000 });
+		await expect(page.locator('.msg-ai .body')).toHaveText('Short.');
+		await expect(endButton(page)).toHaveCount(0);
+	});
+
 	test('the upper edge fades only over text that went up, and leaves the scroll bar and every press alone', async ({ page }) => {
 		await open(page);
 		await go(page, `chat/${await store(page, 'talk', talk(6))}`);
@@ -324,6 +395,69 @@ test.describe('the thinking, the end button and the edges (UI-15.6)', () => {
 		expect(await edge()).toMatchObject({ press: 'none', side: 14 });
 		await list(page).evaluate((element) => (element.scrollTop = 0));
 		await expect.poll(async () => (await edge()).opacity).toBe('0');
+	});
+});
+
+test.describe('the send button', () => {
+	// What the button shows, in the order it showed it.
+	const icons = async (page: Page) => {
+		await page.evaluate(() => {
+			const seen: string[] = [];
+			(window as unknown as { labels: string[] }).labels = seen;
+			const look = () => {
+				const label = document.querySelector('.send-btn')?.getAttribute('aria-label') ?? '';
+				if (label !== seen.at(-1)) seen.push(label);
+			};
+			look();
+			new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-label'] });
+		});
+		return () => page.evaluate(() => (window as unknown as { labels: string[] }).labels);
+	};
+	// The manager takes its time to make the conversation.
+	const slowly = (page: Page) =>
+		page.route('**/api/conversations', async (route) => {
+			if (route.request().method() === 'POST') await new Promise((next) => setTimeout(next, 500));
+			await route.continue();
+		});
+
+	test('turns from send to stop at the press, also while a new conversation is made', async ({ page }) => {
+		await open(page, { locale: 'en' });
+		await slowly(page);
+		await script(page, { reply: 'One two three four five six.', chunk: 2, delayMs: 60 });
+		await composer(page).fill('First');
+		const seen = await icons(page);
+		await composer(page).press('Enter');
+		await expect(page.locator('.send-btn.stop')).toBeVisible({ timeout: 300 });
+		// Another Enter before the answer began is not a stop.
+		await composer(page).press('Enter');
+		await expect(page.locator('.msg-ai .md')).toHaveText('One two three four five six.');
+		await ended(page);
+		const labels = await seen();
+		expect(labels.slice(0, 2)).toEqual(['Send', 'Stop']);
+		expect(labels.filter((label) => label === 'Stop')).toHaveLength(1);
+	});
+
+	test('a stop before the answer began stops it', async ({ page }) => {
+		await open(page, { locale: 'en' });
+		await slowly(page);
+		await script(page, { reply: Array.from({ length: 200 }, (_, index) => `word${index}`).join(' '), chunk: 4, delayMs: 60 });
+		await composer(page).fill('First');
+		await composer(page).press('Enter');
+		await page.locator('.send-btn.stop').click();
+		await expect(page.locator('.msg-user')).toHaveCount(1);
+		await ended(page);
+		await expect(page.locator('.msg-ai')).not.toContainText('word20');
+		await expect(composer(page)).toBeFocused();
+	});
+
+	test('its icon stands on a whole pixel in every scale of Windows', async ({ page }) => {
+		await open(page);
+		await composer(page).fill('Text');
+		await expect(page.locator('.send-btn .glyph')).toHaveCount(1);
+		const [button, glyph] = [(await page.locator('.send-btn').boundingBox())!, (await page.locator('.send-btn .glyph').boundingBox())!];
+		// 125%, 150% and 175% of four pixels are whole pixels.
+		expect((glyph.x - button.x) % 4).toBeCloseTo(0, 3);
+		expect((glyph.y - button.y) % 4).toBeCloseTo(0, 3);
 	});
 });
 

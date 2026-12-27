@@ -95,7 +95,14 @@
 	const running = $derived(conversationId ? chat.running[conversationId] : undefined);
 	// A question for two models: each answer shows its own state, so the box has only send and stop.
 	const comparison = $derived(compact ? null : chat.compare.open);
-	const writing = $derived(comparison ? comparison.running : running !== undefined);
+	// From the press until the answer begins: a new conversation is made meanwhile, and the button already stops.
+	let sending = $state(false);
+	let stopAsked = false;
+	const begun = $derived(comparison ? comparison.running : running !== undefined);
+	const writing = $derived(sending || begun);
+	$effect(() => {
+		if (begun) sending = false;
+	});
 	// The message being written, or the last one with numbers.
 	const last = $derived(chat.path.findLast((message) => message.role === 'assistant' && (running !== undefined || message.timings !== undefined)));
 	// The tokens of the conversation: what the answer that is written now reads and writes, or what the last one did.
@@ -170,14 +177,14 @@
 		const motion = (height = growing(box, { edge: () => (centered ? 'top' : 'bottom'), around }));
 		return () => motion.end();
 	});
-	$effect.pre(() => {
-		void centered;
-		untrack(() => height?.hold());
-	});
 	$effect(() => {
 		void centered;
 		untrack(() => height?.moved());
 	});
+	// The screen calls it before the box goes to another place: when the box hears of it, what stood above it is already gone.
+	export function hold() {
+		height?.hold();
+	}
 
 	// The box takes the focus back at the end of an answer and after a stop (8.3.7). A summary of the conversation that starts
 	// after the answer does not hold it.
@@ -470,20 +477,25 @@
 	});
 
 	function press() {
-		if (writing) void send();
+		if (writing) halt();
 		else if (recording) void finishSpeaking(voice.message);
 		else if (speaks) void speak();
 		else void send();
 	}
 
-	async function send() {
+	function halt() {
 		// The send and stop buttons give the focus back to the box.
 		field?.focus();
-		if (writing) {
-			if (comparison) comparison.stop();
-			else chat.stop();
-			return;
-		}
+		if (comparison) comparison.stop();
+		else if (begun) chat.stop();
+		else stopAsked = true;
+	}
+
+	async function send() {
+		// A second press of Enter before the answer began is not a stop.
+		if (sending && !begun) return;
+		if (writing) return halt();
+		field?.focus();
 		if (!canSend) {
 			field?.focus();
 			return;
@@ -491,11 +503,19 @@
 		const wasNew = !chat.current;
 		const message = chat.draftText;
 		const extra = chat.draftFiles;
+		sending = true;
+		stopAsked = false;
 		chat.draftText = '';
 		chat.draftFiles = [];
 		closeMenu();
 		queueMicrotask(grow);
-		const id = await (comparison ? comparison.send(message, extra) : chat.send(message, extra));
+		let id: string | null = null;
+		try {
+			id = await (comparison ? comparison.send(message, extra) : chat.send(message, extra));
+			if (id && stopAsked) chat.stop(id);
+		} finally {
+			sending = false;
+		}
 		if (!id) {
 			// Nothing was sent (no model is loaded, or the model is missing): the text comes back to the box, without a movement.
 			height?.still();
@@ -512,7 +532,7 @@
 		// Esc in the message box stops the answer that is being written.
 		if (event.key === 'Escape' && writing) {
 			event.preventDefault();
-			void send();
+			halt();
 			return;
 		}
 		if (event.key !== 'Enter' || event.isComposing) return;
@@ -715,7 +735,10 @@
 	.send-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
 	.send-btn:hover { background: var(--action-hover); }
 	.send-btn:active { transform: scale(.94); }
-	.glyph { grid-area: 1 / 1; display: grid; }
+	/* An icon that moves is a picture on whole pixels, and one that rests is drawn where it falls. So the button has a picture of its
+	   own, and the icon stands in it on a whole pixel in every scale of Windows: it does not move when its motion ends. */
+	.send-btn { will-change: transform; }
+	.glyph { grid-area: 1 / 1; display: grid; place-items: center; width: 24px; height: 24px; }
 	/* About half of the button, so the arrow and the stop square are clear (8.3.6). */
 	.send-btn :global(svg.i) { width: 22px; height: 22px; stroke-width: 2; }
 	.composer-hint { text-align: center; font-size: 11.5px; color: var(--text-2); margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 6px; }
