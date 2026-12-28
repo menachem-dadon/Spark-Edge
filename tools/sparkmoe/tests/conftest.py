@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
+import faulthandler
 import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +18,35 @@ AGENT_MODEL = "test-sharded"
 LOAD_MODEL = "test-dense-regression"
 # Loaded only by the last tests, which change its memory settings.
 MOE_MODEL = "test-moe-regression"
+# Seconds for one test with its setup. All the tests together need about 7 minutes.
+TEST_LIMIT = float(os.environ.get("SPARK_EDGE_TEST_LIMIT", "600"))
+real_stderr = pytest.StashKey()
+
+
+def pytest_configure(config):
+    # pytest captures stderr while a test runs
+    config.stash[real_stderr] = os.fdopen(os.dup(2), "w", encoding="utf-8", errors="replace")
+
+
+def end_run(item):
+    out = item.config.stash[real_stderr]
+    print(f"\nFAILED {item.nodeid} - no end after {TEST_LIMIT:g} s, so the test run stops here", file=out, flush=True)
+    faulthandler.dump_traceback(file=out, all_threads=True)
+    for manager in list(Manager.running):
+        manager.proc.kill()
+    os._exit(1)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item):
+    """A test that hangs ends the run with its name and the line where each thread waits."""
+    timer = threading.Timer(TEST_LIMIT, end_run, [item])
+    timer.daemon = True
+    timer.start()
+    try:
+        return (yield)
+    finally:
+        timer.cancel()
 
 
 def pytest_addoption(parser):

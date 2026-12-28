@@ -19,5 +19,6 @@ else
 fi
 cmake "${args[@]}"
 cmake --build "$build" --parallel 4
-ctest --test-dir "$build" --output-on-failure -R '^test-(moe|sparkmoe)-'
+# A test without a limit of its own ends after 5 minutes.
+ctest --test-dir "$build" --output-on-failure --timeout 300 -R '^test-(moe|sparkmoe)-'
 python3 "$root/scripts/test-sparkmoe-server.py" --bin-dir "$build/bin" --log-dir "$build/server-smoke"

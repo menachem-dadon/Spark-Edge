@@ -11,6 +11,7 @@ on:
 jobs:
   windows:
     runs-on: windows-2022
+    timeout-minutes: 170
     strategy:
       matrix:
         variant: [avx2, generic]
@@ -26,9 +27,19 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install -r tools/sparkmoe/tests/requirements.txt
       - name: Configure, build, and test
+        timeout-minutes: 150
         shell: pwsh
-        run: ./scripts/build-windows.ps1 -Variant ${{ matrix.variant }} -RunTests
+        # cmd joins the errors to the output, so the log file has both
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          cmd /d /c "pwsh -NoProfile -File scripts\build-windows.ps1 -Variant ${{ matrix.variant }} -RunTests -Jobs 4 2>&1" | Tee-Object -FilePath "$env:RUNNER_TEMP/build.log"
+          exit $LASTEXITCODE
+      - name: Show what failed
+        if: failure()
+        shell: pwsh
+        run: python scripts/ci-annotate.py "$env:RUNNER_TEMP/build.log"
       - name: Launcher and I/O tool smoke
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $bin = "build-windows-${{ matrix.variant }}/bin/Release"
@@ -37,6 +48,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:SPARKMOE_NO_BROWSER = '1'
           $env:SPARKMOE_NO_TRAY = '1'
+          $env:SPARKMOE_MANAGER_PORT = '18080'
           $env:SPARKMOE_DATA_DIR = Join-Path $env:RUNNER_TEMP "spark-edge-smoke-${{ matrix.variant }}"
           $manager = Start-Process -FilePath "$bin/SparkMoE.exe" -WorkingDirectory $bin -WindowStyle Hidden -PassThru
           try {
@@ -55,13 +67,14 @@ jobs:
             $status = Invoke-RestMethod http://127.0.0.1:18080/api/status
             if ($status.running) { throw 'Router did not stop' }
             $html = Invoke-WebRequest http://127.0.0.1:18080/ -Headers @{ 'Accept-Encoding' = 'gzip' } -UseBasicParsing
-            if ($html.Content -notmatch 'id="spark-edge-boot"') { throw 'Spark Edge UI was not served' }
+            if ($html.Content -notmatch '"/_app/immutable/') { throw 'Spark Edge UI was not served' }
           } finally {
             Stop-Process -Id $manager.Id -Force -ErrorAction SilentlyContinue
           }
 
   linux:
     runs-on: ubuntu-24.04
+    timeout-minutes: 75
     strategy:
       matrix:
         variant: [avx2, generic]
@@ -71,12 +84,19 @@ jobs:
         with:
           node-version: 22
       - name: Build and test
-        run: ./scripts/build-linux.sh ${{ matrix.variant }}
+        timeout-minutes: 60
+        shell: bash
+        run: ./scripts/build-linux.sh ${{ matrix.variant }} 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: Show what failed
+        if: failure()
+        run: python3 scripts/ci-annotate.py "$RUNNER_TEMP/build.log"
       - name: I/O tool smoke
+        timeout-minutes: 5
         run: ./build-linux-${{ matrix.variant }}/bin/sparkmoe-iobench --size-mib 8 --random-reads 128 --format json
 
   source-hygiene:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -103,6 +123,7 @@ jobs:
 
   spark-ui:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: tools/spark-ui

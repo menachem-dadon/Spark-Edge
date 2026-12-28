@@ -3,6 +3,7 @@
 
 """Exercise the real HTTP server with tiny local GGUF fixtures, without downloads."""
 import argparse
+import faulthandler
 import gzip
 import hashlib
 import json
@@ -564,6 +565,8 @@ def main():
     parser.add_argument("--qwen", action="store_true", help="Run the Qwen PLE/MTP HTTP regression")
     parser.add_argument("--gpu-device", help="Run just the tiny expert-cache smoke test on this engine device")
     args = parser.parse_args()
+    # A run that hangs ends after 15 minutes and prints the line where it waits.
+    faulthandler.dump_traceback_later(900, exit=True)
     binary_dir = args.bin_dir.resolve()
     args.log_dir.mkdir(parents=True, exist_ok=True)
     suffix = ".exe" if os.name == "nt" else ""

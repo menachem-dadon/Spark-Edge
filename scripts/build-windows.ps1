@@ -103,10 +103,12 @@ if ($EngineOnly) {
 } elseif ($BrowserOnly) {
     $cmakeArgs += '-DSPARKMOE_WEBVIEW2=OFF'
 } else {
+    Write-Host '== WebView2 SDK'
     $webviewSdk = & (Join-Path $PSScriptRoot 'restore-webview2.ps1')
     $cmakeArgs += @('-DSPARKMOE_WEBVIEW2=ON', "-DSPARKMOE_WEBVIEW2_SDK_DIR=$webviewSdk")
 }
 if (-not $EngineOnly) {
+    Write-Host '== Speech library'
     $sherpa = & (Join-Path $PSScriptRoot 'restore-sherpa-onnx.ps1')
     $cmakeArgs += @('-DSPARKMOE_VOICE=ON', "-DSPARKMOE_SHERPA_DIR=$sherpa")
 }
@@ -132,6 +134,7 @@ if ($Backend -eq 'vulkan' -and -not $env:GGML_VULKAN_SHADER_JOBS) {
 # The compiler prints the headers of each file in the code page of the console, and Ninja reads them as UTF-8. With another
 # code page a folder name outside ASCII is lost, and Ninja builds every file again each time.
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { Write-Host 'The console has no code page, so the next build can start from zero' }
+Write-Host '== Configure'
 & cmake @cmakeArgs
 if ($LASTEXITCODE) { throw "CMake configure failed with exit code $LASTEXITCODE" }
 $buildArgs = @('--build', $cmakeBuildRoot, '--config', 'Release', '--parallel', $Jobs)
@@ -139,20 +142,26 @@ if ($EngineOnly) {
     $buildArgs += @('--target', 'llama-server')
     if ($RunTests) { $buildArgs += @('test-moe-regression', 'test-moe-paging', 'test-sparkmoe-api-errors', 'test-sparkmoe-memory-measure') }
 }
+Write-Host '== Build'
 & cmake @buildArgs
 if ($LASTEXITCODE) { throw "Build failed with exit code $LASTEXITCODE" }
 if ($RunTests) {
-    & ctest --test-dir $cmakeBuildRoot -C Release --output-on-failure -R '^test-(moe|sparkmoe)-'
+    Write-Host '== Test programs'
+    # A test without a limit of its own ends after 5 minutes.
+    & ctest --test-dir $cmakeBuildRoot -C Release --output-on-failure --timeout 300 -R '^test-(moe|sparkmoe)-'
     if ($LASTEXITCODE) { throw "Tests failed with exit code $LASTEXITCODE" }
     $bin = Join-Path $BuildRoot 'bin'
     if (Test-Path (Join-Path $bin 'Release')) { $bin = Join-Path $bin 'Release' }
     $smokeArgs = @('--bin-dir', $bin, '--log-dir', (Join-Path $BuildRoot 'server-smoke'))
     if ($EngineOnly) { $smokeArgs += '--skip-manager' }
+    Write-Host '== Server regression'
     & python (Join-Path $PSScriptRoot 'test-sparkmoe-server.py') @smokeArgs
     if ($LASTEXITCODE) { throw "Server regression failed with exit code $LASTEXITCODE" }
     if (-not $EngineOnly) {
+        Write-Host '== API contract tests'
         & python -m pytest (Join-Path $repo 'tools/sparkmoe/tests') -p no:cacheprovider -q --bin-dir $bin --log-dir (Join-Path $BuildRoot 'contract-tests') --ui-dist (Join-Path $repo 'tools/spark-ui/dist')
         if ($LASTEXITCODE) { throw "API contract tests failed with exit code $LASTEXITCODE" }
+        Write-Host '== Browser tests'
         # Accessibility, keyboard and design checks of the new UI, in Microsoft Edge: the build above, in groups at the same time.
         Push-Location (Join-Path $repo 'tools/spark-ui')
         try {

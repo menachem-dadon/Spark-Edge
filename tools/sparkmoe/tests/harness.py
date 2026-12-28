@@ -59,6 +59,9 @@ def wait_until(condition, seconds, what):
 
 
 class Manager:
+    # the managers that run now, so a stopped test run can end them
+    running = set()
+
     def __init__(self, bin_dir, state_dir, log_path, env=None):
         self.bin_dir = Path(bin_dir)
         self.state_dir = Path(state_dir)
@@ -98,6 +101,7 @@ class Manager:
         self.log = log = self.log_path.open("ab")
         self.proc = proc = subprocess.Popen([str(self.bin_dir / ("SparkMoE" + EXE))], cwd=self.bin_dir, env=env,
                                             stdout=log, stderr=log, creationflags=NO_WINDOW)
+        Manager.running.add(self)
         config = {}
 
         def started():
@@ -148,6 +152,7 @@ class Manager:
         except subprocess.TimeoutExpired:
             self.proc.kill()
             self.proc.wait()
+        Manager.running.discard(self)
         self.proc = None
         if self.log is not None:
             self.log.close()

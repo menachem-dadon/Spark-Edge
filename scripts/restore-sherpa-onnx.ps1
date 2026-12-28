@@ -37,12 +37,14 @@ $package = Join-Path $CacheDir $name
 Restore-PinnedFile $pin.url $pin.sha256 $package
 foreach ($text in $pin.texts) { Restore-PinnedFile $text.url $text.sha256 (Join-Path $sdk $text.name) }
 
-# The tar of Windows runs inside the cache folder with relative names, so a user folder in any language works.
+# CMake reads bz2 itself. A tar of Windows without bz2 starts another program for it, and the two can wait for each other forever.
+# It runs inside the cache folder with relative names, so a user folder in any language works.
 $root = $name -replace '\.tar\.bz2$', ''
-$tar = Join-Path $env:SystemRoot 'System32/tar.exe'
+$cmake = Get-Command cmake -ErrorAction SilentlyContinue
+if (-not $cmake) { throw "CMake is required to unpack $name. scripts/build-windows.ps1 finds the one of Visual Studio" }
 Push-Location -LiteralPath $CacheDir
 try {
-    & $tar -xjf $name @($pin.libraries | ForEach-Object { "$root/lib/$_" })
+    & $cmake.Source -E tar xjf $name @($pin.libraries | ForEach-Object { "$root/lib/$_" })
     if ($LASTEXITCODE) { throw "Cannot unpack $name" }
 } finally { Pop-Location }
 New-Item -ItemType Directory -Force -Path (Join-Path $sdk 'lib') | Out-Null
