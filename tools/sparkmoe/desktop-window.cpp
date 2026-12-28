@@ -297,6 +297,7 @@ struct desktop_window::implementation {
         page_drawn = true;
         const HWND hwnd = window.load();
         KillTimer(hwnd, picture_timer);
+        theme();
         reveal_pending = true;
         reveal_when_visible();
         resize();
@@ -529,7 +530,8 @@ struct desktop_window::implementation {
                         if (command == L"window:backdrop:none" && mica) backdrop(false);
                         if (command == L"window:theme:light" || command == L"window:theme:dark") {
                             page_theme = command == L"window:theme:dark" ? 1 : 0;
-                            theme();
+                            // In its first start a page says light until it reads the settings. The icon keeps the saved theme.
+                            if (!waits_for_page()) theme();
                         }
                     }
                     CoTaskMemFree(message);
