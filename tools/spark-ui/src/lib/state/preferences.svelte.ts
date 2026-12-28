@@ -3,7 +3,7 @@ import { api, ApiError } from '$lib/api/client';
 import type { ApplicationSettings, UiPreferences } from '$lib/api/types';
 import { hasMessages, isLocale, loadMessages, type Locale } from '$lib/i18n';
 import { themes, type Theme } from '$lib/design-system/tokens';
-import { firstOr } from './opening.svelte';
+import { firstOr } from './first-answers';
 
 export type ThemeChoice = Theme | 'system';
 export type Level = 'basic' | 'advanced' | 'developer';

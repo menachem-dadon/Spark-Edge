@@ -425,6 +425,9 @@ test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
 				// A click, as a person moves: a new address typed in the test can reload the page while axe runs.
 				await page.locator(`.rail [data-area="${route}"]`).click();
 				await expect(page.locator(`.rail [data-area="${route}"]`)).toHaveAttribute('aria-current', 'page');
+				// The mark goes ahead of the screen, so the test waits for the screen as well, and for the first picture of its fade.
+				await expect(page).toHaveURL(new RegExp(`#/${route}`));
+				await page.evaluate(() => new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next))));
 				const problems = await axe(page);
 				expect(problems, route).toEqual([]);
 			}

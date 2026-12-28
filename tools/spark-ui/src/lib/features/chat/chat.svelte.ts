@@ -13,7 +13,7 @@ import type { ToolEntry } from '$lib/features/tools/types';
 import { spoken } from '$lib/features/voice/message';
 import type { ToolsStore } from '$lib/features/tools/tools.svelte';
 import type { LiveState } from '$lib/state/live.svelte';
-import { firstOr } from '$lib/state/opening.svelte';
+import { firstOr } from '$lib/state/first-answers';
 import * as engine from './engine';
 import type { ProjectStore } from '$lib/features/projects/projects.svelte';
 import { endsAtContext } from './compaction';

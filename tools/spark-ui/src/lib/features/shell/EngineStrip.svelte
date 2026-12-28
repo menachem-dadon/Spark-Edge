@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { api } from '$lib/api/client';
-	import { firstOr } from '$lib/state/opening.svelte';
+	import { firstOr } from '$lib/state/first-answers';
 	import { describeError, errorText } from '$lib/api/errors';
 	import Fill from '$lib/design-system/components/Fill.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
