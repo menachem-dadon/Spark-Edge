@@ -50,12 +50,12 @@
 	.head { display: flex; align-items: center; gap: 4px; min-height: 30px; }
 	.name { font-size: 13px; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
 	.space { flex: 1; }
-	.ask { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; color: var(--text-2); }
+	.ask { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-s); color: var(--text-2); }
 	.ask:hover, .ask[aria-expanded="true"] { background: var(--fill); color: var(--text); }
 	.ask :global(svg.i) { width: 14px; height: 14px; }
 	.head :global(.back) { width: 28px; height: 28px; color: var(--accent); }
-	.under { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11.5px; line-height: 1.5; color: var(--text-2); }
-	.term { font-family: var(--font-mono); font-size: 11px; }
+	.under { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; line-height: 1.5; color: var(--text-2); }
+	.term { font-family: var(--font-mono); font-size: 12px; }
 	.source.mine { color: var(--accent); font-weight: 600; }
-	.hint { margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); font-size: 12px; line-height: 1.6; color: var(--text); }
+	.hint { margin: 6px 0 2px; padding: 8px 10px; border-radius: var(--r-s); background: var(--surface-2); font-size: 12px; line-height: 1.6; color: var(--text); }
 </style>

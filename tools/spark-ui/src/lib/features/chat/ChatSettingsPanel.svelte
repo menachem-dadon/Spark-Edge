@@ -5,6 +5,7 @@
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import Switch from '$lib/design-system/components/Switch.svelte';
+	import TextField from '$lib/design-system/components/TextField.svelte';
 	import TextArea from '$lib/design-system/components/TextArea.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { describeError, errorText } from '$lib/api/errors';
@@ -122,12 +123,12 @@
 		{/each}
 		<SettingRow icon="edit" title={i18n.t('cs.metaUser')}>
 			{#snippet control({ controlId, titleId })}
-				<input class="field" id={controlId} aria-labelledby={titleId} value={s.metaUser} maxlength={128} onchange={(event) => void save({ metaUser: event.currentTarget.value.trim() })} />
+				<TextField id={controlId} aria-labelledby={titleId} value={s.metaUser} maxlength={128} onchange={(event) => void save({ metaUser: event.currentTarget.value.trim() })} />
 			{/snippet}
 		</SettingRow>
 		<SettingRow icon="edit" title={i18n.t('cs.metaLocale')} description={i18n.t('cs.metaLocaleDesc')}>
 			{#snippet control({ controlId, titleId, descId })}
-				<input class="field" id={controlId} aria-labelledby={titleId} aria-describedby={descId} value={s.metaLocale} maxlength={256} onchange={(event) => void save({ metaLocale: event.currentTarget.value.trim() })} />
+				<TextField id={controlId} aria-labelledby={titleId} aria-describedby={descId} value={s.metaLocale} maxlength={256} onchange={(event) => void save({ metaLocale: event.currentTarget.value.trim() })} />
 			{/snippet}
 		</SettingRow>
 	</SettingGroup>
@@ -268,14 +269,14 @@
 <style>
 	.head { display: flex; align-items: center; gap: 12px; }
 	.head h2 { font: 600 var(--fs-heading)/1.3 var(--font-display); margin: 0 0 4px; }
-	.saved { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--success); }
+	.saved { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--success); }
 	.saved :global(svg.i) { width: 14px; height: 14px; }
 	.field { width: 100%; min-height: 88px; padding: 10px 12px; line-height: 1.6; resize: vertical; border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); }
 	.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 	.field.mono { font-family: var(--font-mono); font-size: 13px; direction: ltr; text-align: start; }
 	.field.short { min-height: 64px; }
 	.field.bad { border-color: var(--danger); }
-	.bad-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12.5px; color: var(--danger); }
+	.bad-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 13px; color: var(--danger); }
 	.bad-note :global(svg.i) { width: 14px; height: 14px; }
 	.note-text { color: var(--text-2); }
 </style>

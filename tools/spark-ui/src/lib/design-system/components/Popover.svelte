@@ -75,7 +75,7 @@
 <style>
 	/* Above the page and the dialogs. The menu part gives this layer to its wrapper too. */
 	/* Never taller than the room the window has; a panel that does not fit scrolls. */
-	.menu { position: relative; z-index: 90; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; }
+	.menu { position: relative; z-index: 90; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); overflow-y: auto; overscroll-behavior: contain; background: var(--float); color: var(--text); border: 1px solid transparent; border-radius: var(--r-m); box-shadow: var(--float-shadow); padding: 6px; }
 	.menu:focus { outline: none; }
 	.menu-sep { height: 1px; background: var(--border); margin: 6px 4px; }
 	.menu-foot { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 2px; }

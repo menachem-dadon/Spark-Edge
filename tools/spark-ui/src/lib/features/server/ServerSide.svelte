@@ -127,13 +127,13 @@
 <style>
 	.side { display: grid; gap: 16px; }
 	.mini-model { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; }
-	.mini-model + .mini-model { border-top: 1px solid var(--border); }
+	.mini-model + .mini-model { border-top: 1px solid var(--line-soft); }
 	.mini-model .hex-tile { width: 28px; height: 31px; font-size: 12px; }
 	.mini-model .tier { margin-top: 6px; }
-	.mname.small { font-size: 13.5px; }
+	.mname.small { font-size: 14px; }
 	.mname.small bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 	.state { font-size: 12px; margin-top: 2px; }
-	.text { margin: 0 0 12px; font-size: 12.5px; line-height: 1.6; }
+	.text { margin: 0 0 12px; font-size: 13px; line-height: 1.6; }
 	.side :global(.all) { margin-top: 10px; }
 	.side :global(.to-requests) { margin-top: 8px; }
 	.client { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13px; }

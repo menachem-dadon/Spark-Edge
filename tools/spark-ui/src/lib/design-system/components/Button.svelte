@@ -32,18 +32,18 @@
 {/if}
 
 <style>
-	.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding-inline: 14px; border-radius: var(--r-control); font-size: 13.5px; font-weight: 500; border: 1px solid var(--border); background: var(--surface); color: var(--text); white-space: nowrap; text-decoration: none; }
-	.btn:hover { background: var(--surface-2); }
+	.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--h-m); padding-inline: 14px; border-radius: var(--r-control); font-size: 14px; font-weight: 500; border: 1px solid transparent; background: var(--btn); color: var(--text); white-space: nowrap; text-decoration: none; }
+	.btn:hover { background: var(--btn-hover); }
 	.btn:active { background: var(--accent-soft); }
-	.btn-primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
-	.btn-primary:hover { background: var(--accent-hover); }
-	.btn-primary:active { background: var(--accent-pressed); }
-	.btn-ghost { background: transparent; border-color: transparent; }
-	.btn-ghost:hover { background: var(--fill-hover); }
-	.btn-sm { height: 30px; padding-inline: 10px; font-size: 12.5px; border-radius: 8px; gap: 6px; }
+	.btn-primary { background: var(--strong); color: var(--on-strong); }
+	.btn-primary:hover { background: var(--strong-hover); }
+	.btn-primary:active { background: var(--strong-pressed); }
+	.btn-ghost { background: transparent; color: var(--text-2); }
+	.btn-ghost:hover { background: var(--fill); color: var(--text); }
+	.btn-sm { height: var(--h-s); padding-inline: 10px; font-size: 13px; gap: 6px; }
 	.btn-sm :global(svg.i) { width: 16px; height: 16px; }
 	.btn-block { width: 100%; }
 	.btn:disabled { opacity: .5; cursor: default; pointer-events: none; }
-	.btn-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
-	.btn-danger:hover { background: var(--danger-soft); }
+	.btn-danger { color: var(--danger); background: var(--danger-soft); }
+	.btn-danger:hover { background: color-mix(in srgb, var(--danger-soft) 92%, var(--danger)); }
 </style>

@@ -20,8 +20,10 @@
 </button>
 
 <style>
-	.cmd-trigger { width: 420px; height: 30px; display: flex; align-items: center; gap: 8px; padding-inline: 10px 6px; border-radius: 8px; background: color-mix(in srgb, var(--surface) 72%, transparent); border: 1px solid var(--border); color: var(--text-2); font-size: 13px; -webkit-app-region: no-drag; transition: background var(--m-fast) var(--ease); }
+	.cmd-trigger { width: 420px; height: var(--h-s); display: flex; align-items: center; gap: 8px; padding-inline: 10px 6px; border-radius: var(--r-s); background: color-mix(in srgb, var(--surface) 72%, transparent); border: 1px solid transparent; color: var(--text-2); font-size: 13px; -webkit-app-region: no-drag; transition: background var(--m-fast) var(--ease); }
 	.cmd-trigger:hover { background: var(--surface); }
+	:global([data-theme="dark"]) .cmd-trigger { background: var(--fill); }
+	:global([data-theme="dark"]) .cmd-trigger:hover { background: var(--btn-hover); }
 	.kbds { margin-inline-start: auto; display: flex; gap: 3px; }
 	@media (max-width: 999px) { .cmd-trigger { width: min(420px, 38vw); } }
 </style>

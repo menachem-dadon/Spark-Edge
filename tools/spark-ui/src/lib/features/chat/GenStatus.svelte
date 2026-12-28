@@ -95,10 +95,10 @@
 </div>
 
 <style>
-	.gen-status { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); padding: 0 10px 8px; min-height: 26px; }
+	.gen-status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); padding: 0 10px 8px; min-height: 26px; }
 	.line { display: contents; }
 	.gen-status :global(b) { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-	.mini-progress { width: 90px; height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; flex: none; }
+	.mini-progress { width: 90px; height: 4px; border-radius: 999px; --corner: round; background: var(--surface-2); overflow: hidden; flex: none; }
 	.mini-progress :global(.fill) { background: var(--accent); }
 	.gen-status :global(.gs-ico) { width: 16px; height: 16px; color: var(--accent); }
 </style>

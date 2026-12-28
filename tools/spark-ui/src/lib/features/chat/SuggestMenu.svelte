@@ -87,12 +87,12 @@
 </div>
 
 <style>
-	.slash { display: flex; flex-direction: column; position: absolute; bottom: calc(100% + 8px); inset-inline: 0; z-index: 20; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); transform-origin: 50% 100%; }
+	.slash { display: flex; flex-direction: column; position: absolute; bottom: calc(100% + 8px); inset-inline: 0; z-index: 20; padding: 6px; background: var(--float); border: 1px solid transparent; border-radius: var(--r-m); box-shadow: var(--float-shadow); transform-origin: 50% 100%; }
 	.slash-list { min-height: 0; overflow: auto; }
-	.slash-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 6px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
-	.slash-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: start; cursor: pointer; }
+	.slash-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+	.slash-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: calc(var(--r-m) - 6px); text-align: start; cursor: pointer; }
 	.slash-item[aria-selected="true"], .slash-item:hover { background: var(--fill); }
-	.nm { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.nm { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.pv { grid-column: 1 / -1; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.pv:empty { display: none; }
 	.slash-item.lib { grid-template-columns: auto minmax(0, 1fr); color: var(--accent); font-weight: 600; font-size: 13px; }

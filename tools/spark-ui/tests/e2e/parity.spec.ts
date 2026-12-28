@@ -87,7 +87,7 @@ const cases: Case[] = [
 	{ name: 'window head', html: '<div class="window-head"><h2>x</h2></div>', pick: '.window-head', section: 'dialog', find: '.window-head', open: openDialog, props: ['padding-top', 'padding-inline-start', 'padding-inline-end', 'gap', 'border-bottom-width', 'border-bottom-color'] },
 	{ name: 'window title', html: '<div class="window-head"><h2>x</h2></div>', pick: 'h2', section: 'dialog', find: '.window-head h2', open: openDialog, props: ['font-family', 'font-size', 'font-weight', 'line-height', 'margin-top'] },
 	{ name: 'window body', html: '<div class="window-body"></div>', pick: '.window-body', section: 'dialog', find: '.window-body', open: openDialog, props: ['padding-top', 'padding-inline-start', 'gap'] },
-	{ name: 'window foot', html: '<div class="window-foot"></div>', pick: '.window-foot', section: 'dialog', find: '.window-foot', open: openDialog, props: ['padding-top', 'padding-inline-start', 'gap', 'border-top-width', 'border-top-color'] },
+	{ name: 'window foot', html: '<div class="window"><div class="window-foot"></div></div>', pick: '.window-foot', section: 'dialog', find: '.window-foot', open: openDialog, props: ['padding-top', 'padding-inline-start', 'gap', 'border-top-width', 'border-top-color'] },
 	{ name: 'toast', html: '<div class="toast"><span>x</span></div>', pick: '.toast', section: 'toast', find: '.toast', open: showToast, props: ['padding-top', 'padding-inline-start', 'padding-inline-end', 'border-top-left-radius', 'border-top-color', 'background-color', 'box-shadow', 'gap', 'z-index'] }
 ];
 

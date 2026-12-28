@@ -72,7 +72,7 @@
 
 <style>
 	/* Never taller than the room the window has; the fields scroll and the buttons stay. */
-	.form-pop { display: flex; flex-direction: column; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
+	.form-pop { display: flex; flex-direction: column; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); background: var(--float); color: var(--text); border: 1px solid transparent; border-radius: var(--r-m); box-shadow: var(--float-shadow); }
 	.form-pop:focus { outline: none; }
 	h2 { flex: none; margin: 0; padding: 14px 16px 10px; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 	.form-pop-body { min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; padding: 2px 16px 14px; }

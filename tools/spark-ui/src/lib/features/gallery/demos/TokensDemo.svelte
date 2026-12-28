@@ -15,7 +15,7 @@
 <style>
 	.demo { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 14px; }
 	li { display: grid; grid-template-columns: 28px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-items: center; }
-	.sw { grid-row: span 2; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--control-border); }
+	.sw { grid-row: span 2; width: 28px; height: 28px; border-radius: var(--r-s); border: 1px solid var(--control-border); }
 	.name { font: 12px var(--font-mono); color: var(--text); }
-	.value { font: 11px var(--font-mono); color: var(--text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.value { font: 12px var(--font-mono); color: var(--text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 </style>

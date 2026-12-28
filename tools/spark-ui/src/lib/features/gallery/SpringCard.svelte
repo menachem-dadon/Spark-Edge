@@ -92,11 +92,11 @@
 	.spring { display: grid; gap: 12px; align-content: start; }
 	.head { display: flex; align-items: center; gap: 6px; }
 	.head h3 { flex: 1; margin: 0; }
-	p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+	p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-2); }
 	.numbers { font-variant-numeric: tabular-nums; color: var(--text); }
 	/* Room at both ends for the swing. */
-	.lane { container-type: inline-size; height: 44px; margin-inline: 14px; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); touch-action: pan-y; cursor: grab; user-select: none; --dir: 1; }
+	.lane { container-type: inline-size; height: 44px; margin-inline: 14px; border-radius: 999px; --corner: round; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); touch-action: pan-y; cursor: grab; user-select: none; --dir: 1; }
 	.lane:dir(rtl) { --dir: -1; }
 	.lane.drag { cursor: grabbing; }
-	i { display: block; width: 32px; height: 32px; translate: calc(var(--place) * (100cqw - 32px) * var(--dir)) 6px; will-change: translate; border-radius: 50%; background: linear-gradient(135deg, var(--spark-a), var(--spark-b)); box-shadow: var(--shadow-sm); }
+	i { display: block; width: 32px; height: 32px; translate: calc(var(--place) * (100cqw - 32px) * var(--dir)) 6px; will-change: translate; border-radius: 50%; --corner: round; background: linear-gradient(135deg, var(--spark-a), var(--spark-b)); box-shadow: var(--shadow-sm); }
 </style>

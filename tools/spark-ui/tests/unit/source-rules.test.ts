@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parse, type AST } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
+import { textSizes } from '$lib/design-system/tokens';
 
 const root = join(__dirname, '..', '..', 'src');
 
@@ -106,5 +107,37 @@ describe('every small part of the page is ours, not the one of Windows (wave UI-
 			return [];
 		});
 		expect(problems).toEqual([]);
+	});
+});
+
+describe('every part takes its text size and its corner from the design values (wave UI-18)', () => {
+	const sizes = new Set<number>(textSizes);
+
+	// Every rule of a file: its selector and its declarations.
+	function rules(path: string): { selector: string; body: string }[] {
+		const css = styles(path).replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\([^)]*\)/g, '');
+		return [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map((match) => ({ selector: match[1]!.trim(), body: match[2]! }));
+	}
+
+	function problems(path: string): string[] {
+		// The thinking slider keeps the look that was approved for it, and the page in the export window is a picture of paper.
+		const own = (selector: string) => path.endsWith('LevelSlider.svelte') || selector.includes('.doc-page') || selector.startsWith('::-webkit');
+		return rules(path).filter(({ selector }) => !own(selector)).flatMap(({ selector, body }) => {
+			const found: string[] = [];
+			const value = (name: string) => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(body)?.[1]?.trim() ?? '';
+			const size = /^([\d.]+)px$/.exec(value('font-size'))?.[1] ?? /([\d.]+)px/.exec(value('font'))?.[1];
+			if (size && !sizes.has(Number(size))) found.push(`${selector}: text of ${size}px, use one of ${[...sizes].join(', ')}`);
+			for (const [, corners] of body.matchAll(/radius\s*:\s*([^;]+)/g)) {
+				// A corner up to 4px belongs to a tiny part, such as a color sample.
+				for (const [, px] of corners!.matchAll(/([\d.]+)px/g)) if (Number(px) > 4 && Number(px) < 100 && !/var\(--r-/.test(corners!) && value('--corner') !== 'round') found.push(`${selector}: a corner of ${px}px, use --r-s, --r-m or --r-l`);
+				if (/50%|999px/.test(corners!) && value('--corner') !== 'round') found.push(`${selector}: a round part needs "--corner: round" beside its radius`);
+				if (corners!.trim() === 'inherit' && value('--corner') !== 'inherit') found.push(`${selector}: a corner of its parent needs "--corner: inherit" too`);
+			}
+			return found;
+		});
+	}
+
+	it.each(styleSources.map((path) => [relative(root, path).replaceAll('\\', '/'), path]))('%s', (_name, path) => {
+		expect(problems(path)).toEqual([]);
 	});
 });

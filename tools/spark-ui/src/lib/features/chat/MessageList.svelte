@@ -642,12 +642,12 @@
 	.msgs.pinned { overflow-anchor: none; }
 	/* The browser keeps a message in place, never a spacer whose height is only a guess. */
 	.spacer { flex: none; overflow-anchor: none; }
-	.system { border: 1px dashed var(--control-border); border-radius: 12px; padding: 10px 14px; font-size: .9em; color: var(--text-2); background: var(--layer); }
+	.system { border: 1px solid transparent; border-radius: var(--r-s); padding: 10px 14px; font-size: .9em; color: var(--text-2); background: var(--inner); }
 	.system .sys-title { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
 	.system .sys-title :global(svg.i) { width: 14px; height: 14px; }
 	.system p { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.7; }
 	.end-place { position: absolute; z-index: 2; bottom: 12px; --list-now: inherit; inset-inline: var(--list-now) 0; display: grid; justify-items: center; pointer-events: none; }
-	.msgs-wrap :global(.to-end) { position: relative; pointer-events: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 50%; box-shadow: var(--shadow-sm); }
-	.msgs-wrap :global(.to-end.unread)::after { content: ''; position: absolute; top: -1px; inset-inline-end: -1px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 2px solid var(--surface); box-sizing: content-box; animation: fade var(--m-fast) var(--ease); }
+	.msgs-wrap :global(.to-end) { position: relative; pointer-events: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 50%; --corner: round; box-shadow: var(--shadow-sm); }
+	.msgs-wrap :global(.to-end.unread)::after { content: ''; position: absolute; top: -1px; inset-inline-end: -1px; width: 9px; height: 9px; border-radius: 50%; --corner: round; background: var(--accent); border: 2px solid var(--surface); box-sizing: content-box; animation: fade var(--m-fast) var(--ease); }
 	.msgs-wrap :global(.to-end:hover) { background: var(--surface-2); }
 </style>

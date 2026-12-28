@@ -103,7 +103,7 @@
 {/if}
 
 <style>
-	.group { display: grid; gap: 14px; padding-bottom: 14px; border-bottom: 1px dashed var(--border); }
+	.group { display: grid; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
 	h4 { margin: 0; font-size: 13px; }
 	p { margin: -10px 0 0; font-size: 12px; line-height: 1.55; color: var(--text-2); }
 	:global([data-setting='Samplers']) > :global(.field) { margin-top: 6px; }

@@ -46,7 +46,7 @@
 <style>
 	.side-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-inline-start: 1px solid var(--border); background: var(--layer); will-change: transform; }
 	.side-head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding-inline: 14px 8px; border-bottom: 1px solid var(--border); background: var(--surface); }
-	.at { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border); color: var(--accent); flex: none; }
+	.at { width: 30px; height: 30px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--inner); border: 1px solid transparent; color: var(--accent); flex: none; }
 	.at :global(svg.i) { width: 16px; height: 16px; }
 	h2 { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 </style>

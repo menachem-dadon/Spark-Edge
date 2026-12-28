@@ -178,40 +178,40 @@
 
 <style>
 	/* The two side columns are equal, so the name is in the middle of the button. */
-	.model-chip { display: inline-grid; grid-template-columns: minmax(20px, 1fr) minmax(0, auto) minmax(20px, 1fr); align-items: center; gap: 8px; height: 32px; padding-inline: 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--layer); font-size: 13px; transition: background var(--m-fast); }
+	.model-chip { display: inline-grid; grid-template-columns: minmax(20px, 1fr) minmax(0, auto) minmax(20px, 1fr); align-items: center; gap: 8px; height: var(--h-m); padding-inline: 10px; border-radius: 999px; --corner: round; border: 1px solid transparent; background: var(--btn); font-size: 13px; transition: background var(--m-fast); }
 	.model-chip > :global(svg:last-child) { justify-self: end; }
 	.chip-label { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
 	.model-chip bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-	.model-chip:hover { background: var(--surface-2); }
+	.model-chip:hover { background: var(--btn-hover); }
 	.model-chip :global(svg.i) { width: 14px; height: 14px; color: var(--text-2); }
-	.menu-item { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: start; }
+	.menu-item { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: calc(var(--r-m) - 6px); text-align: start; }
 	.menu-item:hover, .menu-item:focus-visible { background: var(--fill-hover); }
 	.menu-item[aria-pressed="true"] { background: var(--accent-soft); }
 	.menu-item .hex-tile { width: 28px; height: 31px; font-size: 12px; }
-	.menu-item .nm { font-weight: 600; font-size: 13.5px; }
+	.menu-item .nm { font-weight: 600; font-size: 14px; }
 	.menu-item .fit-label { font-weight: 500; }
 	.menu-item .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 	.menu-item .nm { margin-inline-end: 4px; }
 	/* The state is in the second row, so the name and all its tags have the whole width. */
 	.menu-item .under { justify-content: space-between; gap: 8px; min-height: 20px; }
-	.menu-item .pill { height: 20px; padding-inline: 8px; font-size: 11.5px; }
+	.menu-item .pill { height: 20px; padding-inline: 8px; font-size: 12px; }
 	/* The picture of the model, with the dot that says whether it is loaded on its corner. */
 	.face { position: relative; display: grid; place-items: center; justify-self: start; min-width: 8px; }
 	.face.known { width: 20px; height: 20px; }
 	.face.known :global(.vendor-mark) { width: 100%; height: 100%; }
 	.face.known .live-dot { position: absolute; inset-inline-end: -3px; inset-block-end: -2px; box-shadow: 0 0 0 2px var(--layer); }
-	.family { margin: 6px 10px 2px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
-	.menu-act { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 9px; font-size: 13px; text-align: start; color: var(--text); }
+	.family { margin: 6px 10px 2px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+	.menu-act { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: calc(var(--r-m) - 6px); font-size: 13px; text-align: start; color: var(--text); }
 	.menu-act:hover, .menu-act:focus-visible { background: var(--fill-hover); }
 	.menu-act :global(svg.i) { width: 16px; height: 16px; color: var(--accent); }
 	.chip-word { flex: none; color: var(--text-2); }
-	.ask { display: flex; align-items: flex-start; gap: 8px; margin: 2px 2px 6px; padding: 8px 10px; border-radius: 9px; background: var(--accent-soft); font-size: 13px; line-height: 1.55; max-width: 340px; }
+	.ask { display: flex; align-items: flex-start; gap: 8px; margin: 2px 2px 6px; padding: 8px 10px; border-radius: var(--r-s); background: var(--accent-soft); font-size: 13px; line-height: 1.55; max-width: 340px; }
 	.ask :global(svg.i) { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--accent); }
 	.none { margin: 8px 10px; font-size: 13px; color: var(--text-2); line-height: 1.6; }
 	/* A long library scrolls inside the panel; the search, the compare row and the links stay in place. */
 	.list { max-height: min(420px, max(120px, calc(var(--bits-floating-available-height, 100dvh) - 180px))); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 4px; }
-	.find { display: flex; align-items: center; gap: 8px; height: 36px; margin: 2px 2px 6px; padding-inline: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--layer); }
+	.find { display: flex; align-items: center; gap: 8px; height: var(--h-m); margin: 2px 2px 6px; padding-inline: 10px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--inner); }
 	.find:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 	.find :global(svg.i) { width: 15px; height: 15px; color: var(--text-2); flex: none; }
-	.find input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font-size: 13.5px; outline: none; }
+	.find input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font-size: 14px; outline: none; }
 </style>

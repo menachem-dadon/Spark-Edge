@@ -117,14 +117,14 @@
 </Popover>
 
 <style>
-	.find { display: flex; align-items: center; gap: 8px; height: 36px; margin: 2px 2px 6px; padding-inline: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--layer); }
+	.find { display: flex; align-items: center; gap: 8px; height: var(--h-m); margin: 2px 2px 6px; padding-inline: 10px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--inner); }
 	.find:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 	.find :global(svg.i) { width: 15px; height: 15px; color: var(--text-2); flex: none; }
-	.find input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font-size: 13.5px; outline: none; }
+	.find input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font-size: 14px; outline: none; }
 	.list { max-height: min(320px, max(120px, calc(var(--bits-floating-available-height, 100dvh) - 70px))); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 4px; }
 	.list:focus { outline: none; }
-	.list:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 8px; }
-	.option { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 10px; border-radius: 8px; font-size: 13.5px; cursor: pointer; }
+	.list:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-s); }
+	.option { display: flex; align-items: center; gap: 10px; min-height: var(--h-m); padding: 6px 10px; border-radius: calc(var(--r-m) - 6px); font-size: 14px; cursor: pointer; }
 	.option[data-at] { background: var(--fill); }
 	.words { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
 	.words small { font-size: 12px; color: var(--text-2); }

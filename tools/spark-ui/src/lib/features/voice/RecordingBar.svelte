@@ -26,8 +26,8 @@
 </div>
 
 <style>
-	.rec { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 2px 2px 4px; padding-block: 3px; padding-inline: 12px 4px; border-radius: 12px; background: var(--danger-soft); font-size: 12.5px; }
-	.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); flex: none; animation: pulse 1.4s ease-in-out infinite; }
+	.rec { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 2px 2px 4px; padding-block: 3px; padding-inline: 12px 4px; border-radius: var(--r-s); background: var(--danger-soft); font-size: 13px; }
+	.dot { width: 9px; height: 9px; border-radius: 50%; --corner: round; background: var(--danger); flex: none; animation: pulse 1.4s ease-in-out infinite; }
 	.dot.busy { background: var(--accent); }
 	.time { font-variant-numeric: tabular-nums; font-weight: 600; direction: ltr; }
 	.meter { display: inline-flex; align-items: center; gap: 2px; direction: ltr; flex: none; }

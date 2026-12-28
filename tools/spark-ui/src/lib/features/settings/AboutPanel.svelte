@@ -79,9 +79,9 @@
 
 <style>
 	.about-hero { display: flex; align-items: center; gap: 20px; padding: 24px; margin-top: 16px; }
-	.name { font: 600 24px var(--font-display); }
+	.name { font: 600 26px var(--font-display); }
 	.kv { margin-top: 12px; min-width: 320px; }
 	.actions { display: flex; gap: 8px; margin-top: 16px; }
 	.found { margin-top: 16px; }
-	.when { margin: 12px 2px 0; font-size: 12.5px; }
+	.when { margin: 12px 2px 0; font-size: 13px; }
 </style>

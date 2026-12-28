@@ -19,5 +19,5 @@
 </DropdownMenu.Group>
 
 <style>
-	.ctx-label { font-size: 11.5px; font-weight: 600; color: var(--text-2); padding-block: 6px 4px; padding-inline: 10px; }
+	.ctx-label { font-size: 12px; font-weight: 600; color: var(--text-2); padding-block: 6px 4px; padding-inline: 10px; }
 </style>

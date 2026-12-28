@@ -73,7 +73,7 @@
 <style>
 	.demo { display: grid; gap: 14px; }
 	.line { display: flex; gap: 8px; align-items: center; }
-	.target { padding: 18px; border: 1px dashed var(--control-border); border-radius: 12px; background: var(--surface); color: var(--text-2); font-size: 13px; line-height: 1.6; }
+	.target { padding: 18px; border: 1px dashed var(--control-border); border-radius: var(--r-s); background: var(--surface); color: var(--text-2); font-size: 13px; line-height: 1.6; }
 	.detail { font-size: 12px; color: var(--text-2); }
 	p { margin: 0; min-height: 1.5em; font-size: 13px; }
 </style>

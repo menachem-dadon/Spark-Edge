@@ -47,7 +47,7 @@
 </details>
 
 <style>
-	.insp-section { padding: 14px 0; border-bottom: 1px solid var(--border); }
+	.insp-section { padding: 14px 0; border-bottom: 1px solid var(--line-soft); }
 	.insp-section:last-child { border-bottom: 0; }
 	.insp-label { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 12px; font-weight: 600; color: var(--text-2); list-style: none; cursor: pointer; }
 	.insp-label::-webkit-details-marker { display: none; }

@@ -182,19 +182,19 @@
 	/* A drag along the track moves the thumb; one across it still scrolls the panel on a touch screen. */
 	.slide { position: relative; height: 44px; margin-top: 6px; touch-action: pan-y; cursor: pointer; user-select: none; container-type: inline-size; --dir: 1; }
 	.slide:dir(rtl) { --dir: -1; }
-	.track, .mask { position: absolute; inset: 8px 0; border-radius: 999px; }
+	.track, .mask { position: absolute; inset: 8px 0; border-radius: 999px; --corner: round; }
 	.track { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
 	/* Only "translate" changes while the thumb moves, so a frame needs no layout and no paint. The colors belong to the track:
 	   they stay in place while the round end of the fill moves over them, and a higher level shows more of them. */
 	.mask, .fill { overflow: hidden; }
 	.fill, .paint { position: absolute; inset: 0; will-change: translate; --left: calc((1 - var(--place)) * (100cqw - 32px) * var(--dir)); }
-	.fill { border-radius: 999px; translate: calc(-1 * var(--left)) 0; transition: opacity var(--m-fast) var(--ease); }
+	.fill { border-radius: 999px; --corner: round; translate: calc(-1 * var(--left)) 0; transition: opacity var(--m-fast) var(--ease); }
 	.paint { translate: var(--left) 0; background: linear-gradient(90deg, var(--action), var(--brand)); }
 	.paint:dir(rtl) { background: linear-gradient(270deg, var(--action), var(--brand)); }
-	.thumb { position: absolute; top: 6px; inset-inline-start: 0; translate: calc(var(--place) * (100cqw - 32px) * var(--dir)) 0; will-change: translate; width: 32px; height: 32px; border-radius: 50%; background: #fff; border: 1px solid rgba(15, 23, 42, .16); box-shadow: 0 1px 4px rgba(15, 23, 42, .28); transition: scale var(--m-fast) cubic-bezier(.3, 1.6, .5, 1); }
+	.thumb { position: absolute; top: 6px; inset-inline-start: 0; translate: calc(var(--place) * (100cqw - 32px) * var(--dir)) 0; will-change: translate; width: 32px; height: 32px; border-radius: 50%; --corner: round; background: #fff; border: 1px solid rgba(15, 23, 42, .16); box-shadow: 0 1px 4px rgba(15, 23, 42, .28); transition: scale var(--m-fast) cubic-bezier(.3, 1.6, .5, 1); }
 	.slide:hover .thumb { scale: 1.05; }
 	.drag .thumb { scale: 1.12; }
-	.dot { position: absolute; top: 20px; inset-inline-start: calc(14px + var(--at) * (100% - 32px)); width: 4px; height: 4px; border-radius: 50%; background: var(--text-2); opacity: .55; transition: background var(--m-fast), opacity var(--m-fast); }
+	.dot { position: absolute; top: 20px; inset-inline-start: calc(14px + var(--at) * (100% - 32px)); width: 4px; height: 4px; border-radius: 50%; --corner: round; background: var(--text-2); opacity: .55; transition: background var(--m-fast), opacity var(--m-fast); }
 	.dot.on { background: #fff; opacity: .8; }
 	.dot.under { opacity: 0; }
 	.default .fill { opacity: .3; }

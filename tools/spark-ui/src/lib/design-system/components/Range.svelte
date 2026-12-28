@@ -90,24 +90,24 @@
 
 <style>
 	.range-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; margin-bottom: 8px; }
-	.range-row output { font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 12.5px; }
+	.range-row output { font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 13px; }
 	/* As in LevelSlider only "translate" changes while the thumb moves, so a frame needs no layout and no paint. */
 	.slide { position: relative; height: 24px; touch-action: pan-y; cursor: pointer; user-select: none; container-type: inline-size; --dir: 1; }
 	.slide:dir(rtl) { --dir: -1; }
 	.slide.off { opacity: .5; cursor: default; }
-	.track, .mask { position: absolute; inset: 5px 0; border-radius: 999px; }
+	.track, .mask { position: absolute; inset: 5px 0; border-radius: 999px; --corner: round; }
 	.track { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
 	.mask, .fill { overflow: hidden; }
 	.fill, .paint { position: absolute; inset: 0; --left: calc((1 - var(--place)) * (100cqw - 20px) * var(--dir)); }
-	.fill { border-radius: 999px; translate: calc(-1 * var(--left)) 0; }
+	.fill { border-radius: 999px; --corner: round; translate: calc(-1 * var(--left)) 0; }
 	.paint { translate: var(--left) 0; background: linear-gradient(90deg, var(--action), var(--brand)); }
 	.paint:dir(rtl) { background: linear-gradient(270deg, var(--action), var(--brand)); }
 	.hold { position: absolute; top: 2px; inset-inline-start: 0; width: 20px; height: 20px; translate: calc(var(--place) * (100cqw - 20px) * var(--dir)) 0; }
 	.drag :is(.fill, .paint, .hold) { will-change: translate; }
-	.thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 1px solid rgba(15, 23, 42, .16); box-shadow: 0 1px 3px rgba(15, 23, 42, .28); transition: scale var(--m-snappy) var(--spring-snappy); }
+	.thumb { width: 20px; height: 20px; border-radius: 50%; --corner: round; background: #fff; border: 1px solid rgba(15, 23, 42, .16); box-shadow: 0 1px 3px rgba(15, 23, 42, .28); transition: scale var(--m-snappy) var(--spring-snappy); }
 	.slide:not(.off):hover .thumb { scale: 1.08; }
 	.drag .thumb { scale: 1.16 !important; }
-	.now { position: absolute; bottom: calc(100% + 6px); inset-inline-start: 50%; translate: calc(-50% * var(--dir)) 0; padding: 2px 8px; border-radius: 8px; background: var(--text); color: var(--surface); font-size: 12px; font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; z-index: 2; transition: opacity 100ms linear, scale var(--m-snappy) var(--spring-snappy); transform-origin: 50% 100%; }
+	.now { position: absolute; bottom: calc(100% + 6px); inset-inline-start: 50%; translate: calc(-50% * var(--dir)) 0; padding: 2px 8px; border-radius: var(--r-s); background: var(--text); color: var(--surface); font-size: 12px; font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; z-index: 2; transition: opacity 100ms linear, scale var(--m-snappy) var(--spring-snappy); transform-origin: 50% 100%; }
 	@starting-style { .now { opacity: 0; scale: .7; } }
 	input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 	.slide:has(input:focus-visible) .track { outline: 2px solid var(--focus); outline-offset: 3px; }

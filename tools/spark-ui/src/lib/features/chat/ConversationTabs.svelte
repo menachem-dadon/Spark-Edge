@@ -89,9 +89,9 @@
 
 <style>
 	.conv-tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 12px 0; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: calc(12px + var(--list-now)); background: var(--layer); border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; }
-	.ctab { display: flex; align-items: center; gap: 2px; max-width: 230px; min-width: 0; height: 34px; padding-inline: 2px 4px; border: 1px solid transparent; border-bottom: 0; border-start-start-radius: 9px; border-start-end-radius: 9px; color: var(--text-2); }
+	.ctab { display: flex; align-items: center; gap: 2px; max-width: 230px; min-width: 0; height: 34px; padding-inline: 2px 4px; border: 1px solid transparent; border-bottom: 0; border-start-start-radius: var(--r-s); border-start-end-radius: var(--r-s); color: var(--text-2); }
 	.ctab.on { background: var(--surface); border-color: var(--border); color: var(--text); height: 35px; margin-bottom: -1px; }
-	.ct { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; padding: 6px 8px; border-radius: 6px; color: inherit; text-decoration: none; }
+	.ct { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; padding: 6px 8px; border-radius: var(--r-s); color: inherit; text-decoration: none; }
 	.ct:hover { color: var(--text); }
 	.ctab :global(.icon-btn) { width: 24px; height: 24px; }
 	.ctab :global(.icon-btn svg.i) { width: 14px; height: 14px; }

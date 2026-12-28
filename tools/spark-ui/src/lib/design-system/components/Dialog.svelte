@@ -79,12 +79,12 @@
 <style>
 	/* Under the title bar: the window buttons stay in sight and work. */
 	.window-overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 75; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 16px; background: var(--overlay); }
-	.window { width: 560px; max-width: 100%; max-height: min(100%, 85vh); min-height: 0; display: flex; flex-direction: column; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); overflow: hidden; }
+	.window { width: 560px; max-width: 100%; max-height: min(100%, 85vh); min-height: 0; display: flex; flex-direction: column; border-radius: var(--r-m); background: var(--float); color: var(--text); box-shadow: var(--float-shadow); overflow: hidden; border: 1px solid transparent; }
 	.window.small { width: 420px; }
 	.window.large { width: 760px; }
 	.window:focus { outline: none; }
 	.window-head { flex: none; display: flex; align-items: center; gap: 12px; padding-block: 16px 12px; padding-inline: 20px 14px; }
-	.window-head h2 { flex: 1; min-width: 0; margin: 0; font: 600 18px/1.3 var(--font-display); overflow-wrap: anywhere; }
+	.window-head h2 { flex: 1; min-width: 0; margin: 0; font: 600 20px/1.3 var(--font-display); overflow-wrap: anywhere; }
 	.window-body { flex: 0 1 auto; min-height: 0; overflow: auto; padding: 4px 20px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; }
 	.window-foot { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
 	.window-foot :global(.grow) { flex: 1; }

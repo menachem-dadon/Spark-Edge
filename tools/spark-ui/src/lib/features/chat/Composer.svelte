@@ -708,12 +708,12 @@
 	.composer-wrap { --pad: 24px; flex: none; padding: 6px var(--pad) 14px; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: calc(var(--pad) + var(--list-now)); }
 	.composer-wrap.compact { --pad: 12px; padding-block: 4px 12px; }
 	.composer-inner { max-width: var(--read-w); margin: 0 auto; }
-	.composer { --edge: var(--border); --glow: 0 2px 12px rgba(32, 41, 67, .06); position: relative; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-composer); box-shadow: var(--glow); padding: 10px 10px 8px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.composer { --edge: var(--control-border); --glow: none; position: relative; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-composer); box-shadow: var(--glow); padding: 10px 10px 8px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
 	.composer:focus-within { --edge: var(--accent); --glow: 0 0 0 3px var(--accent-soft); }
 	/* While its height changes, a layer behind its parts draws the box and stretches (growing.ts). */
 	.composer[data-growing] { isolation: isolate; background: none; border-color: transparent; box-shadow: none; transition: none; }
-	.composer[data-growing]::before { content: ''; position: absolute; z-index: -1; inset: -1px; background: var(--surface); border: 1px solid var(--edge); border-radius: inherit; box-shadow: var(--glow); }
-	.composer textarea { display: block; width: 100%; min-height: 30px; max-height: 200px; resize: none; border: 0; outline: 0; background: transparent; padding: 4px 10px; font-size: 15px; line-height: 1.6; }
+	.composer[data-growing]::before { content: ''; position: absolute; z-index: -1; inset: -1px; background: var(--surface); border: 1px solid var(--edge); border-radius: inherit; --corner: inherit; box-shadow: var(--glow); }
+	.composer textarea { display: block; width: 100%; min-height: 30px; max-height: 200px; resize: none; border: 0; outline: 0; background: transparent; padding: 4px 10px; font-size: 16px; line-height: 1.6; }
 	.box { position: relative; }
 	/* The formatted lines show in its place; the cursor and the selection stay. */
 	.composer textarea.formatted { color: transparent; caret-color: var(--text); }
@@ -723,26 +723,26 @@
 	}
 	.composer textarea::placeholder { color: var(--text-2); }
 	.files { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px 8px; }
-	.preparing { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); padding-inline: 6px; }
+	.preparing { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); padding-inline: 6px; }
 	.composer-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 	.depth { padding: 8px 10px 6px; }
-	.chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 30px; padding-inline: 10px; border-radius: 999px; font-size: 12.5px; color: var(--text-2); border: 1px solid var(--border); transition: background var(--m-fast), color var(--m-fast); }
-	.chip:hover { background: var(--fill); color: var(--text); }
+	.chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: var(--h-s); padding-inline: 10px; border-radius: 999px; --corner: round; font-size: 13px; color: var(--text-2); border: 1px solid transparent; transition: background var(--m-fast), color var(--m-fast); background: var(--fill); }
+	.chip:hover { background: var(--btn-hover); color: var(--text); }
 	.chip :global(svg.i) { width: 15px; height: 15px; }
 	/* One line also in a narrow message box. */
 	.chip span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.spacer { flex: 1; }
 	.composer-row :global([data-mic][aria-pressed='true']) { background: var(--danger-soft); color: var(--danger); }
-	.send-btn { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
-	.send-btn:hover { background: var(--action-hover); }
+	.send-btn { flex: none; width: var(--h-l); height: var(--h-l); border-radius: 50%; --corner: round; background: var(--strong); color: var(--on-strong); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
+	.send-btn:hover { background: var(--strong-hover); }
 	.send-btn:active { transform: scale(.94); }
 	/* An icon that moves is a picture on whole pixels, and one that rests is drawn where it falls. So the button has a picture of its
 	   own, and the icon stands in it on a whole pixel in every scale of Windows: it does not move when its motion ends. */
-	.send-btn { will-change: transform; }
+	.send-btn { will-change: transform; width: var(--h-l); height: var(--h-l); background: var(--strong); color: var(--on-strong); }
 	.glyph { grid-area: 1 / 1; display: grid; place-items: center; width: 24px; height: 24px; }
 	/* About half of the button, so the arrow and the stop square are clear (8.3.6). */
 	.send-btn :global(svg.i) { width: 22px; height: 22px; stroke-width: 2; }
-	.composer-hint { text-align: center; font-size: 11.5px; color: var(--text-2); margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+	.composer-hint { text-align: center; font-size: 12px; color: var(--text-2); margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 6px; }
 	.composer-hint :global(svg.i) { width: 13px; height: 13px; }
 	/* A short window (200% zoom): the conversation keeps more room, and the same note is in Settings > Privacy. */
 	@media (max-height: 560px) { .composer-hint { display: none; } .composer-wrap { padding-block: 4px 10px; } }

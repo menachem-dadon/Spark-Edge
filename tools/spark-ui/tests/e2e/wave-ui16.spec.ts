@@ -106,7 +106,8 @@ test.describe('the words of a button (UI-16.4)', () => {
 		await open(page);
 		await toggle(page).hover();
 		await expect(tip(page)).toBeVisible();
-		const at = await middle(tip(page));
+		// The upper part of the tip is between two buttons. Its lower part can stand over the next button, which stays free for a press.
+		const at = { ...(await middle(tip(page))), y: (await tip(page).boundingBox())!.y + 8 };
 		expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.tip') === null, at)).toBe(true);
 		await page.mouse.move(at.x, at.y, { steps: 8 });
 		await page.waitForTimeout(400);

@@ -111,8 +111,8 @@
 	dl { display: grid; gap: 8px; margin: 0; }
 	dl > div { display: flex; gap: 12px; }
 	dt { width: 130px; color: var(--text-2); font-size: 13px; }
-	dd { margin: 0; font-weight: 600; font-size: 13.5px; }
+	dd { margin: 0; font-weight: 600; font-size: 14px; }
 	.place { display: grid; gap: 4px; font-size: 12px; color: var(--text-2); }
-	.path { font: 12.5px/1.6 var(--font-mono); color: var(--text); overflow-wrap: anywhere; text-align: start; user-select: text; }
-	.reason { margin: 0; font: 12.5px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 10px; background: var(--code-bg); direction: ltr; text-align: start; }
+	.path { font: 13px/1.6 var(--font-mono); color: var(--text); overflow-wrap: anywhere; text-align: start; user-select: text; }
+	.reason { margin: 0; font: 13px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; border-radius: var(--r-s); background: var(--code-bg); direction: ltr; text-align: start; }
 </style>

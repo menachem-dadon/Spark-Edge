@@ -28,7 +28,7 @@
 <style>
 	.demo { height: 240px; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 	.head { display: flex; align-items: center; gap: 8px; padding-bottom: 12px; }
-	.title { margin: 0; font: 600 18px/1.3 var(--font-display); }
+	.title { margin: 0; font: 600 20px/1.3 var(--font-display); }
 	.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 	.list li { display: flex; align-items: center; gap: 8px; }
 </style>

@@ -299,14 +299,14 @@
 	.none-yet { margin: 0 2px 12px; font-size: 13px; }
 	.path { display: inline-block; max-width: 320px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 	.none { padding: 48px 24px; text-align: center; color: var(--text-2); }
-	.none h2 { font: 600 18px/1.3 var(--font-display); color: var(--text); margin: 0 0 6px; }
+	.none h2 { font: 600 20px/1.3 var(--font-display); color: var(--text); margin: 0 0 6px; }
 	.none p { margin: 0 auto; max-width: 480px; line-height: 1.7; }
 	/* The skeleton: the cards and rows of the list in their final size, until the list comes. */
-	.bone.tall { height: 30px; border-radius: 8px; }
+	.bone.tall { height: 30px; border-radius: var(--r-s); }
 	.skel .app-tile { background: var(--surface-2); }
 	.skel .grow, .skel .desc { display: grid; gap: 8px; align-content: start; }
 	.skel .desc { flex: 1; }
 	.skel-part { overflow: clip; }
 	.skel-row { padding: 14px; }
-	.skel-row + .skel-row { border-top: 1px solid var(--border); }
+	.skel-row + .skel-row { border-top: 1px solid var(--line-soft); }
 </style>

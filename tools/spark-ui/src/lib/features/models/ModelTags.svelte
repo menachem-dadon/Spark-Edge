@@ -41,7 +41,7 @@
 {#if org && tags.org}<span class="mtag org">{tags.org}</span>{/if}
 
 <style>
-	.mtag { display: inline-flex; align-items: center; flex: none; height: 20px; padding-inline: 6px; border-radius: 6px; font: 600 11px/1 var(--font); white-space: nowrap; background: var(--surface-2); color: var(--text-2); }
+	.mtag { display: inline-flex; align-items: center; flex: none; height: 20px; padding-inline: 6px; border-radius: var(--r-s); font: 600 12px/1 var(--font); white-space: nowrap; background: var(--surface-2); color: var(--text-2); }
 	.pic { padding-inline: 4px; }
 	.pic :global(svg.i) { width: 13px; height: 13px; color: inherit; }
 	.quant { background: var(--accent-soft); color: var(--accent); }

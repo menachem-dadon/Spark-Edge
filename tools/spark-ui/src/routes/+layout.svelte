@@ -486,7 +486,7 @@
 <style>
 	.app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: var(--title-h) minmax(0, 1fr) var(--strip-h); height: 100vh; min-width: 1000px; background: var(--chrome); }
 	.app :global(.titlebar) { grid-column: 1 / -1; background: var(--chrome); }
-	.content { grid-column: 2; grid-row: 2; position: relative; overflow: hidden; background: var(--layer); border-start-start-radius: var(--r-pane); border-block-start: 1px solid var(--border); border-inline-start: 1px solid var(--border); }
+	.content { grid-column: 2; grid-row: 2; position: relative; overflow: hidden; background: var(--layer); border-start-start-radius: 12px; --corner: round; border-block-start: 1px solid var(--border); border-inline-start: 1px solid var(--border); }
 	/* At 200% zoom or in a narrow window the screens fit down to 640 x 320 points. Below that the page scrolls, so nothing is cut. */
 	@media (max-width: 999px) { .app { min-width: 640px; } }
 	.app { min-height: 320px; }

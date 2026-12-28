@@ -31,9 +31,9 @@
 <style>
 	.waiting.unseen { visibility: hidden; }
 	.lines { display: grid; gap: 10px; padding-block: 4px; max-width: 520px; }
-	.rows { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }
-	.rows .part + .part { border-block-start: 1px solid var(--border); }
+	.rows { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+	.rows .part + .part { border-block-start: 1px solid var(--line-soft); }
 	.part { display: grid; gap: 8px; align-content: center; padding-inline: 16px; }
 	.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-	.tiles .part { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+	.tiles .part { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
 </style>

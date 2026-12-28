@@ -13,5 +13,5 @@
 <span class="badge-lvl">{i18n.t(level === 'advanced' ? 'level.advanced' : 'level.developer')}</span>
 
 <style>
-	.badge-lvl { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
+	.badge-lvl { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; --corner: round; background: var(--surface-2); color: var(--text-2); }
 </style>

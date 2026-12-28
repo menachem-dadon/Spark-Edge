@@ -33,7 +33,7 @@
 
 <style>
 	.suggests { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 620px; margin: 18px auto 0; }
-	.suggest { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; text-align: start; transition: background var(--m-fast), border-color var(--m-fast); }
-	.suggest:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--layer); }
+	.suggest { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--r-m); border: 1px solid transparent; background: var(--inner); font-size: 13px; text-align: start; transition: background var(--m-fast), border-color var(--m-fast); }
+	.suggest:hover { background: var(--btn-hover); }
 	.suggest :global(svg.i) { color: var(--accent); flex: none; width: 16px; height: 16px; }
 </style>

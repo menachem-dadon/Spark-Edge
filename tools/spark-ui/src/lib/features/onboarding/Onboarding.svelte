@@ -406,12 +406,12 @@
 <style>
 	.onboard { position: fixed; inset: var(--title-h) 0 0; z-index: 85; display: grid; place-items: center; background: var(--wall); }
 	/* One height for every step, so the steps bar stays in one place; a long step scrolls inside (wave UI-8.2). */
-	.ob-card { width: 820px; max-width: calc(100vw - 48px); height: 640px; max-height: calc(100% - 32px); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+	.ob-card { width: 820px; max-width: calc(100vw - 48px); height: 640px; max-height: calc(100% - 32px); background: var(--float); color: var(--text); border: 1px solid transparent; border-radius: var(--r-m); box-shadow: var(--float-shadow); display: flex; flex-direction: column; overflow: hidden; }
 	.ob-top { display: flex; align-items: center; gap: 14px; padding: 16px 20px; }
 	.ob-top :global(.wsteps) { flex: 1; }
 	.ob-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 8px 48px 24px; display: grid; align-content: safe center; }
-	.ob-body h2 { font: 600 28px/1.3 var(--font-display); margin: 0 0 8px; }
-	.lead { color: var(--text-2); font-size: 15px; line-height: 1.7; margin: 0 0 20px; max-width: 560px; }
+	.ob-body h2 { font: 600 26px/1.3 var(--font-display); margin: 0 0 8px; }
+	.lead { color: var(--text-2); font-size: 16px; line-height: 1.7; margin: 0 0 20px; max-width: 560px; }
 	.lead.small { margin-top: 18px; font-size: 14px; }
 	.ob-foot { display: flex; align-items: center; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
 	.ob-foot .grow { flex: 1; }
@@ -427,18 +427,18 @@
 	.ob-hero .lead { margin-inline: auto; }
 	.ob-hero .inline-actions { justify-content: center; }
 	.hw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-	.hw-list li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; opacity: .45; transition: opacity var(--m-panel) var(--ease); }
+	.hw-list li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid transparent; border-radius: var(--r-s); opacity: .45; transition: opacity var(--m-panel) var(--ease); background: var(--inner); }
 	.hw-list li.done { opacity: 1; }
-	.hw-list .srow-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--layer); color: var(--text-2); border: 1px solid var(--border); }
+	.hw-list .srow-icon { width: 32px; height: 32px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--inner); color: var(--text-2); border: 1px solid transparent; }
 	.hv { font-weight: 600; }
 	.picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-	.pick { position: relative; display: grid; gap: 6px; align-content: start; text-align: start; padding: 12px 16px; border: 1.5px solid var(--border); border-radius: var(--r-card); background: var(--surface); transition: border-color var(--m-fast), box-shadow var(--m-fast); }
-	.pick:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
-	.pick[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+	.pick { position: relative; display: grid; gap: 6px; align-content: start; text-align: start; padding: 12px 16px; border: 1px solid transparent; border-radius: var(--r-card); background: var(--inner); transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.pick:hover { background: var(--btn-hover); }
+	.pick[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 	.pk { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; font-size: 12px; font-weight: 700; color: var(--accent); }
-	.rec { padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 11px; }
-	.pn { font-weight: 600; font-size: 15px; }
-	.pd { font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
+	.rec { padding: 1px 8px; border-radius: 999px; --corner: round; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
+	.pn { font-weight: 600; font-size: 16px; }
+	.pd { font-size: 13px; color: var(--text-2); line-height: 1.6; }
 	.fits { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 	.have { margin-top: 14px; }
 	.folder-note { margin-top: 8px; }

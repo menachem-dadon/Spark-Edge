@@ -48,7 +48,7 @@
 	.new-chat.low { flex: 1; min-height: 0; place-items: center; padding-bottom: 24px; }
 	.new-chat h2 { font: 600 26px/1.3 var(--font-display); margin: 14px 0 6px; }
 	.new-chat p { color: var(--text-2); margin: 0 0 18px; }
-	.nc-proj { display: flex; width: fit-content; align-items: center; gap: 8px; margin: 2px auto 0; padding: 4px 12px; border-radius: 999px; background: var(--layer); border: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); }
+	.nc-proj { display: flex; width: fit-content; align-items: center; gap: 8px; margin: 2px auto 0; padding: 4px 12px; border-radius: 999px; --corner: round; background: var(--inner); border: 1px solid transparent; font-size: 13px; color: var(--text-2); }
 	.nc-proj :global(svg.i) { width: 14px; height: 14px; flex: none; }
 	.nc-proj b { color: var(--text); font-weight: 600; }
 	.offer { display: grid; justify-items: center; }

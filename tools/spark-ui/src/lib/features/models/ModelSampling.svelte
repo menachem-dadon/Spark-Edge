@@ -43,7 +43,7 @@
 
 <style>
 	.body { display: grid; gap: 16px; padding: 16px 18px; }
-	.hint { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--text-2); }
+	.hint { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text-2); }
 	.bar { max-width: 460px; }
 	.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px 32px; align-items: start; }
 </style>

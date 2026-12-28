@@ -51,7 +51,7 @@
 	.select { position: relative; display: inline-grid; grid-template-columns: minmax(0, auto); }
 	.select::after { content: attr(data-sizes); height: 0; padding-inline: 13px 35px; overflow: hidden; white-space: pre; visibility: hidden; }
 	/* Its open list is in base.css: the browser draws it over the page, not inside this part. */
-	.field { appearance: base-select; display: block; align-content: center; height: 38px; min-height: 0; width: 100%; min-width: 180px; border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); padding-block: 0; padding-inline: 12px 34px; font-weight: inherit; line-height: normal; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.field { appearance: base-select; display: block; align-content: center; height: var(--h-l); min-height: 0; width: 100%; min-width: 180px; border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); padding-block: 0; padding-inline: 12px 34px; font-weight: inherit; line-height: normal; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
 	.field::picker-icon { display: none; }
 	.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 	.field:disabled { opacity: .55; cursor: not-allowed; }

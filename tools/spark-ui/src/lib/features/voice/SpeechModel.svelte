@@ -49,7 +49,7 @@
 {/if}
 
 <style>
-	.speech { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; font-size: 12.5px; }
+	.speech { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; font-size: 13px; }
 	.progress { width: 160px; }
 	.here { display: inline-flex; align-items: center; gap: 6px; color: var(--success); }
 	.problem { display: inline-flex; align-items: center; gap: 6px; color: var(--danger); max-width: 260px; }

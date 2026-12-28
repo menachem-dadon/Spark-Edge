@@ -734,11 +734,11 @@
 	/* A number or an English name has a direction of its own, and still stands at the start of its column in the table. */
 	.md :global(th), .md :global(td) { border: 1px solid var(--border); padding: 6px 10px; text-align: -webkit-match-parent; }
 	.md :global(th) { background: var(--layer); font-weight: 600; }
-	.md :global(:not(pre) > code) { font: .86em var(--font-mono); background: var(--surface-2); padding: 1px 6px; border-radius: 6px; direction: ltr; unicode-bidi: isolate; }
-	.md :global(.codeblock) { direction: ltr; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin: 4px 0 12px; background: var(--code-bg); }
-	.md :global(.codeblock-head) { display: flex; align-items: center; gap: 4px; padding-block: 4px; padding-inline: 14px 6px; font-size: 12px; color: var(--text-2); border-bottom: 1px solid var(--border); background: var(--layer); }
+	.md :global(:not(pre) > code) { font: .875em var(--font-mono); background: var(--surface-2); padding: 1px 6px; border-radius: var(--r-s); direction: ltr; unicode-bidi: isolate; }
+	.md :global(.codeblock) { direction: ltr; border: 1px solid transparent; border-radius: var(--r-s); overflow: hidden; margin: 4px 0 12px; background: var(--inner); }
+	.md :global(.codeblock-head) { display: flex; align-items: center; gap: 4px; padding-block: 6px 0; padding-inline: 14px 6px; font-size: 12px; color: var(--text-2); background: transparent; }
 	.md :global(.codeblock-head span) { margin-inline-end: auto; }
-	.md :global(.codeblock pre) { margin: 0; padding: 12px 14px; font: 13px/1.65 var(--font-mono); overflow: auto; }
+	.md :global(.codeblock pre) { margin: 0; padding: 6px 14px 12px; font: 13px/1.65 var(--font-mono); overflow: auto; }
 	.md :global(.codeblock[data-folded="true"] pre) { max-height: var(--code-max); overflow-anchor: none; }
 	.md :global(.codeblock:not([data-long="true"]) [data-fold]), .md :global(.codeblock[data-view="page"] [data-fold]) { display: none; }
 	.md :global(.codeblock pre:focus-visible) { outline-offset: -2px; }
@@ -748,42 +748,41 @@
 	.md :global([data-made] > .codeblock-head) { flex-wrap: wrap; padding: 6px 8px; }
 	.md :global([data-made] > .codeblock-head > span) { margin: 0; }
 	.md :global([data-made] > .codeblock-head > span:not(.view-toggle)) { display: none; }
-	.md :global([data-made] > .codeblock-head > .btn:not([data-beside])) { width: 30px; padding-inline: 0; }
+	.md :global([data-made] > .codeblock-head > .btn:not([data-beside])) { width: var(--h-s); padding-inline: 0; }
 	.md :global(.made) { flex: 1 1 200px; display: flex; align-items: center; gap: 8px; min-width: 0; text-align: start; }
-	.md :global(.made-tile) { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--surface); border: 1px solid var(--border); color: var(--accent); }
+	.md :global(.made-tile) { width: 28px; height: 28px; border-radius: var(--r-s); display: grid; place-items: center; flex: none; background: var(--inner); border: 1px solid transparent; color: var(--accent); }
 	.md :global(.made-tile svg.i) { width: 15px; height: 15px; }
-	.md :global(.made-name) { min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.md :global(.made-name) { min-width: 0; font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.md :global(.made-sub) { flex: none; font-size: 12px; color: var(--text-2); }
 	.md :global([data-made] > .diagram-art) { padding: 12px; overflow: auto; }
 	.md :global([data-made] > .diagram-head), .md :global([data-made] > .diagram-wait) { margin: 0; padding: 10px 12px; }
 	.md :global(.mermaid-block[data-made] > pre) { padding: 0 12px 12px; }
-	.md :global(.mermaid-block) { position: relative; margin-block: 4px 12px; margin-inline: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: auto; text-align: center; }
-	.md :global(.mermaid-block pre) { margin: 0; text-align: start; direction: ltr; font: 12.5px/1.6 var(--font-mono); white-space: pre-wrap; }
+	.md :global(.mermaid-block) { position: relative; margin-block: 4px 12px; margin-inline: 0; padding: 12px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--inner); overflow: auto; text-align: center; }
+	.md :global(.mermaid-block pre) { margin: 0; text-align: start; direction: ltr; font: 13px/1.6 var(--font-mono); white-space: pre-wrap; }
 	.md :global(.diagram-art svg) { max-width: 100%; height: auto; }
 	.md :global(.diagram-zoom) { position: absolute; top: 6px; inset-inline-end: 6px; }
 	/* In a row of buttons it stands beside them, not over the last one. */
 	.md :global(.codeblock-head > .diagram-zoom) { position: relative; inset: auto; }
 	.md :global(.diagram-head) { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-block-end: 6px; }
 	.md :global(.diagram-actions) { display: flex; flex: none; gap: 4px; }
-	.md :global(.diagram-actions .btn) { width: 30px; padding-inline: 0; }
-	.md :global(.diagram-failed) { align-self: center; min-width: 0; margin: 0; font-size: 12.5px; text-align: start; overflow-wrap: anywhere; }
-	.md :global(.diagram-wait) { display: flex; align-items: center; gap: 8px; margin-block: 0 8px; margin-inline: 0; font-size: 12.5px; color: var(--text-2); text-align: start; }
+	.md :global(.diagram-actions .btn) { width: var(--h-s); padding-inline: 0; }
+	.md :global(.diagram-failed) { align-self: center; min-width: 0; margin: 0; font-size: 13px; text-align: start; overflow-wrap: anywhere; }
+	.md :global(.diagram-wait) { display: flex; align-items: center; gap: 8px; margin-block: 0 8px; margin-inline: 0; font-size: 13px; color: var(--text-2); text-align: start; }
 	/* The buttons of a page wait until its block is closed. */
 	.md :global(.codeblock[data-page]:not([data-ready]) .view-toggle), .md :global(.codeblock[data-page]:not([data-ready]) [data-enlarge]) { display: none; }
-	.md :global(.view-toggle) { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--surface-2); }
-	.md :global(.view-toggle .btn) { height: 26px; padding-inline: 10px; }
-	.md :global(.view-toggle .btn[aria-pressed="true"]) { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
-	.md :global(.view-toggle .btn[aria-pressed="false"]) { color: var(--text-2); }
+	.md :global(.view-toggle) { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-s); background: var(--trough); }
+	.md :global(.view-toggle .btn) { height: 24px; padding-inline: 10px; border-radius: calc(var(--r-s) - 2px); }
+	.md :global(.view-toggle .btn[aria-pressed="true"]) { background: var(--seg-on); color: var(--accent); box-shadow: 0 0 0 1px var(--border); }
 	.md :global(.page-view) { background: #FFFFFF; }
 	.md :global(.page-view iframe) { display: block; width: 100%; border: 0; background: #FFFFFF; }
-	.md :global(.page-net) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; font-size: 12.5px; color: var(--text); background: var(--layer); border-bottom: 1px solid var(--border); }
+	.md :global(.page-net) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; font-size: 13px; color: var(--text); background: var(--layer); border-bottom: 1px solid var(--border); }
 	.md :global(.page-allow) { border-color: var(--control-border); background: var(--surface); }
 	/* The final answer in a box (\boxed of LaTeX): a clear frame in the accent color, with room around it. */
 	.md :global(.katex .fbox) { border-color: var(--accent) !important; border-width: 0.09em !important; border-radius: 0.25em; }
 	.md :global(.katex .boxpad) { padding-inline: 0.45em; }
-	.md :global(.btn) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding-inline: 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500; border: 1px solid transparent; background: transparent; color: var(--text); white-space: nowrap; }
+	.md :global(.btn) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--h-s); padding-inline: 10px; border-radius: var(--r-s); font-size: 13px; font-weight: 500; border: 1px solid transparent; background: transparent; color: var(--text-2); white-space: nowrap; }
 	.md :global(.btn svg.i) { width: 16px; height: 16px; }
-	.md :global(.btn:hover) { background: var(--fill-hover); }
+	.md :global(.btn:hover) { background: var(--fill); color: var(--text); }
 	.md :global(.btn[data-beside]) { color: var(--accent); }
 	.md :global(.btn[data-beside][aria-pressed="true"]) { background: var(--accent-soft); }
 	/* Code colors of highlight.js, in the token colors of the prototype. */

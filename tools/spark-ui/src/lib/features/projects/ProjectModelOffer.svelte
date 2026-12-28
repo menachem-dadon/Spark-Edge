@@ -42,5 +42,5 @@
 {/if}
 
 <style>
-	.offer { display: grid; justify-items: start; gap: 8px; margin-top: 10px; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+	.offer { display: grid; justify-items: start; gap: 8px; margin-top: 10px; font-size: 13px; line-height: 1.55; color: var(--text-2); }
 </style>

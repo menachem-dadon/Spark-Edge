@@ -155,5 +155,5 @@
 	.rid { font: 12px/1.6 var(--font-mono); }
 	.bad { color: var(--danger); }
 	.none { padding: 48px 24px; text-align: center; color: var(--text-2); margin: 0; }
-	.note { margin: 10px 2px 0; font-size: 12.5px; }
+	.note { margin: 10px 2px 0; font-size: 13px; }
 </style>

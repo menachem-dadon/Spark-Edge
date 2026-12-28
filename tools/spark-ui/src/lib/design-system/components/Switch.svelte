@@ -9,7 +9,7 @@
 	let { checked = $bindable(false), class: className, ...rest }: Props = $props();
 
 	// How far the thumb goes, and how far a pointer goes before a press is a drag.
-	const WAY = 18;
+	const WAY = 20;
 	const SLACK = 3;
 	let input: HTMLInputElement;
 	let start: { x: number; from: number } | null = null;
@@ -59,14 +59,14 @@
 </label>
 
 <style>
-	.switch { position: relative; display: inline-flex; width: 44px; height: 26px; flex: none; touch-action: pan-y; }
+	.switch { position: relative; display: inline-flex; width: 48px; height: 28px; flex: none; touch-action: pan-y; }
 	.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
-	.track { position: relative; width: 44px; height: 26px; border-radius: 999px; border: 1px solid var(--control-border); background: var(--surface-2); transition: background var(--m-fast) var(--ease), border-color var(--m-fast); }
+	.track { position: relative; width: 48px; height: 28px; border-radius: 999px; --corner: round; border: 1px solid var(--control-border); background: var(--surface-2); transition: background var(--m-fast) var(--ease), border-color var(--m-fast); }
 	/* The thumb gets longer under a press, toward the middle, so it says where it can go. */
-	.thumb { --dir: 1; --long: 0px; position: absolute; top: 3px; inset-inline-start: 3px; width: calc(18px + var(--long)); height: 18px; border-radius: 999px; background: var(--text-2); translate: calc(var(--at, 0) * (18px - var(--long)) * var(--dir)) 0; transition: translate var(--m-snappy) var(--spring-snappy), width var(--m-fast) var(--ease), background var(--m-fast); }
+	.thumb { --dir: 1; --long: 0px; position: absolute; top: 3px; inset-inline-start: 3px; width: calc(20px + var(--long)); height: 20px; border-radius: 999px; --corner: round; background: var(--text-2); translate: calc(var(--at, 0) * (20px - var(--long)) * var(--dir)) 0; transition: translate var(--m-snappy) var(--spring-snappy), width var(--m-fast) var(--ease), background var(--m-fast); }
 	.thumb:dir(rtl) { --dir: -1; }
-	.switch input:checked + .track { background: var(--accent); border-color: var(--accent); }
-	.switch input:checked + .track .thumb { background: var(--on-accent); --at: 1; }
+	.switch input:checked + .track { background: var(--strong); border-color: var(--strong); }
+	.switch input:checked + .track .thumb { background: var(--on-strong); --at: 1; }
 	.switch input:enabled:active + .track .thumb, .switch.held .thumb { --long: 4px; }
 	.held .thumb { transition: width var(--m-fast) var(--ease), background var(--m-fast); }
 	.switch input:focus-visible + .track { outline: 2px solid var(--focus); outline-offset: 2px; }

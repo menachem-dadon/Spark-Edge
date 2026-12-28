@@ -14,7 +14,7 @@
 <a class="back-link" {href} aria-label={label} data-tip={label} data-back><Icon name="back" flip /></a>
 
 <style>
-	.back-link { width: 36px; height: 36px; border-radius: var(--r-control); display: grid; place-items: center; flex: none; color: var(--text-2); text-decoration: none; transition: background var(--m-fast), color var(--m-fast); }
+	.back-link { width: var(--h-m); height: var(--h-m); border-radius: var(--r-control); display: grid; place-items: center; flex: none; color: var(--text-2); text-decoration: none; transition: background var(--m-fast), color var(--m-fast); }
 	.back-link:hover { background: var(--fill); color: var(--text); }
 	.back-link :global(svg.i) { width: 20px; height: 20px; }
 </style>

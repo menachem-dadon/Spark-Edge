@@ -115,5 +115,5 @@
 </Page>
 
 <style>
-	.quiet { font-size: 12.5px; }
+	.quiet { font-size: 13px; }
 </style>

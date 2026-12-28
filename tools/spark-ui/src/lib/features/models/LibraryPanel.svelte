@@ -144,12 +144,12 @@
 <style>
 	.toolbar :global(.search) { width: 280px; }
 	.end :global(.sort) { font-size: 13px; }
-	.end :global(.sort .field) { height: 32px; min-width: 160px; }
-	.family { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 10px 4px 2px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+	.end :global(.sort .field) { height: var(--h-m); min-width: 160px; }
+	.family { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 18px 4px 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 	.family:first-child { margin-block-start: 0; }
 	.head-mark { width: 22px; height: 22px; display: grid; place-items: center; }
 	.head-mark :global(.vendor-mark) { width: 16px; height: 16px; }
-	.family .count { font-size: 11px; font-weight: 600; min-width: 20px; height: 20px; border-radius: 999px; display: inline-grid; place-items: center; padding-inline: 6px; background: var(--surface-2); }
+	.family .count { font-size: 12px; font-weight: 600; min-width: 20px; height: 20px; border-radius: 999px; --corner: round; display: inline-grid; place-items: center; padding-inline: 6px; background: var(--surface-2); }
 	.model-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
 	.empty-lib { display: grid; justify-items: center; gap: 6px; text-align: center; margin-top: 40px; }
 	.empty-lib h2 { font: 600 20px/1.3 var(--font-display); margin: 12px 0 0; }

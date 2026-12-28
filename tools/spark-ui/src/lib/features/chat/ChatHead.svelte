@@ -81,16 +81,16 @@
 	.chat-head { height: 52px; flex: none; display: flex; align-items: center; gap: 6px; padding-inline: 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
 	/* The name of the conversation slides away from this place while the button comes in. */
 	.chat-head :global([data-action='new-chat']) { animation: fade var(--m-panel) var(--ease); }
-	.chat-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; padding-inline-start: 6px; }
+	.chat-title { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; padding-inline-start: 6px; }
 	/* One frame for the name of the model and the button that unloads it, with a thin line between them. Its width does not
 	   follow the name, so the arrow and the unload button keep their place when a model loads or leaves. */
-	.model-actions { flex: 0 1 280px; display: flex; align-items: stretch; min-width: 0; height: 32px; margin-inline-end: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--layer); }
+	.model-actions { flex: 0 1 280px; display: flex; align-items: stretch; min-width: 0; height: var(--h-m); margin-inline-end: 4px; border: 1px solid transparent; border-radius: 999px; --corner: round; background: var(--btn); }
 	.model-actions :global(.model-chip) { flex: 1; min-width: 0; height: 100%; border: 0; background: none; }
 	.model-actions :global(.model-chip) { border-start-end-radius: 0; border-end-end-radius: 0; }
-	.model-actions :global(.model-chip:hover), .eject:hover:enabled { background: var(--surface-2); }
+	.model-actions :global(.model-chip:hover), .eject:hover:enabled { background: var(--btn-hover); }
 	.model-actions :global(:focus-visible) { outline-offset: -2px; }
-	.eject { flex: none; width: 34px; display: grid; place-items: center; border-inline-start: 1px solid var(--border); border-start-end-radius: 999px; border-end-end-radius: 999px; color: var(--text-2); transition: background var(--m-fast), color var(--m-fast); }
-	.eject:hover:enabled { color: var(--text); }
+	.eject { flex: none; width: 34px; display: grid; place-items: center; border-start-end-radius: 999px; border-end-end-radius: 999px; --corner: round; color: var(--text-2); transition: background var(--m-fast), color var(--m-fast); }
+	.eject:hover:enabled { color: var(--text); background: var(--btn-hover); }
 	.eject:disabled { cursor: default; }
 	.eject:disabled :global(svg.i) { opacity: .4; }
 	.eject :global(svg.i) { width: 16px; height: 16px; }

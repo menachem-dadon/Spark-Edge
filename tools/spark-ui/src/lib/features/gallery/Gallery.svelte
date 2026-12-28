@@ -128,11 +128,11 @@
 	.page-title { font: 600 var(--fs-title)/1.25 var(--font-display); margin: 0; }
 	.page-sub { color: var(--text-2); margin: 6px 0 0; line-height: 1.6; }
 	.toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 10px; }
-	.toc a { font-size: 12.5px; color: var(--text); text-decoration: none; padding: 4px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
+	.toc a { font-size: 13px; color: var(--text); text-decoration: none; padding: 4px 10px; border-radius: 999px; --corner: round; background: var(--surface); border: 1px solid var(--border); }
 	.toc a:hover { background: var(--fill-hover); }
 	.gsec { scroll-margin-top: 12px; }
 	.section-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; margin: 26px 2px 4px; }
-	.section-desc { font-size: 12.5px; color: var(--text-2); margin: 0 2px 12px; line-height: 1.55; }
+	.section-desc { font-size: 13px; color: var(--text-2); margin: 0 2px 12px; line-height: 1.55; }
 	.frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 	.frames.wide { grid-template-columns: minmax(0, 1fr); }
 </style>

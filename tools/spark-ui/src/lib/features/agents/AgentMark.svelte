@@ -36,7 +36,7 @@
 </span>
 
 <style>
-	.brand { background: var(--surface-2); color: var(--text); }
+	.brand { background: var(--inner); color: var(--text); }
 	img, .mono { width: 68%; height: 68%; display: block; }
 	img { object-fit: contain; }
 	.mono { background: currentColor; mask: var(--mark) center / contain no-repeat; }

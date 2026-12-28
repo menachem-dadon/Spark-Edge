@@ -157,27 +157,29 @@
 </ContextMenu>
 
 <style>
-	.mrow { position: relative; display: grid; grid-template-columns: 44px minmax(230px, 1.6fr) 164px minmax(140px, 1fr) 104px auto; align-items: center; gap: 16px; padding-block: 12px; padding-inline: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; text-align: start; width: 100%; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
-	.mrow:hover, .mcard:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: var(--shadow-sm); }
+	.mrow { position: relative; display: grid; grid-template-columns: 44px minmax(230px, 1.6fr) 164px minmax(140px, 1fr) 104px auto; align-items: center; gap: 16px; padding-block: 12px; padding-inline: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-block-start: 1px solid var(--line-soft); border-block-end: 0; text-align: start; width: 100%; transition: background var(--m-fast); }
+	.mrow:hover { background: var(--inner); }
+	.mrow:hover .cap { background: var(--btn); }
+	.mcard:hover { border-color: var(--control-border); }
 	/* The whole row opens the model page through its name link (one interactive target, no nested buttons). */
 	.row-link { font: inherit; color: inherit; text-align: start; text-decoration: none; }
-	.row-link::after { content: ""; position: absolute; inset: 0; border-radius: 14px; cursor: pointer; }
+	.row-link::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
 	.row-link:focus-visible { outline: none; }
-	.row-link:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 2px; }
+	.row-link:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -3px; border-radius: var(--r-s); }
 	.caps, .mrow-actions, .mname :global(.pill) { position: relative; z-index: 1; }
 	.who { min-width: 0; }
 	/* The column takes five signs, or the button that adds a part next to three. */
 	.caps { display: flex; flex-wrap: wrap; gap: 6px; }
-	.cap { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--layer); color: var(--text-2); border: 1px solid var(--border); }
+	.cap { flex: none; width: 28px; height: 28px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--inner); color: var(--text-2); border: 1px solid transparent; }
 	.cap :global(svg.i) { width: 15px; height: 15px; }
 	.fit { display: grid; gap: 6px; }
-	.note { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
-	.by-itself { width: 86px; font-size: 11.5px; line-height: 1.35; text-align: center; color: var(--text-2); }
+	.note { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+	.by-itself { width: 86px; font-size: 12px; line-height: 1.35; text-align: center; color: var(--text-2); }
 	.note :global(svg.i) { width: 15px; height: 15px; flex: none; }
 	/* The message of a missing file also takes the empty place of the status. */
 	@media (min-width: 1100px) { .mrow > .gone { grid-column: span 2; } }
 	.purpose { background: var(--accent-soft); color: var(--accent); }
-	.chat-slot { display: inline-block; width: 30px; height: 30px; flex: none; }
+	.chat-slot { display: inline-block; width: var(--h-s); height: var(--h-s); flex: none; }
 	.pill-miss :global(svg.i) { width: 13px; height: 13px; }
 	/* Both words take the same cell, so the button is as wide as the longer one. */
 	.swap { display: inline-grid; }
@@ -185,7 +187,7 @@
 	.swap > .off { visibility: hidden; }
 
 	/* Grid view: the same parts as a card. */
-	.mcard { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "tile who" "caps caps" "fit fit" "state actions"; gap: 12px 14px; align-items: center; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.mcard { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "tile who" "caps caps" "fit fit" "state actions"; gap: 12px 14px; align-items: center; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-m); transition: border-color var(--m-fast); }
 	.mcard > .hex-tile { grid-area: tile; }
 	.mcard > .who { grid-area: who; }
 	.mcard > .caps { grid-area: caps; min-height: 28px; }

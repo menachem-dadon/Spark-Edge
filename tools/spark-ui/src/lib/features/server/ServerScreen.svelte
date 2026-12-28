@@ -286,24 +286,27 @@
 <style>
 	.pending { margin-bottom: 12px; }
 	.hero-status { display: flex; align-items: center; gap: 16px; }
-	.big-icon { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--success-soft); color: var(--success); flex: none; }
+	.big-icon { width: 46px; height: 46px; border-radius: var(--r-m); display: grid; place-items: center; background: var(--success-soft); color: var(--success); flex: none; }
 	.big-icon :global(svg.i) { width: 24px; height: 24px; }
 	.big-icon.stopped { background: var(--surface-2); color: var(--text-2); }
-	.hero-status h2 { font: 600 18px/1.3 var(--font-display); margin: 0; }
+	.hero-status h2 { font: 600 20px/1.3 var(--font-display); margin: 0; }
 	.hero-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
 	.crash-note { margin: 12px 0 0; font-size: 13px; }
 	.log-link { font-size: 13px; }
 	.last-error { margin: 12px 0 0; color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
-	.stat-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+	.stat-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-top: 16px; }
+	.stat-row > .stat { background: none; border: 0; border-inline-start: 1px solid var(--line-soft); border-radius: 0; padding: 2px 16px; }
+	.stat-row > .stat:first-child { border-inline-start: 0; padding-inline-start: 0; }
 	.ep { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding-block: 12px; padding-inline: 14px 18px; }
-	.ep + .ep { border-top: 1px solid var(--border); }
-	.epn { font-weight: 600; font-size: 13.5px; }
+	.ep + .ep { border-top: 1px solid var(--line-soft); }
+	.epn { font-weight: 600; font-size: 14px; }
 	.epd { font-size: 12px; color: var(--text-2); }
 	.sgroup-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; margin: 24px 2px 10px; }
 	.samples { padding: 14px; }
 	.samples :global(.codeblock) { margin: 12px 0 0; }
-	.key-hint { margin: 10px 2px 0; font-size: 12.5px; }
+	.key-hint { margin: 10px 2px 0; font-size: 13px; }
 	@media (max-width: 1180px) {
-		.stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
+		.stat-row > .stat:nth-child(odd) { border-inline-start: 0; padding-inline-start: 0; }
 	}
 </style>

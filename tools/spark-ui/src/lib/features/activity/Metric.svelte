@@ -36,12 +36,12 @@
 </div>
 
 <style>
-	.metric { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 14px 16px 12px; display: grid; gap: 4px; align-content: start; }
-	.k { font-size: 12.5px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
+	.metric { background: var(--surface); padding: 14px 16px 12px; display: grid; gap: 4px; align-content: start; }
+	.k { font-size: 13px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
 	.k :global(svg.i) { width: 15px; height: 15px; }
 	.v { font-size: 26px; font-weight: 600; line-height: 1.2; }
 	.v small { font-size: 13px; font-weight: 400; color: var(--text-2); }
-	.v.none { font-size: 15px; font-weight: 400; color: var(--text-2); line-height: 31px; }
+	.v.none { font-size: 16px; font-weight: 400; color: var(--text-2); line-height: 31px; }
 	.x { font-size: 12px; color: var(--text-2); line-height: 1.5; min-height: 36px; }
 	.metric :global(.meter) { margin-top: 10px; }
 </style>

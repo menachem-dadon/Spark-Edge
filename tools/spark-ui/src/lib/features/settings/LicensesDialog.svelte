@@ -63,10 +63,10 @@
 <style>
 	.intro { margin: 0 0 12px; }
 	.licenses { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-	.licenses summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; padding: 6px 4px; border-radius: 6px; }
+	.licenses summary { cursor: pointer; display: flex; gap: 8px; align-items: baseline; padding: 6px 4px; border-radius: var(--r-s); }
 	.licenses summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 	.part-name { font-weight: 600; }
 	.part-license { margin-inline-start: auto; font-family: var(--font-mono); font-size: 12px; }
 	.part-url { margin: 4px 4px 8px; font-size: 12px; overflow-wrap: anywhere; }
-	.part-text { margin: 0 4px 10px; max-height: 260px; overflow: auto; padding: 10px; border-radius: 8px; background: var(--layer); border: 1px solid var(--border); font-size: 11.5px; white-space: pre-wrap; }
+	.part-text { margin: 0 4px 10px; max-height: 260px; overflow: auto; padding: 10px; border-radius: var(--r-s); background: var(--inner); border: 1px solid transparent; font-size: 12px; white-space: pre-wrap; }
 </style>

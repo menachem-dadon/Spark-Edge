@@ -152,7 +152,7 @@
 	.quick-head h1 bdi { overflow: hidden; text-overflow: ellipsis; }
 	.acts { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
 	.model { display: grid; width: 230px; margin-inline-end: 4px; }
-	.model :global(.model-chip) { height: 28px; min-width: 0; background: var(--surface); }
+	.model :global(.model-chip) { height: var(--h-s); min-width: 0; }
 	.start { flex: 1; min-height: 0; overflow: auto; display: grid; place-content: center; justify-items: center; text-align: center; padding: 16px; }
 	.start h2 { font: 600 20px/1.3 var(--font-display); margin: 10px 0 4px; }
 	.start p { color: var(--text-2); font-size: 13px; margin: 0 0 8px; }

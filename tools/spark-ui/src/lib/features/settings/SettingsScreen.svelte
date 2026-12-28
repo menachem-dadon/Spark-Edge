@@ -179,9 +179,8 @@
 	.settings { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100%; }
 	.snav { padding: 28px 12px; border-inline-end: 1px solid var(--border); overflow: auto; scrollbar-gutter: stable; }
 	.snav .page-title { margin: 0 10px 18px; }
-	/* Inline, as in the prototype: the field then sits on its own line, and the margin works only at its sides. */
-	.snav :global(.search) { display: inline; margin: 0 4px 12px; }
-	.snav-item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding-inline: 12px; border-radius: 8px; font-size: 13.5px; color: var(--text); text-align: start; text-decoration: none; transition: background var(--m-fast); }
+	.snav :global(.search) { display: block; margin: 0 4px 12px; }
+	.snav-item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: var(--h-l); padding-inline: 12px; border-radius: var(--r-s); font-size: 14px; color: var(--text); text-align: start; text-decoration: none; transition: background var(--m-fast); }
 	.snav-item:hover { background: var(--fill-hover); }
 	.snav-item :global(svg.i) { color: var(--text-2); }
 	.snav-item[aria-current="page"] { background: var(--fill); font-weight: 600; }
@@ -189,11 +188,11 @@
 	.snav-item[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: 0; top: 50%; width: 3px; height: 16px; translate: 0 -50%; border-radius: 3px; background: var(--accent); }
 	.none { font-size: 13px; margin: 8px 12px; }
 	/* The settings that the search found, under their topic. */
-	.snav-hit { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding-block: 5px; padding-inline: 40px 10px; border-radius: 8px; font-size: 13px; line-height: 1.45; color: var(--text-2); text-align: start; }
+	.snav-hit { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding-block: 5px; padding-inline: 40px 10px; border-radius: var(--r-s); font-size: 13px; line-height: 1.45; color: var(--text-2); text-align: start; }
 	.snav-hit:hover, .snav-hit:focus-visible { background: var(--fill-hover); color: var(--text); }
 	.snav-hit :global(.badge-lvl) { flex: none; }
 	mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding-inline: 1px; }
-	.spanel :global(.pointed) { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); border-radius: 10px; }
+	.spanel :global(.pointed) { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); border-radius: var(--r-s); }
 	.spanel :global(.srow), .spanel :global(.krow) { transition: background var(--m-panel) var(--ease), box-shadow var(--m-panel) var(--ease); }
 	/* The topic keeps the room of its scroll bar, so its heading stays in place in every topic (wave UI-8.2). The heading
 	   stays at the top while the settings scroll under it. */
@@ -207,7 +206,7 @@
 		.settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 		.snav { display: flex; align-items: center; gap: 4px; padding: 12px 16px; border-inline-end: 0; border-block-end: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; scrollbar-gutter: auto; }
 		.snav .page-title { flex: none; margin-block: 0; margin-inline: 4px 12px; }
-		.snav-item { width: auto; height: 32px; padding-inline: 10px; flex: none; white-space: nowrap; }
+		.snav-item { width: auto; height: var(--h-m); padding-inline: 10px; flex: none; white-space: nowrap; }
 		.snav :global(.search) { display: block; flex: none; width: 200px; margin: 0 4px; }
 		.searching { flex-wrap: wrap; max-height: 45vh; overflow-y: auto; }
 		.snav-hit { width: auto; padding-inline: 10px; }

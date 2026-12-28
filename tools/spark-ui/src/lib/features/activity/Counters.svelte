@@ -83,7 +83,7 @@
 <style>
 	.since { font-size: 12px; }
 	/* The groups are one list: only the last row of the table has no line under it. */
-	tbody:not(:last-child) tr:last-child td { border-bottom: 1px solid var(--border); }
+	tbody:not(:last-child) tr:last-child td { border-bottom: 1px solid var(--line-soft); }
 	.about { margin: 0 2px 10px; font-size: 13px; }
 	.runtime :global(pre) { max-height: 320px; overflow: auto; }
 </style>

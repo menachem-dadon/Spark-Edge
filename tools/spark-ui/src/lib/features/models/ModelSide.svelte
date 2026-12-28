@@ -172,7 +172,7 @@
 	.loading :global(.cancel) { margin-top: 14px; }
 	.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; font-size: 13px; }
 	.stages li { display: flex; align-items: center; gap: 10px; color: var(--text-2); }
-	.stages .st { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--border); display: grid; place-items: center; flex: none; }
+	.stages .st { width: 18px; height: 18px; border-radius: 50%; --corner: round; border: 1.5px solid var(--border); display: grid; place-items: center; flex: none; }
 	.stages .st :global(svg.i) { width: 12px; height: 12px; stroke-width: 2.5; display: none; }
 	.stages li.done { color: var(--text); }
 	.stages li.done .st { background: var(--success); border-color: var(--success); color: var(--surface); }
@@ -181,16 +181,16 @@
 	.stages li.now .st { border-color: var(--accent); border-top-color: transparent; animation: spin .9s linear infinite; }
 	.stages li .pct { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--text-2); font-weight: 400; }
 	@keyframes spin { to { rotate: 360deg; } }
-	.verdict { display: flex; gap: 10px; padding: 12px; border-radius: 12px; background: var(--brand-soft); margin-top: 14px; font-size: 13px; line-height: 1.65; }
+	.verdict { display: flex; gap: 10px; padding: 12px; border-radius: var(--r-s); background: var(--brand-soft); margin-top: 14px; font-size: 13px; line-height: 1.65; }
 	.verdict :global(svg.i) { color: var(--brand); margin-top: 2px; flex: none; }
 	.basis { font-size: 12px; margin: 10px 0 0; }
 	.kv { display: grid; gap: 8px; font-size: 13px; }
 	.kv div { display: flex; justify-content: space-between; gap: 12px; }
 	.k { color: var(--text-2); }
 	.card :global(.why-btn) { margin-top: 12px; }
-	.why { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--layer); border: 1px solid var(--border); font-size: 13px; line-height: 1.7; }
+	.why { margin-top: 12px; padding: 12px; border-radius: var(--r-s); background: var(--inner); border: 1px solid transparent; font-size: 13px; line-height: 1.7; }
 	.start { justify-content: flex-start; margin-top: 14px; }
 	.off { font-size: 13px; line-height: 1.65; margin: 0; }
 	.reason { font-size: 13px; line-height: 1.65; margin: 0; color: var(--text); }
-	.failure-log { margin-block: 12px 0; margin-inline: 0; padding: 10px 12px; max-height: 240px; overflow: auto; border-radius: 10px; background: var(--layer); border: 1px solid var(--border); font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; text-align: start; }
+	.failure-log { margin-block: 12px 0; margin-inline: 0; padding: 10px 12px; max-height: 240px; overflow: auto; border-radius: var(--r-s); background: var(--inner); border: 1px solid transparent; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; text-align: start; }
 </style>

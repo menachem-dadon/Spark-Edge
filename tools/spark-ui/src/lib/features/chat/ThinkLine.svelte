@@ -37,7 +37,7 @@
 </span>
 
 <style>
-	.think-line { flex: 1; min-width: 0; height: 30px; overflow: clip; display: grid; align-items: center; font-size: 13px; color: var(--text-2); mask-image: linear-gradient(transparent, #000 6px calc(100% - 6px), transparent); }
+	.think-line { flex: 1; min-width: 0; height: var(--h-s); overflow: clip; display: grid; align-items: center; font-size: 13px; color: var(--text-2); mask-image: linear-gradient(transparent, #000 6px calc(100% - 6px), transparent); }
 	/* It stands next to the button in every language, also when its own words go the other way. */
 	.step { grid-area: 1 / 1; justify-self: start; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 30px; }
 </style>

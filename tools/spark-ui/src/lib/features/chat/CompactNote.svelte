@@ -67,8 +67,8 @@
 </div>
 
 <style>
-	.compact-note { --card: transparent; --edge: 1px dashed var(--border); border-radius: 12px; font-size: 13px; line-height: 1.65; color: var(--text-2); }
-	.head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 14px; border-radius: 12px; text-align: start; color: inherit; }
+	.compact-note { --card: var(--inner); --edge: 1px solid transparent; border-radius: var(--r-s); font-size: 13px; line-height: 1.65; color: var(--text-2); }
+	.head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 14px; border-radius: var(--r-s); text-align: start; color: inherit; }
 	.head:hover { background: var(--fill-hover); }
 	.head :global(svg.i) { flex: none; width: 16px; height: 16px; }
 	.head > :global(svg.i:first-child) { color: var(--accent); }
@@ -80,7 +80,7 @@
 	.more > p { margin: 0; }
 	b { color: var(--text); font-weight: 600; }
 	.acts { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 8px; }
-	.compact-sum { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--layer); color: var(--text); overflow-wrap: anywhere; }
-	.tools { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+	.compact-sum { margin-top: 8px; padding: 10px 12px; border-radius: var(--r-s); background: var(--layer); color: var(--text); overflow-wrap: anywhere; }
+	.tools { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
 	.tools pre { margin: 4px 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; white-space: pre-wrap; color: var(--text-2); }
 </style>

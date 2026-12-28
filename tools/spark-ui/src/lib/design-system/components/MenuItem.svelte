@@ -34,13 +34,13 @@
 </DropdownMenu.Item>
 
 <style>
-	.mi { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding-inline: 10px; border-radius: 8px; font-size: 13.5px; text-align: start; color: var(--text); cursor: default; user-select: none; }
+	.mi { display: flex; align-items: center; gap: 10px; width: 100%; height: var(--h-m); padding-inline: 10px; border-radius: calc(var(--r-m) - 6px); font-size: 14px; text-align: start; color: var(--text); cursor: default; user-select: none; }
 	.mi:hover, .mi[data-highlighted] { background: var(--fill); }
 	.mi:focus { outline: none; }
 	.mi:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 	.mi[data-disabled] { opacity: .5; }
 	.mi :global(svg.i) { width: 16px; height: 16px; color: var(--text-2); flex: none; }
-	.mi .n { margin-inline-start: auto; font-size: 11.5px; color: var(--text-2); }
+	.mi .n { margin-inline-start: auto; font-size: 12px; color: var(--text-2); }
 	.mi :global(svg.i.end) { margin-inline-start: auto; }
 	.mi.danger, .mi.danger :global(svg.i) { color: var(--danger); }
 </style>

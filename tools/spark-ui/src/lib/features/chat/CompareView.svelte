@@ -107,14 +107,14 @@
 
 <style>
 	.compare { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-	.cmp-bar { flex: none; display: flex; align-items: center; gap: 10px; margin: 14px 16px 0; padding-block: 8px; padding-inline: 10px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 13px; line-height: 1.55; }
+	.cmp-bar { flex: none; display: flex; align-items: center; gap: 10px; margin: 14px 16px 0; padding-block: 8px; padding-inline: 10px 14px; border-radius: var(--r-s); background: var(--accent-soft); font-size: 13px; line-height: 1.55; }
 	.cmp-bar > :global(svg.i) { color: var(--accent); width: 18px; height: 18px; flex: none; }
 	.grow { flex: 1; }
 	.few { margin: 12px 20px 0; font-size: 13px; color: var(--text-2); }
 	.cmp-prompt { flex: none; display: flex; justify-content: flex-end; padding: 14px 20px 4px; }
 	.asked { max-width: 80%; display: grid; gap: 8px; justify-items: end; }
 	.files { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-	.bubble { max-height: 30vh; overflow: auto; background: var(--surface-2); padding: 10px 16px; border-radius: 18px; border-end-end-radius: 6px; line-height: 1.7; overflow-wrap: anywhere; white-space: pre-wrap; }
+	.bubble { max-height: 30vh; overflow: auto; background: var(--surface-2); padding: 10px 16px; border-radius: var(--r-m); border-end-end-radius: var(--r-s); line-height: 1.7; overflow-wrap: anywhere; white-space: pre-wrap; }
 	.cmp-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 10px 16px 6px; }
 	/* A narrow window: one answer under the other, and the whole comparison scrolls. */
 	@media (max-width: 700px) {

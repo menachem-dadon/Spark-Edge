@@ -155,10 +155,10 @@
 
 <style>
 	.keys { display: grid; gap: 8px; min-width: 0; }
-	.key { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+	.key { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; border: 1px solid transparent; border-radius: var(--r-s); padding: 8px 10px; font-size: 14px; background: var(--inner); }
 	.who { overflow-wrap: anywhere; }
-	.lan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 0 14px; padding-inline: 68px 18px; font-size: 12.5px; }
+	.lan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 0 14px; padding-inline: 68px 18px; font-size: 13px; }
 	.lan-url { display: inline-flex; align-items: center; gap: 4px; }
-	.away { margin: 0; padding-block: 0 14px; padding-inline: 68px 18px; font-size: 12.5px; color: var(--text-2); }
+	.away { margin: 0; padding-block: 0 14px; padding-inline: 68px 18px; font-size: 13px; color: var(--text-2); }
 	.bad { color: var(--danger); }
 </style>

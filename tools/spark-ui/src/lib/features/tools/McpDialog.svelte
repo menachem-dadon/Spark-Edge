@@ -308,7 +308,7 @@
 	.lbl { font-size: 13px; font-weight: 600; }
 	.hint { font-size: 12px; color: var(--text-2); line-height: 1.55; }
 	.hint.warn { color: var(--warning); }
-	.kv-rows :global(.field) { height: 34px; }
+	.kv-rows :global(.field) { height: var(--h-m); }
 	.stack { display: grid; gap: 14px; margin-top: 12px; }
 	.kv-rows:empty { display: none; }
 	.outcome { display: grid; gap: 10px; }
@@ -318,5 +318,5 @@
 	.rows summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom: 6px; }
 	.row-param { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 10px; align-items: center; margin-top: 8px; }
 	.row-param code { font: 12px var(--font-mono); direction: ltr; text-align: start; overflow-wrap: anywhere; }
-	.log { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--code-bg); font: 12px/1.6 var(--font-mono); direction: ltr; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
+	.log { margin: 0; padding: 10px 12px; border-radius: var(--r-s); background: var(--code-bg); font: 12px/1.6 var(--font-mono); direction: ltr; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
 </style>

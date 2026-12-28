@@ -135,10 +135,10 @@
 	.sub { font-size: 12px; color: var(--text-2); margin: 2px 0 8px; }
 	.chart-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 	.chart-top :global(.nowrap) { white-space: nowrap; flex: none; }
-	.chart-wrap { position: relative; border-radius: 8px; }
+	.chart-wrap { position: relative; border-radius: var(--r-s); }
 	svg { display: block; width: 100%; height: 170px; direction: ltr; }
 	.grid-line { stroke: var(--border); stroke-width: 1; }
-	.tick { fill: var(--text-2); font: 11px var(--font); font-variant-numeric: tabular-nums; }
+	.tick { fill: var(--text-2); font: 12px var(--font); font-variant-numeric: tabular-nums; }
 	.endlbl { fill: var(--text); font: 600 12px var(--font); }
 	.line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 	.area { fill: var(--accent); opacity: .1; }
@@ -146,7 +146,7 @@
 	.alone { fill: var(--accent); }
 	.xhair { stroke: var(--text-2); stroke-width: 1; }
 	.empty { position: absolute; inset: 0 0 24px; display: grid; place-items: center; margin: 0; font-size: 13px; color: var(--text-2); pointer-events: none; }
-	.chart-tip { position: absolute; top: 4px; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow-sm); padding: 6px 10px; font-size: 12px; color: var(--text-2); white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+	.chart-tip { position: absolute; top: 4px; pointer-events: none; background: var(--float); border: 1px solid transparent; border-radius: var(--r-s); box-shadow: var(--float-shadow); padding: 6px 10px; font-size: 12px; color: var(--text-2); white-space: nowrap; display: flex; align-items: center; gap: 8px; }
 	.chart-tip b { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
 	.chart-tip .key { width: 12px; height: 2px; border-radius: 2px; background: var(--accent); }
 	.chart-table { margin-top: 8px; max-height: 400px; }

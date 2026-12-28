@@ -125,6 +125,6 @@
 	.what { margin: 16px 0 12px; }
 	.srv-list { display: grid; gap: 10px; }
 	.none { padding: 48px 24px; text-align: center; color: var(--text-2); }
-	.none h2 { font: 600 18px/1.3 var(--font-display); color: var(--text); margin: 0 0 6px; }
+	.none h2 { font: 600 20px/1.3 var(--font-display); color: var(--text); margin: 0 0 6px; }
 	.none p { margin: 0 auto; max-width: 480px; line-height: 1.7; }
 </style>

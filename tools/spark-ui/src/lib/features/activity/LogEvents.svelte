@@ -171,12 +171,12 @@
 
 <style>
 	.toolbar :global(.pick) { max-width: 200px; font-size: 13px; }
-	.toolbar :global(.pick .field) { height: 32px; min-width: 130px; }
+	.toolbar :global(.pick .field) { height: var(--h-m); min-width: 130px; }
 	.find { width: 200px; }
-	.find :global(.field) { height: 32px; }
-	.only { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; padding: 8px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
-	.events { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); max-height: 520px; overflow: auto; }
-	.ev { display: grid; grid-template-columns: 118px 96px minmax(0, 1fr); gap: 12px; padding: 9px 14px; font-size: 13px; border-block-end: 1px solid var(--border); content-visibility: auto; contain-intrinsic-size: auto 56px; }
+	.find :global(.field) { height: var(--h-m); }
+	.only { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; padding: 8px 14px; border-radius: var(--r-s); background: var(--accent-soft); font-size: 13px; }
+	.events { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); max-height: 520px; overflow: auto; }
+	.ev { display: grid; grid-template-columns: 118px 96px minmax(0, 1fr); gap: 12px; padding: 9px 14px; font-size: 13px; border-block-end: 1px solid var(--line-soft); content-visibility: auto; contain-intrinsic-size: auto 56px; }
 	.ev:last-child { border-block-end: 0; }
 	.ev.error { background: color-mix(in srgb, var(--danger-soft) 60%, transparent); }
 	.when { color: var(--text-2); font-variant-numeric: tabular-nums; }
@@ -190,5 +190,5 @@
 	.code { font: 12px/1.6 var(--font-mono); color: var(--text-2); overflow-wrap: anywhere; }
 	.none { padding: 36px 24px; text-align: center; color: var(--text-2); margin: 0; }
 	.rest { margin-top: 10px; text-align: center; }
-	.note { margin: 10px 2px 0; font-size: 12.5px; }
+	.note { margin: 10px 2px 0; font-size: 13px; }
 </style>

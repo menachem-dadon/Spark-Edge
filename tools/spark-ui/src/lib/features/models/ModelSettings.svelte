@@ -9,6 +9,7 @@
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import Switch from '$lib/design-system/components/Switch.svelte';
+	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { fold } from '$lib/design-system/motion';
 	import { tip } from '$lib/design-system/tip';
 	import { formatBytes } from '$lib/format';
@@ -483,7 +484,7 @@
 	</SettingRow>
 	<SettingRow icon="edit" min="advanced" title={i18n.t('row.knowledgeCutoff')}>
 		{#snippet control({ controlId, titleId })}
-			<input class="field" id={controlId} aria-labelledby={titleId} value={profile.knowledge_cutoff ?? ''} maxlength={128} onchange={(event) => onSave({ knowledge_cutoff: event.currentTarget.value.trim() })} />
+			<TextField id={controlId} aria-labelledby={titleId} value={profile.knowledge_cutoff ?? ''} maxlength={128} onchange={(event) => onSave({ knowledge_cutoff: event.currentTarget.value.trim() })} />
 		{/snippet}
 	</SettingRow>
 	<SettingRow icon="clock" min="advanced" title={i18n.t('row.chatContext')} description={i18n.t('row.chatContextDesc')}>
@@ -493,7 +494,7 @@
 	</SettingRow>
 	<SettingRow icon="brain" min="developer" title={i18n.t('row.reasonLevels')} description={i18n.t('row.reasonLevelsDesc')}>
 		{#snippet control({ controlId, titleId, descId })}
-			<input class="field" id={controlId} aria-labelledby={titleId} aria-describedby={descId} value={profile.chat_reasoning?.levels?.join(', ') ?? ''} onchange={(event) => {
+			<TextField id={controlId} aria-labelledby={titleId} aria-describedby={descId} value={profile.chat_reasoning?.levels?.join(', ') ?? ''} onchange={(event) => {
 				const levels = event.currentTarget.value.split(',').map((value) => value.trim()).filter(Boolean);
 				const { levels: _old, ...previous } = profile.chat_reasoning ?? {};
 				onSave({ chat_reasoning: levels.length ? { ...previous, levels } : previous });
@@ -502,12 +503,12 @@
 	</SettingRow>
 	<SettingRow icon="brain" min="developer" title={i18n.t('row.reasonOffValue')}>
 		{#snippet control({ controlId, titleId })}
-			<input class="field" id={controlId} aria-labelledby={titleId} value={profile.chat_reasoning?.off ?? ''} maxlength={64} onchange={(event) => onSave({ chat_reasoning: { ...profile.chat_reasoning, off: event.currentTarget.value.trim() } })} />
+			<TextField id={controlId} aria-labelledby={titleId} value={profile.chat_reasoning?.off ?? ''} maxlength={64} onchange={(event) => onSave({ chat_reasoning: { ...profile.chat_reasoning, off: event.currentTarget.value.trim() } })} />
 		{/snippet}
 	</SettingRow>
 	<SettingRow icon="edit" min="developer" title={i18n.t('row.reasonMessage')}>
 		{#snippet control({ controlId, titleId })}
-			<input class="field" id={controlId} aria-labelledby={titleId} value={profile.chat_reasoning?.message ?? ''} maxlength={1024} onchange={(event) => onSave({ chat_reasoning: { ...profile.chat_reasoning, message: event.currentTarget.value } })} />
+			<TextField id={controlId} aria-labelledby={titleId} value={profile.chat_reasoning?.message ?? ''} maxlength={1024} onchange={(event) => onSave({ chat_reasoning: { ...profile.chat_reasoning, message: event.currentTarget.value } })} />
 		{/snippet}
 	</SettingRow>
 	{#each (['tokens', 'seconds'] as const) as unit (unit)}
@@ -560,9 +561,9 @@
 	.depth { max-width: 360px; }
 	.mtp-box, .template, .spec { display: grid; gap: 8px; justify-items: start; }
 	.spec .input-row { flex-wrap: wrap; align-items: center; }
-	.spec-note { font-size: 12.5px; margin: 0; }
-	.framed { border: 1px solid var(--border); border-radius: 10px; max-height: 320px; overflow: auto; }
-	.mf :global(.select .field) { height: 34px; min-width: 120px; }
-	.mf .wide { width: 340px; max-width: 100%; height: 34px; border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); padding-inline: 12px; }
+	.spec-note { font-size: 13px; margin: 0; }
+	.framed { border: 1px solid transparent; border-radius: var(--r-s); max-height: 320px; overflow: auto; background: var(--inner); }
+	.mf :global(.select .field) { height: var(--h-m); min-width: 120px; }
+	.mf .wide { width: 340px; max-width: 100%; height: var(--h-m); border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); padding-inline: 12px; }
 	.mf .wide:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 </style>

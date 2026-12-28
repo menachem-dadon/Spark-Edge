@@ -60,5 +60,5 @@
 	.legend { display: grid; gap: 8px; margin-top: 14px; font-size: 13px; }
 	.legend > div { display: flex; align-items: center; gap: 8px; }
 	.legend .v { margin-inline-start: auto; font-variant-numeric: tabular-nums; color: var(--text-2); }
-	.mem-note { font-size: 12.5px; margin-top: 6px; line-height: 1.5; }
+	.mem-note { font-size: 13px; margin-top: 6px; line-height: 1.5; }
 </style>

@@ -211,14 +211,14 @@
 	.lbl { font-size: 13px; font-weight: 600; }
 	.hint { font-size: 12px; color: var(--text-2); line-height: 1.55; margin: 0; }
 	.fmt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
-	.fmt { display: grid; gap: 2px; justify-items: start; align-content: start; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); text-align: start; transition: border-color var(--m-fast) var(--ease), box-shadow var(--m-fast) var(--ease); }
-	.fmt:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-	.fmt[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+	.fmt { display: grid; gap: 2px; justify-items: start; align-content: start; padding: 12px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--inner); text-align: start; transition: border-color var(--m-fast) var(--ease), box-shadow var(--m-fast) var(--ease); }
+	.fmt:hover { background: var(--btn-hover); }
+	.fmt[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
 	.fmt :global(svg.i) { width: 18px; height: 18px; color: var(--accent); margin-block-end: 6px; }
-	.fmt .nm { font-weight: 600; font-size: 13.5px; }
+	.fmt .nm { font-weight: 600; font-size: 14px; }
 	.fmt .sub { font-size: 12px; color: var(--text-2); }
-	.doc-preview { display: grid; place-items: center; width: 100%; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
-	.md-prev { width: 100%; max-height: 300px; overflow: hidden; margin: 0; padding: 14px 16px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font: 12px/1.7 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; color: var(--text); }
+	.doc-preview { display: grid; place-items: center; width: 100%; padding: 16px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--inner); }
+	.md-prev { width: 100%; max-height: 300px; overflow: hidden; margin: 0; padding: 14px 16px; border-radius: var(--r-s); background: var(--inner); border: 1px solid transparent; font: 12px/1.7 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; color: var(--text); }
 	/* A sheet of paper: white in both themes. */
 	.doc-page { width: 100%; max-width: 380px; height: 300px; overflow: hidden; padding-block: 22px 16px; padding-inline: 24px; border-radius: 6px; background: #FFFFFF; color: #252B36; box-shadow: var(--shadow-sm); font-size: 11px; line-height: 1.65; overflow-wrap: anywhere; }
 	.doc-page :global(h1) { margin: 0; font-size: 15px; }

@@ -156,14 +156,14 @@
 </footer>
 
 <style>
-	.engine-strip { grid-column: 1 / -1; grid-row: 3; position: relative; display: flex; align-items: center; padding-inline: 10px 8px; font-size: 12.5px; color: var(--text-2); background: var(--chrome); }
+	.engine-strip { grid-column: 1 / -1; grid-row: 3; position: relative; display: flex; align-items: center; padding-inline: 10px 8px; font-size: 13px; color: var(--text-2); background: var(--chrome); }
 	.es-item { display: flex; align-items: center; gap: 6px; padding-inline: 12px; height: 20px; white-space: nowrap; }
 	.es-item + .es-item { border-inline-start: 1px solid var(--border); }
 	.es-item :global(svg.i) { width: 14px; height: 14px; }
 	.es-item b { color: var(--text); font-weight: 600; }
 	.more { color: var(--text-2); }
 	.reason { color: var(--text); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-	.es-link { display: flex; align-items: center; gap: 4px; height: 24px; padding-inline: 8px; border-radius: 6px; color: var(--text-2); font-size: 12.5px; text-decoration: none; }
+	.es-link { display: flex; align-items: center; gap: 4px; height: 24px; padding-inline: 8px; border-radius: var(--r-s); color: var(--text-2); font-size: 13px; text-decoration: none; }
 	.es-link:hover { background: var(--fill); color: var(--text); }
 	.es-link { flex: none; }
 	.slots { display: flex; flex: none; margin-inline-start: auto; }
@@ -173,7 +173,7 @@
 	.fit::after { content: attr(data-size); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
 	/* Its room waits for it, so what is beside it hardly moves when it comes. */
 	.soon { box-sizing: content-box; width: 10ch; }
-	.version { flex: none; padding-inline: 8px 4px; border-radius: 6px; font-size: 11.5px; color: var(--text-2); text-decoration: none; }
+	.version { flex: none; padding-inline: 8px 4px; border-radius: var(--r-s); font-size: 12px; color: var(--text-2); text-decoration: none; }
 	.version:hover { color: var(--text); }
 	.es-link:disabled { opacity: 0.6; cursor: default; }
 	.es-link :global(svg.i) { width: 14px; height: 14px; }

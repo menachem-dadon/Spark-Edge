@@ -27,9 +27,9 @@
 </button>
 
 <style>
-	.icon-btn { width: 34px; height: 34px; display: inline-grid; place-items: center; border-radius: 9px; color: var(--text-2); flex: none; }
+	.icon-btn { width: var(--h-m); height: var(--h-m); display: inline-grid; place-items: center; border-radius: var(--r-s); color: var(--text-2); flex: none; }
 	.icon-btn:hover { background: var(--fill); color: var(--text); }
-	.icon-btn.sm { width: 30px; height: 30px; }
+	.icon-btn.sm { width: var(--h-s); height: var(--h-s); }
 	.icon-btn.sm :global(svg.i) { width: 16px; height: 16px; }
 	.icon-btn:disabled { opacity: .4; cursor: default; }
 </style>

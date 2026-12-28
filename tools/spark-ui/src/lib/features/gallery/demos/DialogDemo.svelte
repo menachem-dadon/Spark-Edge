@@ -35,6 +35,6 @@
 </Dialog>
 
 <style>
-	.app-tile { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: 15px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); flex: none; }
-	.app-tile.on { background: linear-gradient(160deg, var(--spark-a), var(--spark-b)); color: #fff; border-color: transparent; }
+	.app-tile { width: 42px; height: 42px; border-radius: var(--r-s); display: grid; place-items: center; font-weight: 700; font-size: 16px; background: var(--inner); color: var(--text); border: 1px solid transparent; flex: none; }
+	.app-tile.on { background: linear-gradient(160deg, var(--spark-a), var(--spark-b)); color: #fff; }
 </style>

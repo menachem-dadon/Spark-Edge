@@ -252,7 +252,7 @@
 <style>
 	.drive { margin-top: 20px; }
 	.kv-rows .range-row { margin-bottom: 4px; }
-	.free { font-size: 12.5px; margin-top: 10px; }
+	.free { font-size: 13px; margin-top: 10px; }
 	.pending { margin-top: 16px; align-items: center; }
 	.cache-meter { margin-top: 8px; max-width: 320px; }
 	:global(.srow-ctrl .token) { width: 200px; }

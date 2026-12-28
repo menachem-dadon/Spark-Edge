@@ -26,7 +26,7 @@
 {/if}
 
 <style>
-	.field { height: 38px; width: 100%; border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); padding-inline: 12px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
+	.field { height: var(--h-l); width: 100%; border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); padding-inline: 12px; transition: border-color var(--m-fast), box-shadow var(--m-fast); }
 	.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 	.field::placeholder { color: var(--text-2); }
 	.field:disabled { opacity: .55; cursor: not-allowed; }

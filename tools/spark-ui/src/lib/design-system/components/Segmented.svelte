@@ -35,13 +35,13 @@
 </div>
 
 <style>
-	.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-control); background: var(--surface-2); border: 1px solid var(--border); }
-	.seg button { height: 30px; padding-inline: 12px; border-radius: 8px; font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; transition: background var(--m-fast) var(--ease), color var(--m-fast); }
+	.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-control); background: var(--trough); border: 1px solid transparent; }
+	.seg button { height: var(--h-s); padding-inline: 12px; border-radius: calc(var(--r-s) - 3px); font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; transition: background var(--m-fast) var(--ease), color var(--m-fast); }
 	.seg button:hover { color: var(--text); }
-	.seg button[aria-pressed="true"] { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: var(--shadow-sm); }
-	.seg button .count { font-size: 11px; min-width: 18px; height: 18px; border-radius: 999px; background: var(--accent); color: var(--on-accent); display: inline-grid; place-items: center; padding-inline: 5px; }
+	.seg button[aria-pressed="true"] { background: var(--seg-on); color: var(--accent); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+	.seg button .count { font-size: 12px; min-width: 18px; height: 18px; border-radius: 999px; --corner: round; background: var(--accent-soft); color: var(--accent); display: inline-grid; place-items: center; padding-inline: 5px; }
 	.seg button:disabled { opacity: .55; cursor: not-allowed; }
 	.seg button:disabled:hover { color: var(--text-2); }
-	.seg.sm { padding: 2px; }
-	.seg.sm button { height: 26px; padding-inline: 10px; font-size: 12px; }
+	.seg.sm { padding: 1px; }
+	.seg.sm button { height: 24px; padding-inline: 10px; font-size: 12px; border-radius: calc(var(--r-s) - 2px); }
 </style>

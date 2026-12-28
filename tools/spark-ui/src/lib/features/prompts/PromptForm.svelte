@@ -99,7 +99,7 @@
 </form>
 
 <style>
-	.pcard { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+	.pcard { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-m); background: var(--surface); }
 	.title { font-weight: 600; font-size: 14px; }
 	.problem { margin: 0; font-size: 13px; color: var(--danger); }
 </style>

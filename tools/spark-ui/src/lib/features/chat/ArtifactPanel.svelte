@@ -159,15 +159,15 @@
 	.art-tools { flex: none; display: flex; align-items: center; gap: 6px; padding-block: 8px; padding-inline: 10px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
 	.grow { flex: 1; }
 	.art-ver { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--text-2); }
-	.art-ver :global(.icon-btn) { width: 26px; height: 26px; }
+	.art-ver :global(.icon-btn) { width: 24px; height: 24px; }
 	.art-ver :global(.icon-btn svg.i) { width: 14px; height: 14px; }
-	.net { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+	.net { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
 	.net .grow { min-width: 160px; }
 	.art-stage { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
 	.art-stage :global(.codeblock pre) { white-space: pre; }
-	.art-frame { height: 100%; min-height: 460px; border: 1px solid var(--border); border-radius: 12px; background: #FFFFFF; overflow: hidden; }
+	.art-frame { height: 100%; min-height: 460px; border: 1px solid var(--border); border-radius: var(--r-s); background: #FFFFFF; overflow: hidden; }
 	.art-frame :global(iframe) { display: block; width: 100%; height: 100%; border: 0; }
-	.art-svg { display: grid; place-items: center; min-height: 100%; padding: 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+	.art-svg { display: grid; place-items: center; min-height: 100%; padding: 20px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--inner); }
 	.art-svg :global(svg) { max-width: 100%; height: auto; }
 	.muted { font-size: 13px; color: var(--text-2); }
 	.art-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-2); line-height: 1.5; }

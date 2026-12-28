@@ -125,11 +125,11 @@
 
 <style>
 	.model { margin-bottom: 0; }
-	.model label { font-size: 12.5px; }
+	.model label { font-size: 13px; }
 	.model :global(.pick) { font-size: 13px; }
-	.model :global(.pick .field) { height: 32px; min-width: 240px; }
+	.model :global(.pick .field) { height: var(--h-m); min-width: 240px; }
 	.nothing { margin: 12px 2px 0; font-size: 13px; }
-	.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+	.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-top: 16px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--line-soft); }
 	.charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; margin-top: 12px; }
 	@media (max-width: 1180px) {
 		.metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

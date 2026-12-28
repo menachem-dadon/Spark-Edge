@@ -185,14 +185,14 @@
 </FormPopover>
 
 <style>
-	.res-list { display: grid; border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
-	.res { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; }
-	.res:not(:first-child) { border-top: 1px solid var(--border); }
-	.res-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--layer); color: var(--text-2); border: 1px solid var(--border); }
+	.res-list { display: grid; border: 1px solid transparent; border-radius: var(--r-s); overflow: hidden; background: var(--inner); }
+	.res { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; }
+	.res:not(:first-child) { border-top: 1px solid var(--line-soft); }
+	.res-icon { width: 32px; height: 32px; border-radius: var(--r-s); display: grid; place-items: center; background: transparent; color: var(--text-2); border: 1px solid transparent; }
 	.res-text { min-width: 0; }
-	.rn { font-weight: 600; font-size: 13.5px; }
+	.rn { font-weight: 600; font-size: 14px; }
 	.rd { font-size: 12px; color: var(--text-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.res-prev { max-height: 320px; overflow: auto; overflow-wrap: anywhere; }
+	.res-prev { max-height: 320px; overflow: auto; overflow-wrap: anywhere; border-top: 1px solid var(--line-soft); background: transparent; }
 	.res-tpl { display: grid; gap: 8px; padding: 12px 14px; }
-	.res-tpl:not(:first-child) { border-top: 1px solid var(--border); }
+	.res-tpl:not(:first-child) { border-top: 1px solid var(--line-soft); }
 </style>

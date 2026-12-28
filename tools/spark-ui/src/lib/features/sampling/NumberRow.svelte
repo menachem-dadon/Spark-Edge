@@ -80,5 +80,5 @@
 
 <style>
 	.row { display: grid; }
-	.row :global(.box) { width: 84px; height: 30px; padding-inline: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+	.row :global(.box) { width: 84px; height: var(--h-s); padding-inline: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
 </style>

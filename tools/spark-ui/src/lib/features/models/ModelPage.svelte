@@ -301,8 +301,8 @@
 	.mhead :global(.back-link) { margin-top: -1px; margin-inline-end: -8px; }
 	.grow { flex: 1; min-width: 0; }
 	.title-row { display: flex; align-items: center; gap: 10px; }
-	.path-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding-block: 3px; padding-inline: 8px 4px; border-radius: 7px; direction: ltr; margin-top: 8px; }
-	.path-chip :global(.icon-btn) { width: 22px; height: 22px; }
+	.path-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding-block: 3px; padding-inline: 8px 4px; border-radius: var(--r-s); direction: ltr; margin-top: 8px; }
+	.path-chip :global(.icon-btn) { width: 24px; height: 24px; }
 	.file-chip { padding-inline: 8px; }
 	.path-chip :global(.icon-btn svg.i) { width: 13px; height: 13px; }
 	.one { padding-top: 4px; }

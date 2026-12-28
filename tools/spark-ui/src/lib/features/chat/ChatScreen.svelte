@@ -546,7 +546,7 @@
 	.loading { flex: 1; margin: 0; padding: 26px 24px; font-size: 13px; color: var(--text-2); }
 	.chat-main :global(:is(.page, .page-top, .page-scroll)) { --list-now: inherit; }
 	.chat-main :global(:is(.page-top, .page-scroll)) { margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: var(--list-now); }
-	.drop-overlay { position: absolute; inset: 8px; --list-now: inherit; inset-inline-start: calc(8px + var(--list-now)); z-index: 6; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 18px; background: color-mix(in srgb, var(--surface) 88%, transparent); pointer-events: none; }
+	.drop-overlay { position: absolute; inset: 8px; --list-now: inherit; inset-inline-start: calc(8px + var(--list-now)); z-index: 6; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: var(--r-m); background: color-mix(in srgb, var(--surface) 88%, transparent); pointer-events: none; }
 	.drop-card { display: grid; justify-items: center; gap: 6px; text-align: center; font-size: 13px; color: var(--text-2); }
 	.drop-card b { font-size: 16px; color: var(--text); }
 	.drop-card :global(svg.i) { width: 28px; height: 28px; color: var(--accent); }

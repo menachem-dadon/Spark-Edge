@@ -133,15 +133,15 @@
 </div>
 
 <style>
-	.tool { --card: var(--layer); --edge: 1px solid var(--border); margin: 0 0 12px; border-radius: 12px; font-size: 13px; }
-	.tool > :last-child { border-radius: 0 0 11px 11px; }
-	.tool-card { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding-block: 8px; padding-inline: 10px 12px; text-align: start; border-radius: 11px !important; }
-	.tool-card:hover { background: var(--fill-hover); }
+	.tool { --card: var(--inner); --edge: 1px solid transparent; margin: 0 0 12px; border-radius: var(--r-s); font-size: 13px; }
+	.tool > :last-child { border-radius: 0 0 var(--r-s) var(--r-s); }
+	.tool-card { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding-block: 8px; padding-inline: 10px 12px; text-align: start; border-radius: var(--r-s) !important; }
+	.tool-card:hover { background: var(--btn-hover); }
 	.tool-card:focus-visible { outline-offset: -2px; }
-	.ti { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+	.ti { width: 28px; height: 28px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
 	.ti :global(svg.i) { width: 15px; height: 15px; }
 	.label { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.tool-card code { min-width: 0; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.tool-card code { min-width: 0; padding: 1px 6px; border-radius: var(--r-s); background: var(--surface-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	code { font: 12px var(--font-mono); color: var(--text-2); direction: ltr; unicode-bidi: isolate; }
 	.end { margin-inline-start: auto; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none; }
 	.end :global(svg.i) { width: 14px; height: 14px; }
@@ -149,15 +149,15 @@
 	.end.bad { color: var(--danger); }
 	.end.warn { color: var(--warning); }
 	.end.quiet { color: var(--text-2); }
-	.tool-body { padding: 10px 12px; border-top: 1px solid var(--border); background: var(--code-bg); color: var(--text-2); line-height: 1.6; }
+	.tool-body { padding: 10px 12px; border-top: 1px solid var(--line-soft); background: transparent; color: var(--text-2); line-height: 1.6; }
 	.part + .part { margin-top: 10px; }
-	.part-name { font-size: 11.5px; font-weight: 600; margin-bottom: 2px; }
+	.part-name { font-size: 12px; font-weight: 600; margin-bottom: 2px; }
 	pre { margin: 0; font: 12px/1.6 var(--font-mono); direction: ltr; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
 	pre[dir="auto"] { direction: inherit; }
 	pre.full { max-height: none; }
-	.plain { margin: 0; font-size: 12.5px; }
+	.plain { margin: 0; font-size: 13px; }
 	.part + .plain { margin-top: 10px; }
-	.approve { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--surface); line-height: 1.6; }
-	.why { flex: 1 1 260px; }
-	.files { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--border); }
+	.approve { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line-soft); background: transparent; line-height: 1.6; }
+	.why { flex: 1 1 260px; background: var(--inner); border: 1px solid transparent; }
+	.files { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line-soft); }
 </style>

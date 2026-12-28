@@ -53,8 +53,8 @@
 {/if}
 
 <style>
-	.add { position: relative; min-width: 28px; height: 28px; padding-inline: 5px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; color: var(--accent); border: 1px dashed var(--accent); }
+	.add { position: relative; min-width: 28px; height: 28px; padding-inline: 5px; border-radius: var(--r-s); display: inline-flex; align-items: center; justify-content: center; gap: 3px; color: var(--accent); border: 1px dashed var(--accent); }
 	.add:hover { background: var(--accent-soft); }
 	.add :global(svg.i) { width: 15px; height: 15px; }
-	.plus { position: absolute; inset-block-start: 1px; inset-inline-end: 2px; font-size: 11px; font-weight: 700; line-height: 1; }
+	.plus { position: absolute; inset-block-start: 1px; inset-inline-end: 2px; font-size: 12px; font-weight: 700; line-height: 1; }
 </style>

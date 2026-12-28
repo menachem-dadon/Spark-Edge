@@ -23,6 +23,6 @@
 	.demo { display: grid; gap: 18px; }
 	.marks { display: flex; align-items: center; gap: 24px; }
 	.icons { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
-	.icons li { display: grid; justify-items: center; gap: 4px; padding: 8px 4px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); color: var(--text); }
-	.icons span { font: 10.5px var(--font-mono); color: var(--text-2); }
+	.icons li { display: grid; justify-items: center; gap: 4px; padding: 8px 4px; border-radius: var(--r-s); background: var(--inner); border: 1px solid transparent; color: var(--text); }
+	.icons span { font: 12px var(--font-mono); color: var(--text-2); }
 </style>

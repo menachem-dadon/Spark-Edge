@@ -41,15 +41,15 @@
 </LevelGate>
 
 <style>
-	.srow { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 18px; min-height: 66px; }
-	:global(.srow + .srow) { border-top: 1px solid var(--border); }
-	.srow-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--layer); color: var(--text-2); border: 1px solid var(--border); }
+	.srow { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 18px; min-height: 66px; }
+	:global(.srow + .srow) { border-top: 1px solid var(--line-soft); }
+	.srow-icon { width: 32px; height: 32px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--inner); color: var(--text-2); border: 1px solid transparent; }
 	.srow-title { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
-	.srow-desc { font-size: 12.5px; color: var(--text-2); margin-top: 2px; line-height: 1.55; }
+	.srow-desc { font-size: 13px; color: var(--text-2); margin-top: 2px; line-height: 1.55; }
 	.srow-ctrl { display: flex; align-items: center; gap: 10px; }
 	.srow-ctrl :global(.range-wrap) { width: 220px; }
-	.srow-desc :global(.link-btn) { font-size: 12.5px; margin-top: 4px; }
-	.srow.stack-row { grid-template-columns: 36px minmax(0, 1fr); }
+	.srow-desc :global(.link-btn) { font-size: 13px; margin-top: 4px; }
+	.srow.stack-row { grid-template-columns: 32px minmax(0, 1fr); }
 	.srow.stack-row .srow-ctrl { grid-column: 2; }
 	.srow.stack-row .srow-ctrl > :global(*) { flex: 1; }
 </style>

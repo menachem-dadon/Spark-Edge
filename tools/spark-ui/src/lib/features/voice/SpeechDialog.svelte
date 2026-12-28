@@ -43,7 +43,7 @@
 <style>
 	.body { display: grid; gap: 16px; }
 	.body p { margin: 0; line-height: 1.6; }
-	.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+	.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--inner); }
 	.grow { flex: 1; min-width: 160px; }
-	.muted { font-size: 12.5px; }
+	.muted { font-size: 13px; }
 </style>

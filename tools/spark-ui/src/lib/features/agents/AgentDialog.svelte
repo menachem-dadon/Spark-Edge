@@ -322,8 +322,8 @@
 	.check.confirm { margin-top: 8px; }
 	.sub { font-size: 12px; line-height: 1.55; margin-top: 4px; margin-inline-start: 28px; }
 	.file-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; }
-	.file-tabs button { height: 26px; padding-inline: 10px; border-radius: 7px; font: 12px var(--font-mono); color: var(--text-2); }
-	.file-tabs button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+	.file-tabs button { height: var(--h-s); padding-inline: 10px; border-radius: var(--r-s); font: 12px var(--font-mono); color: var(--text-2); }
+	.file-tabs button[aria-pressed="true"] { background: var(--seg-on); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
 	.testing { display: inline-flex; align-items: center; gap: 6px; }
 	.testing:empty, .outcome:empty { display: none; }
 </style>

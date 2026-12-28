@@ -198,14 +198,14 @@
 	.msg-ai { line-height: 1.8; min-width: 0; }
 	/* The question at the top of the list, and this answer over the rest of it (MessageList). Of a very long question the end shows. */
 	.msg-ai.roomy { min-height: calc(100cqh - min(var(--asked, 0px), 40cqh) - 24px); }
-	.limit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--layer); font-size: 13px; }
+	.limit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--inner); font-size: 13px; }
 	.mid { margin: 14px 0; }
 	.rounds { display: grid; gap: 2px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-2); }
 	.rounds li { display: flex; flex-wrap: wrap; gap: 0 12px; }
 	.rounds b { color: var(--text); font-weight: 600; }
 	.note { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 6px; }
 	.note.err, .note.err :global(svg.i) { color: var(--danger); }
-	.engine-card { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
+	.engine-card { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 13px; color: var(--text-2); margin-top: 4px; }
 	.engine-card.on-hover { opacity: 0; transition: opacity var(--m-fast); }
 	.msg-ai:hover .engine-card.on-hover, .msg-ai:focus-within .engine-card.on-hover { opacity: 1; }
 	.ec { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
@@ -214,11 +214,11 @@
 	.ec.warn { color: var(--warning); }
 	.msg-tools { display: flex; align-items: center; gap: 2px; margin-top: 6px; }
 	/* One line of the numbers, and the buttons. */
-	.card-place { height: calc(12.5px * 1.8); margin-top: 4px; }
-	.tools-place { height: 30px; margin-top: 6px; }
+	.card-place { height: calc(13px * 1.8); margin-top: 4px; }
+	.tools-place { height: var(--h-s); margin-top: 6px; }
 	.wrote :is(.engine-card:not(.on-hover), .msg-tools) { animation: shown var(--m-base) var(--ease); }
 	@keyframes shown { from { opacity: 0; } }
-	.continue { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding-inline: 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+	.continue { display: inline-flex; align-items: center; gap: 4px; height: var(--h-s); padding-inline: 10px; border-radius: var(--r-s); font-size: 13px; font-weight: 600; color: var(--accent); }
 	.continue:hover { background: var(--fill-hover); }
 	.continue :global(svg.i) { width: 15px; height: 15px; }
 	.continue:disabled { opacity: .5; cursor: default; }

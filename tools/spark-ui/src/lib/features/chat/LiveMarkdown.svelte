@@ -83,7 +83,7 @@
 </div>
 
 <style>
-	.live { position: absolute; inset-block: 0; inset-inline-start: 0; overflow: hidden; pointer-events: none; padding: 4px 10px; font-size: 15px; line-height: 1.6; }
+	.live { position: absolute; inset-block: 0; inset-inline-start: 0; overflow: hidden; pointer-events: none; padding: 4px 10px; font-size: 16px; line-height: 1.6; }
 	.live[data-selecting] { opacity: 0; }
 	@media (forced-colors: active) {
 		.live { display: none; }
@@ -105,6 +105,6 @@
 	.strong { font-weight: 600; }
 	.em { font-style: italic; }
 	.strike { text-decoration: line-through; }
-	.words .code { font: .86em var(--font-mono); background: var(--surface-2); padding-inline: 4px; border-radius: 6px; }
+	.words .code { font: .86em var(--font-mono); background: var(--surface-2); padding-inline: 4px; border-radius: var(--r-s); }
 	.link { color: var(--accent); text-decoration: underline; }
 </style>

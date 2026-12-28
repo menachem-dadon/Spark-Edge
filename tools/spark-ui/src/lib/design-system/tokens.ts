@@ -5,7 +5,7 @@ import { OUT_MS, springCurve, springDefaults, springDuration } from './motion';
 export const palettes = {
 	light: {
 		bg: '#F3F5F8',
-		layer: '#F7F8FA',
+		layer: '#F8F9FB',
 		surface: '#FFFFFF',
 		surface2: '#EEF1F5',
 		surface3: '#E4E8EE',
@@ -15,6 +15,18 @@ export const palettes = {
 		onSelection: '#FFFFFF',
 		border: '#DDE1E8',
 		controlBorder: '#7C8594',
+		lineSoft: '#E9ECF1',
+		inner: '#F4F6F9',
+		btn: '#ECEFF4',
+		btnHover: '#E6EAF1',
+		trough: '#ECEFF4',
+		segOn: '#FFFFFF',
+		float: '#FFFFFF',
+		floatShadow: '0 0 0 1px #DCE1E9, 0 12px 32px rgba(32, 41, 67, .14)',
+		strong: '#0369A1',
+		strongHover: '#075985',
+		strongPressed: '#0C4A6E',
+		onStrong: '#FFFFFF',
 		fill: 'rgba(30, 41, 59, .06)',
 		fillHover: 'rgba(30, 41, 59, .045)',
 		accent: '#0369A1',
@@ -35,7 +47,7 @@ export const palettes = {
 		roseSoft: '#FBE9F2',
 		danger: '#B53645',
 		dangerSoft: '#FFF0F1',
-		star: '#D99A06',
+		star: '#AD7800',
 		focus: '#0369A1',
 		overlay: 'rgba(15, 23, 42, .32)',
 		codeBg: '#FAFBFC',
@@ -61,7 +73,19 @@ export const palettes = {
 		selection: '#A5F3FC',
 		onSelection: '#0B1220',
 		border: '#2D3442',
-		controlBorder: '#8893A6',
+		controlBorder: '#737E92',
+		lineSoft: '#232935',
+		inner: '#1F242E',
+		btn: '#262C38',
+		btnHover: '#2F3645',
+		trough: '#20252F',
+		segOn: '#303847',
+		float: '#1E232D',
+		floatShadow: '0 0 0 1px #343C4C, 0 16px 40px rgba(0, 0, 0, .5)',
+		strong: '#0F7F9C',
+		strongHover: '#0E7894',
+		strongPressed: '#0E708A',
+		onStrong: '#FFFFFF',
 		fill: 'rgba(255, 255, 255, .07)',
 		fillHover: 'rgba(255, 255, 255, .05)',
 		accent: '#67E8F9',
@@ -85,7 +109,7 @@ export const palettes = {
 		star: '#F5C542',
 		focus: '#67E8F9',
 		overlay: 'rgba(0, 0, 0, .55)',
-		codeBg: '#141821',
+		codeBg: '#1F242E',
 		shadow: '0 16px 48px rgba(0, 0, 0, .5)',
 		shadowSm: '0 1px 3px rgba(0, 0, 0, .4)',
 		mica: 'rgba(14, 17, 24, .72)',
@@ -104,15 +128,23 @@ export const foundations = {
 	font: 'Heebo, "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif',
 	fontDisplay: 'Heebo, "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif',
 	fontMono: '"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',
-	fsCaption: '12.5px',
+	fsCaption: '13px',
 	fsControl: '14px',
-	fsBody: '15.5px',
+	fsBody: '16px',
 	fsHeading: '20px',
-	fsTitle: '28px',
-	rControl: '10px',
-	rCard: '16px',
-	rComposer: '24px',
-	rPane: '12px',
+	fsTitle: '26px',
+	// Three corners: a control, a card, and the message box. Every radius in the UI is one of them (source-rules.test.ts).
+	rS: '8px',
+	rM: '12px',
+	rL: '16px',
+	rControl: 'var(--r-s)',
+	rCard: 'var(--r-m)',
+	rComposer: 'var(--r-l)',
+	rPane: 'var(--r-m)',
+	// Three heights of what the user presses: small, usual, and the main one of its place.
+	hS: '28px',
+	hM: '34px',
+	hL: '40px',
 	mFast: '120ms',
 	mMenu: '160ms',
 	mDialog: '200ms',
@@ -143,6 +175,13 @@ export const foundations = {
 	onCaptionClose: '#FFFFFF'
 } as const;
 
+// The sizes of text. Every font size in the UI is one of them (source-rules.test.ts).
+export const textSizes = [12, 13, 14, 16, 20, 26] as const;
+
+// A browser that knows the smooth corner (a squircle, as in Windows and Apple) draws it a little inside the round one, so its
+// numbers are larger for the same look. What is round, such as a pill, has "--corner: round" (base.css).
+export const smoothCorners = { rS: '13px', rM: '19px', rL: '26px' } as const;
+
 export type Theme = keyof typeof palettes;
 export type ColorRole = keyof typeof palettes.light;
 export const themes = Object.keys(palettes) as Theme[];
@@ -160,6 +199,7 @@ function block(values: Record<string, string>): string {
 export function tokensToCss(): string {
 	const parts = [`:root {\n${block(foundations)}\n}`];
 	for (const theme of themes) parts.push(`[data-theme="${theme}"] {\n  color-scheme: ${theme};\n${block(palettes[theme])}\n}`);
+	parts.push(`@supports (corner-shape: squircle) {\n:root {\n${block(smoothCorners)}\n}\n}`);
 	return parts.join('\n') + '\n';
 }
 
@@ -173,13 +213,28 @@ export const textPairs: ReadonlyArray<readonly [ColorRole, ColorRole]> = [
 	['text', 'surface3'],
 	['text', 'accentSoft'],
 	['text', 'fill'],
+	['text', 'inner'],
+	['text', 'btn'],
+	['text', 'btnHover'],
+	['text', 'float'],
 	['text2', 'bg'],
 	['text2', 'layer'],
 	['text2', 'surface'],
 	['text2', 'surface2'],
+	['text2', 'inner'],
+	['text2', 'btn'],
+	['text2', 'btnHover'],
+	['text2', 'trough'],
+	['text2', 'float'],
 	['accent', 'surface'],
 	['accent', 'layer'],
 	['accent', 'accentSoft'],
+	['accent', 'segOn'],
+	['accent', 'float'],
+	['accent', 'inner'],
+	['onStrong', 'strong'],
+	['onStrong', 'strongHover'],
+	['onStrong', 'strongPressed'],
 	['onAccent', 'accent'],
 	['onAccent', 'accentHover'],
 	['onAccent', 'accentPressed'],
@@ -201,6 +256,12 @@ export const uiPairs: ReadonlyArray<readonly [ColorRole, ColorRole]> = [
 	['focus', 'surface'],
 	['focus', 'layer'],
 	['focus', 'bg'],
+	['controlBorder', 'float'],
+	['controlBorder', 'inner'],
+	['strong', 'surface'],
+	['strong', 'layer'],
+	['strong', 'float'],
+	['star', 'surface'],
 	['onAction', 'action'],
 	['onAction', 'actionHover'],
 	['accent', 'surface2'],

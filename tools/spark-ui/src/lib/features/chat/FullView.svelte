@@ -185,8 +185,8 @@
 	.full-head { flex: none; height: 52px; display: flex; align-items: center; gap: 12px; padding-inline: 20px 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
 	h2 { flex: 1; min-width: 0; margin: 0; font: 600 16px/1.3 var(--font-display); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.zoom { display: flex; align-items: center; gap: 4px; }
-	.percent { min-width: 44px; text-align: center; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-	.net { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 20px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+	.percent { min-width: 44px; text-align: center; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+	.net { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 20px; border-bottom: 1px solid var(--border); font-size: 13px; }
 	.grow { flex: 1; min-width: 160px; }
 	.full-page { flex: 1; min-height: 0; background: #FFFFFF; }
 	.full-page :global(iframe) { display: block; width: 100%; height: 100%; border: 0; }

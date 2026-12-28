@@ -55,5 +55,5 @@
 </FormPopover>
 
 <style>
-	.file { margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
+	.file { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 </style>

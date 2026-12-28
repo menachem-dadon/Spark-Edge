@@ -93,7 +93,7 @@
 <style>
 	/* Under the head of the screen, so it does not cover the message box or the buttons of the head. Above every dialog,
 	   menu and the wizard, which turn off the clicks of the page: a message under them would never be seen. */
-	.toast { position: fixed; top: calc(var(--title-h) + 62px); inset-inline: 0; margin-inline: auto; width: max-content; max-width: calc(100% - 32px); z-index: 95; pointer-events: auto; touch-action: pan-y; user-select: none; display: flex; align-items: center; gap: 10px; padding-block: 10px; padding-inline: 14px 16px; border-radius: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); font-size: 13.5px; }
+	.toast { position: fixed; top: calc(var(--title-h) + 62px); inset-inline: 0; margin-inline: auto; width: max-content; max-width: calc(100% - 32px); z-index: 95; pointer-events: auto; touch-action: pan-y; user-select: none; display: flex; align-items: center; gap: 10px; padding-block: 10px; padding-inline: 14px 16px; border-radius: var(--r-m); background: var(--float); color: var(--text); border: 1px solid transparent; box-shadow: var(--float-shadow); font-size: 14px; }
 	.toast > :global(svg.i) { color: var(--success); }
 	.toast.error > :global(svg.i) { color: var(--danger); }
 </style>

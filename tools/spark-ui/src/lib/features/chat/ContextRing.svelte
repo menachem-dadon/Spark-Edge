@@ -28,7 +28,7 @@
 </span>
 
 <style>
-	.context-ring { width: 34px; height: 34px; display: grid; place-items: center; flex: none; border-radius: 9px; }
+	.context-ring { width: var(--h-m); height: var(--h-m); display: grid; place-items: center; flex: none; border-radius: var(--r-s); }
 	svg { width: 22px; height: 22px; fill: none; stroke: var(--surface-3); stroke-width: 3; rotate: -90deg; }
 	.part { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .3s linear; }
 	.full .part { stroke: var(--warning); }

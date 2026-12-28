@@ -349,9 +349,9 @@
 	.box { margin: 16px 0 14px; max-width: 760px; }
 	.box :global(.search) { width: 100%; }
 	.fld { display: grid; gap: 6px; }
-	.lbl { font-size: 12.5px; font-weight: 600; }
+	.lbl { font-size: 13px; font-weight: 600; }
 	.hint { font-size: 12px; color: var(--text-2); line-height: 1.55; }
-	.small { font-size: 12.5px; margin-top: 8px; }
+	.small { font-size: 13px; margin-top: 8px; }
 	.off { margin-top: 16px; align-items: center; }
 	.gated { display: inline-flex; align-items: center; gap: 4px; color: var(--warning); }
 	.gated :global(svg.i) { width: 13px; height: 13px; }
@@ -364,11 +364,11 @@
 	.pick-field { display: grid; gap: 4px; }
 	.fit-sum { display: flex; flex-wrap: wrap; gap: 6px 12px; padding-bottom: 8px; }
 	.part { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-	.part-text { display: grid; font-size: 12.5px; line-height: 1.45; min-width: 200px; flex: 1; }
+	.part-text { display: grid; font-size: 13px; line-height: 1.45; min-width: 200px; flex: 1; }
 	.part-name { font-weight: 600; font-size: 13px; }
-	.cap { width: 24px; height: 24px; border-radius: 7px; display: inline-grid; place-items: center; background: var(--layer); color: var(--text-2); border: 1px solid var(--border); }
+	.cap { width: 24px; height: 24px; border-radius: var(--r-s); display: inline-grid; place-items: center; background: var(--inner); color: var(--text-2); border: 1px solid transparent; }
 	.cap :global(svg.i) { width: 14px; height: 14px; }
-	.cap-tile { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--layer); color: var(--text-2); }
+	.cap-tile { width: 44px; height: 44px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--inner); color: var(--text-2); }
 	.go { display: grid; gap: 4px; justify-items: end; align-content: start; }
 	.total { margin: 0; }
 	.link-card { margin-bottom: 14px; }

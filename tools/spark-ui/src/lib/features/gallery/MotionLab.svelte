@@ -56,11 +56,11 @@
 	.springs { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
 	.stage { display: grid; gap: 12px; align-content: start; justify-items: start; }
 	.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
-	p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text-2); }
+	p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-2); }
 	.callout { margin-bottom: 12px; }
-	.screen { width: 100%; height: 180px; border: 1px solid var(--border); border-radius: 12px; background: var(--layer); overflow: clip; }
+	.screen { width: 100%; height: 180px; border: 1px solid var(--border); border-radius: var(--r-s); background: var(--layer); overflow: clip; }
 	.panel { width: 45%; height: 100%; display: grid; align-content: start; gap: 10px; padding: 14px; background: var(--surface); border-inline-end: 1px solid var(--border); translate: -101% 0; transition: translate var(--m-snappy) var(--spring-snappy); }
 	.panel:dir(rtl) { translate: 101% 0; }
 	.panel.open { translate: 0 0; transition: translate var(--m-smooth) var(--spring-smooth); }
-	.panel i { display: block; height: 10px; border-radius: 999px; background: var(--fill); }
+	.panel i { display: block; height: 10px; border-radius: 999px; --corner: round; background: var(--fill); }
 </style>

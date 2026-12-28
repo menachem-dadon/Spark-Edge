@@ -171,7 +171,7 @@
 </div>
 
 <style>
-	.tip { position: fixed; inset: auto; margin: 0; pointer-events: none; max-width: min(320px, calc(100vw - 16px)); padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-size: 12.5px; line-height: 1.5; overflow: visible; overflow-wrap: anywhere; white-space: pre-line; }
+	.tip { position: fixed; inset: auto; margin: 0; pointer-events: none; max-width: min(320px, calc(100vw - 16px)); padding: 6px 10px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--float); color: var(--text); box-shadow: var(--float-shadow); font-size: 13px; line-height: 1.5; overflow: visible; overflow-wrap: anywhere; white-space: pre-line; }
 	.tip:popover-open { display: flex; align-items: center; gap: 8px; }
 	.keys { display: inline-flex; gap: 3px; direction: ltr; }
 </style>

@@ -97,12 +97,12 @@
 
 <style>
 	.think-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-	.think { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding-inline: 10px 8px; border-radius: 999px; background: var(--layer); border: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
+	.think { display: inline-flex; align-items: center; gap: 6px; height: var(--h-s); padding-inline: 10px 8px; border-radius: 999px; --corner: round; background: var(--fill); border: 1px solid transparent; font-size: 13px; color: var(--text-2); }
 	.think:hover { color: var(--text); }
 	.think :global(svg.i) { width: 15px; height: 15px; }
 	.think :global(.chev) { transition: rotate var(--m-fast) var(--ease); }
 	.think[aria-expanded="true"] :global(.chev) { rotate: 180deg; }
-	.think-body { margin: 0 0 12px; padding-inline-start: 14px; border-inline-start: 2px solid var(--border); color: var(--text-2); --ink: var(--text-2); font-size: .9em; line-height: 1.75; }
+	.think-body { margin: 0 0 12px; padding-inline-start: 14px; border-inline-start: 2px solid var(--border); color: var(--text-2); --ink: var(--text-2); font-size: .875em; line-height: 1.75; }
 	.plain { margin: 0; white-space: pre-wrap; }
 	.raw { margin: 0 0 12px; white-space: pre-wrap; font: 13px/1.65 var(--font-mono); overflow-wrap: anywhere; }
 	.body { overflow-wrap: anywhere; }

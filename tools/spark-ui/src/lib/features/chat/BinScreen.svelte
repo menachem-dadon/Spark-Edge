@@ -152,11 +152,11 @@
 	.callout { margin-block-end: 14px; }
 	.rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
 	li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 16px; }
-	li + li { border-top: 1px solid var(--border); }
-	.t { display: block; font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	li + li { border-top: 1px solid var(--line-soft); }
+	.t { display: block; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }
 	.acts-row { display: flex; align-items: center; gap: 4px; }
-	.confirm { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--danger); }
+	.confirm { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--danger); }
 	.acts { display: flex; gap: 8px; margin-top: 8px; }
 	.none { margin: 0; }
 </style>

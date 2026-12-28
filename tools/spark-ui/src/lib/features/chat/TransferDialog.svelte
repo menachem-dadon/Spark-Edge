@@ -190,9 +190,9 @@
 
 <style>
 	.every { padding: 4px 14px; }
-	.list { display: grid; border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
+	.list { display: grid; border: 1px solid transparent; border-radius: var(--r-s); overflow: hidden; background: var(--inner); }
 	.list .check { padding: 10px 14px; }
-	.list .check + .check { border-top: 1px solid var(--border); }
+	.list .check + .check { border-top: 1px solid var(--line-soft); }
 	.list .check:hover { background: var(--fill-hover); }
 	.text { display: grid; gap: 2px; min-width: 0; }
 	.name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

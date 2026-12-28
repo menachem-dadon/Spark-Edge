@@ -92,9 +92,9 @@
 	.msg-user { position: relative; align-self: flex-end; max-width: 80%; display: grid; gap: 8px; justify-items: end; }
 	.msg-user.editing { align-self: stretch; max-width: none; }
 	.files { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-	.bubble { background: var(--surface-2); padding: 10px 16px; border-radius: 18px; border-end-end-radius: 6px; line-height: 1.7; overflow-wrap: anywhere; }
+	.bubble { background: var(--surface-2); padding: 10px 16px; border-radius: var(--r-m); border-end-end-radius: var(--r-s); line-height: 1.7; overflow-wrap: anywhere; }
 	.plain { margin: 0; white-space: pre-wrap; }
-	.said { margin: 0; padding-inline: 4px; font-size: 13.5px; line-height: 1.6; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+	.said { margin: 0; padding-inline: 4px; font-size: 14px; line-height: 1.6; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 	/* The tools float in the space under the message, so they take no room until they are needed. */
 	.msg-tools { position: absolute; top: 100%; inset-inline-end: 0; display: flex; align-items: center; gap: 2px; opacity: 0; transition: opacity var(--m-fast); }
 	.msg-tools.shown { position: static; }

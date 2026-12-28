@@ -159,14 +159,14 @@
 
 <style>
 	.form { display: grid; gap: 14px; }
-	.about { color: var(--text-2); font-size: 13.5px; }
+	.about { color: var(--text-2); font-size: 14px; }
 	.fld { display: grid; gap: 6px; }
 	.lbl { font-size: 13px; font-weight: 600; }
 	.pfile { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 	.pfile > :global(svg.i) { width: 15px; height: 15px; color: var(--text-2); flex: none; }
 	.pfile .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.pfile .sub { font-size: 12px; color: var(--text-2); }
-	.drop { display: grid; justify-items: center; gap: 6px; padding: 20px 16px; border: 1.5px dashed var(--control-border); border-radius: 14px; text-align: center; font-size: 13px; color: var(--text-2); background: var(--layer); }
+	.drop { display: grid; justify-items: center; gap: 6px; padding: 20px 16px; border: 1.5px dashed var(--control-border); border-radius: var(--r-m); text-align: center; font-size: 13px; color: var(--text-2); background: var(--layer); }
 	.drop > :global(svg.i) { width: 22px; height: 22px; color: var(--accent); }
 	.drop.over { border-color: var(--accent); }
 	.hint { font-size: 12px; line-height: 1.55; }

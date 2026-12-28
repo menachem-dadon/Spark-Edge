@@ -87,10 +87,10 @@
 
 <style>
 	.editor { display: grid; gap: 8px; width: 100%; }
-	.field { width: 100%; min-height: 80px; resize: none; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--surface); line-height: 1.7; outline: none; }
+	.field { width: 100%; min-height: 80px; resize: none; padding: 10px 14px; border-radius: var(--r-m); border: 1px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--surface); line-height: 1.7; outline: none; }
 	.row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 	.hint { flex: 1 1 260px; font-size: 12px; color: var(--text-2); line-height: 1.5; }
-	.ask { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--warning-soft); font-size: 13px; line-height: 1.55; }
+	.ask { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-s); background: var(--warning-soft); font-size: 13px; line-height: 1.55; }
 	.ask > :global(svg.i) { color: var(--warning); }
 	.ask .grow { flex: 1; }
 </style>

@@ -263,15 +263,15 @@
 	.pick:hover { border-color: var(--accent); }
 	.pick > :global(svg.i) { flex: none; width: 15px; height: 15px; color: var(--text-2); }
 	.text { flex: 1; display: grid; min-width: 0; outline: none; }
-	.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; text-align: start; }
-	.about { font-size: 11.5px; line-height: 1.5; color: var(--text-2); }
-	.unsaved, .form { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 12.5px; }
+	.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; text-align: start; }
+	.about { font-size: 12px; line-height: 1.5; color: var(--text-2); }
+	.unsaved, .form { display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-s); background: var(--accent-soft); font-size: 13px; }
 	.unsaved > span { font-weight: 600; }
 	.form label:not(.check) { font-weight: 600; }
 	.check { display: flex; align-items: flex-start; gap: 8px; }
 	.check input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }
 	.check span { display: grid; }
-	.check small { font-size: 11.5px; color: var(--text-2); }
+	.check small { font-size: 12px; color: var(--text-2); }
 	.actions { display: flex; flex-wrap: wrap; gap: 6px; }
 	.bad { margin: 0; font-size: 12px; color: var(--danger); }
 </style>

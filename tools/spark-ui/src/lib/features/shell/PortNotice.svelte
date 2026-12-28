@@ -34,7 +34,7 @@
 {/if}
 
 <style>
-	.port-notice { position: absolute; inset-block-start: 10px; inset-inline: 0; margin-inline: auto; width: min(560px, calc(100% - 32px)); z-index: 19; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); font-size: 13px; }
+	.port-notice { position: absolute; inset-block-start: 10px; inset-inline: 0; margin-inline: auto; width: min(560px, calc(100% - 32px)); z-index: 19; padding: 12px 14px; border-radius: var(--r-s); background: var(--float); border: 1px solid transparent; box-shadow: var(--float-shadow); font-size: 13px; }
 	.port-notice p { margin: 0 0 10px; overflow-wrap: anywhere; }
 	.port-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 </style>

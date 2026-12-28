@@ -66,9 +66,9 @@
 <style>
 	.stage { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 14px; align-content: start; padding: 14px; }
 	p { margin: 0; }
-	.image { max-width: 100%; border-radius: 12px; border: 1px solid var(--border); }
-	.page-image { width: 100%; border-radius: 8px; border: 1px solid var(--border); }
+	.image { max-width: 100%; border-radius: var(--r-s); border: 1px solid var(--border); }
+	.page-image { width: 100%; border-radius: var(--r-s); border: 1px solid var(--border); }
 	audio { width: 100%; }
-	.text { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--code-bg); font: 12.5px/1.65 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
+	.text { margin: 0; padding: 12px 14px; border-radius: var(--r-s); background: var(--inner); font: 13px/1.65 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
 	.text.short { max-height: 45vh; }
 </style>

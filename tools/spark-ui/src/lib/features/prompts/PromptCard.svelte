@@ -53,12 +53,12 @@
 </li>
 
 <style>
-	.pcard { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+	.pcard { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-m); background: var(--surface); }
 	.top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 	.nm { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
 	.grow { flex: 1; }
 	.tag { font-size: 12px; color: var(--text-2); }
 	.text { font-size: 13px; color: var(--text-2); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 150px; overflow: auto; }
-	.fill { display: grid; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--layer); }
+	.fill { display: grid; gap: 10px; padding: 10px 12px; border-radius: var(--r-s); background: var(--layer); }
 	.foot { display: flex; align-items: center; gap: 4px; }
 </style>

@@ -153,10 +153,10 @@
 
 <style>
 	.cmp-col { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
-	.cmp-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--layer); }
+	.cmp-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--border); background: transparent; }
 	.cmp-head .hex-tile { width: 28px; height: 31px; font-size: 12px; flex: none; }
 	.cmp-head :global(.cmp-model) { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; }
-	.cmp-head :global(.cmp-model .field) { height: 32px; min-width: 0; }
+	.cmp-head :global(.cmp-model .field) { height: var(--h-m); min-width: 0; }
 	.cmp-head .pill { flex: none; }
 	.cmp-body { flex: 1; overflow: auto; padding: 14px 16px; line-height: 1.8; font-size: calc(var(--fs-body) * var(--chat-scale) * .96); }
 	.cmp-body:focus-visible { outline-offset: -3px; }
@@ -172,7 +172,7 @@
 	.earlier summary { cursor: pointer; color: var(--text-2); }
 	.earlier .asked { margin: 12px 0 6px; font-weight: 600; white-space: pre-wrap; }
 	.cmp-foot { flex: none; display: grid; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
-	.engine-card { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 12.5px; color: var(--text-2); }
+	.engine-card { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 13px; color: var(--text-2); }
 	.ec { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 	.ec :global(svg.i) { width: 14px; height: 14px; }
 	.ec b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }

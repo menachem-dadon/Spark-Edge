@@ -163,6 +163,6 @@
 	.page-sub { margin: 16px 2px 0; }
 	.sgroup { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; margin-top: 12px; }
 	.path { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.inner { padding: 12px 18px; border-top: 1px solid var(--border); }
+	.inner { padding: 12px 18px; border-top: 1px solid var(--line-soft); }
 	.bad { color: var(--danger); }
 </style>

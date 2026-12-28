@@ -31,9 +31,9 @@
 </div>
 
 <style>
-	.codeblock { direction: ltr; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--code-bg); }
-	.codeblock-head { display: flex; align-items: center; justify-content: space-between; padding-block: 4px; padding-inline: 14px 6px; font-size: 12px; color: var(--text-2); border-bottom: 1px solid var(--border); background: var(--layer); }
-	pre { margin: 0; padding: 12px 14px; font: 13px/1.65 var(--font-mono); overflow: auto; }
+	.codeblock { direction: ltr; border: 1px solid transparent; border-radius: var(--r-s); overflow: hidden; background: var(--inner); }
+	.codeblock-head { display: flex; align-items: center; justify-content: space-between; padding-block: 6px 0; padding-inline: 14px 6px; font-size: 12px; color: var(--text-2); background: transparent; }
+	pre { margin: 0; padding: 6px 14px 12px; font: 13px/1.65 var(--font-mono); overflow: auto; }
 	pre :global(.tok-c) { color: var(--accent); }
 	pre :global(.tok-f) { color: var(--brand); }
 	pre :global(.tok-n) { color: var(--success); }

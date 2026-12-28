@@ -104,10 +104,10 @@
 
 <style>
 	.file { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; }
-	.file .muted { margin-inline-start: auto; font-size: 12.5px; }
-	.lead { margin: 12px 0 8px; font-size: 13.5px; }
+	.file .muted { margin-inline-start: auto; font-size: 13px; }
+	.lead { margin: 12px 0 8px; font-size: 14px; }
 	.changes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 280px; overflow: auto; }
-	.changes li { display: grid; grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; align-items: baseline; font-size: 12.5px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); }
+	.changes li { display: grid; grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; align-items: baseline; font-size: 13px; padding: 6px 10px; border-radius: var(--r-s); background: var(--surface-2); }
 	.changes .g { color: var(--text-2); }
 	.changes .k { font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.changes .v { overflow-wrap: anywhere; }

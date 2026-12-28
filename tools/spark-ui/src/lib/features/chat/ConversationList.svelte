@@ -245,18 +245,18 @@
 	.conv-new :global(.list-close) { display: none; flex: none; }
 	@media (max-width: 999px) { .conv-new :global(.list-close) { display: inline-grid; } }
 	@media (max-width: 1100px) { .conv-top :global(kbd) { display: none; } }
-	.conv-top :global(.btn-primary kbd) { margin-inline-start: auto; background: transparent; color: inherit; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); }
+	.conv-top :global(.btn-primary kbd) { margin-inline-start: auto; background: transparent; color: var(--text-2); }
 	.conv-scroll { flex: 1; overflow: auto; padding: 0 8px 16px; }
 	.conv-group { font-size: 12px; font-weight: 600; color: var(--text-2); padding: 14px 10px 4px; }
 	.convs { position: relative; }
-	.conv-row { position: relative; border-radius: 8px; }
+	.conv-row { position: relative; border-radius: var(--r-s); }
 	.conv-row:global([data-held]) { background: var(--surface); box-shadow: var(--shadow); }
 	.convs > :global([data-leaves]) { pointer-events: none; }
-	.conv { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding-inline: 10px 4px; border-radius: 8px; font-size: 13.5px; text-align: start; color: var(--text); text-decoration: none; }
+	.conv { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: var(--h-m); padding-inline: 10px 4px; border-radius: var(--r-s); font-size: 14px; text-align: start; color: var(--text); text-decoration: none; }
 	.conv:hover, .conv-row:hover .conv { background: var(--fill-hover); }
 	.conv[aria-current="true"] { background: var(--fill); font-weight: 600; }
 	.conv .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-	.conv .when { font-size: 11.5px; color: var(--text-2); font-weight: 400; }
+	.conv .when { font-size: 12px; color: var(--text-2); font-weight: 400; }
 	.conv :global(svg.pin) { width: 14px; height: 14px; color: var(--text-2); }
 	/* A conversation whose answer is still being written: the small working dot, which does not run across the row. */
 	.conv .run { width: 7px; height: 7px; }
@@ -264,20 +264,20 @@
 	.conv-row:hover :global(.more), .conv-row:focus-within :global(.more), .conv-row :global(.more[aria-expanded="true"]) { opacity: 1; }
 	.conv-row:is(:hover, :focus-within) :is(.when, .run), .conv-row:has(:global(.more[aria-expanded='true'])) :is(.when, .run) { visibility: hidden; }
 	.conv-row :global(.conv[aria-current="true"] ~ .more) { background: var(--fill); }
-	:global(.conv-rename) { height: 34px; margin: 1px 0; font-size: 13.5px; }
-	.conv-proj { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding-inline: 10px 8px; border-radius: 8px; font-size: 13.5px; text-align: start; color: var(--text); text-decoration: none; }
+	:global(.conv-rename) { height: var(--h-m); margin: 1px 0; font-size: 14px; }
+	.conv-proj { display: flex; align-items: center; gap: 8px; width: 100%; height: var(--h-m); padding-inline: 10px 8px; border-radius: var(--r-s); font-size: 14px; text-align: start; color: var(--text); text-decoration: none; }
 	.conv-proj[aria-current="true"] { background: var(--fill); font-weight: 600; }
 	.conv-proj:hover { background: var(--fill-hover); }
 	.conv-proj :global(svg.i) { width: 16px; height: 16px; color: var(--text-2); flex: none; }
 	.conv-proj .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-	.conv-proj .n { font-size: 11.5px; color: var(--text-2); font-weight: 400; }
+	.conv-proj .n { font-size: 12px; color: var(--text-2); font-weight: 400; }
 	.conv-proj.add { color: var(--text-2); }
 	.conv-proj.add:hover { color: var(--text); }
-	.list-note { margin: 8px 10px; font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
+	.list-note { margin: 8px 10px; font-size: 13px; color: var(--text-2); line-height: 1.6; }
 	.conv-foot { flex: none; border-top: 1px solid var(--border); padding: 6px 8px 8px; display: grid; gap: 2px; }
-	.conv-foot a { text-decoration: none; display: flex; align-items: center; gap: 8px; height: 32px; padding-inline: 10px 8px; border-radius: 8px; font-size: 13px; color: var(--text-2); }
+	.conv-foot a { text-decoration: none; display: flex; align-items: center; gap: 8px; height: var(--h-m); padding-inline: 10px 8px; border-radius: var(--r-s); font-size: 14px; color: var(--text-2); }
 	.conv-foot a:hover { background: var(--fill-hover); color: var(--text); }
 	.conv-foot a[aria-current] { background: var(--fill); color: var(--text); font-weight: 600; }
 	.conv-foot :global(svg.i) { width: 16px; height: 16px; }
-	.conv-foot .n { margin-inline-start: auto; font-size: 11.5px; min-width: 20px; height: 20px; border-radius: 999px; display: inline-grid; place-items: center; background: var(--surface-2); color: var(--text-2); padding-inline: 6px; }
+	.conv-foot .n { margin-inline-start: auto; font-size: 12px; min-width: 20px; height: 20px; border-radius: 999px; --corner: round; display: inline-grid; place-items: center; background: var(--surface-2); color: var(--text-2); padding-inline: 6px; }
 </style>

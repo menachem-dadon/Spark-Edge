@@ -33,6 +33,6 @@
 
 <style>
 	/* Above the page and the dialogs. The menu part gives this layer to its wrapper too. */
-	.ctx { position: relative; z-index: 90; width: 240px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; }
+	.ctx { position: relative; z-index: 90; width: 240px; background: var(--float); color: var(--text); border: 1px solid transparent; border-radius: var(--r-m); box-shadow: var(--float-shadow); padding: 6px; }
 	.ctx:focus { outline: none; }
 </style>

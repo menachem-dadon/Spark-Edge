@@ -269,10 +269,10 @@
 
 <style>
 	.overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 80; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: max(12px, calc(11vh - var(--title-h))); }
-	.palette { width: 620px; max-width: calc(100vw - 48px); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow); overflow: hidden; }
+	.palette { width: 620px; max-width: calc(100vw - 48px); background: var(--float); color: var(--text); border: 1px solid transparent; border-radius: var(--r-m); box-shadow: var(--float-shadow); overflow: hidden; }
 	.pal-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
 	.pal-input :global(svg.i) { color: var(--text-2); }
-	.pal-input input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 15px; }
+	.pal-input input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 16px; }
 	.pal-list { max-height: 400px; overflow: auto; padding: 6px; }
 	/* A short window (200% zoom): the list ends inside the window. */
 	/* A short window (200% zoom): the list takes what is left between the field and the keys line, so the whole palette fits. */
@@ -286,21 +286,21 @@
 	.pal-list.is-empty { padding: 0; }
 	/* The list padding and the group padding together, as the prototype shows the message inside the list. */
 	.pal-empty { padding: 16px 16px 10px; }
-	.pal-group { font-size: 11.5px; font-weight: 600; color: var(--text-2); padding: 10px 10px 4px; }
-	.pal-item { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding-inline: 10px; border-radius: 8px; font-size: 13.5px; text-align: start; cursor: pointer; }
+	.pal-group { font-size: 12px; font-weight: 600; color: var(--text-2); padding: 10px 10px 4px; }
+	.pal-item { display: flex; align-items: center; gap: 10px; width: 100%; height: var(--h-l); padding-inline: 10px; border-radius: calc(var(--r-m) - 6px); font-size: 14px; text-align: start; cursor: pointer; }
 	.pal-item :global(svg.i) { color: var(--text-2); width: 17px; height: 17px; }
 	.pal-item .hint { color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 	.pal-item kbd { margin-inline-start: auto; }
 	/* A conversation: the name and the time in one line, and under the name the text that was found. */
 	.pal-item bdi { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.pal-item .what { flex: 1; min-width: 0; display: grid; gap: 2px; }
-	.pal-item .in { flex: none; font-size: 11.5px; line-height: 1.7; color: var(--text-2); background: var(--surface-2); border-radius: 6px; padding-inline: 7px; }
+	.pal-item .in { flex: none; font-size: 12px; line-height: 1.7; color: var(--text-2); background: var(--surface-2); border-radius: var(--r-s); padding-inline: 7px; }
 	.pal-item .snip :global(svg.i) { width: 13px; height: 13px; margin-inline-end: 4px; vertical-align: -2px; }
-	.pal-item .when { margin-inline-start: auto; flex: none; font-size: 11.5px; color: var(--text-2); }
-	.pal-item.found { height: auto; min-height: 38px; padding-block: 8px; align-items: flex-start; }
-	.pal-item .snip { font-size: 12.5px; line-height: 1.55; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.pal-item .when { margin-inline-start: auto; flex: none; font-size: 12px; color: var(--text-2); }
+	.pal-item.found { height: auto; min-height: var(--h-l); padding-block: 8px; align-items: flex-start; }
+	.pal-item .snip { font-size: 13px; line-height: 1.55; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding-inline: 1px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
 	.pal-item[aria-selected='true'] { background: var(--accent-soft); }
 	.pal-item[aria-selected='true'] :global(svg.i) { color: var(--accent); }
-	.pal-foot { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-2); }
+	.pal-foot { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-2); }
 </style>

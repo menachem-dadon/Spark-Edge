@@ -14,7 +14,7 @@
 </ul>
 
 <style>
-	.demo { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 13.5px; }
+	.demo { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 14px; }
 	li { display: flex; align-items: center; gap: 8px; }
 	li :global(svg.i) { width: 16px; height: 16px; color: var(--success); }
 </style>

@@ -37,10 +37,10 @@
 </span>
 
 <style>
-	.attach { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding-block: 6px; padding-inline: 8px 10px; border: 1px solid var(--border); border-radius: 12px; font-size: 12.5px; background: var(--surface); }
-	.open { display: inline-flex; align-items: center; gap: 8px; min-width: 0; text-align: start; border-radius: 8px; }
+	.attach { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding-block: 6px; padding-inline: 8px 10px; border: 1px solid transparent; border-radius: var(--r-s); font-size: 13px; background: var(--inner); }
+	.open { display: inline-flex; align-items: center; gap: 8px; min-width: 0; text-align: start; border-radius: var(--r-s); }
 	.open bdi { min-width: 0; max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-	.thumb { width: 36px; height: 28px; border-radius: 6px; object-fit: cover; flex: none; background: linear-gradient(135deg, #CFE8F7, #E6DCFB); }
+	.thumb { width: 36px; height: 28px; border-radius: var(--r-s); object-fit: cover; flex: none; background: linear-gradient(135deg, #CFE8F7, #E6DCFB); }
 	:global([data-theme="dark"]) .thumb { background: linear-gradient(135deg, #12405A, #33235E); }
 	.thumb.icon { display: grid; place-items: center; color: var(--text-2); }
 	.thumb.icon :global(svg.i) { width: 16px; height: 16px; }

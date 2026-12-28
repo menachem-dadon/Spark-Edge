@@ -72,14 +72,14 @@
 
 <style>
 	.hive-card { margin-top: 12px; }
-	.badge { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
+	.badge { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; --corner: round; background: var(--surface-2); color: var(--text-2); }
 	.experts { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: center; }
 	.hive { width: 300px; height: 264px; display: block; max-width: 100%; }
 	.cell { fill: var(--hive-off); stroke: var(--hive-stroke); stroke-width: 1; transition: fill .5s var(--ease), filter .5s var(--ease); }
 	.cell.on { fill: url(#spark-grad); stroke: transparent; filter: drop-shadow(0 0 3px rgba(56, 189, 248, .55)); }
 	.cell.read { fill: var(--brand); stroke: transparent; filter: drop-shadow(0 0 4px rgba(139, 92, 246, .6)); }
 	.text { margin: 0 0 10px; line-height: 1.75; }
-	.why { margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--layer); border: 1px solid var(--border); font-size: 13px; line-height: 1.7; }
+	.why { margin-top: 14px; padding: 12px; border-radius: var(--r-s); background: var(--inner); border: 1px solid transparent; font-size: 13px; line-height: 1.7; }
 	.experts :global(.to-model) { margin-top: 12px; }
 	.hv-on { background: linear-gradient(135deg, var(--spark-a), var(--spark-b)); }
 	.hv-read { background: var(--brand); }

@@ -35,7 +35,7 @@
 </div>
 
 <style>
-	.ctx-meter { display: grid; gap: 6px; margin-top: 12px; font-size: 12.5px; color: var(--text-2); }
+	.ctx-meter { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; color: var(--text-2); }
 	b { color: var(--text); font-weight: 600; }
 	.more { color: var(--warning); }
 </style>

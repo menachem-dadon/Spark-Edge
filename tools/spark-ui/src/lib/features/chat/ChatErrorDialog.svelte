@@ -114,5 +114,5 @@
 	.detail { display: grid; gap: 4px; }
 	.k { font-size: 12px; font-weight: 600; color: var(--text-2); }
 	.v { margin: 0; font-size: 13px; }
-	pre.v, code.v { font: 12.5px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 10px; background: var(--code-bg); direction: ltr; text-align: start; }
+	pre.v, code.v { font: 13px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; border-radius: var(--r-s); background: var(--code-bg); direction: ltr; text-align: start; }
 </style>

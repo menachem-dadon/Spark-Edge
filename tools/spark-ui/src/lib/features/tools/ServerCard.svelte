@@ -226,7 +226,7 @@
 <style>
 	.srv { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden; }
 	.srv-head { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding-block: 14px; padding-inline: 14px 16px; }
-	.srv-name { margin: 0; font: inherit; font-weight: 600; font-size: 14.5px; }
+	.srv-name { margin: 0; font: inherit; font-weight: 600; font-size: 14px; }
 	.srv-sub { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; font-size: 12px; color: var(--text-2); }
 	.srv-sub .tag { flex: none; }
 	.srv-sub code { font: 12px var(--font-mono); direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; }
@@ -234,19 +234,19 @@
 	.srv-ctrl { display: flex; align-items: center; gap: 6px; }
 	.srv-ctrl :global(.srv-toggle svg.i) { transition: rotate var(--m-fast) var(--ease); }
 	.srv-ctrl :global(.srv-toggle[aria-expanded="true"] svg.i) { rotate: 180deg; }
-	.srv-body { border-top: 1px solid var(--border); }
+	.srv-body { border-top: 1px solid var(--line-soft); }
 	.srv-err { padding: 12px 16px; }
 	.srv-none { margin: 0; padding: 12px 18px; font-size: 13px; }
 	.detail { display: block; margin-top: 4px; font: 12px/1.5 var(--font-mono); direction: ltr; text-align: start; unicode-bidi: isolate; color: var(--text-2); overflow-wrap: anywhere; }
 	.tool-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding-block: 10px; padding-inline: 16px 18px; }
-	.tool-row + .tool-row, .rest > .tool-row { border-top: 1px solid var(--border); }
-	.tn { font-size: 13.5px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+	.tool-row + .tool-row, .rest > .tool-row { border-top: 1px solid var(--line-soft); }
+	.tn { font-size: 14px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 	.tn code { font: 12px var(--font-mono); color: var(--text-2); font-weight: 400; direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; }
-	.td { font-size: 12.5px; color: var(--text-2); margin-top: 1px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-	.srv-note { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 18px; border-top: 1px solid var(--border); font-size: 12px; }
+	.td { font-size: 13px; color: var(--text-2); margin-top: 1px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.srv-note { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 18px; border-top: 1px solid var(--line-soft); font-size: 12px; }
 	.srv-note :global(svg.i) { width: 14px; height: 14px; }
-	.srv-foot { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--layer); font-size: 12.5px; color: var(--text-2); }
+	.srv-foot { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-top: 1px solid var(--line-soft); background: transparent; font-size: 13px; color: var(--text-2); }
 	.srv-foot .grow { flex: 1; }
-	.log { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--code-bg); font: 12px/1.6 var(--font-mono); direction: ltr; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; }
+	.log { margin: 0; padding: 12px 14px; border-radius: var(--r-s); background: var(--code-bg); font: 12px/1.6 var(--font-mono); direction: ltr; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; }
 	.log .bad { color: var(--danger); }
 </style>

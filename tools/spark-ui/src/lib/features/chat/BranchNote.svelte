@@ -28,7 +28,7 @@
 {/if}
 
 <style>
-	.branch-note { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--layer); border: 1px dashed var(--control-border); font-size: 13px; color: var(--text-2); }
+	.branch-note { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--r-s); background: var(--inner); border: 1px solid transparent; font-size: 13px; color: var(--text-2); }
 	.branch-note :global(svg.i) { width: 16px; height: 16px; color: var(--brand); flex: none; }
 	.grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 	a { flex: none; color: var(--accent); font-weight: 600; text-decoration: none; }

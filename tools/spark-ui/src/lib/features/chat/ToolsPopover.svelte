@@ -94,13 +94,13 @@
 </Popover>
 
 <style>
-	.chip { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 30px; padding-inline: 10px; border-radius: 999px; font-size: 12.5px; color: var(--text-2); border: 1px solid var(--border); transition: background var(--m-fast), color var(--m-fast); }
-	.chip:hover { background: var(--fill); color: var(--text); }
+	.chip { display: inline-flex; flex: none; align-items: center; gap: 6px; height: var(--h-s); padding-inline: 10px; border-radius: 999px; --corner: round; font-size: 13px; color: var(--text-2); border: 1px solid transparent; transition: background var(--m-fast), color var(--m-fast); background: var(--fill); }
+	.chip:hover { background: var(--btn-hover); color: var(--text); }
 	.chip :global(svg.i) { width: 15px; height: 15px; }
 	.chip span { white-space: nowrap; }
-	.head { padding: 6px 10px 4px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+	.head { padding: 6px 10px 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 	.rows { max-height: 320px; overflow: auto; }
-	.row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; font-size: 13.5px; }
+	.row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; font-size: 14px; }
 	.row :global(svg.i) { width: 16px; height: 16px; flex: none; color: var(--text-2); }
 	.detail { display: block; font-size: 12px; color: var(--text-2); white-space: normal; }
 	.name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
