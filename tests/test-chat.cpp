@@ -9879,7 +9879,7 @@ static void test_reasoning_budget_tokens_per_request() {
 
     opt.reasoning_budget = 512;
     body["reasoning_budget_tokens"] = -1;
-    llama_params = oaicompat_chat_params_parse(body, opt, out_files);
+    llama_params = oaicompat_chat_params_parse(nullptr, body, opt, out_files, out_session);
     got = llama_params["reasoning_budget_tokens"].get<int>();
     if (got != -1) {
         throw std::runtime_error(std::string("Expected explicit unlimited reasoning budget, got ") + std::to_string(got));

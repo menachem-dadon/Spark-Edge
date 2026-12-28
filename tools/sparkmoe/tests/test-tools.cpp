@@ -30,6 +30,13 @@ using json = nlohmann::ordered_json;
 using namespace std::chrono_literals;
 namespace fs = std::filesystem;
 
+// Only the Windows build saves secrets (secrets.h). Elsewhere a secret is refused, and the rest works without one.
+#if defined(_WIN32)
+constexpr bool keeps_secrets = true;
+#else
+constexpr bool keeps_secrets = false;
+#endif
+
 // What a small MCP server answers. Returns null for a message that gets no answer.
 static json answer(const json & message, int & added) {
     if (!message.contains("id")) return nullptr;
@@ -110,6 +117,11 @@ template <typename F> static std::string reason_of(F && call) {
     }
 }
 
+template <typename F> static bool throws(F && call) {
+    try { call(); } catch (const std::exception &) { return true; }
+    return false;
+}
+
 static void test_commands() {
     using sparkmoe::join_command;
     using sparkmoe::split_command;
@@ -122,8 +134,12 @@ static void test_commands() {
     const list hard = {"C:\\My tools\\a.exe", "{\"a\": \"b c\"}", "", "D:\\My files\\", "plain"};
     CHECK(split_command(join_command(hard)) == hard);
 
-    CHECK(sparkmoe::open_secret(sparkmoe::seal_secret("\xd7\xa1\xd7\x95\xd7\x93 1")) == "\xd7\xa1\xd7\x95\xd7\x93 1");
-    CHECK(sparkmoe::seal_secret("visible").find("visible") == std::string::npos);
+    if (keeps_secrets) {
+        CHECK(sparkmoe::open_secret(sparkmoe::seal_secret("\xd7\xa1\xd7\x95\xd7\x93 1")) == "\xd7\xa1\xd7\x95\xd7\x93 1");
+        CHECK(sparkmoe::seal_secret("visible").find("visible") == std::string::npos);
+    } else {
+        CHECK(throws([]() { sparkmoe::seal_secret("visible"); }));
+    }
 }
 
 static void test_sse() {
@@ -349,6 +365,8 @@ static void test_http() {
 #endif
 
 static void test_hub(const std::string & self, const fs::path & folder) {
+    const auto secret = [](const json & value) { return keeps_secrets ? json{{"FAKE_SECRET", value}} : json::object(); };
+    const std::string told = keeps_secrets ? "hidden words" : "";
     const std::string command = sparkmoe::join_command({self, "--server"});
     std::atomic<int> changes{0};
     std::chrono::milliseconds timeout = 5s;
@@ -371,16 +389,20 @@ static void test_hub(const std::string & self, const fs::path & folder) {
         CHECK(reason_of([&]() { hub.add({{"name", "a"}, {"kind", "http"}, {"url", "file:///c:/x"}}); }) == "url");
         CHECK(reason_of([&]() { hub.add({{"name", "a"}, {"kind", "http"}, {"url", "http://x/"}, {"headers", {{"Bad Name", "x"}}}}); }) == "header");
         CHECK(reason_of([&]() { hub.add({{"name", "a"}, {"kind", "http"}, {"url", "http://x/"}, {"headers", {{"X-A", "one\r\nX-B: two"}}}}); }) == "values");
-        const json added = hub.add({{"name", "Notes"}, {"kind", "stdio"}, {"command", command}, {"environment", {{"FAKE_SECRET", "hidden words"}}}});
+        if (!keeps_secrets) {
+            CHECK(throws([&]() { hub.add({{"name", "Notes"}, {"kind", "stdio"}, {"command", command}, {"environment", {{"FAKE_SECRET", "hidden words"}}}}); }));
+            CHECK(hub.list()["servers"].empty());
+        }
+        const json added = hub.add({{"name", "Notes"}, {"kind", "stdio"}, {"command", command}, {"environment", secret("hidden words")}});
         id = added["id"];
-        CHECK(added["status"] == "off" && added["environment"] == json({"FAKE_SECRET"}));
+        CHECK(added["status"] == "off" && added["environment"] == (keeps_secrets ? json({"FAKE_SECRET"}) : json::array()));
         hub.start();
         const auto server = [&]() { return hub.list()["servers"][0]; };
         CHECK(wait_for([&]() { return server()["status"] == "connected"; }));
         CHECK(server()["tools"].size() == 7 && server()["resources"].size() == 1 && server()["templates"].size() == 1 && server()["prompts"].size() == 1);
         CHECK(server()["tools"][0]["permission"] == "ask" && server()["tools"][0]["kind"] == "read" && server()["tools"][1]["kind"] == "act");
         CHECK(hub.list().dump().find("hidden words") == std::string::npos);
-        CHECK(hub.call(id, "env", json::object())["content"][0]["text"] == "hidden words");
+        CHECK(hub.call(id, "env", json::object())["content"][0]["text"] == told);
         CHECK(hub.read_resource(id, "note:///1")["contents"][0]["text"] == "hello");
         CHECK(hub.get_prompt(id, "review", {{"topic", "tests"}})["messages"][0]["content"]["text"] == "Review tests");
         CHECK(!hub.connection_log(id)["lines"].empty());
@@ -400,11 +422,13 @@ static void test_hub(const std::string & self, const fs::path & folder) {
         CHECK(wait_for([&]() { return server()["status"] == "connected" && server()["tools"].size() == 7; }));
 
         // null keeps the saved secret, and a test uses it too.
-        CHECK(hub.test({{"id", id}, {"environment", {{"FAKE_SECRET", nullptr}}}})["tools"] == 7);
+        CHECK(hub.test({{"id", id}, {"environment", secret(nullptr)}})["tools"] == 7);
         CHECK(hub.test({{"name", "x"}, {"kind", "stdio"}, {"command", "spark-edge-no-such-program"}})["reason"] == "missing");
-        hub.update(id, {{"environment", {{"FAKE_SECRET", nullptr}, {"OTHER", "1"}}}});
+        json changed = secret(nullptr);
+        if (keeps_secrets) changed["OTHER"] = "1";
+        hub.update(id, {{"environment", changed}});
         CHECK(wait_for([&]() { return server()["status"] == "connected"; }));
-        CHECK(hub.call(id, "env", json::object())["content"][0]["text"] == "hidden words");
+        CHECK(hub.call(id, "env", json::object())["content"][0]["text"] == told);
 
         hub.update(id, {{"enabled", false}});
         CHECK(server()["status"] == "off" && server()["tools"].empty() && hub.tools().empty());
@@ -416,10 +440,15 @@ static void test_hub(const std::string & self, const fs::path & folder) {
         CHECK(reason_of([&]() { hub.remove(id); }) == "missing_server");
         hub.restore(id);
         CHECK(wait_for([&]() { return server()["status"] == "connected"; }));
-        CHECK(hub.call(id, "env", json::object())["content"][0]["text"] == "hidden words");
+        CHECK(hub.call(id, "env", json::object())["content"][0]["text"] == told);
 
-        const json imported = hub.import({{"mcpServers", {{"My notes", {{"command", "x"}}}, {"files", {{"command", self}, {"args", {"--server", "D:\\My files"}}, {"env", {{"KEY", "value"}}}}},
-            {"web", {{"url", "http://127.0.0.1:9/mcp"}, {"headers", {{"Authorization", "Bearer x"}}}}}, {"empty", json::object()}}}});
+        json file = {{"mcpServers", {{"My notes", {{"command", "x"}}}, {"files", {{"command", self}, {"args", {"--server", "D:\\My files"}}, {"env", {{"KEY", "value"}}}}},
+            {"web", {{"url", "http://127.0.0.1:9/mcp"}, {"headers", {{"Authorization", "Bearer x"}}}}}, {"empty", json::object()}}}};
+        if (!keeps_secrets) {
+            file["mcpServers"]["files"].erase("env");
+            file["mcpServers"]["web"].erase("headers");
+        }
+        const json imported = hub.import(file);
         CHECK(imported["added"].size() == 2 && imported["skipped"].size() == 2);
         CHECK(imported["skipped"][0]["reason"] == "exists" && imported["skipped"][1]["reason"] == "command");
         CHECK(hub.list()["servers"][1]["enabled"] == false && hub.list()["servers"][1]["status"] == "off");
@@ -441,7 +470,7 @@ static void test_hub(const std::string & self, const fs::path & folder) {
         CHECK(hub.list()["servers"].size() == 3 && hub.list()["servers"][0]["status"] == "off");
         hub.start();
         CHECK(wait_for([&]() { return hub.list()["servers"][0]["status"] == "connected"; }));
-        CHECK(hub.call(id, "env", json::object())["content"][0]["text"] == "hidden words");
+        CHECK(hub.call(id, "env", json::object())["content"][0]["text"] == told);
     }
     std::ofstream(folder / "mcp.json", std::ios::binary) << "{ broken";
     sparkmoe::mcp_hub hub(options());

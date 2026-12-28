@@ -125,7 +125,12 @@ int manager_port() {
 }
 
 // The manager never shares its port with another program.
-void use_own_port(socket_t) {}
+void use_own_port([[maybe_unused]] socket_t sock) {
+#if !defined(_WIN32)
+    // Old connections hold the port for a minute after an exit. With this the next start gets it, unless a program listens on it.
+    httplib::set_socket_opt(sock, SOL_SOCKET, SO_REUSEADDR, 1);
+#endif
+}
 
 bool port_free(int port) {
     httplib::Server probe;
@@ -2718,6 +2723,13 @@ void start_engine(app_state & state, bool restart = false) {
     state.restore_wakeup.notify_all();
 }
 
+// Ends the HTTP server, so the application exits. An open event stream keeps a server thread busy, so the streams end first.
+void stop_http_server(app_state & state, httplib::Server & server) {
+    state.next_manager_port = -1;
+    if (state.stop_events) state.stop_events();
+    server.stop();
+}
+
 #if defined(_WIN32)
 constexpr int sparkmoe_icon_resource = 101;
 constexpr int sparkmoe_tray_dark_icon_resource = 102;
@@ -2732,13 +2744,6 @@ constexpr UINT tray_command_quick = 1006;
 constexpr UINT tray_notice_message = WM_APP + 2;
 constexpr UINT tray_hotkey_message = WM_APP + 3;
 constexpr int tray_hotkey_id = 1;
-
-// Ends the HTTP server, so the application exits. An open event stream keeps a server thread busy, so the streams end first.
-void stop_http_server(app_state & state, httplib::Server & server) {
-    state.next_manager_port = -1;
-    if (state.stop_events) state.stop_events();
-    server.stop();
-}
 
 class notification_area {
 public:

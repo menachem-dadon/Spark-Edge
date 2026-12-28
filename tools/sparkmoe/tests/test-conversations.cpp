@@ -5,10 +5,12 @@
 #include "projects.h"
 #include "prompts.h"
 #include "sampling-profiles.h"
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 
 static int failures = 0;
 
@@ -140,6 +142,11 @@ static void test_recycle_bin(const std::filesystem::path & folder) {
     }
 }
 
+// The lists are in the order of milliseconds, and a fast drive writes two records in one.
+static void next_moment() {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+}
+
 static void test_prompts(const std::filesystem::path & folder) {
     std::filesystem::create_directories(folder);
     const auto prompt = [](const std::string & name, const std::string & shortcut) { return json{{"name", name}, {"shortcut", shortcut}, {"kind", "writing"}, {"text", "Explain {{topic}}"}}; };
@@ -152,6 +159,7 @@ static void test_prompts(const std::filesystem::path & folder) {
         // Another window with other examples changes nothing.
         CHECK(store.add_examples(json::array({prompt("Third", "third")}))["prompts"].size() == 2);
 
+        next_moment();
         const auto mine = store.create(prompt("Mine", "\xd7\x9e\xd7\x99\xd7\x99\xd7\x9c"));
         kept = mine["id"];
         CHECK(mine["revision"] == 1 && mine["example"] == false && store.list()["prompts"].size() == 3);
@@ -374,6 +382,7 @@ int main() {
         CHECK(store.save("old-uuid-2", versions, 2)["updated_at"] == 2000);
         CHECK(store.list()["conversations"][0]["id"] == id);
         versions["messages"].push_back({{"id", "m4"}, {"role", "user"}, {"content", "And now?"}, {"parent", "m3"}, {"children", json::array()}});
+        next_moment();
         CHECK(store.save("old-uuid-2", versions, 3)["updated_at"] > 2000);
         CHECK(store.list()["conversations"][0]["id"] == "old-uuid-2");
         store.remove("old-uuid-2", true);

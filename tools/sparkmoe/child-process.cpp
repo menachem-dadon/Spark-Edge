@@ -13,8 +13,10 @@
 #    endif
 #    include <windows.h>
 #else
+#    include <cerrno>
 #    include <csignal>
 #    include <cstdlib>
+#    include <fcntl.h>
 #    include <sys/wait.h>
 #    include <unistd.h>
 #endif
@@ -307,8 +309,10 @@ struct child_process::impl {
 child_process::child_process(options settings) : state(std::make_unique<impl>()) {
     state->settings = std::move(settings);
     if (state->settings.arguments.empty()) throw std::runtime_error("The command is empty.");
-    int in[2], out[2], err[2];
-    if (pipe(in) || pipe(out) || pipe(err)) throw std::runtime_error("Cannot connect to a new program.");
+    // The new process tells through "failed" why the program did not start. A start that works closes it.
+    int in[2], out[2], err[2], failed[2];
+    if (pipe(in) || pipe(out) || pipe(err) || pipe(failed)) throw std::runtime_error("Cannot connect to a new program.");
+    fcntl(failed[1], F_SETFD, FD_CLOEXEC);
     std::vector<char *> arguments;
     for (auto & argument : state->settings.arguments) arguments.push_back(argument.data());
     arguments.push_back(nullptr);
@@ -321,16 +325,32 @@ child_process::child_process(options settings) : state(std::make_unique<impl>())
         dup2(in[0], 0);
         dup2(out[1], 1);
         dup2(err[1], 2);
-        for (int fd = 3; fd < 1024; ++fd) close(fd);
+        for (int fd = 3; fd < 1024; ++fd) if (fd != failed[1]) close(fd);
         for (const auto & [name, value] : state->settings.environment) setenv(name.c_str(), value.c_str(), 1);
-        if (!directory.empty() && chdir(directory.c_str())) _exit(127);
-        execvp(arguments[0], arguments.data());
+        int reason = ENOTDIR;
+        if (directory.empty() || !chdir(directory.c_str())) {
+            execvp(arguments[0], arguments.data());
+            reason = errno;
+        }
+        [[maybe_unused]] const ssize_t told = ::write(failed[1], &reason, sizeof(reason));
         _exit(127);
     }
     setpgid(state->pid, state->pid);
     close(in[0]);
     close(out[1]);
     close(err[1]);
+    close(failed[1]);
+    int reason = 0;
+    ssize_t received;
+    do received = read(failed[0], &reason, sizeof(reason)); while (received < 0 && errno == EINTR);
+    close(failed[0]);
+    if (received > 0) {
+        for (const int fd : {in[1], out[0], err[0]}) close(fd);
+        waitpid(state->pid, nullptr, 0);
+        const auto & program = state->settings.arguments[0];
+        if (reason == ENOENT) throw program_missing("The program '" + program + "' was not found. Check that it is installed.");
+        throw std::runtime_error("Cannot start '" + program + "' (error " + std::to_string(reason) + ").");
+    }
     state->input = in[1];
     state->output = out[0];
     state->error = err[0];
