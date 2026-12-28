@@ -7,6 +7,7 @@
 	import type { Catalog, Hardware } from '$lib/api/types';
 	import BrandMark from '$lib/design-system/components/BrandMark.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Fill from '$lib/design-system/components/Fill.svelte';
 	import Hive from '$lib/design-system/components/Hive.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Steps from '$lib/design-system/components/Steps.svelte';
@@ -264,8 +265,8 @@
 			}}
 		>
 			{#snippet child({ props })}
-				<div class="onboard" dir={scope.dir} lang={scope.locale}>
-					<div {...props} class="ob-card" data-onboarding data-step={step + 1}>
+				<div class="onboard" data-state={props['data-state']} data-fades="cover" dir={scope.dir} lang={scope.locale}>
+					<div {...props} class="ob-card" data-fades="window" data-onboarding data-step={step + 1}>
 						<Dialog.Title>{#snippet child({ props: titleProps })}<h2 {...titleProps} class="sr-only">{i18n.t('ob.title')}</h2>{/snippet}</Dialog.Title>
 						<div class="ob-top">
 							<BrandMark size={24} />
@@ -361,7 +362,7 @@
 										<div class="callout err dl-error"><Icon name="alert" /><div class="grow">{i18n.t('ob.downloadFailed', { error: downloadError })}</div><Button size="sm" onclick={() => void startDownload()}>{i18n.t('ob.retry')}</Button></div>
 									{:else}
 										<div class="dl">
-											<div class="progress"><i style:width="{progress * 100}%"></i></div>
+											<div class="progress"><Fill value={progress} /></div>
 											<div class="prog-meta">
 												<span>{job ? i18n.t('ob.got', { got: formatBytes(i18n.locale, job.downloaded_bytes), total: formatBytes(i18n.locale, job.total_bytes), rate: formatRate(i18n.locale, job.bytes_per_second ?? 0) }) : i18n.t('ob.preparing')}</span>
 												<span>{eta}</span>
@@ -403,7 +404,7 @@
 </Dialog.Root>
 
 <style>
-	.onboard { position: fixed; inset: var(--title-h) 0 0; z-index: 85; display: grid; place-items: center; background: var(--wall); animation: fade var(--m-dialog) var(--ease); }
+	.onboard { position: fixed; inset: var(--title-h) 0 0; z-index: 85; display: grid; place-items: center; background: var(--wall); }
 	/* One height for every step, so the steps bar stays in one place; a long step scrolls inside (wave UI-8.2). */
 	.ob-card { width: 820px; max-width: calc(100vw - 48px); height: 640px; max-height: calc(100% - 32px); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
 	.ob-top { display: flex; align-items: center; gap: 14px; padding: 16px 20px; }

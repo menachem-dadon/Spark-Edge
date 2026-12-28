@@ -301,7 +301,11 @@ test.describe('the message box', () => {
 		const insert = sheet.getByRole('button', { name: 'הוספה לתיבת הכתיבה' });
 		await expect(insert).toBeDisabled();
 		await sheet.getByLabel(/^file/).fill('al');
-		await expect(sheet.locator('datalist option')).toHaveCount(1);
+		// The server knows one value that fits. The arrows choose it, and Escape closes only the list.
+		await expect(sheet.getByRole('option')).toHaveCount(1);
+		await page.keyboard.press('Escape');
+		await expect(sheet.getByRole('option')).toHaveCount(0);
+		await expect(sheet).toBeVisible();
 		await insert.click();
 		await expect(composer(page)).toHaveValue('Prompt review al');
 	});

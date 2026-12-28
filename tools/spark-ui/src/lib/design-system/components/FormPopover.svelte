@@ -3,6 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import { useUiScope } from '$lib/state/ui-scope';
 	import { floatingPadding, focusFirstField, keepOnTitlebar, shake } from '../frame';
+	import { leaves } from '../leaves';
 
 	// A small form beside the thing it changes, such as a new name for a model. The screen behind it stays in sight.
 	interface Props {
@@ -24,6 +25,7 @@
 	let { open, title, anchor, side = 'bottom', width = 380, children, footer, onOpenChange, onCloseFocus }: Props = $props();
 	const scope = useUiScope();
 	const uid = $props.id();
+	const out = leaves(() => scope.portal);
 	let frame = $state<HTMLElement | null>(null);
 	let body = $state<HTMLElement | null>(null);
 	let typed = false;
@@ -57,7 +59,7 @@
 		<Popover.Content align={scope.dir === 'rtl' ? 'end' : 'start'} {side} customAnchor={anchor} sideOffset={6} collisionPadding={floatingPadding} aria-labelledby="{uid}-title" onOpenAutoFocus={(event) => focusFirstField(event, body)} onCloseAutoFocus={closeFocus} onInteractOutside={pressBeside}>
 			{#snippet child({ wrapperProps, props })}
 				<div {...wrapperProps}>
-					<div {...attributes(props)} role="dialog" data-form-popover class="form-pop" style:width="{width}px" dir={scope.dir} lang={scope.locale} bind:this={frame}>
+					<div {...attributes(props)} role="dialog" data-form-popover data-fades="menu" class="form-pop" style:width="{width}px" dir={scope.dir} lang={scope.locale} bind:this={frame} {@attach out}>
 						<h2 id="{uid}-title">{title}</h2>
 						<div class="form-pop-body" bind:this={body} oninput={() => (typed = true)}>{@render children()}</div>
 						{#if footer}<div class="form-pop-foot">{@render footer()}</div>{/if}
@@ -70,8 +72,7 @@
 
 <style>
 	/* Never taller than the room the window has; the fields scroll and the buttons stay. */
-	.form-pop { display: flex; flex-direction: column; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); transform-origin: var(--bits-popover-content-transform-origin, 50% 0); animation: grow var(--m-menu) var(--ease); }
-	@keyframes grow { from { opacity: 0; scale: .96; } to { opacity: 1; scale: 1; } }
+	.form-pop { display: flex; flex-direction: column; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
 	.form-pop:focus { outline: none; }
 	h2 { flex: none; margin: 0; padding: 14px 16px 10px; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 	.form-pop-body { min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; padding: 2px 16px 14px; }

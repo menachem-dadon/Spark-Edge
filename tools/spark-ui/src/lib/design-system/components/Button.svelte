@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import type { IconName } from '../icons';
+	import CopyMark from './CopyMark.svelte';
 	import Icon from './Icon.svelte';
 
 	interface Props extends HTMLButtonAttributes {
@@ -26,12 +27,12 @@
 	</a>
 {:else}
 	<button bind:this={ref} {type} class={['btn', variant !== 'default' && `btn-${variant}`, size === 'sm' && 'btn-sm', block && 'btn-block', className]} {...rest}>
-		{#if icon}<Icon name={icon} />{/if}{@render children?.()}{#if iconEnd}<Icon name={iconEnd} flip />{/if}
+		{#if icon === 'copy' || icon === 'check'}<CopyMark done={icon === 'check'} />{:else if icon}<Icon name={icon} />{/if}{@render children?.()}{#if iconEnd}<Icon name={iconEnd} flip />{/if}
 	</button>
 {/if}
 
 <style>
-	.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding-inline: 14px; border-radius: var(--r-control); font-size: 13.5px; font-weight: 500; border: 1px solid var(--border); background: var(--surface); color: var(--text); white-space: nowrap; text-decoration: none; transition: background var(--m-fast) var(--ease), border-color var(--m-fast) var(--ease); }
+	.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding-inline: 14px; border-radius: var(--r-control); font-size: 13.5px; font-weight: 500; border: 1px solid var(--border); background: var(--surface); color: var(--text); white-space: nowrap; text-decoration: none; }
 	.btn:hover { background: var(--surface-2); }
 	.btn:active { background: var(--accent-soft); }
 	.btn-primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }

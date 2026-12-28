@@ -6,6 +6,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import { lasting } from '$lib/design-system/lasting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { formatBytes } from '$lib/format';
@@ -27,7 +28,8 @@
 	const actions = useModelActions();
 	let busy = $state(false);
 
-	const file = $derived(shell.openedFile);
+	const kept = lasting(() => shell.openedFile);
+	const file = $derived(kept.value);
 	const model = $derived(file?.model);
 	const problem = $derived(file?.problem ?? (model?.error ? 'unreadable' : null));
 	const known = $derived(file?.known ? live.library?.models.find((item) => item.id === file.known) : undefined);
@@ -68,7 +70,7 @@
 	}
 </script>
 
-<Dialog open={file !== undefined} title={i18n.t('open.title')} onOpenChange={(open) => !open && close()}>
+<Dialog open={shell.openedFile !== undefined} title={i18n.t('open.title')} onOpenChange={(open) => !open && close()}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="file" /></span>{/snippet}
 	{#if file}
 		{#if problem}

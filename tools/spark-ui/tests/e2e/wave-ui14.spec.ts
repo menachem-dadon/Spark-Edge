@@ -134,7 +134,7 @@ test.describe('with motion', () => {
 			(window as unknown as { hand: typeof hand }).hand = hand;
 		});
 		await openApp(page, 'gallery', { level: 'advanced' });
-		const slide = page.locator('#motion .slide');
+		const slide = page.locator('#motion .level .slide');
 		await slide.scrollIntoViewIfNeeded();
 		const ways = await slide.evaluate(async (element) => {
 			const hand = (window as unknown as { hand: { on: boolean; frame: (milliseconds: number) => void } }).hand;

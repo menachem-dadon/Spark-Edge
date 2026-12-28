@@ -1,14 +1,19 @@
 <script lang="ts">
+	import { flushSync, onDestroy, untrack } from 'svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import ContextMenu from '$lib/design-system/components/ContextMenu.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import Menu from '$lib/design-system/components/Menu.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import { listGlide, type ListGlide } from '$lib/design-system/list-glide';
+	import { dim } from '$lib/design-system/motion';
+	import { reorder } from '$lib/design-system/reorder';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import type { MessageKey } from '$lib/i18n';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
+	import { usePreferences } from '$lib/state/preferences.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import ConversationMenu from './ConversationMenu.svelte';
@@ -16,7 +21,9 @@
 	import { groupList, whenLabel, type ListGroup } from './groups';
 	import { warmMarkdown } from './markdown-library';
 	import { openNewChat } from './new-chat';
+	import { usePinnedOrder } from './pinned-order';
 	import { chatPlaces, type ChatPlace } from './places';
+	import type { ConversationSummary } from './types';
 
 	interface Props {
 		// The project whose screen is open.
@@ -35,6 +42,8 @@
 	const toast = useToast();
 	const shell = useShell();
 	const projects = useProjects();
+	const prefs = usePreferences();
+	const pinned = usePinnedOrder();
 
 	let renameText = $state('');
 	let renameField = $state<HTMLInputElement | null>(null);
@@ -46,13 +55,18 @@
 		return () => clearInterval(timer);
 	});
 
-	const groups = $derived(groupList(chat.list, now));
+	// One list of titles and conversations, so a conversation that goes to another group keeps its row.
+	type Row = { key: string; group: ListGroup; item: ConversationSummary | null };
+	const rows = $derived(
+		groupList(chat.list, now, prefs.pinnedOrder).flatMap(({ group, items }): Row[] => [{ key: `group-${group}`, group, item: null }, ...items.map((item) => ({ key: item.id, group, item }))])
+	);
 	const groupTitle: Record<ListGroup, MessageKey> = { pinned: 'chat.pinned', today: 'chat.today', yesterday: 'chat.yesterday', week: 'chat.week', older: 'chat.older' };
 	const words = $derived({ now: i18n.t('chat.now'), yesterday: i18n.t('chat.yesterday') });
 
 	$effect(() => {
 		if (!renaming) return;
-		renameText = chat.list.find((item) => item.id === renaming)?.name || i18n.t('chat.untitled');
+		// Only once: the list can change while the user types.
+		renameText = untrack(() => chat.list.find((item) => item.id === renaming)?.name) || i18n.t('chat.untitled');
 		queueMicrotask(() => renameField?.select());
 	});
 
@@ -80,6 +94,74 @@
 		}
 	}
 
+	// The rows slide to their new places when the list changes (list-glide.ts). What the list starts with is there at once.
+	let view = $state<HTMLElement | null>(null);
+	let list = $state<HTMLElement | null>(null);
+	let glide: ListGlide | undefined;
+	let keysWere: string[] | null = null;
+	let moving = $state.raw(false);
+	const rowOf = (key: string) => list?.querySelector<HTMLElement>(`:scope > [data-row="${CSS.escape(key)}"]`) ?? null;
+
+	function measure(thrown: { row: HTMLElement; velocity: number } | null = null) {
+		if (!view || !list || !open) return;
+		glide ??= listGlide(view, list);
+		if (thrown) glide.thrown(thrown.row, thrown.velocity);
+		glide.before();
+		moving = true;
+	}
+	$effect.pre(() => {
+		const keys = rows.map((row) => row.key);
+		untrack(() => {
+			if (!moving && keysWere && (keys.length !== keysWere.length || keys.some((key, index) => key !== keysWere![index]))) measure();
+		});
+	});
+	$effect(() => {
+		const keys = rows.map((row) => row.key);
+		const ready = chat.listLoaded;
+		untrack(() => {
+			if (moving) settle(keys);
+			keysWere = ready ? keys : null;
+		});
+	});
+	function settle(keys: string[]) {
+		const before = new Set(keysWere);
+		const fresh = new Set(keys.filter((key) => !before.has(key)).map(rowOf).filter((row) => row !== null));
+		glide?.after(fresh);
+		moving = false;
+	}
+
+	// A row that was deleted fades where it stood, and the rows under it close the gap. When the whole list goes away, nothing fades.
+	function leave(row: HTMLElement) {
+		row.dataset.leaves = '';
+		const place = moving ? glide?.placeOf(row) : undefined;
+		if (place === undefined) return { duration: 0 };
+		row.style.cssText += `; position: absolute; inset-inline: 0; top: ${place}px`;
+		return dim();
+	}
+
+	const drag = reorder({
+		axis: 'y',
+		items: () => pinned.ids().map(rowOf).filter((row) => row !== null),
+		view: () => view,
+		onLetGo: (row, velocity) => measure({ row, velocity }),
+		onDone(change) {
+			if (change) pinned.move(change.from, change.to);
+			flushSync();
+			if (moving) settle(rows.map((row) => row.key));
+		}
+	});
+	onDestroy(() => {
+		drag.end();
+		glide?.end();
+	});
+
+	function rowKey(event: KeyboardEvent, item: ConversationSummary) {
+		const by = { ArrowUp: -1 as const, ArrowDown: 1 as const }[event.key];
+		if (!by || !item.pinned || !event.altKey || event.ctrlKey || event.shiftKey || event.metaKey) return;
+		event.preventDefault();
+		pinned.moveBy(item.id, by);
+	}
+
 	const countOf = (id: string) => chat.list.filter((item) => item.project === id).length;
 
 	// The list closes, and the focus goes back to the button that opens it.
@@ -89,16 +171,16 @@
 	}
 </script>
 
-<aside class="conv-list" aria-label={i18n.t('chat.list')} inert={!open} data-away={open ? undefined : 'start'}>
+<aside id="chat-list" class="conv-list" aria-label={i18n.t('chat.list')} inert={!open} data-away={open ? undefined : 'start'}>
 	<div class="conv-top">
 		<div class="conv-new">
 			<Button variant="primary" icon="compose" onclick={() => openNewChat(chat)}>{i18n.t('chat.new')}<kbd>{'Ctrl N'}</kbd></Button>
-			<IconButton icon="search" label={i18n.t('chat.search')} title={i18n.t('chat.search')} aria-haspopup="dialog" onclick={() => shell.searchConversations()} />
+			<IconButton icon="search" label={i18n.t('chat.search')} aria-haspopup="dialog" onclick={() => shell.searchConversations()} />
 			<!-- Shows only while the list lies over the conversation (a narrow window or 200% zoom). -->
 			<IconButton icon="x" class="list-close" label={i18n.t('chat.listClose')} onclick={closeList} />
 		</div>
 	</div>
-	<div class="conv-scroll">
+	<div class="conv-scroll" bind:this={view}>
 		<div class="conv-group">{i18n.t('chat.projects')}</div>
 		{#each projects.list as item (item.id)}
 			{@const count = countOf(item.id)}
@@ -112,33 +194,38 @@
 		{:else if chat.list.length === 0}
 			<p class="list-note">{i18n.t('chat.listEmpty')}</p>
 		{/if}
-		{#each groups as entry (entry.group)}
-			<div class="conv-group">{i18n.t(groupTitle[entry.group])}</div>
-			{#each entry.items as item (item.id)}
-				{#if renaming === item.id}
-					<TextField class="conv-rename" aria-label={i18n.t('chat.renameLabel')} bind:value={renameText} bind:ref={renameField} onkeydown={(event: KeyboardEvent) => renameKey(event, item.id)} onblur={() => void saveRename(item.id)} />
+		<div class="convs" bind:this={list}>
+			{#each rows as { key, group, item } (key)}
+				{#if !item}
+					<div class="conv-group" data-row={key} out:leave|global>{i18n.t(groupTitle[group])}</div>
 				{:else}
-					<div class="conv-row">
-						<ContextMenu label={i18n.t('chat.moreFor', { name: item.name || i18n.t('chat.untitled') })}>
-							{#snippet target({ props })}
-								<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} onpointerenter={warmMarkdown} onfocus={warmMarkdown} aria-current={!place && chat.current?.id === item.id ? 'true' : undefined}>
-									{#if item.pinned}<Icon name="pin" class="pin" />{/if}
-									{#if item.compare}<Icon name="columns" class="pin" />{:else if item.forked_from}<Icon name="branch" class="pin" />{/if}
-									<span class="t"><bdi>{item.name || i18n.t('chat.untitled')}</bdi></span>
-									<span class="when">{whenLabel(item.updated_at, now, i18n.locale, words)}</span>
-									{#if chat.isRunning(item.id)}<span class={['gen-dot run', chat.current?.id === item.id && 'still']} aria-hidden="true"></span>{/if}
-								</a>
-							{/snippet}
-							<ConversationMenu id={item.id} pinned={item.pinned} {onRename} />
-						</ContextMenu>
-						<Menu label={i18n.t('chat.moreFor', { name: item.name || i18n.t('chat.untitled') })}>
-							{#snippet trigger({ props })}<IconButton {...props} size="sm" icon="dots" class="more" label={i18n.t('chat.moreFor', { name: item.name || i18n.t('chat.untitled') })} />{/snippet}
-							<ConversationMenu id={item.id} pinned={item.pinned} {onRename} />
-						</Menu>
+					<!-- The pointer can drag a pinned conversation. The keyboard has Alt with an arrow, and the menu of the row. -->
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<div class="conv-row" data-row={key} out:leave|global onpointerdown={(event) => item.pinned && renaming !== item.id && drag.press(event, event.currentTarget)}>
+						{#if renaming === item.id}
+							<TextField class="conv-rename" aria-label={i18n.t('chat.renameLabel')} bind:value={renameText} bind:ref={renameField} onkeydown={(event: KeyboardEvent) => renameKey(event, item.id)} onblur={() => !moving && void saveRename(item.id)} />
+						{:else}
+							<ContextMenu label={i18n.t('chat.moreFor', { name: item.name || i18n.t('chat.untitled') })}>
+								{#snippet target({ props })}
+									<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} onpointerenter={warmMarkdown} onfocus={warmMarkdown} onkeydown={(event) => rowKey(event, item)} aria-keyshortcuts={item.pinned ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} aria-current={!place && chat.current?.id === item.id ? 'true' : undefined}>
+										{#if item.pinned}<Icon name="pin" class="pin" />{/if}
+										{#if item.compare}<Icon name="columns" class="pin" />{:else if item.forked_from}<Icon name="branch" class="pin" />{/if}
+										<span class="t"><bdi>{item.name || i18n.t('chat.untitled')}</bdi></span>
+										<span class="when">{whenLabel(item.updated_at, now, i18n.locale, words)}</span>
+										{#if chat.isRunning(item.id)}<span class={['gen-dot run', chat.current?.id === item.id && 'still']} aria-hidden="true"></span>{/if}
+									</a>
+								{/snippet}
+								<ConversationMenu id={item.id} pinned={item.pinned} {onRename} />
+							</ContextMenu>
+							<Menu label={i18n.t('chat.moreFor', { name: item.name || i18n.t('chat.untitled') })}>
+								{#snippet trigger({ props })}<IconButton {...props} size="sm" icon="dots" class="more" label={i18n.t('chat.moreFor', { name: item.name || i18n.t('chat.untitled') })} />{/snippet}
+								<ConversationMenu id={item.id} pinned={item.pinned} {onRename} />
+							</Menu>
+						{/if}
 					</div>
 				{/if}
 			{/each}
-		{/each}
+		</div>
 	</div>
 	<div class="conv-foot">
 		<a href={chatPlaces.prompts.href} aria-current={place === 'prompts' ? 'page' : undefined}><Icon name="book" />{i18n.t('chat.prompts')}</a>
@@ -158,7 +245,10 @@
 	.conv-top :global(.btn-primary kbd) { margin-inline-start: auto; background: transparent; color: inherit; border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); }
 	.conv-scroll { flex: 1; overflow: auto; padding: 0 8px 16px; }
 	.conv-group { font-size: 12px; font-weight: 600; color: var(--text-2); padding: 14px 10px 4px; }
-	.conv-row { position: relative; }
+	.convs { position: relative; }
+	.conv-row { position: relative; border-radius: 8px; }
+	.conv-row:global([data-held]) { background: var(--surface); box-shadow: var(--shadow); }
+	.convs > :global([data-leaves]) { pointer-events: none; }
 	.conv { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding-inline: 10px 4px; border-radius: 8px; font-size: 13.5px; text-align: start; color: var(--text); text-decoration: none; }
 	.conv:hover, .conv-row:hover .conv { background: var(--fill-hover); }
 	.conv[aria-current="true"] { background: var(--fill); font-weight: 600; }

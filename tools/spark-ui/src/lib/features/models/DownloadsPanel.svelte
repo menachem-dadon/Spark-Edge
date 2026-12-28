@@ -3,6 +3,7 @@
 	import { api } from '$lib/api/client';
 	import type { DownloadJob } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Fill from '$lib/design-system/components/Fill.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
@@ -103,7 +104,7 @@
 					{:else if job.status === 'failed'}
 						<div class="prog-meta done"><span class="fit-label fit-tight"><Icon name="alert" />{job.verify === 'failed' ? i18n.t('downloads.verifyFailed') : i18n.t('downloads.failed', { error: job.error })}</span></div>
 					{:else}
-						<div class="progress" role="progressbar" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent(job))}><i style:width="{percent(job)}%"></i></div>
+						<div class="progress" role="progressbar" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent(job))}><Fill value={percent(job) / 100} /></div>
 						<div class="prog-meta">
 							{#if job.status === 'verifying'}
 								<span>{i18n.t('downloads.verifying', { percent: Math.round(percent(job)) })}</span>

@@ -61,11 +61,83 @@ kbd { font: 11px/1.4 var(--font); padding: 1px 6px; border-radius: 5px; border: 
 
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* What opens over the page grows out of the place that opened it, and leaves in 160 ms the same way. The menu parts keep it in the
+   page until its transitions end. "cover" is the dark layer behind a window, and "full" a view as large as the window. A second
+   press on the way turns it back from where it is. */
+[data-fades] { transition: opacity var(--m-out) linear, scale var(--m-smooth) var(--spring-smooth), translate var(--m-smooth) var(--spring-smooth); }
+[data-fades='menu'] { transform-origin: var(--bits-floating-transform-origin, 50% 0); transition: opacity 80ms linear, scale var(--m-snappy) var(--spring-snappy); }
+@starting-style {
+	[data-fades] { opacity: 0; }
+	[data-fades='window'], [data-fades='menu'] { scale: .9; }
+	[data-fades='full'] { scale: .97; }
+	[data-fades='drop'] { translate: 0 -18px; scale: .98; }
+}
+[data-fades][data-state='closed'] { opacity: 0; pointer-events: none !important; transition: opacity var(--m-out) linear, scale var(--m-out) var(--spring-snappy), translate var(--m-out) var(--spring-snappy); }
+[data-fades='window'][data-state='closed'], [data-fades='menu'][data-state='closed'] { scale: .94; }
+[data-fades='full'][data-state='closed'] { scale: .98; }
+[data-fades='drop'][data-state='closed'] { translate: 0 -12px; scale: .98; }
+/* A layer that the browser itself puts over the page, such as a tip. */
+[popover][data-fades]:not(:popover-open) { opacity: 0; scale: .94; transition: opacity var(--m-out) linear, scale var(--m-out) var(--spring-snappy), display var(--m-out) allow-discrete, overlay var(--m-out) allow-discrete; }
+/* With less motion nothing moves, and it only fades for a tenth of a second (FADE_MS). */
+.reduce-motion [data-fades], .reduce-motion [data-fades][data-state] { scale: none !important; translate: none !important; transition: opacity 100ms linear, display 100ms allow-discrete, overlay 100ms allow-discrete !important; }
+@media (prefers-reduced-motion: reduce) { [data-fades], [data-fades][data-state] { scale: none !important; translate: none !important; transition: opacity 100ms linear, display 100ms allow-discrete, overlay 100ms allow-discrete !important; } }
+/* A <details> opens and folds in motion, and a second press turns it back. What sticks out of it, such as a focus ring, is cut only
+   on the way. */
+details { interpolate-size: allow-keywords; }
+details::details-content { height: 0; overflow-y: clip; opacity: 0; transition: height var(--m-out) var(--ease), opacity var(--m-out) linear, content-visibility var(--m-out) allow-discrete; }
+details[open]::details-content { height: auto; overflow-y: visible; opacity: 1; transition: height var(--m-snappy) var(--spring-snappy), opacity 80ms linear, content-visibility var(--m-snappy) allow-discrete, overflow-y var(--m-snappy) step-end allow-discrete; }
+.reduce-motion details::details-content { transition: opacity 100ms linear, content-visibility 100ms allow-discrete; }
+@media (prefers-reduced-motion: reduce) { details::details-content, details[open]::details-content { transition: opacity 100ms linear, content-visibility 100ms allow-discrete; } }
+/* A card in a conversation whose height changes: a layer behind its parts draws it on the way (column.ts). It has its look in
+   --card and --edge. */
+[data-card] { position: relative; background: var(--card); border: var(--edge); }
+[data-card][data-stretching] { isolation: isolate; background: none; border-color: transparent; }
+[data-card][data-stretching]::before { content: ''; position: absolute; z-index: -1; inset: -1px; border: var(--edge); border-radius: inherit; background: var(--card); }
+/* The order of a few items that the user changes with the pointer (reorder.ts): the others make room for the one in the hand. */
+[data-room] { transition: translate var(--m-snappy) var(--spring-snappy); }
+[data-held] { z-index: 5; }
+:root[data-dragging] * { cursor: grabbing !important; }
+/* While the user drags the edge of a panel (PanelEdge.svelte). A page inside this one would take the pointer. */
+:root[data-sizing] * { cursor: col-resize !important; }
+:root[data-sizing] iframe { pointer-events: none; }
+/* A button gives way a little under a press. The layer over it keeps its edges, so a press on one of them still counts. */
+:where(.btn, .icon-btn) { position: relative; }
+.btn, .icon-btn { transition: background var(--m-fast) var(--ease), border-color var(--m-fast) var(--ease), color var(--m-fast) var(--ease), scale var(--m-fast) var(--ease); }
+.btn:active { scale: .97; }
+.btn-block:active { scale: .985; }
+.icon-btn:active { scale: .92; }
+:is(.btn, .icon-btn):active::after { content: ''; position: absolute; inset: -5%; }
+.reduce-motion :is(.btn, .icon-btn):active { scale: none; }
+@media (prefers-reduced-motion: reduce) { :is(.btn, .icon-btn):active { scale: none; } }
+/* The open list of a Select. It keeps clear of the title bar, and grows from its field. */
+::picker(select) { appearance: base-select; max-height: min(320px, calc(100vh - var(--title-h) - 24px)); margin-block: 6px; padding: 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-size: 13.5px; font-weight: 400; overflow-y: auto; overscroll-behavior: contain; opacity: 0; scale: .94; transform-origin: 50% 0; transition: opacity var(--m-out) linear, scale var(--m-out) var(--spring-snappy), display var(--m-out) allow-discrete, overlay var(--m-out) allow-discrete; }
+select[data-above]::picker(select) { transform-origin: 50% 100%; }
+::picker(select):popover-open { opacity: 1; scale: 1; transition: opacity 80ms linear, scale var(--m-snappy) var(--spring-snappy), display var(--m-out) allow-discrete, overlay var(--m-out) allow-discrete; }
+@starting-style { ::picker(select):popover-open { opacity: 0; scale: .9; } }
+select option { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; min-height: 34px; padding: 6px 10px; border-radius: 8px; background: none; color: var(--text); cursor: pointer; }
+select option:hover, select option:focus { background: var(--fill); outline: none; }
+select option:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+select option[data-hint]::after { content: attr(data-hint); flex: 100%; order: 3; font-size: 12px; color: var(--text-2); }
+select option::checkmark { order: 2; margin-inline-start: auto; color: var(--accent); }
+.reduce-motion ::picker(select), .reduce-motion ::picker(select):popover-open { scale: none; transition: opacity 100ms linear, display 100ms allow-discrete, overlay 100ms allow-discrete; }
+@media (prefers-reduced-motion: reduce) { ::picker(select), ::picker(select):popover-open { scale: none; transition: opacity 100ms linear, display 100ms allow-discrete, overlay 100ms allow-discrete; } }
+
+/* The mark that slides from one chosen item to the next (mark.svelte.ts). While it is on its way, the new item has none of its own. */
+[data-mark-box] { position: relative; isolation: isolate; }
+[data-mark] { position: absolute !important; z-index: -1; margin: 0 !important; pointer-events: none; transform-origin: 0 0; transition: none !important; }
+[data-mark-due] { background-color: transparent !important; box-shadow: none !important; }
+[data-mark-due]::before { visibility: hidden; }
+/* While a menu is open, a press beside it only closes it (Menu.svelte). As soon as it closes the page works again, also while the
+   menu is still on its way out. */
+:root[data-menu-open] body { pointer-events: none; }
 
 /* The room that the open list of conversations covers at the start of the chat (ChatScreen). It is not inherited: a part that
    needs it asks for it by name, so a change of it costs these parts only and not the style of every element in the chat. */
 @property --list-now { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --insp-now { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --list-size { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --insp-size { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --side-size { syntax: '<length>'; inherits: false; initial-value: 0px; }
 
 /* A closed side panel stays on the page, out of its place to the side where it lives. motion.ts slides it there and back, and
    keeps it in sight on the way. */

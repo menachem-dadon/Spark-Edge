@@ -21,7 +21,7 @@
 </script>
 
 <span class={['copy', copied.icon() === 'check' && 'done']}>
-	<IconButton size="sm" icon={copied.icon()} {label} title={label} onclick={() => void copy()} />
+	<IconButton size="sm" icon={copied.icon()} {label} onclick={() => void copy()} />
 	<span class="sr-only" role="status">{copied.icon() === 'check' ? i18n.t('server.copied', { name }) : ''}</span>
 </span>
 

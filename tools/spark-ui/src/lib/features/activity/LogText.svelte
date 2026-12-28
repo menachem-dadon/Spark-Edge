@@ -166,7 +166,8 @@
 </div>
 
 <style>
-	.toolbar :global(.pick .field) { height: 32px; min-width: 220px; font-size: 13px; }
+	.toolbar :global(.pick) { font-size: 13px; }
+	.toolbar :global(.pick .field) { height: 32px; min-width: 220px; }
 	.find { width: 220px; }
 	.find :global(.field) { height: 32px; }
 	.check { align-items: center; }

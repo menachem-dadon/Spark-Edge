@@ -11,7 +11,7 @@
 	let { href, label }: Props = $props();
 </script>
 
-<a class="back-link" {href} aria-label={label} title={label} data-back><Icon name="back" flip /></a>
+<a class="back-link" {href} aria-label={label} data-tip={label} data-back><Icon name="back" flip /></a>
 
 <style>
 	.back-link { width: 36px; height: 36px; border-radius: var(--r-control); display: grid; place-items: center; flex: none; color: var(--text-2); text-decoration: none; transition: background var(--m-fast), color var(--m-fast); }

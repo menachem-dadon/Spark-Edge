@@ -3,6 +3,8 @@
 	import type { Snippet } from 'svelte';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
 	import { focusFirstField, keepOnTitlebar, shake } from '../frame';
+	import { leaves } from '../leaves';
+	import { windowOrigin } from '../origin';
 	import IconButton from './IconButton.svelte';
 
 	// A window in the middle of the screen for a task with a start and an end. It is as tall as its content, and its main button
@@ -30,9 +32,14 @@
 	let frame = $state<HTMLElement | null>(null);
 	let body = $state<HTMLElement | null>(null);
 	let typed = false;
+	// It grows out of the button that opened it, and goes back there.
+	let origin = $state('');
+	const out = leaves(() => scope.portal);
 
-	$effect(() => {
-		if (open) typed = false;
+	$effect.pre(() => {
+		if (!open) return;
+		typed = false;
+		origin = windowOrigin();
 	});
 
 	function closeFocus(event: Event) {
@@ -51,8 +58,8 @@
 	<Dialog.Portal to={scope.portal}>
 		<Dialog.Content onOpenAutoFocus={(event) => focusFirstField(event, body)} onCloseAutoFocus={closeFocus} onInteractOutside={pressBeside}>
 			{#snippet child({ props })}
-				<div class="window-overlay" dir={scope.dir} lang={scope.locale}>
-					<div {...props} class={['window', size]} bind:this={frame}>
+				<div class="window-overlay" data-state={props['data-state']} data-fades="cover" dir={scope.dir} lang={scope.locale} {@attach out}>
+					<div {...props} class={['window', size]} data-fades="window" style:transform-origin={origin} bind:this={frame}>
 						<div class="window-head">
 							{@render tile?.()}
 							<Dialog.Title>{#snippet child({ props: titleProps })}<h2 {...titleProps}>{title}</h2>{/snippet}</Dialog.Title>
@@ -71,8 +78,8 @@
 
 <style>
 	/* Under the title bar: the window buttons stay in sight and work. */
-	.window-overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 75; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 16px; background: var(--overlay); animation: fade var(--m-dialog) var(--ease); }
-	.window { width: 560px; max-width: 100%; max-height: min(100%, 85vh); min-height: 0; display: flex; flex-direction: column; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); overflow: hidden; animation: rise var(--m-dialog) var(--ease); }
+	.window-overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 75; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 16px; background: var(--overlay); }
+	.window { width: 560px; max-width: 100%; max-height: min(100%, 85vh); min-height: 0; display: flex; flex-direction: column; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); overflow: hidden; }
 	.window.small { width: 420px; }
 	.window.large { width: 760px; }
 	.window:focus { outline: none; }

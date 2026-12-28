@@ -1,6 +1,6 @@
 // Single source for every design value. The CSS variables and the contrast tests both read these objects.
 // Values match docs/ui-prototype/index.html, the approved target design.
-import { springCurve, springDefaults, springDuration } from './motion';
+import { OUT_MS, springCurve, springDefaults, springDuration } from './motion';
 
 export const palettes = {
 	light: {
@@ -124,6 +124,8 @@ export const foundations = {
 	mSnappy: springDuration(springDefaults.snappy),
 	mSmooth: springDuration(springDefaults.smooth),
 	mLively: springDuration(springDefaults.lively),
+	// What closes takes the way of the quick spring in less time: nobody waits for a thing that is over.
+	mOut: `${OUT_MS}ms`,
 	springSnappy: springCurve(springDefaults.snappy),
 	springSmooth: springCurve(springDefaults.smooth),
 	springLively: springCurve(springDefaults.lively),

@@ -5,6 +5,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import { fold } from '$lib/design-system/motion';
 	import { formatBytes, formatNumber } from '$lib/format';
 	import { useChat } from '$lib/features/chat/chat.svelte';
 	import { sourceName } from '$lib/features/server/server';
@@ -97,40 +98,42 @@
 					{#if open === row.id}
 						<tr class="detail" id="request-{row.id}">
 							<td colspan="8">
-								<div class="line-title">{i18n.t('requests.timeline')}</div>
-								{#if phases.total > 0}
-									<div class="split" role="img" aria-label={i18n.t('requests.timelineLabel', { queue: seconds(phases.queue), load: seconds(phases.load), read: seconds(phases.read), write: seconds(phases.write) })}>
-										{#if phases.queue > 0}<span class="t-queue" style:flex={phases.queue}></span>{/if}
-										{#if phases.load > 0}<span class="t-load" style:flex={phases.load}></span>{/if}
-										{#if phases.read > 0}<span class="t-comp" style:flex={phases.read}></span>{/if}
-										{#if phases.write > 0}<span class="t-wait" style:flex={phases.write}>{i18n.t(live ? 'requests.stillRunning' : 'requests.seconds', { time: seconds(phases.write) })}</span>{/if}
-									</div>
-								{/if}
-								<div class="legend-row">
-									<span><span class="sw t-queue"></span>{i18n.t('requests.partQueue', { time: seconds(phases.queue) })}</span>
-									{#if phases.load > 0}<span><span class="sw t-load"></span>{i18n.t('requests.partLoad', { time: seconds(phases.load) })}</span>{/if}
-									<span><span class="sw t-comp"></span>{i18n.t('requests.partRead', { time: seconds(phases.read) })}</span>
-									<span><span class="sw t-wait"></span>{i18n.t('requests.partWrite', { time: seconds(phases.write) })}</span>
-								</div>
-								<div class="legend-row muted">
-									{#if row.error}<span class="bad">{i18n.t('requests.partError', { error: errorText(row.error) })}</span>{/if}
-									{#if row.input_tokens > 0}<span>{i18n.t('requests.partCached', { tokens: tokens(row.cached_tokens), percent: Math.round((row.cached_tokens / row.input_tokens) * 100) })}</span>{/if}
-									{#if row.drive_bytes !== null}<span>{i18n.t('requests.partDrive', { size: formatBytes(i18n.locale, row.drive_bytes) })}</span>{/if}
-									{#if row.tool_calls > 0}<span>{i18n.t('requests.partTools', { count: row.tool_calls })}</span>{/if}
-									{#if row.protocol}<span>{i18n.t('requests.partProtocol', { name: protocolName(row.protocol) })}</span>{/if}
-								</div>
-								{#if row.request_id}
+								<div class="about" transition:fold>
+									<div class="line-title">{i18n.t('requests.timeline')}</div>
+									{#if phases.total > 0}
+										<div class="split" role="img" aria-label={i18n.t('requests.timelineLabel', { queue: seconds(phases.queue), load: seconds(phases.load), read: seconds(phases.read), write: seconds(phases.write) })}>
+											{#if phases.queue > 0}<span class="t-queue" style:flex={phases.queue}></span>{/if}
+											{#if phases.load > 0}<span class="t-load" style:flex={phases.load}></span>{/if}
+											{#if phases.read > 0}<span class="t-comp" style:flex={phases.read}></span>{/if}
+											{#if phases.write > 0}<span class="t-wait" style:flex={phases.write}>{i18n.t(live ? 'requests.stillRunning' : 'requests.seconds', { time: seconds(phases.write) })}</span>{/if}
+										</div>
+									{/if}
 									<div class="legend-row">
-										<span>{i18n.t('requests.id')} <bdi class="rid">{row.request_id}</bdi></span>
-										<LinkButton iconEnd="next" onclick={() => onEvents(row.request_id ?? '')}>{i18n.t('requests.events')}</LinkButton>
+										<span><span class="sw t-queue"></span>{i18n.t('requests.partQueue', { time: seconds(phases.queue) })}</span>
+										{#if phases.load > 0}<span><span class="sw t-load"></span>{i18n.t('requests.partLoad', { time: seconds(phases.load) })}</span>{/if}
+										<span><span class="sw t-comp"></span>{i18n.t('requests.partRead', { time: seconds(phases.read) })}</span>
+										<span><span class="sw t-wait"></span>{i18n.t('requests.partWrite', { time: seconds(phases.write) })}</span>
 									</div>
-								{/if}
-								{#if row.conversation && conversationName(row.conversation)}
-									<div class="legend-row">
-										<span>{i18n.t(row.source.kind === 'helper' ? 'requests.titleFor' : 'requests.conversation', { name: conversationName(row.conversation) })}</span>
-										<LinkButton iconEnd="next" onclick={() => void goto(`#/chat/${encodeURIComponent(row.conversation)}`)}>{i18n.t('requests.openConversation')}</LinkButton>
+									<div class="legend-row muted">
+										{#if row.error}<span class="bad">{i18n.t('requests.partError', { error: errorText(row.error) })}</span>{/if}
+										{#if row.input_tokens > 0}<span>{i18n.t('requests.partCached', { tokens: tokens(row.cached_tokens), percent: Math.round((row.cached_tokens / row.input_tokens) * 100) })}</span>{/if}
+										{#if row.drive_bytes !== null}<span>{i18n.t('requests.partDrive', { size: formatBytes(i18n.locale, row.drive_bytes) })}</span>{/if}
+										{#if row.tool_calls > 0}<span>{i18n.t('requests.partTools', { count: row.tool_calls })}</span>{/if}
+										{#if row.protocol}<span>{i18n.t('requests.partProtocol', { name: protocolName(row.protocol) })}</span>{/if}
 									</div>
-								{/if}
+									{#if row.request_id}
+										<div class="legend-row">
+											<span>{i18n.t('requests.id')} <bdi class="rid">{row.request_id}</bdi></span>
+											<LinkButton iconEnd="next" onclick={() => onEvents(row.request_id ?? '')}>{i18n.t('requests.events')}</LinkButton>
+										</div>
+									{/if}
+									{#if row.conversation && conversationName(row.conversation)}
+										<div class="legend-row">
+											<span>{i18n.t(row.source.kind === 'helper' ? 'requests.titleFor' : 'requests.conversation', { name: conversationName(row.conversation) })}</span>
+											<LinkButton iconEnd="next" onclick={() => void goto(`#/chat/${encodeURIComponent(row.conversation)}`)}>{i18n.t('requests.openConversation')}</LinkButton>
+										</div>
+									{/if}
+								</div>
 							</td>
 						</tr>
 					{/if}
@@ -145,6 +148,8 @@
 	.find { width: 280px; }
 	.filters { display: flex; gap: 8px; flex-wrap: wrap; }
 	.line-title { font-weight: 600; margin-bottom: 6px; }
+	/* The room above and under the details belongs to the part that opens, so it opens with them. */
+	.about { padding-block: 10px; }
 	.detail .split { margin-top: 0; }
 	.gen-dot.small { width: 7px; height: 7px; }
 	.rid { font: 12px/1.6 var(--font-mono); }

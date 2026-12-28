@@ -136,7 +136,7 @@
 	}
 </script>
 
-<aside class="inspector" role={covering && open ? 'dialog' : undefined} aria-modal={covering && open ? true : undefined} aria-label={i18n.t('chat.inspector')} inert={!open} data-away={open ? undefined : 'end'} tabindex="-1">
+<aside id="chat-settings" class="inspector" role={covering && open ? 'dialog' : undefined} aria-modal={covering && open ? true : undefined} aria-label={i18n.t('chat.inspector')} inert={!open} data-away={open ? undefined : 'end'} tabindex="-1">
 	<div class="insp-inner">
 		<div class="insp-head"><h2>{i18n.t('chat.inspector')}</h2></div>
 

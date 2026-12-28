@@ -4,14 +4,16 @@
 
 	interface Props {
 		expanded: boolean;
+		// The pointer or the focus came to the button, so the window may open next.
+		onsoon: () => void;
 		onclick: () => void;
 	}
 
-	let { expanded, onclick }: Props = $props();
+	let { expanded, onsoon, onclick }: Props = $props();
 	const i18n = useI18n();
 </script>
 
-<button type="button" class="cmd-trigger" aria-label={i18n.t('palette.openLabel')} aria-haspopup="dialog" aria-expanded={expanded} {onclick}>
+<button type="button" class="cmd-trigger" aria-label={i18n.t('palette.openLabel')} aria-haspopup="dialog" aria-expanded={expanded} onpointerenter={onsoon} onfocus={onsoon} {onclick}>
 	<Icon name="search" />
 	<span>{i18n.t('palette.open')}</span>
 	<span class="kbds" aria-hidden="true"><kbd>Ctrl</kbd><kbd>K</kbd></span>

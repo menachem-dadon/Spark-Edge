@@ -54,7 +54,7 @@
 	</ContextMenu.Trigger>
 	<ContextMenu.Portal to={scope.portal}>
 		<!-- The menu opens toward the reading direction from the pointer. -->
-		<ContextMenu.Content side={scope.dir === 'rtl' ? 'left' : 'right'} collisionPadding={floatingPadding} aria-label={label}>
+		<ContextMenu.Content side={scope.dir === 'rtl' ? 'left' : 'right'} collisionPadding={floatingPadding} preventScroll={false} strategy="fixed" aria-label={label}>
 			<!-- The menu part mounts this only while the menu is open (and while it closes). -->
 			{#snippet child({ wrapperProps, props })}
 				<div {...wrapperProps}><MenuSurface {props}>{@render children()}</MenuSurface></div>

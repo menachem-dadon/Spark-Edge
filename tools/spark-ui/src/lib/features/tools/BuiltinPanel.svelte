@@ -8,6 +8,7 @@
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import TextArea from '$lib/design-system/components/TextArea.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import NumberInput from '$lib/features/models/NumberInput.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { globalSources } from './catalog';
@@ -114,12 +115,12 @@
 	<SettingRow icon="folder" title={i18n.t('builtin.folderTitle')} description={i18n.t('builtin.folderDesc')}>
 		{#snippet control()}
 			{#if folder.path}
-				<bdi class="mono-in path" title={folder.path}>{folder.path}</bdi>
+				<bdi class="mono-in path" {...tip(folder.path)}>{folder.path}</bdi>
 				<Button size="sm" onclick={() => void choose()}>{i18n.t('builtin.folderChange')}</Button>
-				<IconButton size="sm" icon="x" label={i18n.t('builtin.folderClear')} title={i18n.t('builtin.folderClear')} onclick={() => save({ folder: { path: '' } })} />
+				<IconButton size="sm" icon="x" label={i18n.t('builtin.folderClear')} onclick={() => save({ folder: { path: '' } })} />
 			{:else if found?.default}
 				<span class="muted">{i18n.t('builtin.folderDefault')}</span>
-				<bdi class="mono-in path" title={found.path} data-default-folder>{found.path}</bdi>
+				<bdi class="mono-in path" {...tip(found.path)} data-default-folder>{found.path}</bdi>
 				<Button size="sm" onclick={() => void choose()}>{i18n.t('builtin.folderChoose')}</Button>
 			{:else}
 				<span class="muted">{i18n.t('builtin.folderNone')}</span>

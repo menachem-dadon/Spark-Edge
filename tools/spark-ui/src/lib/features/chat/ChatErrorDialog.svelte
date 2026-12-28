@@ -5,6 +5,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import { useCopied } from '$lib/design-system/copied.svelte';
+	import { lasting } from '$lib/design-system/lasting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -20,7 +21,9 @@
 	const copied = useCopied();
 	const compact = useCompact();
 
-	const error = $derived(chat.error && ['engine', 'unavailable', 'context'].includes(chat.error.kind) ? chat.error : null);
+	const now = $derived(chat.error && ['engine', 'unavailable', 'context'].includes(chat.error.kind) ? chat.error : null);
+	const shown = lasting(() => now);
+	const error = $derived(shown.value);
 	const name = $derived(error?.model ? (live.library?.models.find((entry) => entry.id === error.model)?.display_name ?? error.model) : '');
 	const title = $derived(!error ? '' : error.kind === 'context' ? i18n.t('full.title') : error.kind === 'engine' ? i18n.t('chat.errorTitle') : error.model ? i18n.t('chat.unavailableTitle') : i18n.t('chat.noModelTitle'));
 	const last = $derived(chat.path.findLast((message) => message.role === 'assistant'));
@@ -73,7 +76,7 @@
 	}
 </script>
 
-<Dialog open={error !== null} size={error?.kind === 'engine' ? 'medium' : 'small'} {title} onOpenChange={(open) => !open && close()}>
+<Dialog open={now !== null} size={error?.kind === 'engine' ? 'medium' : 'small'} {title} onOpenChange={(open) => !open && close()}>
 	{#if error?.kind === 'context'}
 		<p>{i18n.t(reason === 'message' ? 'full.message' : reason === 'project' ? 'full.project' : 'full.conversation', { model: name })}</p>
 	{:else if error?.kind === 'engine'}

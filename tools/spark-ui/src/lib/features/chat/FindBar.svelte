@@ -51,9 +51,9 @@
 	<Icon name="search" />
 	<bdi class="words">{find.query}</bdi>
 	<span class="count" role="status">{found.length === 0 ? i18n.t('find.none') : at < 0 ? i18n.t('find.count', { count: found.length }) : i18n.t('find.place', { number: at + 1, total: found.length })}</span>
-	<IconButton size="sm" icon="down" class="prev" label={i18n.t('find.prev')} title={i18n.t('find.prev')} disabled={found.length === 0} onclick={() => step(-1)} />
-	<IconButton size="sm" icon="down" label={i18n.t('find.next')} title={i18n.t('find.next')} disabled={found.length === 0} data-find-next onclick={() => step(1)} />
-	<IconButton size="sm" icon="x" label={i18n.t('find.close')} title={i18n.t('find.close')} onclick={close} />
+	<IconButton size="sm" icon="down" class="prev" label={i18n.t('find.prev')} disabled={found.length === 0} onclick={() => step(-1)} />
+	<IconButton size="sm" icon="down" label={i18n.t('find.next')} disabled={found.length === 0} data-find-next onclick={() => step(1)} />
+	<IconButton size="sm" icon="x" label={i18n.t('find.close')} onclick={close} />
 </div>
 
 <style>

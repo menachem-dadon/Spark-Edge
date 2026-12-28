@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Fill from '$lib/design-system/components/Fill.svelte';
 	import { formatTokens } from '$lib/format';
 	import { translateParts, type MessageKey } from '$lib/i18n';
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
@@ -28,7 +29,7 @@
 
 <div class="ctx-meter" data-meter>
 	<div>{#each translateParts(i18n.locale, line.key, line.params) as part, index (index)}{#if part.param === 'used' || part.param === 'percent'}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</div>
-	{#if contextSize > 0}<div class={['meter', half && 'warn']} aria-hidden="true"><i style:width="{Math.min(100, share * 100)}%"></i></div>{/if}
+	{#if contextSize > 0}<div class={['meter', half && 'warn']} aria-hidden="true"><Fill value={share} /></div>{/if}
 	{#if half}<div class="more" role="status">{i18n.t(full ? 'project.meterFull' : 'project.meterHalf')}</div>{/if}
 	{#if size.files > 0}<div>{i18n.t('project.meterCache')}</div>{/if}
 </div>

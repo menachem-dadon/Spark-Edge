@@ -191,10 +191,10 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .switch { position: relative; display: inline-flex; width: 44px; height: 26px; flex: none; }
 .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
 .switch .track { position: relative; width: 44px; height: 26px; border-radius: 999px; border: 1px solid var(--control-border); background: var(--surface-2); transition: background var(--m-fast) var(--ease), border-color var(--m-fast); }
-.switch .thumb { position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-2); transition: transform var(--m-fast) var(--ease), background var(--m-fast); }
+.switch .thumb { position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-2); translate: 0 0; transition: translate .28s cubic-bezier(.2, 1.2, .4, 1), background var(--m-fast); }
 .switch input:checked + .track { background: var(--accent); border-color: var(--accent); }
-.switch input:checked + .track .thumb { background: var(--on-accent); transform: translateX(18px); }
-[dir="rtl"] .switch input:checked + .track .thumb { transform: translateX(-18px); }
+.switch input:checked + .track .thumb { background: var(--on-accent); translate: 18px 0; }
+[dir="rtl"] .switch input:checked + .track .thumb { translate: -18px 0; }
 .switch input:focus-visible + .track { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-control); background: var(--surface-2); border: 1px solid var(--border); }
@@ -206,13 +206,13 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .range-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; margin-bottom: 8px; }
 .range-row output { font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 12.5px; }
 .range { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; }
-.range::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, var(--accent) var(--p, 50%), var(--control-border) var(--p, 50%)); }
-[dir="rtl"] .range::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--accent) var(--p, 50%), var(--control-border) var(--p, 50%)); }
-.range::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: radial-gradient(circle, var(--accent) 0 5px, var(--surface) 5.5px); border: 1px solid var(--border); box-shadow: 0 1px 3px rgba(0, 0, 0, .22); transition: transform var(--m-fast) var(--ease); }
-.range:hover::-webkit-slider-thumb { transform: scale(1.15); }
-.range:active::-webkit-slider-thumb { transform: scale(.95); }
-.range::-moz-range-track { height: 4px; border-radius: 999px; background: var(--control-border); }
-.range::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--accent); }
+.range::-webkit-slider-runnable-track { height: 14px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--border); background: linear-gradient(to right, var(--action), var(--brand)) left / var(--p, 50%) 100% no-repeat, var(--surface-2); }
+[dir="rtl"] .range::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--action), var(--brand)) right / var(--p, 50%) 100% no-repeat, var(--surface-2); }
+.range::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -3px; border-radius: 50%; background: #fff; border: 1px solid rgba(15, 23, 42, .16); box-shadow: 0 1px 3px rgba(15, 23, 42, .28); transition: transform var(--m-fast) var(--ease); }
+.range:hover::-webkit-slider-thumb { transform: scale(1.08); }
+.range:active::-webkit-slider-thumb { transform: scale(1.16); }
+.range::-moz-range-track { height: 14px; border-radius: 999px; background: var(--surface-2); }
+.range::-moz-range-progress { height: 14px; border-radius: 999px; background: var(--action); }
 .range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle, var(--accent) 0 5px, var(--surface) 5.5px); border: 1px solid var(--border); }
 .range:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 
@@ -625,7 +625,9 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .tbl .n { text-align: end; font-variant-numeric: tabular-nums; }
 .tbl .mono { font: 12.5px var(--font-mono); direction: ltr; unicode-bidi: isolate; }
 .tbl .grp th { background: var(--surface); color: var(--text); font-size: 12.5px; padding-top: 14px; }
-.tbl .detail td { background: var(--layer); white-space: normal; }
+.tbl .detail td { padding-block: 0; background: var(--layer); white-space: normal; }
+.tbl .detail td > :first-child { padding-top: 10px; }
+.tbl .detail td > :last-child { padding-bottom: 10px; }
 .row-btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; color: inherit; text-align: start; }
 .row-btn svg.i { width: 14px; height: 14px; color: var(--text-2); transition: rotate var(--m-fast) var(--ease); }
 .row-btn[aria-expanded="true"] svg.i { rotate: 180deg; }

@@ -124,7 +124,7 @@
 		{/snippet}
 	</ContextMenu.Trigger>
 	<ContextMenu.Portal to={scope.portal}>
-		<ContextMenu.Content side={scope.dir === 'rtl' ? 'left' : 'right'} collisionPadding={floatingPadding} aria-label={label} onCloseAutoFocus={closeFocus}>
+		<ContextMenu.Content side={scope.dir === 'rtl' ? 'left' : 'right'} collisionPadding={floatingPadding} preventScroll={false} strategy="fixed" aria-label={label} onCloseAutoFocus={closeFocus}>
 			{#snippet child({ wrapperProps, props })}
 				<div {...wrapperProps}>
 					<MenuSurface {props}>

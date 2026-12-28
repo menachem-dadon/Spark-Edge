@@ -2,6 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { IconName } from '$lib/design-system/icons';
+	import { slidingMark } from '$lib/design-system/mark.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LevelBadge from '$lib/design-system/components/LevelBadge.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
@@ -37,6 +38,7 @@
 	let nav = $state<HTMLElement | null>(null);
 	let content = $state<HTMLElement | null>(null);
 
+	slidingMark(() => nav, () => panel, '.snav-item[aria-current]');
 	const icons: Record<SettingsPanel, IconName> = {
 		general: 'settings',
 		appearance: 'palette',

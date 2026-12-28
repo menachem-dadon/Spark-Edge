@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 const require = createRequire(import.meta.url);
 const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -76,10 +76,16 @@ export interface AxeViolation {
 	nodes: { target: string[]; failureSummary?: string }[];
 }
 
+// Waits for the end of every movement that has one.
+export async function rest(page: Page): Promise<void> {
+	await expect.poll(() => page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running' && Number(animation.effect?.getComputedTiming().endTime) < Infinity).length)).toBe(0);
+}
+
 // Runs axe for WCAG 2.2 A and AA. Returns the violations in a short, readable form.
 export async function axe(page: Page): Promise<string[]> {
-	// A side panel that still fades in has pale words for a moment.
+	// What still fades in or out has pale words for a moment.
 	await expect(page.locator('[data-moving]')).toHaveCount(0);
+	await rest(page);
 	await page.evaluate(axeSource);
 	const violations = await page.evaluate(async () => {
 		const result = await (window as unknown as { axe: { run: (context: Document, options: object) => Promise<{ violations: AxeViolation[] }> } }).axe.run(document, {
@@ -89,4 +95,13 @@ export async function axe(page: Page): Promise<string[]> {
 		return result.violations;
 	});
 	return violations.flatMap((v) => v.nodes.map((n) => `${v.id} (${v.impact}): ${n.target.join(' ')} - ${n.failureSummary ?? v.help}`));
+}
+
+// Chooses in a list that is too long to read through, which opens with a search (PickList.svelte).
+export async function pick(field: Locator, name: string): Promise<void> {
+	await field.click();
+	const list = field.page().getByRole('listbox');
+	await list.getByRole('option', { name, exact: true }).click();
+	await expect(list).toBeHidden();
+	await expect(field).toHaveText(name);
 }

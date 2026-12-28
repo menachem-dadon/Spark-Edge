@@ -75,7 +75,7 @@
 <div class="card spring" data-spring={name} role="group" aria-labelledby="{uid}-title">
 	<div class="head">
 		<h3 id="{uid}-title">{title}</h3>
-		<IconButton size="sm" icon="undo" flip label={i18n.t('gallery.springReset')} title={i18n.t('gallery.springReset')} disabled={!changed} onclick={reset} />
+		<IconButton size="sm" icon="undo" flip label={i18n.t('gallery.springReset')} disabled={!changed} onclick={reset} />
 		<Button size="sm" icon="play" onclick={play}>{i18n.t('gallery.springPlay')}</Button>
 	</div>
 	<p>{description}</p>

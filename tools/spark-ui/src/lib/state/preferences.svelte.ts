@@ -40,11 +40,23 @@ interface Stored {
 	locale?: unknown;
 	listOpen?: unknown;
 	inspectorOpen?: unknown;
+	listWidth?: unknown;
+	inspectorWidth?: unknown;
+	sideShare?: unknown;
+	pinnedOrder?: unknown;
 }
 
-type UiKey = 'theme' | 'level' | 'listOpen' | 'inspectorOpen';
+// The size of a side panel of the chat, once the user dragged its edge: two widths in pixels, and the part of the room that an
+// artifact or a file takes, from 0 to 1.
+export type PanelSize = 'listWidth' | 'inspectorWidth' | 'sideShare';
+const panelSizes: readonly PanelSize[] = ['listWidth', 'inspectorWidth', 'sideShare'];
+const sizeOf = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
+const idsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []);
+const same = (one: readonly string[], other: readonly string[]) => one.length === other.length && one.every((item, index) => item === other[index]);
 
-// The manager stores the theme, the level and which side panels of the chat are open (/api/ui-preferences) and the language (/api/application).
+type UiKey = 'theme' | 'level' | 'listOpen' | 'inspectorOpen' | 'pinnedOrder' | PanelSize;
+
+// The manager stores the theme, the level, the side panels of the chat and the order of the pinned conversations (/api/ui-preferences), and the language (/api/application).
 // This browser keeps a copy only to paint the first frame right, before the manager answers.
 export class Preferences {
 	theme = $state<ThemeChoice>('system');
@@ -54,6 +66,12 @@ export class Preferences {
 	listOpen = $state(true);
 	// The settings of the conversation on its other side: closed until the user opens them once.
 	inspectorOpen = $state(false);
+	// Null: the size that the program gives.
+	listWidth = $state<number | null>(null);
+	inspectorWidth = $state<number | null>(null);
+	sideShare = $state<number | null>(null);
+	// The ids of the pinned conversations as the user put them. A conversation that is not here was pinned later.
+	pinnedOrder = $state.raw<readonly string[]>([]);
 	systemDark = $state(false);
 	readonly resolvedTheme: Theme = $derived(this.theme === 'system' ? (this.systemDark ? 'dark' : 'light') : this.theme);
 	#appRevision: number | null = null;
@@ -78,6 +96,8 @@ export class Preferences {
 		if (isLocale(stored.locale)) this.locale = stored.locale;
 		if (typeof stored.listOpen === 'boolean') this.listOpen = stored.listOpen;
 		if (typeof stored.inspectorOpen === 'boolean') this.inspectorOpen = stored.inspectorOpen;
+		for (const key of panelSizes) this[key] = sizeOf(stored[key]);
+		this.pinnedOrder = idsOf(stored.pinnedOrder);
 	}
 
 	get connected(): boolean {
@@ -97,7 +117,8 @@ export class Preferences {
 
 	#cache(): void {
 		try {
-			this.#storage?.setItem(STORAGE_KEY, JSON.stringify({ theme: this.theme, level: this.level, locale: this.locale, listOpen: this.listOpen, inspectorOpen: this.inspectorOpen }));
+			const { theme, level, locale, listOpen, inspectorOpen, listWidth, inspectorWidth, sideShare, pinnedOrder } = this;
+			this.#storage?.setItem(STORAGE_KEY, JSON.stringify({ theme, level, locale, listOpen, inspectorOpen, listWidth, inspectorWidth, sideShare, pinnedOrder }));
 		} catch {
 			// Storage can be full or blocked. The choice still applies until the window closes.
 		}
@@ -138,6 +159,21 @@ export class Preferences {
 	setInspectorOpen(value: boolean): Promise<boolean> {
 		this.inspectorOpen = value;
 		return this.#saveUi('inspectorOpen', value);
+	}
+
+	setPanelSize(key: PanelSize, value: number | null): Promise<boolean> {
+		this[key] = value;
+		return this.#saveUi(key, value);
+	}
+
+	setPinnedOrder(ids: readonly string[]): Promise<boolean> {
+		this.pinnedOrder = ids;
+		return this.#saveUi('pinnedOrder', ids);
+	}
+
+	// A conversation that is not pinned any more has no place in the order. When it is pinned again it comes first.
+	forgetPinned(id: string): void {
+		if (this.pinnedOrder.includes(id)) void this.setPinnedOrder(this.pinnedOrder.filter((item) => item !== id));
 	}
 
 	// Reads the stored choices from the manager. Without a manager (a development server) the browser copy stays.
@@ -199,6 +235,17 @@ export class Preferences {
 		}
 		if (typeof inspectorOpen === 'boolean' && !this.#mine('inspectorOpen') && inspectorOpen !== this.inspectorOpen) {
 			this.inspectorOpen = inspectorOpen;
+			changed = true;
+		}
+		for (const key of panelSizes) {
+			const size = sizeOf(ui.values[key]);
+			if (this.#mine(key) || size === this[key]) continue;
+			this[key] = size;
+			changed = true;
+		}
+		const order = idsOf(ui.values.pinnedOrder);
+		if (!this.#mine('pinnedOrder') && !same(order, this.pinnedOrder)) {
+			this.pinnedOrder = order;
 			changed = true;
 		}
 		if (changed) this.#cache();

@@ -1,7 +1,7 @@
 // Wave UI-11, part 5: speech in the message box (13.1 to 13.4, 15.22). Edge plays a tone in place of the microphone.
 import { expect, test, type Page } from '@playwright/test';
 import { compareFrame, openPrototype, readFrame, type FrameCase } from './compare';
-import { axe, go, openApp, pushLive, said } from './helpers';
+import { axe, go, openApp, pick, pushLive, said } from './helpers';
 import { composer, loaded, open, script, state, toast } from './ui11-helpers';
 
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }, permissions: ['microphone'] });
@@ -182,9 +182,9 @@ test.describe('dictation', () => {
 		await expect(sheet.getByRole('button', { name: 'להתחיל להקליט' })).toBeDisabled();
 		expect(await axe(page)).toEqual([]);
 		// Another language needs another model.
-		await sheet.getByLabel('שפת הדיבור').selectOption({ label: 'אנגלית' });
+		await pick(sheet.getByLabel('שפת הדיבור'), 'אנגלית');
 		await expect(sheet).toContainText('Whisper base');
-		await sheet.getByLabel('שפת הדיבור').selectOption({ label: 'עברית' });
+		await pick(sheet.getByLabel('שפת הדיבור'), 'עברית');
 		await sheet.getByRole('button', { name: 'להוריד (69MB)' }).click();
 		await expect(sheet).toContainText('מוכן');
 		await sheet.getByRole('button', { name: 'להתחיל להקליט' }).click();
@@ -288,14 +288,14 @@ test.describe('Settings > Voice', () => {
 
 	test('the language is there in the basic level and chooses the model', async ({ page }) => {
 		await openApp(page, 'settings/voice');
-		await expect(panel(page).getByLabel('שפת הדיבור')).toHaveValue('he');
+		await expect(panel(page).getByLabel('שפת הדיבור')).toHaveText('עברית');
 		await expect(panel(page)).toContainText('ivrit.ai Zipformer');
 		await expect(panel(page).getByLabel('מודל התמלול', { exact: true })).toHaveCount(0);
 		await expect(panel(page)).not.toContainText('הגברת דיבור שקט');
-		await panel(page).getByLabel('שפת הדיבור').selectOption({ label: 'זיהוי אוטומטי' });
+		await pick(panel(page).getByLabel('שפת הדיבור'), 'זיהוי אוטומטי');
 		await expect(panel(page).getByRole('button', { name: 'להוריד (154MB)' })).toBeVisible();
 		expect(await saved(page)).toEqual({ language: 'auto' });
-		await panel(page).getByLabel('שפת הדיבור').selectOption({ label: 'עברית' });
+		await pick(panel(page).getByLabel('שפת הדיבור'), 'עברית');
 		await expect.poll(() => saved(page)).toBeUndefined();
 		expect(await axe(page)).toEqual([]);
 	});
@@ -319,7 +319,7 @@ test.describe('Settings > Voice', () => {
 
 	test('the sizes of Whisper, the microphones and the sound are kept', async ({ page }) => {
 		await openApp(page, 'settings/voice', { level: 'advanced' });
-		await panel(page).getByLabel('שפת הדיבור').selectOption({ label: 'אנגלית' });
+		await pick(panel(page).getByLabel('שפת הדיבור'), 'אנגלית');
 		const models = panel(page).getByLabel('מודל התמלול', { exact: true });
 		await expect(models.locator('option')).toHaveText(['Whisper tiny (99MB)', 'Whisper base (154MB)', 'Whisper small (358MB)', 'Whisper large v3 turbo (989MB)']);
 		await models.selectOption('whisper-small');
@@ -351,9 +351,13 @@ test.describe('Settings > Voice', () => {
 
 	test('in English', async ({ page }) => {
 		await openApp(page, 'settings/voice', { locale: 'en', level: 'advanced' });
-		await expect(panel(page).getByLabel('Spoken language')).toHaveValue('en');
+		await expect(panel(page).getByLabel('Spoken language')).toHaveText('English');
 		await expect(panel(page)).toContainText('Whisper base, by OpenAI, license MIT');
-		await expect(panel(page).getByLabel('Spoken language').locator('option').nth(1)).toHaveText('Automatic detection');
+		await panel(page).getByLabel('Spoken language').click();
+		await expect(page.getByRole('listbox').getByRole('option').nth(1)).toHaveText('Automatic detection');
+		expect(await axe(page)).toEqual([]);
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('listbox')).toBeHidden();
 		expect(await axe(page)).toEqual([]);
 	});
 });

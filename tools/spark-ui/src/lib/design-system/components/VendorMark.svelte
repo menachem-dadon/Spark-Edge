@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { endings, folder } from 'virtual:spark-vendors';
 	import type { Vendor } from '$lib/features/models/vendors';
 	import type { Snippet } from 'svelte';
 	import BrandMark from './BrandMark.svelte';
@@ -12,10 +13,8 @@
 
 	let { vendor, image, custom, fallbackAction }: Props = $props();
 	let broken = $state<string[]>([]);
-	const files = import.meta.glob<string>('../../assets/vendors/*.{svg,png,jpg}', { query: '?url', import: 'default', eager: true });
-	const urls = new Map(Object.entries(files).map(([path, url]) => [path.split('/').pop()!.replace(/\.[^.]+$/, ''), url]));
 
-	const logo = $derived(vendor?.icon ? urls.get(vendor.icon) : undefined);
+	const logo = $derived(vendor?.icon ? `${folder}/${vendor.icon}.${endings[vendor.icon] ?? 'svg'}` : undefined);
 	const source = $derived([custom, logo, image].find((url) => url && !broken.includes(url)));
 </script>
 

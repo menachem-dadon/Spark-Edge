@@ -15,6 +15,7 @@
 	import Page from '$lib/design-system/components/Page.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { isLoaded, runtimeStatus } from '$lib/features/models/model-info';
 	import AreaTabs from '$lib/features/shell/AreaTabs.svelte';
 	import { saveFile } from '$lib/files';
@@ -260,7 +261,7 @@
 							<tr data-connection={saved.connector}>
 								<td><b>{item?.name ?? saved.connector}</b>{#if saved.outdated}{' '}<span class="warn-chip">{i18n.t('agents.outdated')}</span>{/if}</td>
 								<td><bdi>{modelName(saved.model_id)}</bdi></td>
-								{#if saved.project_dir}<td class="mono" title={saved.project_dir}><span class="path">{saved.project_dir}</span></td>{:else}<td class="muted">{i18n.t('agents.noFolder')}</td>{/if}
+								{#if saved.project_dir}<td class="mono" {...tip(saved.project_dir)}><span class="path">{saved.project_dir}</span></td>{:else}<td class="muted">{i18n.t('agents.noFolder')}</td>{/if}
 								<td>{saved.last_launch_ms ? moment(i18n.locale, i18n.t, saved.last_launch_ms) : i18n.t('agents.neverLaunched')}</td>
 								<td>
 									{#if item}

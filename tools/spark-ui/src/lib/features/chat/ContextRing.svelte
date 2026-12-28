@@ -20,7 +20,7 @@
 	);
 </script>
 
-<span class={['context-ring', full && 'full']} role="img" aria-label={text} title={text} data-share={Math.round(share * 100)}>
+<span class={['context-ring', full && 'full']} role="img" aria-label={text} data-tip={text} data-share={Math.round(share * 100)}>
 	<svg viewBox="0 0 24 24" aria-hidden="true">
 		<circle cx="12" cy="12" r="8.5" />
 		{#if share > 0}<circle class="part" cx="12" cy="12" r="8.5" pathLength="100" stroke-dasharray="{Math.max(2, share * 100)} 100" />{/if}

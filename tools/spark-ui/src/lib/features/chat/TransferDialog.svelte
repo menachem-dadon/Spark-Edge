@@ -4,6 +4,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import { lasting } from '$lib/design-system/lasting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { saveFile } from '$lib/files';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -20,7 +21,9 @@
 		onClose: () => void;
 	}
 
-	let { mode, onClose }: Props = $props();
+	let { mode: asked, onClose }: Props = $props();
+	const kept = lasting(() => asked);
+	const mode = $derived(kept.value);
 	const chat = useChat();
 	const i18n = useI18n();
 	const toast = useToast();
@@ -67,14 +70,14 @@
 
 	// Every conversation is chosen when the window opens.
 	$effect.pre(() => {
-		void mode;
+		if (!asked) return;
 		untrack(() => {
 			query = '';
 			progress = null;
 			withPrompts = true;
 			withProjects = true;
 			withSampling = true;
-			chosen = new Set(mode ? rowKeys() : []);
+			chosen = new Set(rowKeys());
 		});
 	});
 
@@ -156,7 +159,7 @@
 	}
 </script>
 
-<Dialog open={mode !== null} filled={progress !== null} title={i18n.t(mode?.kind === 'import' ? 'data.importTitle' : 'data.exportTitle')} onOpenChange={(open) => !open && close()}>
+<Dialog open={asked !== null} filled={progress !== null} title={i18n.t(mode?.kind === 'import' ? 'data.importTitle' : 'data.exportTitle')} onOpenChange={(open) => !open && close()}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name={mode?.kind === 'import' ? 'upload' : 'download'} /></span>{/snippet}
 	{#if projects.length}
 		<label class="check every"><input type="checkbox" bind:checked={withProjects} disabled={progress !== null} /><span><b>{i18n.t('data.projectsToo', { count: projects.length })}</b></span></label>

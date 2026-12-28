@@ -1,27 +1,33 @@
 <script lang="ts">
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import type { IconName } from '../icons';
+	import { tip as described } from '../tip';
+	import CopyMark from './CopyMark.svelte';
 	import Icon from './Icon.svelte';
 
 	interface Props extends Omit<HTMLButtonAttributes, 'children'> {
 		icon: IconName;
 		// The button has no visible text, so the label is what screen readers say.
 		label: string;
+		// Shown under the button after a moment. The label, unless there is more to say.
+		tip?: string;
+		// The keys that do the same, such as "Ctrl+N". They stand beside the tip.
+		keys?: string;
 		size?: 'md' | 'sm';
 		flip?: boolean;
 		pressed?: boolean;
 		ref?: HTMLButtonElement | null;
 	}
 
-	let { icon, label, size = 'md', flip = false, pressed, type = 'button', ref = $bindable(null), class: className, ...rest }: Props = $props();
+	let { icon, label, tip = label, keys, size = 'md', flip = false, pressed, type = 'button', ref = $bindable(null), class: className, ...rest }: Props = $props();
 </script>
 
-<button bind:this={ref} {type} class={['icon-btn', size === 'sm' && 'sm', className]} aria-label={label} aria-pressed={pressed} {...rest}>
-	<Icon name={icon} {flip} />
+<button bind:this={ref} {type} class={['icon-btn', size === 'sm' && 'sm', className]} aria-label={label} aria-keyshortcuts={keys?.replace('Ctrl', 'Control').replace('Esc', 'Escape')} aria-pressed={pressed} {...(tip === label ? { 'data-tip': label } : described(tip))} data-tip-keys={keys} {...rest}>
+	{#if icon === 'copy' || icon === 'check'}<CopyMark done={icon === 'check'} />{:else}<Icon name={icon} {flip} />{/if}
 </button>
 
 <style>
-	.icon-btn { width: 34px; height: 34px; display: inline-grid; place-items: center; border-radius: 9px; color: var(--text-2); flex: none; transition: background var(--m-fast) var(--ease), color var(--m-fast) var(--ease); }
+	.icon-btn { width: 34px; height: 34px; display: inline-grid; place-items: center; border-radius: 9px; color: var(--text-2); flex: none; }
 	.icon-btn:hover { background: var(--fill); color: var(--text); }
 	.icon-btn.sm { width: 30px; height: 30px; }
 	.icon-btn.sm :global(svg.i) { width: 16px; height: 16px; }

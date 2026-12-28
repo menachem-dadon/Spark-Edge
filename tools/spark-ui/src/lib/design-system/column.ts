@@ -7,6 +7,8 @@ const FRAME = 1 / 120;
 // The column that scrolls marks itself with this, and hears from here that its content changed, before anything is measured.
 export const COLUMN = '[data-column]';
 export const COLUMN_CHANGE = 'spark:column';
+// A card with a border around the part marks itself with this. While it moves, a layer behind its parts draws it (base.css).
+const CARD = '[data-card]';
 
 // What ends the movement of a part.
 const runs = new WeakMap<HTMLElement, () => void>();
@@ -65,6 +67,8 @@ export function stretch(part: HTMLElement): (spring?: Spring) => void {
 	if (!column || !view) return () => undefined;
 	const old = part.getBoundingClientRect();
 	const wasOpen = old.height > 0;
+	const card = part.closest<HTMLElement>(CARD);
+	const oldCard = card?.offsetHeight ?? 0;
 	const { above, below } = around(part, column);
 	const oldTops = new Map([...above, ...below].map((node) => [node, node.getBoundingClientRect().top]));
 	// A part that is still on its way ends it now, before the change, and goes on from the places that were seen.
@@ -112,6 +116,9 @@ export function stretch(part: HTMLElement): (spring?: Spring) => void {
 		const options = { duration: time * 1000, easing: 'linear' };
 		const px = (value: number) => `${value.toFixed(2)}px`;
 		const parts: Animation[] = [];
+		// The lower corners of a part that ends its card are round, as those of the card.
+		const rounded = card && !next.below.some((node) => card.contains(node)) ? ` round 0 0 ${getComputedStyle(part).borderBottomLeftRadius} ${getComputedStyle(part).borderBottomRightRadius}` : '';
+		const side = rounded ? '0px' : '-20px';
 		// The words of a part that closes stay where they were read.
 		const stays = closes && another ? old.top - now.top : 0;
 		parts.push(
@@ -120,7 +127,7 @@ export function stretch(part: HTMLElement): (spring?: Spring) => void {
 					const move = stays + lift * left;
 					const edge = to + (from - to) * left - gap;
 					const bottom = now.top + move + now.height - edge;
-					return { translate: `0 ${px(move)}`, clipPath: `inset(${stays < 0 ? px(-stays) : '-20px'} -20px ${bottom > 0.25 ? px(bottom) : '-20px'} -20px)` };
+					return { translate: `0 ${px(move)}`, clipPath: `inset(${stays < 0 ? px(-stays) : '-20px'} ${side} ${bottom > 0.25 ? px(bottom) : side} ${side}${rounded})` };
 				}),
 				options
 			)
@@ -130,6 +137,11 @@ export function stretch(part: HTMLElement): (spring?: Spring) => void {
 			return bottom > window.top - Math.abs(by) && top < window.bottom + Math.abs(by);
 		};
 		for (const node of next.below) if (near(node, from - to)) parts.push(node.animate(frames((left) => ({ translate: `0 ${px(to - newEdge + (from - to) * left)}` })), options));
+		if (card) {
+			card.dataset.stretching = '';
+			const grew = oldCard - card.offsetHeight;
+			parts.push(card.animate(frames((left) => ({ top: px(lift * left - 1), bottom: px(-(Math.abs(grew) < 0.5 ? lift : to - newEdge + (from - to) * left) - 1) })), { ...options, pseudoElement: '::before' }));
+		}
 		if (another) for (const node of next.above) if (near(node, 0)) parts.push(node.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS));
 		if (Math.abs(lift) > 0.5) for (const node of next.above) if (near(node, lift)) parts.push(node.animate(frames((left) => ({ translate: `0 ${px(lift * left)}` })), options));
 		const done = shifting(column);
@@ -140,6 +152,7 @@ export function stretch(part: HTMLElement): (spring?: Spring) => void {
 			runs.delete(part);
 			reset();
 			for (const animation of parts) animation.cancel();
+			if (card) delete card.dataset.stretching;
 			done();
 		};
 		runs.set(part, end);

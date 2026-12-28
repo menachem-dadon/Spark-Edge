@@ -11,14 +11,15 @@
 	import Late from '$lib/design-system/components/Late.svelte';
 	import SparkDefs from '$lib/design-system/components/SparkDefs.svelte';
 	import Titlebar from '$lib/design-system/components/Titlebar.svelte';
+	import TipHost from '$lib/design-system/components/TipHost.svelte';
 	import ToastHost from '$lib/design-system/components/ToastHost.svelte';
+	import { layerOpen } from '$lib/design-system/frame';
+	import { watchPresses } from '$lib/design-system/origin';
 	import { provideToaster } from '$lib/design-system/toast.svelte';
 	import { provideSwapAsk } from '$lib/features/models/swap.svelte';
 	import { ChatStore, setChat } from '$lib/features/chat/chat.svelte';
 	import { openCompare } from '$lib/features/chat/new-chat';
 	import { chatPlaces, placeOf } from '$lib/features/chat/places';
-	import AppContextMenu from '$lib/features/shell/AppContextMenu.svelte';
-	import CommandPalette from '$lib/features/shell/CommandPalette.svelte';
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import type { SettingEntry } from '$lib/features/settings/setting-index';
 	import CommandTrigger from '$lib/features/shell/CommandTrigger.svelte';
@@ -32,6 +33,7 @@
 	import PortNotice from '$lib/features/shell/PortNotice.svelte';
 	import EngineStrip from '$lib/features/shell/EngineStrip.svelte';
 	import NavRail from '$lib/features/shell/NavRail.svelte';
+	import RightClick from '$lib/features/shell/RightClick.svelte';
 	import { restartServer } from '$lib/features/server/restart';
 	import { provideShell, ShellState } from '$lib/features/shell/shell.svelte';
 	import { setTools, ToolsStore } from '$lib/features/tools/tools.svelte';
@@ -195,9 +197,29 @@
 		return event.code === 'Comma' ? ',' : key;
 	}
 
+	// The search window comes with the first sign that it will open (the Ctrl key, the pointer or the focus on its button), so
+	// the start of the app does not wait for it and the first opening hardly does.
+	const loadPalette = () =>
+		import('$lib/features/shell/CommandPalette.svelte').catch((reason: unknown) => {
+			shell.paletteOpen = false;
+			throw reason;
+		});
+	const paletteSoon = () => void loadPalette().catch(() => undefined);
+
+	// Until it is there, the words after Ctrl+K are kept for it, and do not reach the message box.
+	function keydownEarly(event: KeyboardEvent) {
+		if (!shell.paletteOpen || shell.early === null || event.ctrlKey || event.metaKey || event.altKey) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.key === 'Escape') shell.paletteOpen = false;
+		else if (event.key === 'Backspace') shell.early = shell.early.slice(0, -1);
+		else if (event.key.length === 1) shell.early += event.key;
+	}
+
 	// Shortcuts of the whole window. The chat adds its own (Ctrl+Shift+R, Ctrl+Shift+C, Ctrl+]) in its screen.
 	function keydown(event: KeyboardEvent) {
 		if (quick) return;
+		if (event.key === 'Control') paletteSoon();
 		const key = letterOf(event);
 		const ctrl = event.ctrlKey || event.metaKey;
 		if (ctrl && !event.shiftKey && !event.altKey && key === 'k') {
@@ -230,7 +252,7 @@
 		if (event.altKey && !ctrl && !event.shiftKey && (event.code === 'ArrowLeft' || event.code === 'ArrowRight')) {
 			const back = document.querySelector<HTMLAnchorElement>('main a[data-back]');
 			const toward = localeInfo[prefs.locale].dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
-			if (back && event.code === toward && !document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+			if (back && event.code === toward && !layerOpen('[role="dialog"], [role="alertdialog"]')) {
 				event.preventDefault();
 				void goto(back.getAttribute('href') ?? '#/');
 			}
@@ -265,6 +287,9 @@
 			stopLive();
 		};
 	});
+
+	// A window grows out of the button that opened it.
+	$effect(watchPresses);
 
 	// Settings > Appearance: the text and width of the chat, less motion, Mica and the CSS of the user.
 	$effect(() => {
@@ -368,7 +393,7 @@
 </script>
 
 <svelte:head><title>{title}</title></svelte:head>
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydowncapture={keydownEarly} onkeydown={keydown} />
 
 <SparkDefs />
 {#if quick}
@@ -376,7 +401,7 @@
 {:else}
 	<div class="app">
 		<Titlebar {crumb}>
-			{#snippet center()}<CommandTrigger expanded={shell.paletteOpen} onclick={() => shell.togglePalette()} />{/snippet}
+			{#snippet center()}<CommandTrigger expanded={shell.paletteOpen} onsoon={paletteSoon} onclick={() => shell.togglePalette()} />{/snippet}
 		</Titlebar>
 		<NavRail {current} level={prefs.level} {chatHref} />
 		<main class="content">
@@ -386,7 +411,11 @@
 		</main>
 		<EngineStrip />
 	</div>
-	<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} showSetting={openSetting} />
+	<Late when={shell.paletteOpen} load={loadPalette}>
+		{#snippet children({ default: CommandPalette })}
+			<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} showSetting={openSetting} early={() => shell.takeEarly()} />
+		{/snippet}
+	</Late>
 	<Late when={shell.projectOpen} load={() => import('$lib/features/projects/ProjectDialog.svelte')}>
 		{#snippet children({ default: ProjectDialog })}<ProjectDialog />{/snippet}
 	</Late>
@@ -398,10 +427,11 @@
 	</Late>
 {/if}
 <ToastHost {toaster} />
+<TipHost />
 <Late when={swap.question !== null} load={() => import('$lib/features/models/SwapDialog.svelte')}>
 	{#snippet children({ default: SwapDialog })}<SwapDialog ask={swap} />{/snippet}
 </Late>
-<AppContextMenu />
+<RightClick />
 
 <style>
 	.app { display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: var(--title-h) minmax(0, 1fr) var(--strip-h); height: 100vh; min-width: 1000px; background: var(--chrome); }

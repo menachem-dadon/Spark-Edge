@@ -12,6 +12,7 @@
 	import { growing, type Growing } from '$lib/design-system/growing';
 	import { swap } from '$lib/design-system/motion';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { suggestPrompts, usePrompts } from '$lib/features/prompts/prompts.svelte';
 	import type { Prompt } from '$lib/features/prompts/types';
@@ -653,7 +654,7 @@
 				</Menu>
 				<input bind:this={picker} type="file" multiple hidden onchange={picked} />
 				{#if !compact}
-					<IconButton icon="book" label={i18n.t('chat.prompts')} title={i18n.t('chat.prompts')} onclick={() => void goto(chatPlaces.prompts.href)} />
+					<IconButton icon="book" label={i18n.t('chat.prompts')} onclick={() => void goto(chatPlaces.prompts.href)} />
 					{#if !comparison}<LevelGate min="advanced"><ToolsPopover /></LevelGate>{/if}
 				{/if}
 				{#if menuReasoning.choices.length}
@@ -676,14 +677,14 @@
 					</Popover>
 				{/if}
 				{#if running?.phase === 'thinking'}
-					<IconButton icon="play" flip label={i18n.t('chat.thinkingEnd')} title={i18n.t('chat.thinkingEndHint')} aria-disabled={ending} data-end-thinking onclick={() => void endThinking()} />
+					<IconButton icon="play" flip label={i18n.t('chat.thinkingEnd')} tip={i18n.t('chat.thinkingEndHint')} aria-disabled={ending} data-end-thinking onclick={() => void endThinking()} />
 				{/if}
 				<span class="spacer"></span>
 				{#if !compact}
 					{#if !comparison}<ContextRing {used} total={contextSize} />{/if}
-					{#if micBeside}<IconButton icon="mic" label={i18n.t(recording ? 'voice.stop' : 'chat.mic')} title={i18n.t(recording ? 'voice.stop' : 'chat.mic')} pressed={recording} disabled={voice.phase === 'working'} data-mic onclick={() => void speak()} />{/if}
+					{#if micBeside}<IconButton icon="mic" label={i18n.t(recording ? 'voice.stop' : 'chat.mic')} pressed={recording} disabled={voice.phase === 'working'} data-mic onclick={() => void speak()} />{/if}
 				{/if}
-				<button class={['send-btn', writing && 'stop']} aria-label={i18n.t(sendButton.label)} title={speaks ? i18n.t('chat.mic') : undefined} onclick={press}>{#key sendButton.icon}<span class="glyph" in:swap out:swap><Icon name={sendButton.icon} /></span>{/key}</button>
+				<button class={['send-btn', writing && 'stop']} aria-label={i18n.t(sendButton.label)} {...tip(speaks ? i18n.t('chat.mic') : undefined)} onclick={press}>{#key sendButton.icon}<span class="glyph" in:swap out:swap><Icon name={sendButton.icon} /></span>{/key}</button>
 			</div>
 		</div>
 		{#if !compact}<div class="composer-hint"><Icon name="lock" />{i18n.t('chat.hint')}</div>{/if}
@@ -732,7 +733,7 @@
 	.chip span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.spacer { flex: 1; }
 	.composer-row :global([data-mic][aria-pressed='true']) { background: var(--danger-soft); color: var(--danger); }
-	.send-btn { width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
+	.send-btn { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--action); color: var(--on-action); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }
 	.send-btn:hover { background: var(--action-hover); }
 	.send-btn:active { transform: scale(.94); }
 	/* An icon that moves is a picture on whole pixels, and one that rests is drawn where it falls. So the button has a picture of its

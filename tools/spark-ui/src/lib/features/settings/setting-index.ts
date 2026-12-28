@@ -181,7 +181,7 @@ const index: Partial<Record<SettingsPanel, Partial<Record<MessageKey, readonly R
 	},
 	keys: {
 		'keys.general': [['keys.palette'], ['keys.newChat'], ['keys.settings'], ['keys.areas'], ['keys.quickAsk']],
-		'keys.chat': [['keys.composer'], ['keys.send'], ['keys.newLine'], ['keys.stop'], ['keys.regenerate'], ['keys.copyLast'], ['keys.inspector'], ['keys.prompts'], ['keys.menu']]
+		'keys.chat': [['keys.composer'], ['keys.send'], ['keys.newLine'], ['keys.stop'], ['keys.regenerate'], ['keys.copyLast'], ['keys.inspector'], ['keys.prompts'], ['keys.menu'], ['keys.move']]
 	}
 };
 

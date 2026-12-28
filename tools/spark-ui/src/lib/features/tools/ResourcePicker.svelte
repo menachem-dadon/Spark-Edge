@@ -6,8 +6,10 @@
 	import FormPopover from '$lib/design-system/components/FormPopover.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
-	import TextField from '$lib/design-system/components/TextField.svelte';
+	import SuggestField from '$lib/design-system/components/SuggestField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { fold } from '$lib/design-system/motion';
+	import { tip } from '$lib/design-system/tip';
 	import { useChat } from '$lib/features/chat/chat.svelte';
 	import { formatBytes } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -144,7 +146,7 @@
 						<span class="res-icon" aria-hidden="true"><Icon name={item.mimeType?.startsWith('image/') ? 'photo' : 'file'} /></span>
 						<div class="res-text">
 							<div class="rn"><bdi>{nameOf(item)}</bdi></div>
-							<div class="rd" title={item.description ?? item.uri}><bdi>{item.uri}</bdi>{#if about(item)}{' \u00b7 '}{about(item)}{/if}</div>
+							<div class="rd" {...tip(item.description ?? item.uri)}><bdi>{item.uri}</bdi>{#if about(item)}{' \u00b7 '}{about(item)}{/if}</div>
 						</div>
 						<div class="inline-actions">
 							<Button size="sm" variant="ghost" aria-expanded={item.uri in previews} aria-controls="{uid}-p{index}" aria-label={i18n.t('res.previewFor', { name: nameOf(item) })} disabled={busy === item.uri} onclick={() => void preview(current.id, item.uri)}>{i18n.t('res.preview')}</Button>
@@ -153,17 +155,16 @@
 					</div>
 					<!-- A long preview scrolls inside, and the keyboard must reach it. -->
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<pre class="res-prev" id="{uid}-p{index}" dir="auto" tabindex="0" hidden={!(item.uri in previews)}>{previews[item.uri] ?? ''}</pre>
+					{#if item.uri in previews}<pre class="res-prev" id="{uid}-p{index}" dir="auto" tabindex="0" transition:fold>{previews[item.uri]}</pre>{/if}
 				{/each}
 				{#each current.templates ?? [] as template, index (template.uriTemplate)}
 					{@const names = variablesOf(template.uriTemplate)}
 					<div class="res-tpl">
 						<div class="rn">{i18n.t('res.template', { name: template.title || template.name || template.uriTemplate })}</div>
-						<div class="rd" title={template.description}><bdi>{template.uriTemplate}</bdi></div>
+						<div class="rd" {...tip(template.description)}><bdi>{template.uriTemplate}</bdi></div>
 						{#each names as name, at (name)}
 							<div class="input-row">
-								<TextField variant="mono" spellcheck={false} list="{uid}-l{index}-{at}" placeholder={name} aria-label={i18n.t('res.valueFor', { name })} value={values[template.uriTemplate]?.[name] ?? ''} oninput={(event) => typed(current.id, template, name, event.currentTarget.value)} />
-								<datalist id="{uid}-l{index}-{at}">{#each suggestions[`${template.uriTemplate} ${name}`] ?? [] as value (value)}<option {value}></option>{/each}</datalist>
+								<SuggestField variant="mono" spellcheck={false} placeholder={name} aria-label={i18n.t('res.valueFor', { name })} value={values[template.uriTemplate]?.[name] ?? ''} suggestions={suggestions[`${template.uriTemplate} ${name}`] ?? []} onType={(value) => typed(current.id, template, name, value)} />
 								{#if at === names.length - 1}<Button size="sm" aria-label={i18n.t('res.attachFor', { name: template.title || template.name || template.uriTemplate })} disabled={!names.some((item) => values[template.uriTemplate]?.[item]?.trim())} onclick={() => attachTemplate(current.id, template)}>{i18n.t('res.attach')}</Button>{/if}
 							</div>
 						{/each}

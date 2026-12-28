@@ -1,6 +1,8 @@
 // Where the focus goes in the chat (8.3.7). The message box takes it back after most actions, but never from a reader
 // who selects text, types in another field or works in a dialog.
 
+import { layerOpen } from '$lib/design-system/frame';
+
 const FIELD = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 // The fields that hold text. A slider or a switch is not one: the reader is done with it after one press.
 const TEXT_FIELD = 'select, textarea, input:not([type="range"], [type="checkbox"], [type="radio"], [type="button"], [type="file"]), [contenteditable=""], [contenteditable="true"]';
@@ -16,7 +18,7 @@ export function composerField(): HTMLTextAreaElement | null {
 
 // A dialog, an alert or a small form (FormPopover) is open: it holds the focus.
 export function dialogOpen(): boolean {
-	return document.querySelector('[role="dialog"][aria-modal="true"], [data-form-popover][data-state="open"], [role="alertdialog"], dialog[open]') !== null;
+	return layerOpen('[role="dialog"][aria-modal="true"], [data-form-popover], [role="alertdialog"], dialog[open]');
 }
 
 // Text is selected outside the message box, for example to copy it from an answer.

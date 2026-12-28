@@ -1,6 +1,7 @@
 // Rules for the source files themselves: right-to-left safe CSS, and no text outside the translation files.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { parse, type AST } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 
 const root = join(__dirname, '..', '..', 'src');
@@ -77,5 +78,33 @@ describe('all user text comes from the translation files', () => {
 		const sources = files(root, /\.(svelte|ts)$/).filter((path) => !relative(root, path).startsWith(join('lib', 'i18n')));
 		const offenders = sources.filter((path) => /[\u0590-\u05FF]/.test(readFileSync(path, 'utf8'))).map((path) => relative(root, path));
 		expect(offenders).toEqual([]);
+	});
+});
+
+describe('every small part of the page is ours, not the one of Windows (wave UI-16)', () => {
+	// Every HTML element of a component, also inside conditions and snippets.
+	function elements(source: string): AST.RegularElement[] {
+		const found: AST.RegularElement[] = [];
+		const visit = (node: unknown): void => {
+			if (Array.isArray(node)) return node.forEach(visit);
+			if (!node || typeof node !== 'object') return;
+			if ((node as { type?: string }).type === 'RegularElement') found.push(node as AST.RegularElement);
+			Object.values(node).forEach(visit);
+		};
+		visit(parse(source, { modern: true }).fragment);
+		return found;
+	}
+	const has = (element: AST.RegularElement, name: string) => element.attributes.some((attribute) => attribute.type === 'Attribute' && attribute.name === name);
+
+	it.each(svelteFiles.map((path) => [relative(root, path).replaceAll('\\', '/'), path]))('%s', (name, path) => {
+		const problems = elements(readFileSync(path, 'utf8')).flatMap((element) => {
+			// The title of a frame is its name for a screen reader, and shows no tooltip.
+			if (has(element, 'title') && element.name !== 'iframe') return [`<${element.name} title>: use tip()`];
+			if (element.name === 'datalist') return ['<datalist>: use SuggestField'];
+			if (element.name === 'select' && !name.endsWith('components/Select.svelte')) return ['<select>: use Select'];
+			if (element.name === 'input' && !name.endsWith('components/Range.svelte') && !name.endsWith('components/LevelSlider.svelte') && element.attributes.some((attribute) => attribute.type === 'Attribute' && attribute.name === 'type' && JSON.stringify(attribute.value).includes('"range"'))) return ['<input type="range">: use Range'];
+			return [];
+		});
+		expect(problems).toEqual([]);
 	});
 });

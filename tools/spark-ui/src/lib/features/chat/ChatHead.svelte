@@ -56,15 +56,15 @@
 
 <div class="chat-head">
 	<!-- The buttons of the two side panels stay at the two ends of the row: only their icons change. -->
-	<IconButton icon={chat.listOpen ? 'list-open' : 'list-closed'} flip label={i18n.t('chat.listToggle')} title={i18n.t(chat.listOpen ? 'chat.listClose' : 'chat.listOpen')} data-toggle="list" pressed={chat.listOpen} onclick={onToggleList} />
-	{#if !chat.listOpen}<IconButton icon="compose" label={i18n.t('chat.new')} title="{i18n.t('chat.new')} (Ctrl+N)" data-action="new-chat" onclick={() => openNewChat(chat)} />{/if}
+	<IconButton icon={chat.listOpen ? 'list-open' : 'list-closed'} flip label={i18n.t('chat.listToggle')} tip={i18n.t(chat.listOpen ? 'chat.listClose' : 'chat.listOpen')} data-toggle="list" pressed={chat.listOpen} onclick={onToggleList} />
+	{#if !chat.listOpen}<IconButton icon="compose" label={i18n.t('chat.new')} keys="Ctrl+N" data-action="new-chat" onclick={() => openNewChat(chat)} />{/if}
 	<h1 class="chat-title"><bdi>{title}</bdi></h1>
 	<!-- Names of models are English, so this part reads from left to right in every language. -->
 	<div bind:this={modelRow} class="model-actions" dir="ltr">
 		<ModelPicker anchor={modelRow} />
-		<button type="button" class={['eject', unloading && 'busy']} data-action="unload" aria-label={unloadLabel} title={unloadLabel} disabled={!loaded && !loading} aria-disabled={unloading} onclick={() => void unload()}><Icon name={unloading ? 'refresh' : loading ? 'x' : 'eject'} /></button>
+		<button type="button" class={['eject', unloading && 'busy']} data-action="unload" aria-label={unloadLabel} data-tip={unloadLabel} disabled={!loaded && !loading} aria-disabled={unloading} onclick={() => void unload()}><Icon name={unloading ? 'refresh' : loading ? 'x' : 'eject'} /></button>
 	</div>
-	<IconButton icon="columns" label={i18n.t('chat.compare')} title={i18n.t('chat.compare')} data-action="compare" pressed={!place && chat.compare.open !== null} onclick={() => openCompare(chat)} />
+	<IconButton icon="columns" label={i18n.t('chat.compare')} data-action="compare" pressed={!place && chat.compare.open !== null} onclick={() => openCompare(chat)} />
 	{#if chat.current && !place}
 		{@const current = chat.current}
 		<Menu label={i18n.t('chat.more')} onCloseFocus={menuClosed}>
@@ -74,7 +74,7 @@
 	{:else}
 		<IconButton icon="dots" label={i18n.t('chat.more')} disabled />
 	{/if}
-	<IconButton icon={settingsOpen ? 'panel-open' : 'panel-closed'} flip label={i18n.t('chat.inspector')} title={i18n.t(settingsOpen ? 'chat.inspectorHide' : 'chat.inspectorShow')} data-toggle="inspector" pressed={settingsOpen} disabled={place !== null} onclick={onToggleSettings} />
+	<IconButton icon={settingsOpen ? 'panel-open' : 'panel-closed'} flip label={i18n.t('chat.inspector')} tip={i18n.t(settingsOpen ? 'chat.inspectorHide' : 'chat.inspectorShow')} data-toggle="inspector" pressed={settingsOpen} disabled={place !== null} onclick={onToggleSettings} />
 </div>
 
 <style>

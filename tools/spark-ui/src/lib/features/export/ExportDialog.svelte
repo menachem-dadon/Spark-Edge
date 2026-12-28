@@ -6,6 +6,7 @@
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import Dialog from '$lib/design-system/components/Dialog.svelte';
+	import { lasting } from '$lib/design-system/lasting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useChat } from '$lib/features/chat/chat.svelte';
 	import type { Conversation } from '$lib/features/chat/types';
@@ -46,7 +47,8 @@
 	let formats = $state<HTMLElement | null>(null);
 	let controller: AbortController | null = null;
 
-	const target = $derived(shell.exporting);
+	const kept = lasting(() => shell.exporting);
+	const target = $derived(kept.value);
 	const conversation = $derived(target?.kind === 'conversation' ? target.id : '');
 	const project = $derived(projects.find(target?.kind === 'project' ? target.id : chat.list.find((item) => item.id === conversation)?.project));
 	const choices = $derived([
@@ -75,6 +77,8 @@
 			engine = files = true;
 			thinking = false;
 			progress = null;
+			// The conversation may have grown since the last time.
+			sample = null;
 		});
 	});
 
@@ -154,7 +158,7 @@
 	}
 </script>
 
-<Dialog open={target !== null} size="large" filled={progress !== null} title={i18n.t(`export.${what}Title`)} onOpenChange={(open) => !open && close()}>
+<Dialog open={shell.exporting !== null} size="large" filled={progress !== null} title={i18n.t(`export.${what}Title`)} onOpenChange={(open) => !open && close()}>
 	{#snippet tile()}<span class="app-tile" aria-hidden="true"><Icon name="download" /></span>{/snippet}
 	<fieldset class="form" disabled={progress !== null}>
 		{#if choices.length > 1}

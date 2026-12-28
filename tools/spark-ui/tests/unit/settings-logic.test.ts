@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { endings } from 'virtual:spark-vendors';
 import type { Catalog, Hardware, LibraryModel } from '$lib/api/types';
 import { defaultPick, downloadBytes, downloadSpace, driveRead, pickFiles, pickFit, picksFor, pickSpeed } from '$lib/features/onboarding/picks';
 import { fileNameOf, nameTags, orgOf } from '$lib/features/models/model-names';
@@ -102,8 +103,8 @@ describe('model names', () => {
 	});
 
 	it('every maker with a logo has its file', () => {
-		const files = Object.keys(import.meta.glob('../../src/lib/assets/vendors/*.{svg,png,jpg}')).map((path) => path.split('/').pop()!.replace(/\.[^.]+$/, ''));
-		for (const vendor of vendors) expect(files, vendor.id).toContain(vendor.icon);
+		const files = Object.keys(import.meta.glob('../../src/lib/assets/vendors/*.{svg,png,jpg}')).map((path) => path.split('/').pop());
+		for (const { id, icon = '' } of vendors) expect(files, id).toContain(`${icon}.${endings[icon] ?? 'svg'}`);
 		const orgs = vendors.flatMap((vendor) => vendor.orgs);
 		expect(new Set(orgs).size).toBe(orgs.length);
 	});

@@ -2,6 +2,8 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import type { IconName } from '$lib/design-system/icons';
+	import { stretching } from '$lib/design-system/stretching.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { iconOf, rowValue } from '$lib/features/tools/catalog';
 	import { callLabel } from '$lib/features/tools/messages';
 	import { useTools } from '$lib/features/tools/tools.svelte';
@@ -43,6 +45,8 @@
 	const status = $derived(info?.state ?? (result ? 'done' : 'queued'));
 	const waits = $derived(active && status === 'approval');
 	const open = $derived(opened ?? (waits || tools.settings.behavior.show_content));
+	let body = $state<HTMLElement | null>(null);
+	stretching(() => body, () => open);
 	const written = $derived(call?.function?.arguments ?? '');
 	const value = $derived(rowValue(name, written, info?.row_param, tools.settings.behavior.row_param));
 	const label = $derived(callLabel({ name, source: info?.source, title: info?.title }, status === 'done', i18n.t));
@@ -88,12 +92,12 @@
 	const decide = (decision: 'yes' | 'always' | 'no') => void chat.decide(result?.id ?? '', decision);
 </script>
 
-<div class={['tool', open && 'open']} data-call={status}>
-	<button class="tool-card" aria-expanded={open} aria-controls="{uid}-body" title={i18n.t('call.details', { name })} onclick={() => (opened = !open)}>
+<div class={['tool', open && 'open']} data-call={status} data-card>
+	<button class="tool-card" aria-expanded={open} aria-controls="{uid}-body" {...tip(i18n.t('call.details', { name }))} onclick={() => (opened = !open)}>
 		<span class="ti" aria-hidden="true"><Icon name={iconOf(name, info?.source)} /></span><span class="label">{label}</span><code>{value || name}</code>
 		<span class={['end', view.tone]}>{#if view.icon === 'dot'}<span class="gen-dot" aria-hidden="true"></span>{:else}<Icon name={view.icon} />{/if}{i18n.t(view.key, { seconds })}</span>
 	</button>
-	<div class="tool-body" id="{uid}-body" hidden={!open}>
+	<div class="tool-body" id="{uid}-body" bind:this={body} hidden={!open}>
 		{#if value}<div class="part"><code>{name}</code></div>{/if}
 		<!-- tabindex: long text scrolls inside, and the keyboard must reach it. -->
 		{#if sent.trim() && sent !== '{}'}
@@ -129,8 +133,9 @@
 </div>
 
 <style>
-	.tool { margin: 0 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--layer); font-size: 13px; overflow: hidden; }
-	.tool-card { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding-block: 8px; padding-inline: 10px 12px; text-align: start; border-radius: 12px; }
+	.tool { --card: var(--layer); --edge: 1px solid var(--border); margin: 0 0 12px; border-radius: 12px; font-size: 13px; }
+	.tool > :last-child { border-radius: 0 0 11px 11px; }
+	.tool-card { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding-block: 8px; padding-inline: 10px 12px; text-align: start; border-radius: 11px !important; }
 	.tool-card:hover { background: var(--fill-hover); }
 	.tool-card:focus-visible { outline-offset: -2px; }
 	.ti { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }

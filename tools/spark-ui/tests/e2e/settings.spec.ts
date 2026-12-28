@@ -300,7 +300,7 @@ test.describe('keyboard, voice and about', () => {
 	test('the keyboard topic lists the real shortcuts, and the send keys follow the chat setting', async ({ page }) => {
 		await openApp(page, 'settings/keys');
 		const rows = panel(page).locator('.krow');
-		await expect(rows).toHaveCount(14);
+		await expect(rows).toHaveCount(15);
 		await expect(rows.filter({ hasText: 'שליחה' }).locator('kbd')).toHaveText(['Enter']);
 		await expect(rows.filter({ hasText: 'שאלה מהירה' }).locator('kbd')).toHaveText(['Ctrl', 'Shift', 'Space']);
 	});

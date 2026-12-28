@@ -15,7 +15,7 @@ interface TestMessage {
 
 const loaded = () => ({ models: { data: [{ id: 'qwen3-30b-a3b', status: { value: 'loaded' } }], stale: false } });
 const composer = (page: Page) => page.getByRole('textbox', { name: /^(הודעה|Message)$/ });
-const toast = (page: Page) => page.locator('.toast');
+const toast = (page: Page) => page.locator('.toast:not([inert])');
 const rows = (page: Page) => page.locator('.conv-row');
 const dialog = (page: Page) => page.getByRole('dialog');
 // The prompt library and the recycle bin stand in the place of the conversation.

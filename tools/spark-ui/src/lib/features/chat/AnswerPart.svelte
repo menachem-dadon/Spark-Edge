@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { stretch } from '$lib/design-system/column';
+	import { stretching } from '$lib/design-system/stretching.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { MadeBlock } from './artifacts';
@@ -53,20 +52,7 @@
 	const seconds = $derived(Math.round((message.thinking_ms ?? 0) / 1000));
 	// It opens and folds in motion, also when it folds by itself at the first word of the answer.
 	let body = $state<HTMLElement | null>(null);
-	let was: boolean | undefined;
-	let move: ReturnType<typeof stretch> | undefined;
-	$effect.pre(() => {
-		const open = showThink;
-		untrack(() => {
-			if (body && was !== undefined && was !== open) move = stretch(body);
-			was = open;
-		});
-	});
-	$effect(() => {
-		void showThink;
-		move?.();
-		move = undefined;
-	});
+	stretching(() => body, () => showThink);
 	const thinkLabel = $derived(i18n.t('chat.thinkingProcess'));
 	// What shows of the text and of the thinking while they are written. An answer that another window began comes in one piece.
 	const live = $derived(writing && !running?.resumed);

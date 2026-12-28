@@ -213,7 +213,7 @@ const requestCases: FrameCase[] = [
 	{ name: 'error', theirs: `${RQ} .pill-miss`, ours: '#activity-panel .pill-miss', props: ['height', ...box, ...paint] },
 	{ name: 'stopped', theirs: `${RQ} .pill-warn`, ours: '#activity-panel .pill-warn', props: ['height', ...box, ...paint] },
 	{ name: 'details', theirs: `${RQ} .detail td`, ours: '#activity-panel .detail td', props: [...box, 'background-color', 'white-space-collapse'] },
-	{ name: 'time line title', theirs: `${RQ} .detail td > div`, ours: '#activity-panel .detail td > div', props: ['font-weight', 'margin-bottom'] },
+	{ name: 'time line title', theirs: `${RQ} .detail td > div`, ours: '#activity-panel .detail td .line-title', props: ['font-weight', 'margin-bottom'] },
 	{ name: 'time line', theirs: `${RQ} .detail .split`, ours: '#activity-panel .detail .split', props: ['display', 'height', 'column-gap', 'margin-top', 'width', 'border-top-left-radius'] },
 	{ name: 'time line writing', theirs: `${RQ} .detail .t-wait`, ours: '#activity-panel .detail .t-wait', props: [...paint, 'font-size', 'font-weight'] },
 	{ name: 'time line facts', theirs: `${RQ} .detail .legend-row.muted`, ours: '#activity-panel .detail .legend-row.muted', props: ['display', 'column-gap', 'font-size', 'color', 'margin-top'] }

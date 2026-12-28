@@ -6,6 +6,8 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import { keepOnTitlebar } from '$lib/design-system/frame';
+	import { lasting } from '$lib/design-system/lasting.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import { createPreview, removePreview } from './preview';
@@ -19,7 +21,8 @@
 	const MAX = 8;
 	// The largest size that a small diagram gets by itself.
 	const FIT_MAX = 2;
-	const viewer = $derived(chat.viewer);
+	const shown = lasting(() => chat.viewer);
+	const viewer = $derived(shown.value);
 	const title = $derived(viewer?.title ?? i18n.t(viewer?.kind === 'diagram' ? 'chat.diagram' : 'chat.codePreview'));
 	// The page tried to load from the internet, and the reader allowed it for this view.
 	let blocked = $state(false);
@@ -32,7 +35,7 @@
 	let size = { width: 0, height: 0 };
 
 	$effect(() => {
-		void viewer;
+		if (!chat.viewer) return;
 		blocked = false;
 		allowed = false;
 		fitted = true;
@@ -138,15 +141,15 @@
 	}
 </script>
 
-<Dialog.Root open={viewer !== null} onOpenChange={(open) => !open && close()}>
+<Dialog.Root open={chat.viewer !== null} onOpenChange={(open) => !open && close()}>
 	<Dialog.Portal to={scope.portal}>
 		<Dialog.Content onOpenAutoFocus={openFocus} onInteractOutside={keepOnTitlebar} onkeydown={keydown}>
 			{#snippet child({ props })}
-				<div {...props} class="full" dir={scope.dir} lang={scope.locale}>
+				<div {...props} class="full" data-fades="full" dir={scope.dir} lang={scope.locale}>
 					<div class="full-head">
 						<Dialog.Title>{#snippet child({ props: titleProps })}<h2 {...titleProps}><bdi>{title}</bdi></h2>{/snippet}</Dialog.Title>
 						{#if viewer?.kind === 'diagram'}
-							<div class="zoom" role="group" aria-label={i18n.t('chat.zoomLevel', { percent: Math.round(scale * 100) })} title={i18n.t('chat.zoomHint')}>
+							<div class="zoom" role="group" aria-label={i18n.t('chat.zoomLevel', { percent: Math.round(scale * 100) })} {...tip(i18n.t('chat.zoomHint'))}>
 								<IconButton size="sm" icon="minus" label={i18n.t('chat.zoomOut')} disabled={scale <= MIN} onclick={() => zoom(scale / 1.25)} />
 								<bdi class="percent" aria-hidden="true">{Math.round(scale * 100)}%</bdi>
 								<IconButton size="sm" icon="plus" label={i18n.t('chat.zoomIn')} disabled={scale >= MAX} onclick={() => zoom(scale * 1.25)} />
@@ -178,7 +181,7 @@
 
 <style>
 	/* Under the title bar: the window buttons stay in sight and work. */
-	.full { position: fixed; inset: var(--title-h) 0 0; z-index: 75; display: flex; flex-direction: column; background: var(--layer); color: var(--text); animation: fade var(--m-dialog) var(--ease); }
+	.full { position: fixed; inset: var(--title-h) 0 0; z-index: 75; display: flex; flex-direction: column; background: var(--layer); color: var(--text); }
 	.full-head { flex: none; height: 52px; display: flex; align-items: center; gap: 12px; padding-inline: 20px 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
 	h2 { flex: 1; min-width: 0; margin: 0; font: 600 16px/1.3 var(--font-display); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.zoom { display: flex; align-items: center; gap: 4px; }

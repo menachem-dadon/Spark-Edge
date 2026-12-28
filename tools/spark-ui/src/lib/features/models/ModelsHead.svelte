@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import AreaTabs from '$lib/features/shell/AreaTabs.svelte';
 	import { formatBytes } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -25,18 +26,6 @@
 		{ id: 'discover' as const, href: '#/discover', label: i18n.t('models.tabDiscover') },
 		{ id: 'downloads' as const, href: '#/discover/downloads', label: i18n.t('models.tabDownloads'), count: active }
 	]);
-
-	// Arrow keys move between the tabs, as in a tab list.
-	function keydown(event: KeyboardEvent) {
-		const keys = i18n.dir === 'rtl' ? { ArrowLeft: 1, ArrowRight: -1 } : { ArrowLeft: -1, ArrowRight: 1 };
-		const step = keys[event.key as keyof typeof keys];
-		if (!step) return;
-		event.preventDefault();
-		const index = tabs.findIndex((item) => item.id === tab);
-		const next = tabs[(index + step + tabs.length) % tabs.length];
-		if (!next) return;
-		void goto(next.href).then(() => document.getElementById(`models-tab-${next.id}`)?.focus());
-	}
 </script>
 
 <div class="page-head">
@@ -52,13 +41,4 @@
 		{#if tab === 'library'}<Button variant="primary" icon="download" onclick={() => void goto('#/discover')}>{i18n.t('models.downloadModel')}</Button>{/if}
 	</div>
 </div>
-<div class="tabs-row">
-	<!-- svelte-ignore a11y_interactive_supports_focus -->
-	<div class="seg-tabs" role="tablist" aria-label={i18n.t('models.areas')} tabindex="-1" onkeydown={keydown}>
-		{#each tabs as item (item.id)}
-			<a id="models-tab-{item.id}" role="tab" href={item.href} aria-selected={item.id === tab} aria-controls="models-panel" tabindex={item.id === tab ? 0 : -1}>
-				{item.label}{#if item.count}<span class="count">{item.count}</span>{/if}
-			</a>
-		{/each}
-	</div>
-</div>
+<AreaTabs area="models" {tabs} current={tab} label={i18n.t('models.areas')} />

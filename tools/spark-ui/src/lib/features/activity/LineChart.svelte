@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
+	import { fold } from '$lib/design-system/motion';
 	import { formatNumber } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { stopwatch } from '$lib/time';
@@ -115,7 +116,7 @@
 	<div class="sr-only" aria-live="polite">{said}</div>
 	{#if table}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div class="chart-table table-card" id="{id}-table" role="region" tabindex="0" aria-label={title}>
+		<div class="chart-table table-card" id="{id}-table" role="region" tabindex="0" aria-label={title} transition:fold>
 			<table class="tbl">
 				<thead><tr><th scope="col">{i18n.t('activity.time')}</th><th scope="col" class="n">{unit}</th></tr></thead>
 				<tbody>

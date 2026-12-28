@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Fill from '$lib/design-system/components/Fill.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { runtimeStatus, speedOf } from '$lib/features/models/model-info';
 	import { callLabel } from '$lib/features/tools/messages';
@@ -88,7 +89,7 @@
 		<span class="line" aria-hidden={running ? 'true' : undefined}>
 			{#if view.icon === 'dot'}<span class={['gen-dot', flows && 'still']}></span>{:else}<Icon name={view.icon} class="gs-ico" />{/if}
 			<span>{#each translateParts(i18n.locale, view.key, view.params) as part, index (index)}{#if part.param && part.param !== 'model'}<b>{part.text}</b>{:else if part.param}<bdi>{part.text}</bdi>{:else}{part.text}{/if}{/each}</span>
-			{#if view.progress !== undefined}<span class="mini-progress"><i style:width="{Math.round(view.progress * 100)}%"></i></span>{/if}
+			{#if view.progress !== undefined}<span class="mini-progress"><Fill value={view.progress} brief /></span>{/if}
 		</span>
 	{/if}
 </div>
@@ -98,6 +99,6 @@
 	.line { display: contents; }
 	.gen-status :global(b) { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 	.mini-progress { width: 90px; height: 4px; border-radius: 999px; background: var(--surface-2); overflow: hidden; flex: none; }
-	.mini-progress i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .2s linear; }
+	.mini-progress :global(.fill) { background: var(--accent); }
 	.gen-status :global(.gs-ico) { width: 16px; height: 16px; color: var(--accent); }
 </style>

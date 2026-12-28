@@ -26,6 +26,8 @@ const HAND_RATE = 71.74;
 const FRAME = 1 / 120;
 // A spring is at rest when this part of the way is left.
 const REST = 0.002;
+// What closes is gone after this long (tokens.ts, --m-out).
+export const OUT_MS = 160;
 // With less motion, what comes in or leaves fades for this long and nothing moves.
 export const FADE_MS = 100;
 
@@ -226,9 +228,10 @@ function play(node: HTMLElement, frames: Keyframe[], duration: number, start: Om
 
 // Call it before a change with the parts that the change moves, and call its answer right after the change: every part goes from
 // where it was on the screen to its new place. A panel with data-away is closed: it leaves to that side, or comes back from it.
-// A second change on the way starts from the place and the speed of that moment.
-export function glide(nodes: Iterable<HTMLElement>): (spring: Spring) => void {
-	const before = [...nodes].map((node) => ({ node, x: startEdge(node), speed: speedOf(node), away: isAway(node) }));
+// A second change on the way starts from the place and the speed of that moment, and a part that a hand let go of has the speed of
+// the hand, in pixels a second.
+export function glide(nodes: Iterable<HTMLElement>, thrown?: { node: HTMLElement; velocity: number }): (spring: Spring) => void {
+	const before = [...nodes].map((node) => ({ node, x: startEdge(node), speed: node === thrown?.node ? thrown.velocity : speedOf(node), away: isAway(node) }));
 	return (spring) => {
 		const parts = before.filter(({ node }) => node.isConnected);
 		for (const { node } of parts) runs.get(node)?.animation.cancel();
@@ -318,6 +321,47 @@ export function pop(_node: Element): (options?: { direction: 'in' | 'out' }) => 
 		if (reducedMotion()) return dim();
 		const time = settleTime(springs.snappy) * (direction === 'in' ? 1 : 0.6);
 		return { duration: time * 1000, easing: (t) => (t >= 1 ? 1 : 1 - springAt(springs.snappy, 1, 0, t * time).offset), css: (t) => `opacity: ${t}; transform: translateY(${(1 - t) * 10}px) scale(${0.7 + 0.3 * t})` };
+	};
+}
+
+// A list that opens over the page from the part under it, such as the suggestions over the message box. For parts that Svelte adds
+// and removes by itself; the menus and windows do the same in CSS (base.css, data-fades).
+export function unfold(_node: Element): (options?: { direction: 'in' | 'out' }) => Transition {
+	return ({ direction } = { direction: 'in' }) => {
+		if (reducedMotion()) return dim();
+		const comes = direction === 'in';
+		const time = comes ? settleTime(springs.snappy) : OUT_MS / 1000;
+		const from = comes ? 0.94 : 0.97;
+		return { duration: time * 1000, easing: comes ? (t) => (t >= 1 ? 1 : 1 - springAt(springs.snappy, 1, 0, t * time).offset) : undefined, css: (t) => `opacity: ${Math.min(1, t * (comes ? 3 : 1))}; scale: ${from + (1 - from) * t}` };
+	};
+}
+
+// A part that opens in the middle of a panel or a window and moves what is under it. The page is laid out for every picture, which
+// is cheap there. In the column of a long conversation it is not, and stretch() is for that (column.ts).
+export function fold(node: Element): (options?: { direction: 'in' | 'out' }) => Transition {
+	// The size of the part when nothing moves. A second press on the way asks again, and then its height is not the whole one.
+	let whole: ReturnType<typeof measure> | undefined;
+	const measure = () => {
+		const own = getComputedStyle(node);
+		const parent = node.parentElement ? getComputedStyle(node.parentElement) : own;
+		// The gap of a grid comes and goes at once, so the margin gives it back.
+		const gap = node.previousElementSibling && (parent.display.endsWith('grid') || (parent.display.endsWith('flex') && parent.flexDirection === 'column')) ? parseFloat(parent.rowGap) || 0 : 0;
+		const names = ['padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width', 'margin-bottom'];
+		return { height: (node as HTMLElement).offsetHeight, gap, top: parseFloat(own.marginTop) || 0, styles: names.map((name): [string, number] => [name, parseFloat(own.getPropertyValue(name)) || 0]) };
+	};
+	return ({ direction } = { direction: 'in' }) => {
+		if (reducedMotion()) return dim();
+		const { height, gap, top, styles } = (whole ??= measure());
+		const comes = direction === 'in';
+		const time = comes ? settleTime(springs.snappy) : OUT_MS / 1000;
+		return {
+			duration: time * 1000,
+			easing: comes ? (t) => (t >= 1 ? 1 : 1 - springAt(springs.snappy, 1, 0, t * time).offset) : undefined,
+			css: (t) => {
+				const part = Math.min(1, t);
+				return `box-sizing: border-box; min-height: 0; overflow: clip; opacity: ${Math.min(1, t * 2)}; height: ${part * height}px; margin-top: ${part * top - (1 - part) * gap}px; ${styles.map(([name, value]) => `${name}: ${part * value}px`).join('; ')}`;
+			}
+		};
 	};
 }
 

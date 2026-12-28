@@ -19,6 +19,7 @@
 
 <script lang="ts">
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import { unfold } from '$lib/design-system/motion';
 	import { useI18n } from '$lib/state/ui-scope';
 
 	// The list that opens above the message box after "/" or "@" (15.2). The focus stays in the box, which holds the keys.
@@ -65,7 +66,7 @@
 	}
 </script>
 
-<div class="slash" bind:this={menu}>
+<div class="slash" bind:this={menu} transition:unfold>
 	<div class="slash-head"><span>{title}</span><span>{i18n.t('slash.keys')}</span></div>
 	{#if items.length === 0}<div class="slash-none" role="status">{empty}</div>{/if}
 	<!-- Rows that scroll need a way in with the keyboard, but a press does not take the focus from the box. -->
@@ -86,7 +87,7 @@
 </div>
 
 <style>
-	.slash { display: flex; flex-direction: column; position: absolute; bottom: calc(100% + 8px); inset-inline: 0; z-index: 20; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); animation: fade var(--m-menu) var(--ease); }
+	.slash { display: flex; flex-direction: column; position: absolute; bottom: calc(100% + 8px); inset-inline: 0; z-index: 20; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); transform-origin: 50% 100%; }
 	.slash-list { min-height: 0; overflow: auto; }
 	.slash-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 6px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
 	.slash-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 9px; text-align: start; cursor: pointer; }

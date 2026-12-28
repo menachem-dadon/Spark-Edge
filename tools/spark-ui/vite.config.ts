@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { svelteTesting } from '@testing-library/svelte/vite';
@@ -11,6 +12,8 @@ import { bundleParts, fixedParts } from './licenses';
 const TOKENS_ID = 'virtual:spark-tokens.css';
 const ERRORS_ID = 'virtual:spark-errors';
 const ERRORS_FILE = fileURLToPath(new URL('../sparkmoe/errors.json', import.meta.url));
+const VENDORS_ID = 'virtual:spark-vendors';
+const VENDORS_FOLDER = new URL('./src/lib/assets/vendors/', import.meta.url);
 
 // Turns tokens.ts into a stylesheet at build time, so CSS and the contrast tests read one source.
 function sparkTokens(): Plugin {
@@ -32,6 +35,36 @@ function sparkErrors(): Plugin {
 			const catalog = JSON.parse(readFileSync(ERRORS_FILE, 'utf8')) as Record<string, { he: string; en: string }>;
 			const messages = Object.fromEntries(Object.entries(catalog).map(([code, entry]) => [code, { he: entry.he, en: entry.en }]));
 			return `export default ${JSON.stringify(messages)};`;
+		}
+	};
+}
+
+// The logos of the model makers. Vite would write the address of each of the 132 files into the start of the app, twice. Here
+// they share one folder, with a hash of them all in its name, so the app keeps that name and the endings that are not svg.
+function sparkVendors(): Plugin {
+	const files = readdirSync(VENDORS_FOLDER)
+		.sort()
+		.map((name) => ({ name, source: readFileSync(new URL(name, VENDORS_FOLDER)) }));
+	const hash = createHash('sha256');
+	for (const { name, source } of files) hash.update(name).update(source);
+	const folder = `_app/immutable/vendors-${hash.digest('hex').slice(0, 8)}`;
+	const endings = Object.fromEntries(files.map(({ name }) => name.split('.')).filter(([, ending]) => ending !== 'svg'));
+	const types: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml' };
+	return {
+		name: 'spark-vendors',
+		resolveId: (id) => (id === VENDORS_ID ? '\0' + VENDORS_ID : undefined),
+		load: (id) => (id === '\0' + VENDORS_ID ? `export const folder = ${JSON.stringify(`/${folder}`)};\nexport const endings = ${JSON.stringify(endings)};` : undefined),
+		generateBundle() {
+			if (this.environment.name !== 'client') return;
+			for (const { name, source } of files) this.emitFile({ type: 'asset', fileName: `${folder}/${name}`, source });
+		},
+		configureServer(server) {
+			server.middlewares.use(`/${folder}`, (request, response, next) => {
+				const file = files.find(({ name }) => `/${name}` === request.url);
+				if (!file) return next();
+				response.setHeader('Content-Type', types[file.name.split('.')[1] ?? ''] ?? 'application/octet-stream');
+				response.end(file.source);
+			});
 		}
 	};
 }
@@ -94,7 +127,7 @@ export default defineConfig({
 		minify: true,
 		target: 'es2022'
 	},
-	plugins: [sparkTokens(), sparkErrors(), sparkMath(), sparkLicenses(), sveltekit(), svelteTesting()],
+	plugins: [sparkTokens(), sparkErrors(), sparkVendors(), sparkMath(), sparkLicenses(), sveltekit(), svelteTesting()],
 	server: {
 		fs: { allow: ['../../assets/branding'] },
 		proxy: {

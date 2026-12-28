@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Fill from '$lib/design-system/components/Fill.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
@@ -34,12 +35,12 @@
 {#if model}
 	<div class="speech" data-speech-model={model.id}>
 		{#if model.downloading}
-			<div class="progress" role="progressbar" aria-label={i18n.t('voice.downloadingName', { name: model.name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style:width="{percent}%"></i></div>
+			<div class="progress" role="progressbar" aria-label={i18n.t('voice.downloadingName', { name: model.name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><Fill value={percent / 100} /></div>
 			<span class="muted">{i18n.t('voice.downloading', { done: formatBytes(i18n.locale, model.downloaded_bytes), total: formatBytes(i18n.locale, model.size_bytes) })}</span>
 			<IconButton size="sm" icon="x" label={i18n.t('voice.downloadCancel')} onclick={() => void change('cancel')} />
 		{:else if model.installed}
 			<span class="here"><Icon name="check" />{i18n.t('voice.installed')}</span>
-			{#if removable}<IconButton size="sm" icon="trash" label={i18n.t('voice.remove', { name: model.name })} title={i18n.t('voice.remove', { name: model.name })} onclick={() => void change('remove')} />{/if}
+			{#if removable}<IconButton size="sm" icon="trash" label={i18n.t('voice.remove', { name: model.name })} onclick={() => void change('remove')} />{/if}
 		{:else}
 			{#if model.error}<span class="problem" role="alert"><Icon name="alert" />{i18n.t(downloadProblem(model.error))}</span>{/if}
 			<Button size="sm" variant="primary" icon={model.error ? 'refresh' : 'download'} disabled={!voice.available} onclick={() => void change('download')}>{i18n.t(model.error ? 'voice.downloadAgain' : 'voice.download', { size: formatBytes(i18n.locale, model.size_bytes) })}</Button>

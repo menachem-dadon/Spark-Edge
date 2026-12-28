@@ -9,6 +9,8 @@
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import Switch from '$lib/design-system/components/Switch.svelte';
+	import { fold } from '$lib/design-system/motion';
+	import { tip } from '$lib/design-system/tip';
 	import { formatBytes } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
 	import ExpertCacheRow from './ExpertCacheRow.svelte';
@@ -398,7 +400,7 @@
 				<span class="check-sub">{i18n.t('row.specDraft')}</span>
 				{#each draftMethods as method (method)}
 					{@const locked = method === 'draft-mtp' && mtpLocked}
-					<label class="check" class:off={locked} title={locked ? i18n.t('row.mtpUnsupported') : undefined}><input type="checkbox" checked={methods.includes(method)} disabled={locked} aria-describedby={locked ? 'spec-mtp-off' : undefined} onchange={(event) => toggleMethod(method, event.currentTarget.checked)} /><span>{methodLabel(method)} <bdi class="muted mono">{method}</bdi></span></label>
+					<label class="check" class:off={locked} {...tip(locked ? i18n.t('row.mtpUnsupported') : undefined)}><input type="checkbox" checked={methods.includes(method)} disabled={locked} aria-describedby={locked ? 'spec-mtp-off' : undefined} onchange={(event) => toggleMethod(method, event.currentTarget.checked)} /><span>{methodLabel(method)} <bdi class="muted mono">{method}</bdi></span></label>
 				{/each}
 				{#if mtpLocked}<span class="check-note" id="spec-mtp-off">{i18n.t('row.mtpUnsupported')}</span>{/if}
 				<span class="check-sub">{i18n.t('row.specNgram')}</span>
@@ -547,7 +549,7 @@
 					<Button size="sm" aria-expanded={templateOpen} aria-controls="template-preview" onclick={() => void toggleTemplate()}>{i18n.t(templateOpen ? 'row.templateHide' : 'row.templateShow')}</Button>
 				</div>
 				{#if templateOpen && template}
-					<pre class="res-prev framed" id="template-preview">{template.template || i18n.t('row.templateEmpty')}</pre>
+					<pre class="res-prev framed" id="template-preview" transition:fold>{template.template || i18n.t('row.templateEmpty')}</pre>
 				{/if}
 			</div>
 		{/snippet}

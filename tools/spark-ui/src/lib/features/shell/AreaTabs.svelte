@@ -1,6 +1,7 @@
 <script lang="ts" generics="T extends string">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { slidingMark } from '$lib/design-system/mark.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 
 	// The tabs at the top of a screen. Each one is a link with its own address, so "back" and a saved address work.
@@ -16,6 +17,9 @@
 
 	let { area, tabs, current, label, end }: Props = $props();
 	const i18n = useI18n();
+	let box = $state<HTMLElement | null>(null);
+	// The models and discover are two screens with the same tabs.
+	slidingMark(() => box, () => current, '[aria-selected="true"]', { key: untrack(() => area) });
 
 	// Arrow keys move between the tabs, as in a tab list.
 	function keydown(event: KeyboardEvent) {
@@ -31,7 +35,7 @@
 
 <div class="tabs-row">
 	<!-- svelte-ignore a11y_interactive_supports_focus -->
-	<div class="seg-tabs" role="tablist" aria-label={label} tabindex="-1" onkeydown={keydown}>
+	<div class="seg-tabs" role="tablist" aria-label={label} tabindex="-1" onkeydown={keydown} bind:this={box}>
 		{#each tabs as item (item.id)}
 			<a id="{area}-tab-{item.id}" role="tab" href={item.href} aria-selected={item.id === current} aria-controls="{area}-panel" tabindex={item.id === current ? 0 : -1}>
 				{item.label}{#if item.count}<span class="count">{item.count}</span>{/if}

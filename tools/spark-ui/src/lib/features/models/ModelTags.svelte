@@ -2,6 +2,7 @@
 	import type { LibraryModel } from '$lib/api/types';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import type { IconName } from '$lib/design-system/icons';
+	import { tip } from '$lib/design-system/tip';
 	import type { MessageKey } from '$lib/i18n';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { capabilitiesOf } from './model-info';
@@ -32,10 +33,10 @@
 	);
 </script>
 
-{#if quant && tags.quant}<span class="mtag quant" title={i18n.t('model.tagQuant')}>{tags.quant}</span>{/if}
+{#if quant && tags.quant}<span class="mtag quant" {...tip(i18n.t('model.tagQuant'))}>{tags.quant}</span>{/if}
 {#if capabilities}
-	{#each icons as item (item.kind)}<span class={['mtag', 'pic', item.kind]} role="img" aria-label={i18n.t(item.label)} title={i18n.t(item.label)}><Icon name={item.icon} /></span>{/each}
-	{#if can.mtp}<span class="mtag mtp" title={i18n.t('model.tagMtp')}>{i18n.t('model.capMtp')}</span>{/if}
+	{#each icons as item (item.kind)}<span class={['mtag', 'pic', item.kind]} role="img" aria-label={i18n.t(item.label)} data-tip={i18n.t(item.label)}><Icon name={item.icon} /></span>{/each}
+	{#if can.mtp}<span class="mtag mtp" {...tip(i18n.t('model.tagMtp'))}>{i18n.t('model.capMtp')}</span>{/if}
 {/if}
 {#if org && tags.org}<span class="mtag org">{tags.org}</span>{/if}
 

@@ -165,7 +165,7 @@ test('the share of the cache says its numbers', async ({ page }) => {
 	await ask(page, 'hello');
 	const part = page.locator('.engine-card .ec').filter({ hasText: '%' }).first();
 	await expect(part).toBeVisible();
-	expect((await part.getAttribute('title'))!.match(/\d+/g)!.length).toBeGreaterThanOrEqual(3);
+	expect((await part.getAttribute('data-tip'))!.match(/\d+/g)!.length).toBeGreaterThanOrEqual(3);
 	await expect(composer(page)).toBeFocused();
 });
 

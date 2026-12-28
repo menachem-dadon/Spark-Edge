@@ -25,8 +25,11 @@ export function groupOf(item: Pick<ConversationSummary, 'pinned' | 'updated_at'>
 	return 'older';
 }
 
-export function groupList(items: readonly ConversationSummary[], now: number): { group: ListGroup; items: ConversationSummary[] }[] {
-	const sorted = [...items].sort((a, b) => b.updated_at - a.updated_at);
+// The pinned conversations stand as the user put them (`order`, their ids). The ones that were pinned later come first.
+export function groupList(items: readonly ConversationSummary[], now: number, order: readonly string[] = []): { group: ListGroup; items: ConversationSummary[] }[] {
+	const places = new Map(order.map((id, index) => [id, index]));
+	const placeOf = (item: ConversationSummary) => (item.pinned ? (places.get(item.id) ?? -1) : 0);
+	const sorted = [...items].sort((a, b) => placeOf(a) - placeOf(b) || b.updated_at - a.updated_at);
 	return groupOrder
 		.map((group) => ({ group, items: sorted.filter((item) => groupOf(item, now) === group) }))
 		.filter((entry) => entry.items.length > 0);

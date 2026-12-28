@@ -2,6 +2,7 @@
 	import { api, ApiError } from '$lib/api/client';
 	import type { DownloadSettings, ModelFolder, RouterConfig, StorageUsage } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Fill from '$lib/design-system/components/Fill.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
@@ -45,8 +46,9 @@
 		void refresh();
 	});
 
-	function share(bytes: number): number {
-		return capacity > 0 ? Math.min(100, Math.max(bytes > 0 ? 0.5 : 0, (bytes / capacity) * 100)) : 0;
+	// Of the drive, from 0 to 1. Something that is there shows also when it is very small.
+	function share(bytes: number | null | undefined): number | undefined {
+		return bytes == null || capacity <= 0 ? undefined : Math.max(bytes > 0 ? 0.005 : 0, bytes / capacity);
 	}
 
 	async function run(task: () => Promise<void>) {
@@ -166,15 +168,15 @@
 		<div class="kv-rows">
 			<div>
 				<div class="range-row"><span>{i18n.t('storage.models')}</span><output>{formatBytes(i18n.locale, storage?.models_bytes ?? 0)}</output></div>
-				<div class="meter"><i style:width="{share(storage?.models_bytes ?? 0)}%"></i></div>
+				<div class="meter"><Fill value={share(storage?.models_bytes)} /></div>
 			</div>
 			<div>
 				<div class="range-row"><span>{i18n.t('storage.promptCache')}</span><output>{formatBytes(i18n.locale, storage?.prompt_cache_bytes ?? 0)}</output></div>
-				<div class="meter"><i style:width="{share(storage?.prompt_cache_bytes ?? 0)}%"></i></div>
+				<div class="meter"><Fill value={share(storage?.prompt_cache_bytes)} /></div>
 			</div>
 			<div>
 				<div class="range-row"><span>{i18n.t('storage.conversations')}</span><output>{storage?.conversations_bytes == null ? '-' : formatBytes(i18n.locale, storage.conversations_bytes)}</output></div>
-				<div class="meter"><i style:width="{share(storage?.conversations_bytes ?? 0)}%"></i></div>
+				<div class="meter"><Fill value={share(storage?.conversations_bytes)} /></div>
 			</div>
 		</div>
 		{#if storage?.drive}
@@ -236,7 +238,7 @@
 		{/key}
 		<SettingRow icon="drive" title={i18n.t('storage.diskCacheMax')} description={i18n.t('storage.diskCacheMaxDesc', { used: formatBytes(i18n.locale, storage?.prompt_cache_bytes ?? 0), max: formatBytes(i18n.locale, cacheMax) })}>
 			{#snippet extra()}
-				<div class="meter cache-meter"><i style:width="{Math.min(100, ((storage?.prompt_cache_bytes ?? 0) / cacheMax) * 100)}%"></i></div>
+				<div class="meter cache-meter"><Fill value={storage && storage.prompt_cache_bytes / cacheMax} /></div>
 			{/snippet}
 			{#snippet control()}
 				<NumberInput value={config?.prompt_disk_cache_gib ?? 16} min={1} max={1024} label={i18n.t('storage.diskCacheMaxLabel')} disabled={!config} onCommit={(value) => void setCache({ prompt_disk_cache_gib: value })} />

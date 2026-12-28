@@ -4,7 +4,7 @@ import { go, openApp, type OpenOptions } from './helpers';
 
 export const loaded = { models: { data: [{ id: 'qwen3-30b-a3b', status: { value: 'loaded' } }, { id: 'gemma-3-12b', status: { value: 'unloaded' } }], stale: false } };
 export const composer = (page: Page) => page.locator('[data-composer]');
-export const toast = (page: Page) => page.locator('.toast');
+export const toast = (page: Page) => page.locator('.toast:not([inert])');
 export const row = (page: Page, name: string) => page.locator('.conv-row').filter({ hasText: name });
 export const note = (page: Page) => page.locator('.compact-note');
 

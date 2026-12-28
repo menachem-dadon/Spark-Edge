@@ -247,6 +247,8 @@ export const enSettings: { readonly [K in keyof typeof heSettings]: Message } = 
 	'keys.copyLast': 'Copy the last answer',
 	'keys.inspector': 'Open and close the chat settings',
 	'keys.prompts': 'Saved prompts, from the message box',
+	'keys.move': 'Move a pinned conversation in the list, or a tab',
+	'keys.arrows': 'Arrow',
 	'keys.menu': 'Actions for the conversation selected in the list',
 
 	'about.tagline': 'Any model, on any computer. Local, private and transparent.',

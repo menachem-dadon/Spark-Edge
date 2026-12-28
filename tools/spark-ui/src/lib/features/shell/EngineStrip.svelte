@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { api } from '$lib/api/client';
 	import { describeError, errorText } from '$lib/api/errors';
+	import Fill from '$lib/design-system/components/Fill.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import type { IconName } from '$lib/design-system/icons';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { formatGigabytes, formatNumber, formatRate } from '$lib/format';
 	import { translateParts, type MessageKey, type Params } from '$lib/i18n';
 	import { failureMessage } from '$lib/features/models/model-info';
@@ -117,13 +119,13 @@
 <footer class="engine-strip" data-state={view.state} aria-label={i18n.t('strip.label')}>
 	{#if percent !== undefined}
 		<!-- A thin bar of one color along the top of the strip. The text next to the model says the same percent. -->
-		<span class="strip-progress" role="progressbar" aria-label={stateText} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style:width="{percent}%"></i></span>
+		<span class="strip-progress" role="progressbar" aria-label={stateText} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><Fill value={view.progress ?? 0} /></span>
 	{/if}
 	<span class="es-item" data-strip="state">
 		{#if view.state === 'starting'}<span class="gen-dot" aria-hidden="true"></span>{:else}<span class={['live-dot', dot]} aria-hidden="true"></span>{/if}
 		{#if hasModel}<b><bdi>{view.modelName}</bdi></b>{/if}
 		<span class="text" aria-live="polite">{stateText}</span>
-		{#if reason}<span class="reason" data-strip="reason" title={reason}>{reason}</span>{/if}
+		{#if reason}<span class="reason" data-strip="reason" {...tip(reason)}>{reason}</span>{/if}
 		{#if view.otherLoaded > 0}<span class="more">{i18n.t('strip.more', { count: view.otherLoaded })}</span>{/if}
 	</span>
 	{#if view.state === 'failed' && view.modelId}
@@ -139,7 +141,7 @@
 		<button type="button" class="es-link" onclick={startServer} disabled={starting}><Icon name="power" />{i18n.t('strip.start')}</button>
 	{/if}
 	<span class="slots">
-		<span class={['es-item', !tier && 'none']} title={i18n.t('strip.tierTitle')} data-strip="tier" aria-hidden={!tier || undefined}>
+		<span class={['es-item', !tier && 'none']} {...tip(i18n.t('strip.tierTitle'))} data-strip="tier" aria-hidden={!tier || undefined}>
 			<span class="tier mini" aria-hidden="true">{#if tier}<span class="ram" style:flex={tier.ramBytes}></span>{#if tier.driveBytes > 0}<span class="ssd" style:flex={tier.driveBytes}></span>{/if}{/if}</span>
 			<span class="fit" data-size={longest(i18n.t('strip.throughDrive'), i18n.t('strip.inMemory'))}>{tier ? i18n.t(tier.throughDrive ? 'strip.throughDrive' : 'strip.inMemory') : NONE}</span>
 		</span>
@@ -149,7 +151,7 @@
 			{@render slot('memory', 'cpu', 'strip.memory', memory && { used: formatGigabytes(i18n.locale, view.memoryUsedBytes ?? 0), total: memory }, { used: formatGigabytes(i18n.locale, 88.8 * 2 ** 30), total: memory || '88GB' })}
 		{/if}
 	</span>
-	{#if version}<a class="version" href="#/settings/about" title={i18n.t('strip.version', { version })} aria-label={i18n.t('strip.version', { version })} data-strip="version"><bdi>{version}</bdi></a>{/if}
+	{#if version}<a class="version" href="#/settings/about" data-tip={i18n.t('strip.version', { version })} aria-label={i18n.t('strip.version', { version })} data-strip="version"><bdi>{version}</bdi></a>{/if}
 </footer>
 
 <style>
@@ -172,8 +174,8 @@
 	.version:hover { color: var(--text); }
 	.es-link:disabled { opacity: 0.6; cursor: default; }
 	.es-link :global(svg.i) { width: 14px; height: 14px; }
-	.strip-progress { position: absolute; inset-inline: 0; top: 0; height: 2px; background: var(--fill); }
-	.strip-progress > i { display: block; height: 100%; background: var(--accent); transition: width .25s linear; }
+	.strip-progress { position: absolute; inset-inline: 0; top: 0; height: 2px; background: var(--fill); overflow: clip; }
+	.strip-progress > :global(.fill) { border-radius: 0; background: var(--accent); }
 	/* A narrow window (200% zoom): the numbers that the activity screen also shows give way first. */
 	.engine-strip { overflow: hidden; }
 	[data-strip='state'] { min-width: 0; flex-shrink: 1; }

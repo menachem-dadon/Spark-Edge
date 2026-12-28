@@ -30,7 +30,7 @@
 		{#snippet child({ props })}{@render trigger({ props })}{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Portal to={scope.portal}>
-		<DropdownMenu.Content align="start" sideOffset={4} collisionPadding={floatingPadding} aria-label={label} onCloseAutoFocus={closeFocus}>
+		<DropdownMenu.Content align="start" sideOffset={4} collisionPadding={floatingPadding} preventScroll={false} strategy="fixed" aria-label={label} onCloseAutoFocus={closeFocus}>
 			<!-- The menu part mounts this only while the menu is open (and while it closes). -->
 			{#snippet child({ wrapperProps, props })}
 				<div {...wrapperProps}><MenuSurface {props}>{@render children()}</MenuSurface></div>

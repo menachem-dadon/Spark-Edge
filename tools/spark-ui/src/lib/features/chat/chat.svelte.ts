@@ -468,6 +468,13 @@ export class ChatStore {
 		return this.tabs[Math.max(0, index - 1)] ?? null;
 	}
 
+	// The user puts a tab in another place. The order stays until the window closes, as the tabs do.
+	moveTab(from: number, to: number): void {
+		const tabs = [...this.tabs];
+		tabs.splice(to, 0, ...tabs.splice(from, 1));
+		this.tabs = tabs;
+	}
+
 	markCopied(id: string): void {
 		clearTimeout(this.#copiedTimer);
 		this.copied = id;

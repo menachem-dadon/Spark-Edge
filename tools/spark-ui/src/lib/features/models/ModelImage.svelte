@@ -9,6 +9,7 @@
 	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { prepareModelImage } from './artwork';
@@ -65,7 +66,6 @@
 		error = '';
 		try {
 			live.apply('library', await api.setModelImage(model.id, removing ? model.user_image ?? '' : expected, artwork));
-			clearPreview();
 			open = false;
 		} catch (reason) {
 			const message = i18n.t(reason instanceof ApiError && reason.status === 409 ? 'artwork.conflict' : 'artwork.saveFailed');
@@ -77,19 +77,19 @@
 	}
 </script>
 
-<div class="hex-tile lg artwork" title={makerName(model, vendor)}>
+<div class="hex-tile lg artwork" {...tip(makerName(model, vendor))}>
 	<input type="file" accept="image/png,image/jpeg,image/webp" hidden bind:this={picker} onchange={(event) => void pick(event)} />
 	<VendorMark {vendor} image={makerImage(model)} custom={userImage(model)}>
 		{#snippet fallbackAction()}
 			{#if !model.user_image}
-				<IconButton icon="upload" size="sm" class="artwork-action" label={i18n.t('artwork.upload')} title={i18n.t('artwork.upload')} disabled={busy} onclick={() => picker?.click()} />
+				<IconButton icon="upload" size="sm" class="artwork-action" label={i18n.t('artwork.upload')} disabled={busy} onclick={() => picker?.click()} />
 			{/if}
 		{/snippet}
 	</VendorMark>
 	{#if model.user_image}
 		<Menu label={i18n.t('artwork.actions')}>
 			{#snippet trigger({ props })}
-				<IconButton {...props} icon="dots" size="sm" class="artwork-action" label={i18n.t('artwork.actions')} title={i18n.t('artwork.actions')} disabled={busy} />
+				<IconButton {...props} icon="dots" size="sm" class="artwork-action" label={i18n.t('artwork.actions')} disabled={busy} />
 			{/snippet}
 			<MenuItem icon="upload" onSelect={() => picker?.click()}>{i18n.t('artwork.replace')}</MenuItem>
 			<MenuItem icon="refresh" onSelect={() => void save(true)}>{i18n.t('artwork.reset')}</MenuItem>
@@ -97,11 +97,11 @@
 	{/if}
 </div>
 
-<Dialog bind:open size="small" filled={preview !== null} title={i18n.t('artwork.preview')} onOpenChange={(shown) => { if (!shown && !busy) clearPreview(); }}>
+<Dialog bind:open size="small" filled={preview !== null} title={i18n.t('artwork.preview')}>
 	{#if preview}<div class="preview" role="img" aria-label={i18n.t('artwork.preview')} bind:this={previewFrame}></div>{/if}
 	{#if error}<p role="alert">{error}</p>{/if}
 	{#snippet footer()}
-		<Button variant="ghost" disabled={busy} onclick={() => { open = false; clearPreview(); }}>{i18n.t('common.cancel')}</Button>
+		<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>{i18n.t('common.cancel')}</Button>
 		<Button variant="primary" disabled={busy || !image} onclick={() => void save(false)}>{i18n.t('artwork.save')}</Button>
 	{/snippet}
 </Dialog>

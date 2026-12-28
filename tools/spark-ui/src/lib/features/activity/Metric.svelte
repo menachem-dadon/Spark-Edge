@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Digits from '$lib/design-system/components/Digits.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import type { IconName } from '$lib/design-system/icons';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -17,16 +18,18 @@
 		tight?: boolean;
 		text: string;
 		spark?: readonly number[];
+		// The model writes now: a new number shows at once, and takes no time from it.
+		still?: boolean;
 		children?: Snippet;
 	}
 
-	let { id, icon, label, value, unit, tight = false, text, spark, children }: Props = $props();
+	let { id, icon, label, value, unit, tight = false, text, spark, still = false, children }: Props = $props();
 	const i18n = useI18n();
 </script>
 
 <div class="metric" data-metric={id}>
 	<div class="k"><Icon name={icon} />{label}</div>
-	{#if value === null}<div class="v none">{i18n.t('activity.noValue')}</div>{:else}<div class="v">{#if tight}<bdi dir="ltr">{value}<small>{unit}</small></bdi>{:else}<bdi>{value}</bdi>{' '}<small>{unit}</small>{/if}</div>{/if}
+	{#if value === null}<div class="v none">{i18n.t('activity.noValue')}</div>{:else}<div class="v">{#if tight}<bdi dir="ltr"><Digits text={value} {still} /><small>{unit}</small></bdi>{:else}<bdi><Digits text={value} {still} /></bdi>{' '}<small>{unit}</small>{/if}</div>{/if}
 	<div class="x">{text}</div>
 	{#if spark}<Spark values={spark} />{/if}
 	{@render children?.()}

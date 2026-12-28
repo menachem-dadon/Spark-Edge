@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import { fold } from '$lib/design-system/motion';
 	import { useI18n } from '$lib/state/ui-scope';
 
 	// The head of one setting in a panel: its name, a "?" that opens what it means, the arrow back, the term of the engine on its
@@ -34,7 +35,7 @@
 		<button type="button" class="ask" aria-label={i18n.t('smp.explain', { name })} aria-expanded={open} aria-controls="{uid}-hint" onclick={() => (open = !open)}><Icon name="help" /></button>
 	{/if}
 	<span class="space"></span>
-	{#if changed && onReset}<IconButton size="sm" class="back" icon="undo" label={resetLabel} title={resetLabel} onclick={onReset} />{/if}
+	{#if changed && onReset}<IconButton size="sm" class="back" icon="undo" label={resetLabel} onclick={onReset} />{/if}
 	{@render control?.()}
 </div>
 {#if term || source}
@@ -43,7 +44,7 @@
 		{#if source}<span class={['source', changed && 'mine']} id={sourceId}>{source}</span>{/if}
 	</div>
 {/if}
-{#if hint}<p class="hint" id="{uid}-hint" hidden={!open}>{hint}</p>{/if}
+{#if hint && open}<p class="hint" id="{uid}-hint" transition:fold>{hint}</p>{/if}
 
 <style>
 	.head { display: flex; align-items: center; gap: 4px; min-height: 30px; }

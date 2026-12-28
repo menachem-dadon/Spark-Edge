@@ -3,6 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import { useUiScope } from '$lib/state/ui-scope';
 	import { floatingPadding } from '../frame';
+	import { leaves } from '../leaves';
 
 	// A picker panel that opens from a button: option rows with an explanation, actions and a footer.
 	interface Props {
@@ -28,6 +29,7 @@
 
 	let { label, open = $bindable(false), trigger, children, footer, align = 'end', side = 'bottom', anchor = null, width = 360, onCloseFocus, onOpenFocus }: Props = $props();
 	const scope = useUiScope();
+	const out = leaves(() => scope.portal);
 
 	// The layer that holds the panel runs from left to right in every language.
 	const edge = $derived(align === 'start' && scope.dir === 'rtl' ? 'end' : align);
@@ -39,7 +41,8 @@
 	function openFocus(event: Event) {
 		if (!onOpenFocus) return;
 		event.preventDefault();
-		requestAnimationFrame(onOpenFocus);
+		// A quick Esc can close it before that.
+		requestAnimationFrame(() => open && onOpenFocus());
 	}
 
 	// forceMount is not an HTML attribute. Rest keeps the symbol keys (the ref attachment).
@@ -59,7 +62,7 @@
 			{#snippet child({ wrapperProps, props })}
 				<div {...wrapperProps}>
 					<!-- A non-modal dialog, as in the approved design: it holds buttons, not menu items. -->
-					<div {...attributes(props)} role="dialog" class="menu" style:width="{width}px" dir={scope.dir} lang={scope.locale}>
+					<div {...attributes(props)} role="dialog" class="menu" data-fades="menu" style:width="{width}px" dir={scope.dir} lang={scope.locale} {@attach out}>
 						{@render children()}
 						{#if footer}<div class="menu-sep"></div><div class="menu-foot">{@render footer()}</div>{/if}
 					</div>
@@ -72,8 +75,7 @@
 <style>
 	/* Above the page and the dialogs. The menu part gives this layer to its wrapper too. */
 	/* Never taller than the room the window has; a panel that does not fit scrolls. */
-	.menu { position: relative; z-index: 90; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; transform-origin: var(--bits-popover-content-transform-origin, 50% 0); animation: grow var(--m-menu) var(--ease); }
-	@keyframes grow { from { opacity: 0; scale: .96; } to { opacity: 1; scale: 1; } }
+	.menu { position: relative; z-index: 90; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; }
 	.menu:focus { outline: none; }
 	.menu-sep { height: 1px; background: var(--border); margin: 6px 4px; }
 	.menu-foot { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 2px; }

@@ -2,6 +2,7 @@
 	import { Dialog } from 'bits-ui';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
+	import { slidingMark } from '$lib/design-system/mark.svelte';
 	import { highlight, whenLabel } from '$lib/features/chat/groups';
 	import { foldSearch } from '$lib/features/chat/search';
 	import type { SettingEntry } from '$lib/features/settings/setting-index';
@@ -23,9 +24,11 @@
 		find: (id: string, query: string, message: string) => void;
 		// Opens the topic of a setting and marks the setting.
 		showSetting: (entry: SettingEntry) => void;
+		// The words typed before the window was there.
+		early: () => string;
 	}
 
-	let { open = $bindable(false), searchIn = $bindable('all'), commands, conversations, search, go, find, showSetting }: Props = $props();
+	let { open = $bindable(false), searchIn = $bindable('all'), commands, conversations, search, go, find, showSetting, early }: Props = $props();
 	const i18n = useI18n();
 	const scope = useUiScope();
 	const level = useLevel();
@@ -100,6 +103,15 @@
 	// The separator before a hint, as in the prototype.
 	const middleDot = String.fromCodePoint(0xb7);
 
+	// The mark follows the arrows and the pointer, and stays with them when a key is held down. A new search has other rows.
+	let moves = $state(0);
+	slidingMark(() => list, () => moves, '.pal-item[aria-selected="true"]', { reach: 1.2, items: () => results });
+	function point(index: number) {
+		if (index === selected) return;
+		selected = index;
+		moves += 1;
+	}
+
 	// A new search starts at the first result.
 	$effect(() => {
 		void query;
@@ -107,11 +119,10 @@
 		selected = 0;
 	});
 
-	$effect(() => {
-		if (open) {
-			now = Date.now();
-			return;
-		}
+	// Each opening starts clean. The way out still shows the last search.
+	$effect.pre(() => {
+		if (!open) return;
+		now = Date.now();
 		query = '';
 		found = null;
 	});
@@ -143,10 +154,10 @@
 
 	function keydown(event: KeyboardEvent) {
 		const last = results.length - 1;
-		if (event.key === 'ArrowDown') selected = Math.min(last, selected + 1);
-		else if (event.key === 'ArrowUp') selected = Math.max(0, selected - 1);
-		else if (event.key === 'Home' && event.ctrlKey) selected = 0;
-		else if (event.key === 'End' && event.ctrlKey) selected = Math.max(0, last);
+		if (event.key === 'ArrowDown') point(Math.min(last, selected + 1));
+		else if (event.key === 'ArrowUp') point(Math.max(0, selected - 1));
+		else if (event.key === 'Home' && event.ctrlKey) point(0);
+		else if (event.key === 'End' && event.ctrlKey) point(Math.max(0, last));
 		else if (event.key === 'Enter' && !event.isComposing) choose(results[selected]);
 		else return;
 		event.preventDefault();
@@ -165,12 +176,13 @@
 			onOpenAutoFocus={(event) => {
 				event.preventDefault();
 				input?.focus();
+				query = early() || query;
 			}}
 			onCloseAutoFocus={closeFocus}
 		>
 			{#snippet child({ props })}
-				<div class="overlay" dir={scope.dir} lang={scope.locale}>
-					<div {...props} class="palette" aria-label={i18n.t('palette.open')}>
+				<div class="overlay" data-state={props['data-state']} data-fades="cover" dir={scope.dir} lang={scope.locale}>
+					<div {...props} class="palette" data-fades="drop" aria-label={i18n.t('palette.open')}>
 						<div class="pal-input">
 							<Icon name="search" />
 							<input
@@ -224,7 +236,7 @@
 											tabindex="-1"
 											aria-selected={index === selected}
 											onclick={() => choose(command)}
-											onmousemove={() => (selected = index)}
+											onmousemove={() => point(index)}
 										>
 											<Icon name={command.icon} />
 											{#if command.group === 'conversations' && term}
@@ -256,7 +268,7 @@
 </Dialog.Root>
 
 <style>
-	.overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 80; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: max(12px, calc(11vh - var(--title-h))); animation: fade var(--m-dialog) var(--ease); }
+	.overlay { position: fixed; inset: var(--title-h) 0 0; z-index: 80; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: max(12px, calc(11vh - var(--title-h))); }
 	.palette { width: 620px; max-width: calc(100vw - 48px); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow); overflow: hidden; }
 	.pal-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
 	.pal-input :global(svg.i) { color: var(--text-2); }

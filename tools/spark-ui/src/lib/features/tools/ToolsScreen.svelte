@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { ApiError } from '$lib/api/client';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Page from '$lib/design-system/components/Page.svelte';
+	import { lasting } from '$lib/design-system/lasting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import AreaTabs from '$lib/features/shell/AreaTabs.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import BehaviorPanel from './BehaviorPanel.svelte';
@@ -31,6 +32,7 @@
 	let editing = $state(false);
 	let edited = $state<McpServer | null>(null);
 	let resources = $state<string | null>(null);
+	const shownResources = lasting(() => resources);
 	// The button that opened the resources: they stand under it.
 	let opener = $state<HTMLElement | null>(null);
 	let loadError = $state('');
@@ -45,17 +47,6 @@
 	onMount(() => {
 		tools.connect().catch((reason: unknown) => (loadError = reason instanceof Error ? reason.message : String(reason)));
 	});
-
-	// Arrow keys move between the tabs, as in a tab list.
-	function keydown(event: KeyboardEvent) {
-		const keys = i18n.dir === 'rtl' ? { ArrowLeft: 1, ArrowRight: -1 } : { ArrowLeft: -1, ArrowRight: 1 };
-		const step = keys[event.key as keyof typeof keys];
-		if (!step) return;
-		event.preventDefault();
-		const index = tabs.findIndex((item) => item.id === tab);
-		const next = tabs[(index + step + tabs.length) % tabs.length];
-		if (next) void goto(next.href).then(() => document.getElementById(`tools-tab-${next.id}`)?.focus());
-	}
 
 	function edit(server: McpServer | null) {
 		edited = server;
@@ -98,16 +89,7 @@
 			</div>
 			<input bind:this={picker} type="file" accept=".json,application/json" hidden onchange={(event) => void picked(event)} />
 		</div>
-		<div class="tabs-row">
-			<!-- svelte-ignore a11y_interactive_supports_focus -->
-			<div class="seg-tabs" role="tablist" aria-label={i18n.t('tools.areas')} tabindex="-1" onkeydown={keydown}>
-				{#each tabs as item (item.id)}
-					<a id="tools-tab-{item.id}" role="tab" href={item.href} aria-selected={item.id === tab} aria-controls="tools-panel" tabindex={item.id === tab ? 0 : -1}>
-						{item.label}{#if item.count}<span class="count">{item.count}</span>{/if}
-					</a>
-				{/each}
-			</div>
-		</div>
+		<AreaTabs area="tools" {tabs} current={tab} label={i18n.t('tools.areas')} />
 	{/snippet}
 
 	<div id="tools-panel" role="tabpanel" aria-labelledby="tools-tab-{tab}" data-tab={tab}>
@@ -134,7 +116,7 @@
 	</div>
 </Page>
 <McpDialog bind:open={editing} server={edited} />
-<ResourcePicker open={resources !== null} anchor={opener} server={resources ?? ''} onOpenChange={(open) => !open && (resources = null)} />
+<ResourcePicker open={resources !== null} anchor={opener} server={shownResources.value ?? ''} onOpenChange={(open) => !open && (resources = null)} />
 
 <style>
 	.what { margin: 16px 0 12px; }

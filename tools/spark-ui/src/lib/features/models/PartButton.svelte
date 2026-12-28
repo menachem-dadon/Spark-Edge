@@ -41,7 +41,7 @@
 </script>
 
 {#if small}
-	<button type="button" class="add" title={job ? busy : label} aria-label={job ? busy : label} onclick={() => void add()}>
+	<button type="button" class="add" data-tip={job ? busy : label} aria-label={job ? busy : label} onclick={() => void add()}>
 		{#if job}<Icon name="download" />{:else}
 			{#if kind !== 'audio'}<Icon name="eye" />{/if}
 			{#if kind !== 'vision'}<Icon name="mic" />{/if}

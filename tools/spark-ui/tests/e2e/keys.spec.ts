@@ -108,11 +108,12 @@ test('the shortcuts of a conversation: regenerate, copy, settings, prompts and t
 test('the window of the shortcuts opens from the palette and lists every shortcut', async ({ page }) => {
 	await openApp(page, 'chat');
 	await page.keyboard.press('Control+k');
-	await page.keyboard.type('קיצורי מקלדת');
+	// The search window loads with its first opening (wave UI-16), and Enter chooses only what shows.
+	await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('קיצורי מקלדת');
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(/#\/settings\/keys$/);
 	const panel = page.locator('[data-panel="keys"]');
-	await expect(panel.locator('.krow')).toHaveCount(14);
+	await expect(panel.locator('.krow')).toHaveCount(15);
 	for (const keys of ['CtrlK', 'CtrlN', 'Ctrl,', 'Alt1–7', 'CtrlL', 'Enter', 'ShiftEnter', 'Esc', 'CtrlShiftR', 'CtrlShiftC', 'Ctrl]', '/', 'ShiftF10']) {
 		await expect(panel.locator('.keys').filter({ hasText: new RegExp(`^${keys.replace(/[\]\\/^$.*+?()[{}|]/g, '\\$&')}$`) })).toHaveCount(1);
 	}

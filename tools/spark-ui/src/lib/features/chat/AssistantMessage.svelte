@@ -10,6 +10,7 @@
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { isMoe } from '$lib/features/models/model-info';
 	import { useTools } from '$lib/features/tools/tools.svelte';
 	import { formatBytes, formatNumber } from '$lib/format';
@@ -114,7 +115,7 @@
 </script>
 
 {#snippet stat(key: MessageKey, value: string, icon: 'bolt' | 'clock' | 'db' | 'drive' | 'layers' | 'lines', title: MessageKey, params: Params = {})}
-	<span class="ec" title={i18n.t(title, params)}><Icon name={icon} />{#each parts(key, value) as part, index (index)}{#if part.param}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
+	<span class="ec" {...tip(i18n.t(title, params))}><Icon name={icon} />{#each parts(key, value) as part, index (index)}{#if part.param}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
 {/snippet}
 
 <!-- A right click on the answer: its actions, as the buttons under it (wave UI-8.2). Selected text and links get the menu of the app. -->
@@ -151,7 +152,7 @@
 					{#if moe && timings.expert_hit_rate !== undefined}{@render stat('chat.ecExperts', `${Math.round(timings.expert_hit_rate * 100)}%`, 'layers', 'chat.ecExpertsTitle')}{/if}
 				</LevelGate>
 			{/if}
-			{#if timings.predicted_n}<span class="ec" title={i18n.t('chat.ecTokensTitle')}><Icon name="lines" />{i18n.t('chat.ecTokens', { count: timings.predicted_n })}</span>{/if}
+			{#if timings.predicted_n}<span class="ec" {...tip(i18n.t('chat.ecTokensTitle'))}><Icon name="lines" />{i18n.t('chat.ecTokens', { count: timings.predicted_n })}</span>{/if}
 			{#if answer.last.chosen_over}<span class="ec"><Icon name="columns" />{#each translateParts(i18n.locale, 'compare.chosenOver', { model: answer.last.chosen_over }) as part, index (index)}{#if part.param}<bdi>{part.text}</bdi>{:else}{part.text}{/if}{/each}</span>{/if}
 			{#if finish === 'aborted'}<span class="ec warn"><Icon name="stop" />{i18n.t('chat.stopped')}</span>{/if}
 			{#if finish === 'length'}<span class="ec warn"><Icon name="alert" />{i18n.t('chat.cut')}</span>{/if}
@@ -174,10 +175,10 @@
 		<div class="msg-tools">
 			<IconButton size="sm" icon={chat.copied === answer.id ? 'check' : 'copy'} class={chat.copied === answer.id ? 'copied' : ''} label={i18n.t('chat.copy')} onclick={() => void copy()} />
 			<IconButton size="sm" icon="refresh" label={i18n.t('chat.regenerate')} disabled={busy} onclick={() => void chat.regenerate(answer.id)} />
-			<IconButton size="sm" icon="branch" label={i18n.t('chat.fork')} title={i18n.t('chat.fork')} disabled={branching} onclick={() => void branch()} />
+			<IconButton size="sm" icon="branch" label={i18n.t('chat.fork')} disabled={branching} onclick={() => void branch()} />
 			<LevelGate min="advanced"><IconButton size="sm" icon="edit" label={i18n.t('chat.edit')} disabled={busy} onclick={() => (editing = true)} /></LevelGate>
 			{#if settings.rawSwitch}<IconButton size="sm" icon="code" label={raw ? i18n.t('chat.rendered') : i18n.t('chat.raw')} pressed={raw} onclick={() => (raw = !raw)} />{/if}
-			{#if cut && settings.continueButton}<button class="continue" disabled={busy} title={i18n.t('chat.continueHint')} onclick={() => void chat.continueAnswer(answer.last.id)}><Icon name="next" flip />{i18n.t('chat.continue')}</button>{/if}
+			{#if cut && settings.continueButton}<button class="continue" disabled={busy} {...tip(i18n.t('chat.continueHint'))} onclick={() => void chat.continueAnswer(answer.last.id)}><Icon name="next" flip />{i18n.t('chat.continue')}</button>{/if}
 			{#if versions.length > 1}<VersionNav index={versions.indexOf(answer.id)} count={versions.length} disabled={busy} onStep={(step) => chat.showVersion(answer.id, step)} />{/if}
 		</div>
 	{:else if writing}

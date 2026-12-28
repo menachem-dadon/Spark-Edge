@@ -8,6 +8,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { formatBytes, formatNumber } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
@@ -192,7 +193,7 @@
 						{/if}
 						<div class="mtags">
 							{#if loaded}<span class="pill pill-live"><span class="d"></span>{i18n.t('artwork.loaded')}</span>{/if}
-							{#if model.purpose}<span class="tag purpose" title={i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint')}>{i18n.t(model.purpose === 'rerank' ? 'model.rerank' : 'model.embedding')}</span>{/if}
+							{#if model.purpose}<span class="tag purpose" {...tip(i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint'))}>{i18n.t(model.purpose === 'rerank' ? 'model.rerank' : 'model.embedding')}</span>{/if}
 							{#if params}<ParamTags {params} />{/if}
 							{#if quant}<span class="tag ltr">{quant}</span>{/if}
 							{#if context}<span class="tag">{i18n.t('model.ctxTag', { ctx: contextLabel(context) })}</span>{/if}

@@ -143,7 +143,7 @@
 		<div class="name" aria-hidden="true">
 			{#key name}<bdi in:fly={motion(1)} out:fly={motion(-1)}>{name}</bdi>{/key}
 		</div>
-		{#if canReset}<IconButton size="sm" icon="undo" flip class="reset" label={resetLabel} title={resetLabel} onclick={reset} />{/if}
+		{#if canReset}<IconButton size="sm" icon="undo" flip class="reset" label={resetLabel} onclick={reset} />{/if}
 	</div>
 	<div class="hint" aria-hidden="true">{hint}</div>
 	<!-- The pointer moves the thumb here; the keyboard and screen readers use the input inside. -->

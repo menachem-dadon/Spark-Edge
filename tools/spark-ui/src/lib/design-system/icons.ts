@@ -11,6 +11,7 @@ export const icons = {
 	"plus": "<path d=\"M12 5v14M5 12h14\"/>",
 	"minus": "<path d=\"M5 12h14\"/>",
 	"up": "<path d=\"M12 19V5M6 11l6-6 6 6\"/>",
+	"arrow-down": "<path d=\"M12 5v14M6 13l6 6 6-6\"/>",
 	"stop": "<rect x=\"7\" y=\"7\" width=\"10\" height=\"10\" rx=\"2\" fill=\"currentColor\" stroke=\"none\"/>",
 	"clip": "<path d=\"M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3L18 10a3 3 0 0 0-6-6l-6.5 6.5a4.5 4.5 0 0 0 9 9L21 13\"/>",
 	"star": "<path d=\"M12 17.75l-6.17 3.24 1.18-6.88-5-4.87 6.9-1L12 2l3.09 6.26 6.9 1-5 4.87 1.18 6.88z\"/>",

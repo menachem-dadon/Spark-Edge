@@ -25,5 +25,22 @@ export function shake(node: HTMLElement | null): void {
 	else node?.animate([{ transform: 'none' }, { transform: 'scale(1.012)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
 }
 
+// While a menu is open, a press beside it only closes it, and the page does not scroll (base.css). The page works again as soon as
+// the menu closes. The lock of the menu parts would stay until the menu is out of the page, so it is off (Menu.svelte).
+let menus = 0;
+export function holdPage(): () => void {
+	menus += 1;
+	document.documentElement.toggleAttribute('data-menu-open', true);
+	return () => {
+		menus -= 1;
+		document.documentElement.toggleAttribute('data-menu-open', menus > 0);
+	};
+}
+
+// A window, a menu or a list is open over the page. One that closes still shows for a moment, and does not count.
+export function layerOpen(kinds: string): boolean {
+	return [...document.querySelectorAll(kinds)].some((node) => !node.closest('[data-state="closed"], [inert]'));
+}
+
 // The room a menu keeps from the edges of the window. On top it also keeps clear of the title bar.
 export const floatingPadding = { top: parseInt(foundations.titleH, 10) + 8, bottom: 8, left: 8, right: 8 };

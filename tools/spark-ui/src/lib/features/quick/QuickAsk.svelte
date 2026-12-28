@@ -5,6 +5,7 @@
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import Late from '$lib/design-system/components/Late.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
+	import { layerOpen } from '$lib/design-system/frame';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useChat } from '$lib/features/chat/chat.svelte';
 	import Composer from '$lib/features/chat/Composer.svelte';
@@ -81,7 +82,7 @@
 	// looked for before.
 	let layer = false;
 	function beforeKey(event: KeyboardEvent) {
-		if (event.key === 'Escape') layer = document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]') !== null;
+		if (event.key === 'Escape') layer = layerOpen('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
 	}
 	function keydown(event: KeyboardEvent) {
 		if (event.defaultPrevented) return;
@@ -113,9 +114,9 @@
 		<h1><bdi>{chat.current?.name || i18n.t('quick.title')}</bdi></h1>
 		<div class="acts">
 			<div class="model"><ModelPicker /></div>
-			<IconButton icon="compose" size="sm" label={i18n.t('quick.new')} title="{i18n.t('quick.new')} (Ctrl+N)" disabled={!chat.current} onclick={startNew} />
-			<IconButton icon="external" flip size="sm" label={i18n.t('quick.openApp')} title={i18n.t('quick.openApp')} onclick={openApp} />
-			{#if desktop.native}<IconButton icon="x" size="sm" label={i18n.t('quick.hide')} title="{i18n.t('quick.hide')} (Esc)" onclick={() => desktop.send('window:close')} />{/if}
+			<IconButton icon="compose" size="sm" label={i18n.t('quick.new')} keys="Ctrl+N" disabled={!chat.current} onclick={startNew} />
+			<IconButton icon="external" flip size="sm" label={i18n.t('quick.openApp')} onclick={openApp} />
+			{#if desktop.native}<IconButton icon="x" size="sm" label={i18n.t('quick.hide')} keys="Esc" onclick={() => desktop.send('window:close')} />{/if}
 		</div>
 	</header>
 	{#if chat.current}

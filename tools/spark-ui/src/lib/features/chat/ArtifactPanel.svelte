@@ -129,9 +129,9 @@
 			</span>
 		{/if}
 		<span class="grow"></span>
-		<IconButton size="sm" icon={copied.icon()} label={i18n.t('art.copy')} title={i18n.t('art.copy')} onclick={() => void copy().then((done) => done && copied.mark())} />
-		<IconButton size="sm" icon="download" label={i18n.t('art.save')} title={i18n.t('art.save')} onclick={save} />
-		<IconButton size="sm" icon="expand" label={i18n.t('art.enlarge')} title={i18n.t('art.enlarge')} disabled={type === 'mermaid' && !(diagram && 'svg' in diagram)} onclick={enlarge} />
+		<IconButton size="sm" icon={copied.icon()} label={i18n.t('art.copy')} onclick={() => void copy().then((done) => done && copied.mark())} />
+		<IconButton size="sm" icon="download" label={i18n.t('art.save')} onclick={save} />
+		<IconButton size="sm" icon="expand" label={i18n.t('art.enlarge')} disabled={type === 'mermaid' && !(diagram && 'svg' in diagram)} onclick={enlarge} />
 	</div>
 	{#if blocked === code && !online}
 		<div class="net"><Icon name="globe" /><span class="grow">{i18n.t('chat.previewBlocked')}</span><Button size="sm" onclick={() => (allowed = code)}>{i18n.t('chat.previewAllowNet')}</Button></div>

@@ -1,10 +1,13 @@
 <script lang="ts">
 	import type { LibraryModel, ModelMetrics, ModelProfileState, RuntimeModel, RuntimeStatus } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Fill from '$lib/design-system/components/Fill.svelte';
 	import Hive from '$lib/design-system/components/Hive.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
+	import { fold } from '$lib/design-system/motion';
+	import { tip } from '$lib/design-system/tip';
 	import { formatBytes, formatNumber, formatRate } from '$lib/format';
 	import { localeInfo } from '$lib/i18n';
 	import { loadFraction } from '$lib/state/engine';
@@ -100,7 +103,7 @@
 					<li class={step.state}><span class="st"><Icon name="check" /></span>{i18n.t(stepText[step.step])}<span class="pct">{step.percent !== undefined ? `${step.percent}%` : ''}</span></li>
 				{/each}
 			</ol>
-			<div class="progress" role="progressbar" aria-label={i18n.t('side.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}><i style:width="{fraction * 100}%"></i></div>
+			<div class="progress" role="progressbar" aria-label={i18n.t('side.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}><Fill value={fraction} /></div>
 			<div class="prog-meta"><span>{Math.round(fraction * 100)}%</span><span>{eta}</span></div>
 			<Button block class="cancel" onclick={onCancel}>{i18n.t('common.cancel')}</Button>
 		</div>
@@ -130,7 +133,7 @@
 			{/if}
 			<LinkButton class="why-btn" iconEnd="down" aria-expanded={whyOpen} aria-controls="why-box" onclick={() => (whyOpen = !whyOpen)}>{i18n.t('side.why')}</LinkButton>
 			{#if whyOpen}
-				<div class="why" id="why-box">
+				<div class="why" id="why-box" transition:fold>
 					{#if moe && paging?.enabled}
 						{i18n.t('side.whyText', { miss: Math.round((1 - paging.cache_hit_rate) * 100), rate: formatRate(i18n.locale, metrics?.drive_bytes_per_second ?? 0) })}
 					{:else}
@@ -146,7 +149,7 @@
 				{#if failure?.lines.length}
 					<LinkButton class="why-btn" iconEnd="down" aria-expanded={logOpen} aria-controls="failure-log" onclick={() => (logOpen = !logOpen)}>{i18n.t('failure.details')}</LinkButton>
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					{#if logOpen}<pre class="failure-log" id="failure-log" dir="ltr" aria-label={i18n.t('failure.log')} tabindex="0">{failure.lines.join('\n')}</pre>{/if}
+					{#if logOpen}<pre class="failure-log" id="failure-log" dir="ltr" aria-label={i18n.t('failure.log')} tabindex="0" transition:fold>{failure.lines.join('\n')}</pre>{/if}
 				{/if}
 			{:else}
 				<p class="muted off">{#if model.purpose}{i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint')} {i18n.t('side.purposeBody')}{:else}{i18n.t('side.offBody')}{/if}</p>
@@ -154,8 +157,8 @@
 			{#if status !== 'loading' && !model.purpose}
 				<div class="mrow-actions start">
 					<Button size="sm" icon="power" disabled={!model.available} onclick={onLoad}>{i18n.t('side.loadNow')}</Button>
-					{#if crashed}<Button size="sm" disabled={!model.available} title={i18n.t('side.carefulHint')} onclick={() => onRecover('careful')}>{i18n.t('side.careful')}</Button>{/if}
-					{#if crashed && crashes?.known_good}<Button size="sm" disabled={!model.available} title={i18n.t('side.knownGoodHint')} onclick={() => onRecover('known-good')}>{i18n.t('side.knownGood')}</Button>{/if}
+					{#if crashed}<Button size="sm" disabled={!model.available} {...tip(i18n.t('side.carefulHint'))} onclick={() => onRecover('careful')}>{i18n.t('side.careful')}</Button>{/if}
+					{#if crashed && crashes?.known_good}<Button size="sm" disabled={!model.available} {...tip(i18n.t('side.knownGoodHint'))} onclick={() => onRecover('known-good')}>{i18n.t('side.knownGood')}</Button>{/if}
 				</div>
 				{#if crashed}<p class="muted basis">{i18n.t('side.carefulHint')}{#if crashes?.known_good}{' '}{i18n.t('side.knownGoodHint')}{/if}</p>{/if}
 			{/if}

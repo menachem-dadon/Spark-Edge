@@ -1,6 +1,6 @@
 // The app frame of wave UI-2: navigation rail, title bar, command palette, shortcuts, engine strip and connection states.
 import { expect, test, type Page } from '@playwright/test';
-import { axe, openApp, pushLive, said, type Level } from './helpers';
+import { axe, go, openApp, pushLive, said, type Level } from './helpers';
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -180,6 +180,52 @@ test.describe('command palette', () => {
 		await expect(page.locator('[data-composer]')).toHaveValue('');
 	});
 
+	test('the first Ctrl+K keeps the words while the search window still loads, and Enter sends no message', async ({ page }) => {
+		await page.route(/\.js$/, async (route) => {
+			const response = await route.fetch();
+			const body = await response.text();
+			if (body.includes('pal-list')) await new Promise((next) => setTimeout(next, 800));
+			await route.fulfill({ response, body });
+		});
+		await openApp(page, 'chat');
+		const composer = page.locator('[data-composer]');
+		await composer.fill('half a message');
+		await page.keyboard.press('Control+k');
+		await page.keyboard.type('codexx');
+		await page.keyboard.press('Backspace');
+		await page.keyboard.press('Enter');
+		await expect(page.locator('.palette')).toHaveCount(0);
+		await expect(page.getByRole('combobox', { name: 'חיפוש ופקודות' })).toHaveValue('codex');
+		await page.keyboard.type(' a');
+		await expect(page.getByRole('combobox', { name: 'חיפוש ופקודות' })).toHaveValue('codex a');
+		await page.keyboard.press('Escape');
+		await expect(composer).toBeFocused();
+		await expect(composer).toHaveValue('half a message');
+		await expect(page.locator('.msg-user')).toHaveCount(0);
+		// Closed before it came: nothing opens later, and the next opening starts empty.
+		await page.reload();
+		await expect(page.locator('h1')).toBeVisible();
+		await page.keyboard.press('Control+k');
+		await page.keyboard.type('abc');
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(1000);
+		await expect(page.locator('.palette')).toHaveCount(0);
+		await page.keyboard.press('Control+k');
+		await expect(page.getByRole('combobox', { name: 'חיפוש ופקודות' })).toHaveValue('');
+		// The keys of a Hebrew keyboard. The test tool itself puts such letters in the page without a key.
+		await page.reload();
+		await expect(page.locator('h1')).toBeVisible();
+		await composer.focus();
+		await page.keyboard.press('Control+k');
+		const keys = await page.context().newCDPSession(page);
+		for (const [key, code, windowsVirtualKeyCode] of [['ש', 'KeyA', 65], ['ל', 'KeyK', 75], ['ו', 'KeyU', 85], ['ם', 'KeyO', 79]] as const) {
+			await keys.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode, text: key, unmodifiedText: key });
+			await keys.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode });
+		}
+		await expect(page.locator('.palette')).toHaveCount(0);
+		await expect(page.getByRole('combobox', { name: 'חיפוש ופקודות' })).toHaveValue('שלום');
+	});
+
 	test('search finds commands by name and by hint, and says when nothing matches', async ({ page }) => {
 		await openApp(page, 'chat');
 		await page.keyboard.press('Control+k');
@@ -294,7 +340,15 @@ test.describe('engine strip', () => {
 		const bar = strip(page).getByRole('progressbar');
 		await expect(bar).toHaveAttribute('aria-valuenow', '42');
 		const fill = bar.locator('i');
-		await expect.poll(async () => fill.evaluate((element) => Math.round((element.getBoundingClientRect().width / element.parentElement!.getBoundingClientRect().width) * 100))).toBe(42);
+		// The part of the bar that the fill covers: it is as long as the bar, and slides in from its start.
+		await expect
+			.poll(async () =>
+				fill.evaluate((element) => {
+					const [full, whole] = [element.getBoundingClientRect(), element.parentElement!.getBoundingClientRect()];
+					return Math.round(((Math.min(full.right, whole.right) - Math.max(full.left, whole.left)) / whole.width) * 100);
+				})
+			)
+			.toBe(42);
 		// One color, not a gradient, and no animation that runs.
 		await expect(fill).toHaveCSS('background-image', 'none');
 		await expect(fill).toHaveCSS('animation-name', 'none');
@@ -399,7 +453,10 @@ test('shows no errors in the console', async ({ page }) => {
 	});
 	page.on('pageerror', (error) => errors.push(error.message));
 	await openApp(page, 'chat', { level: 'advanced', live: loadedMoe() });
-	for (const route of ['models', 'agents', 'tools', 'server', 'activity', 'settings', 'gallery']) await page.goto(`/#/${route}`);
+	for (const route of ['models', 'agents', 'tools', 'server', 'activity', 'settings', 'gallery']) {
+		await go(page, route);
+		await expect(page.locator('main h1').first()).toBeVisible();
+	}
 	await page.keyboard.press('Control+k');
 	await page.keyboard.press('Escape');
 	expect(errors).toEqual([]);

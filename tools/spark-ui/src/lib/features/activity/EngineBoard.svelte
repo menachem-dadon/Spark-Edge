@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api } from '$lib/api/client';
 	import type { Hardware, RequestRow } from '$lib/api/types';
+	import Fill from '$lib/design-system/components/Fill.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import { formatBytes, formatGigabytes, formatNumber } from '$lib/format';
@@ -79,6 +80,7 @@
 	const emptySeries = $derived(Array.from({ length: live.activity?.points ?? 60 }, () => null));
 	const wait = $derived(series ? share(series.wait_ms, series.busy_ms, MINUTE) : null);
 	const percent = (value: number) => formatNumber(i18n.locale, value * 100, 0);
+	const writing = $derived(Object.values(live.metrics?.models ?? {}).some((model) => model.generating));
 </script>
 
 <div class="toolbar model">
@@ -88,17 +90,18 @@
 {#if loaded.length === 0}<p class="muted nothing" role="status">{i18n.t('activity.nothing')}</p>{/if}
 
 <div class="metrics">
-	<Metric id="write" icon="bolt" label={i18n.t('activity.writeSpeed')} value={write === null ? null : formatNumber(i18n.locale, write)} unit={i18n.t('activity.tokensPerSecond')} text={i18n.t('activity.writeSpeedText')} spark={lastKnown(series?.write ?? [], MINUTE)} />
-	<Metric id="read" icon="file" label={i18n.t('activity.readSpeed')} value={read === null ? null : formatNumber(i18n.locale, read, read >= 100 ? 0 : 1)} unit={i18n.t('activity.tokensPerSecond')} text={i18n.t('activity.readSpeedText')} spark={lastKnown(series?.read ?? [], MINUTE)} />
+	<Metric still={writing} id="write" icon="bolt" label={i18n.t('activity.writeSpeed')} value={write === null ? null : formatNumber(i18n.locale, write)} unit={i18n.t('activity.tokensPerSecond')} text={i18n.t('activity.writeSpeedText')} spark={lastKnown(series?.write ?? [], MINUTE)} />
+	<Metric still={writing} id="read" icon="file" label={i18n.t('activity.readSpeed')} value={read === null ? null : formatNumber(i18n.locale, read, read >= 100 ? 0 : 1)} unit={i18n.t('activity.tokensPerSecond')} text={i18n.t('activity.readSpeedText')} spark={lastKnown(series?.read ?? [], MINUTE)} />
 	{#if dense}
-		<Metric id="hits" icon="layers" label={i18n.t('activity.hits')} value={null} unit="%" tight text={i18n.t('activity.hitsDense')} spark={[]} />
+		<Metric still={writing} id="hits" icon="layers" label={i18n.t('activity.hits')} value={null} unit="%" tight text={i18n.t('activity.hitsDense')} spark={[]} />
 	{:else if loaded.length > 0 && !streams}
-		<Metric id="hits" icon="layers" label={i18n.t('activity.hits')} value={percent(1)} unit="%" tight text={i18n.t('activity.hitsNone')} spark={[]} />
+		<Metric still={writing} id="hits" icon="layers" label={i18n.t('activity.hits')} value={percent(1)} unit="%" tight text={i18n.t('activity.hitsNone')} spark={[]} />
 	{:else}
-		<Metric id="hits" icon="layers" label={i18n.t('activity.hits')} value={hits === null ? null : percent(hits)} unit="%" tight text={i18n.t('activity.hitsText')} spark={series ? lastKnown(shares(series.hits, series.lookups), MINUTE) : []} />
+		<Metric still={writing} id="hits" icon="layers" label={i18n.t('activity.hits')} value={hits === null ? null : percent(hits)} unit="%" tight text={i18n.t('activity.hitsText')} spark={series ? lastKnown(shares(series.hits, series.lookups), MINUTE) : []} />
 	{/if}
-	<Metric id="drive" icon="drive" label={i18n.t('activity.drive')} value={loaded.length > 0 ? formatNumber(i18n.locale, drive / MB, 0) : null} unit="MB/s" text={driveText} spark={lastKnown(series?.drive ?? [], MINUTE)} />
+	<Metric still={writing} id="drive" icon="drive" label={i18n.t('activity.drive')} value={loaded.length > 0 ? formatNumber(i18n.locale, drive / MB, 0) : null} unit="MB/s" text={driveText} spark={lastKnown(series?.drive ?? [], MINUTE)} />
 	<Metric
+		still={writing}
 		id="memory"
 		icon="cpu"
 		label={i18n.t('activity.memory')}
@@ -106,9 +109,9 @@
 		unit={memory ? i18n.t('activity.memoryOf', { total: formatGigabytes(i18n.locale, memory.total_bytes) }) : ''}
 		text={ours > 0 ? i18n.t('activity.memoryText', { size: formatBytes(i18n.locale, ours) }) : i18n.t('activity.memoryPlain')}
 	>
-		{#if memory}<div class={['meter', usedPercent >= 70 && 'warn']} role="img" aria-label={i18n.t('activity.memoryLabel', { percent: usedPercent })}><i style:width="{usedPercent}%"></i></div>{/if}
+		{#if memory}<div class={['meter', usedPercent >= 70 && 'warn']} role="img" aria-label={i18n.t('activity.memoryLabel', { percent: usedPercent })}><Fill value={used / memory.total_bytes} /></div>{/if}
 	</Metric>
-	<Metric id="saved" icon="db" label={i18n.t('activity.saved')} value={saved === undefined ? null : percent(saved)} unit="%" tight text={i18n.t('activity.savedText')} spark={savings} />
+	<Metric still={writing} id="saved" icon="db" label={i18n.t('activity.saved')} value={saved === undefined ? null : percent(saved)} unit="%" tight text={i18n.t('activity.savedText')} spark={savings} />
 </div>
 
 <div class="charts">
@@ -123,7 +126,8 @@
 <style>
 	.model { margin-bottom: 0; }
 	.model label { font-size: 12.5px; }
-	.model :global(.pick .field) { height: 32px; min-width: 240px; font-size: 13px; }
+	.model :global(.pick) { font-size: 13px; }
+	.model :global(.pick .field) { height: 32px; min-width: 240px; }
 	.nothing { margin: 12px 2px 0; font-size: 13px; }
 	.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
 	.charts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; margin-top: 12px; }

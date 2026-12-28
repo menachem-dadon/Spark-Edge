@@ -48,6 +48,8 @@ async function render(source: string, theme: Theme, fontFamily: string): Promise
 		const sanitized = purifier.sanitize(svg, { RETURN_DOM_FRAGMENT: true, USE_PROFILES: { svg: true, svgFilters: true, html: true }, ADD_TAGS: ['foreignObject'] });
 		const diagram = sanitized.querySelector('svg');
 		if (!diagram?.childElementCount) return { stage };
+		// A title inside a drawing is a tooltip of Windows. The frame around the diagram has the name.
+		for (const title of diagram.querySelectorAll('title')) title.remove();
 		const width = diagram.getAttribute('viewBox')?.trim().split(/\s+/).map(Number)[2];
 		return width !== undefined && width <= 0 ? { stage: 'render' } : { svg: diagram.outerHTML, id };
 	} catch (error) {

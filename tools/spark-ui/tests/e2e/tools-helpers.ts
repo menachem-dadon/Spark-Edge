@@ -5,7 +5,7 @@ import { openApp, type OpenOptions } from './helpers';
 export const composer = (page: Page) => page.getByRole('textbox', { name: /^(הודעה|Message)$/ });
 export const answers = (page: Page) => page.locator('.msg-ai');
 export const cards = (page: Page) => page.locator('[data-call]');
-export const toast = (page: Page) => page.locator('.toast');
+export const toast = (page: Page) => page.locator('.toast:not([inert])');
 export const sendButton = (page: Page) => page.locator('.send-btn');
 
 export const loaded = { models: { data: [{ id: 'qwen3-30b-a3b', status: { value: 'loaded' } }, { id: 'gemma-3-12b', status: { value: 'unloaded' } }], stale: false } };

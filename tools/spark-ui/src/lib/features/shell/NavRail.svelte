@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import { slidingMark } from '$lib/design-system/mark.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { visibleAreas, type AreaId } from './areas';
 	import type { Level } from '$lib/state/preferences.svelte';
@@ -13,12 +14,14 @@
 
 	let { current, level, chatHref }: Props = $props();
 	const i18n = useI18n();
+	let box = $state<HTMLElement | null>(null);
+	slidingMark(() => box, () => current, '[aria-current]');
 	const shown = $derived(visibleAreas(level));
 	const main = $derived(shown.filter((item) => item.id !== 'settings'));
 	const settings = $derived(shown.find((item) => item.id === 'settings'));
 </script>
 
-<nav class="rail" aria-label={i18n.t('nav.main')}>
+<nav class="rail" aria-label={i18n.t('nav.main')} bind:this={box}>
 	{#each main as item (item.id)}
 		<a class="nav-item" href={item.id === 'chat' ? chatHref : item.href} data-area={item.id} aria-current={current === item.id ? 'page' : undefined}><Icon name={item.icon} /><span>{i18n.t(item.label)}</span></a>
 	{/each}

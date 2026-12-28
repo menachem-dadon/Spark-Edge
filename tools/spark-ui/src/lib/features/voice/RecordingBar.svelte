@@ -22,7 +22,7 @@
 		</span>
 	{/if}
 	<span class="about" role="status">{about}</span>
-	<IconButton size="sm" icon="x" label={i18n.t('voice.cancel')} title={i18n.t('voice.cancelHint')} onclick={onCancel} />
+	<IconButton size="sm" icon="x" label={i18n.t('voice.cancel')} keys="Esc" onclick={onCancel} />
 </div>
 
 <style>

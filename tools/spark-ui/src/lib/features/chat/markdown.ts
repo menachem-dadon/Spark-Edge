@@ -115,6 +115,17 @@ function safeLinks() {
 	};
 }
 
+// The title of a link or a picture shows in a tip of ours, not in the one of Windows (TipHost.svelte).
+function ownTips() {
+	return (tree: Root) => {
+		visit(tree, 'element', (node: Element) => {
+			if (!node.properties.title) return;
+			node.properties.dataTip = node.properties.title;
+			delete node.properties.title;
+		});
+	};
+}
+
 // Each paragraph, heading, list, quote and table takes its direction from its own first letters (dir="auto"), so an
 // English answer runs left to right in the Hebrew window and the other way around (plan 6, messages; U-07).
 const blocks = new Set(['p', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'table', 'th', 'td', 'dt', 'dd']);
@@ -202,6 +213,7 @@ function processor(labels: MarkdownLabels, extra: MathPlugins | null, breaks: bo
 		.use(withCode ? [colorCode] : [])
 		.use(codeBlocks(labels, lines, lineBase))
 		.use(safeLinks)
+		.use(ownTips)
 		.use(autoDirection)
 		.use(rehypeStringify);
 }

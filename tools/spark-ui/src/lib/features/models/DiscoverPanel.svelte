@@ -18,6 +18,7 @@
 	import Suggestions from './Suggestions.svelte';
 	import { vendorOfRepo } from './vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { contextLabel } from './profile';
 
 	interface Props {
@@ -276,9 +277,9 @@
 					<div class="mtags">
 						{#if info?.state === 'ready'}{#each tags(info.catalog) as tag, index (index)}<span class="tag">{tag}</span>{/each}{/if}
 						<span class="tag ltr">{i18n.t('discover.downloads', { count: compact.format(model.downloads) })}</span>
-						{#if info?.state === 'ready' && info.catalog.gated}<span class="tag gated" title={i18n.t('discover.gatedHint')}><Icon name="lock" />{i18n.t('discover.gated')}</span>{/if}
+						{#if info?.state === 'ready' && info.catalog.gated}<span class="tag gated" {...tip(i18n.t('discover.gatedHint'))}><Icon name="lock" />{i18n.t('discover.gated')}</span>{/if}
 						{#if info?.state === 'ready'}
-							{#each caps(info.catalog) as cap (cap.icon)}<span class="cap" title={cap.label}><Icon name={cap.icon} /><span class="sr-only">{cap.label}</span></span>{/each}
+							{#each caps(info.catalog) as cap (cap.icon)}<span class="cap" data-tip={cap.label}><Icon name={cap.icon} /><span class="sr-only">{cap.label}</span></span>{/each}
 						{/if}
 					</div>
 					{#if info?.state === 'ready' && (info.catalog.access === 'account' || info.catalog.access === 'terms')}

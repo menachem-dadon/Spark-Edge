@@ -3,7 +3,8 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import FormField from '$lib/design-system/components/FormField.svelte';
 	import FormPopover from '$lib/design-system/components/FormPopover.svelte';
-	import TextField from '$lib/design-system/components/TextField.svelte';
+	import SuggestField from '$lib/design-system/components/SuggestField.svelte';
+	import { lasting } from '$lib/design-system/lasting.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ServerPrompt } from './suggest';
 
@@ -17,18 +18,20 @@
 		onCloseFocus: () => boolean;
 	}
 
-	let { chosen, anchor, onClose, onInsert, onCloseFocus }: Props = $props();
+	let { chosen: asked, anchor, onClose, onInsert, onCloseFocus }: Props = $props();
 	const i18n = useI18n();
 	const uid = $props.id();
 	let values = $state<Record<string, string>>({});
 	let suggestions = $state<Record<string, string[]>>({});
+	const shown = lasting(() => asked);
+	const chosen = $derived(shown.value);
 	let asking: ReturnType<typeof setTimeout> | undefined;
 
 	const list = $derived(chosen?.prompt.arguments ?? []);
 	const ready = $derived(list.every((item) => !item.required || values[item.name]?.trim()));
 
 	$effect.pre(() => {
-		void chosen;
+		if (!asked) return;
 		values = {};
 		suggestions = {};
 	});
@@ -52,15 +55,14 @@
 	}
 </script>
 
-<FormPopover open={chosen !== null} title={i18n.t('slash.fill', { name: chosen?.prompt.title || chosen?.prompt.name || '' })} {anchor} side="top" width={440} onOpenChange={(open) => !open && onClose()} {onCloseFocus}>
+<FormPopover open={asked !== null} title={i18n.t('slash.fill', { name: chosen?.prompt.title || chosen?.prompt.name || '' })} {anchor} side="top" width={440} onOpenChange={(open) => !open && onClose()} {onCloseFocus}>
 	{#if chosen}
 		{#if chosen.prompt.description}<p class="about">{chosen.prompt.description}</p>{/if}
 		<form id="{uid}-form" onsubmit={insert}>
 			{#each list as item, index (item.name)}
 				<FormField label={item.required ? i18n.t('slash.requiredField', { name: item.name }) : item.name} hint={item.description}>
 					{#snippet children({ id, hintId })}
-						<TextField {id} aria-describedby={hintId} required={item.required} list="{uid}-{index}" value={values[item.name] ?? ''} oninput={(event) => typed(item.name, event.currentTarget.value)} />
-						<datalist id="{uid}-{index}">{#each suggestions[item.name] ?? [] as value (value)}<option {value}></option>{/each}</datalist>
+						<SuggestField {id} aria-describedby={hintId} required={item.required} value={values[item.name] ?? ''} suggestions={suggestions[item.name] ?? []} onType={(value) => typed(item.name, value)} />
 					{/snippet}
 				</FormField>
 			{/each}

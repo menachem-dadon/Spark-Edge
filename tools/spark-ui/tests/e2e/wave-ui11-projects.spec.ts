@@ -213,6 +213,7 @@ test.describe('moving a conversation', () => {
 		await expect(page.locator(`[data-project="${id}"] .n`)).toHaveText('1');
 
 		await row(page, 'שיחה').locator('.conv').click();
+		await expect(page.locator('.msg-ai')).toHaveCount(1);
 		await ask(page, 'ועוד?');
 		await expect.poll(async () => (await state(page)).requests.length).toBe(1);
 		expect((await state(page)).requests[0]?.body.messages[0]?.content).toContain('Short.');

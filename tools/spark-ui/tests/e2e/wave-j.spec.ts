@@ -75,7 +75,7 @@ test.describe('the head of the chat', () => {
 		expect(await x('.hex-tile')).toBeLessThan(await x('.nm'));
 		expect(await x('.nm')).toBeLessThan(await x('.mtag.quant'));
 		await expect(row.locator('.mtag.quant')).toHaveText('Q4_K_M');
-		await expect(row.locator('.mtag.tools')).toHaveAttribute('title', /.+/);
+		await expect(row.locator('.mtag.tools')).toHaveAttribute('data-tip', /.+/);
 		const colors = await row.locator('.mtag').evaluateAll((tags) => tags.map((tag) => getComputedStyle(tag).backgroundColor));
 		expect(new Set(colors).size).toBe(colors.length);
 	});
@@ -118,7 +118,7 @@ test.describe('the message box', () => {
 		const id = await seed(page, 'תשובה', { timings: { predicted_n: 60, predicted_per_second: 5, prompt_n: 100, cache_n: 40 } });
 		await page.goto(`/#/chat/${id}`);
 		await expect(ring).toHaveAttribute('data-share', '50');
-		await expect(ring).toHaveAttribute('title', 'השיחה תופסת 50% מההקשר: 200 מתוך 400 טוקנים');
+		await expect(ring).toHaveAttribute('data-tip', 'השיחה תופסת 50% מההקשר: 200 מתוך 400 טוקנים');
 		const place = await spot(page, '.context-ring');
 		await script(page, { reasoning: 'חושב על זה '.repeat(30), delayMs: 80 });
 		await composer(page).fill('שאלה');
@@ -130,7 +130,7 @@ test.describe('the message box', () => {
 		const other = (await page.locator('.composer-row .icon-btn').first().boundingBox())!;
 		const box = (await end.boundingBox())!;
 		expect([box.width, box.height]).toEqual([other.width, other.height]);
-		await expect(end).toHaveAttribute('title', 'סיום החשיבה ומעבר לתשובה');
+		await expect(end).toHaveAttribute('data-tip', 'סיום החשיבה ומעבר לתשובה');
 		await expect(page.locator('.composer-row .chip + [data-end-thinking]')).toHaveCount(1);
 		expect(await axe(page)).toEqual([]);
 		await sendButton(page).click();
@@ -179,17 +179,20 @@ test('a copied message shows a check mark for three seconds, and no message over
 	const id = await seed(page, 'תשובה להעתקה');
 	await page.goto(`/#/chat/${id}`);
 	const copy = answers(page).getByRole('button', { name: 'העתקה' });
-	const icon = () => copy.locator('svg').evaluate((svg) => svg.innerHTML);
+	const icon = () => copy.locator('svg').evaluateAll((all) => all.map((svg) => svg.innerHTML).join());
+	await expect(copy).toBeVisible();
 	const before = await icon();
 	const started = Date.now();
 	await copy.click();
 	await expect(page.locator('.msg-ai .copied')).toHaveCount(1);
+	// The two icons change places in a tenth of a second.
+	await expect(copy.locator('svg')).toHaveCount(1);
 	expect(await icon()).not.toBe(before);
 	await expect(page.locator('.toast')).toHaveCount(0);
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('תשובה להעתקה');
 	await expect(page.locator('.msg-ai .copied')).toHaveCount(0, { timeout: 5000 });
 	expect(Date.now() - started).toBeGreaterThan(2700);
-	expect(await icon()).toBe(before);
+	await expect.poll(icon).toBe(before);
 });
 
 test('the bullets of a Hebrew list are at the right and stay clear of the line beside the thinking', async ({ page }) => {

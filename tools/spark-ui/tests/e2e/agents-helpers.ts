@@ -5,7 +5,7 @@ import { openApp, type OpenOptions } from './helpers';
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 
-export const toast = (page: Page) => page.locator('.toast');
+export const toast = (page: Page) => page.locator('.toast:not([inert])');
 
 // The narrowest layout of the approved design. The screen itself must not need a sideways scroll there.
 export const narrow = { width: 1000, height: 900 };

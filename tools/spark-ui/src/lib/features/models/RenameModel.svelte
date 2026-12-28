@@ -4,6 +4,7 @@
 	import FormField from '$lib/design-system/components/FormField.svelte';
 	import FormPopover from '$lib/design-system/components/FormPopover.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import { lasting } from '$lib/design-system/lasting.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
 	import { fileNameOf } from './model-names';
@@ -16,6 +17,8 @@
 
 	let { model = $bindable(null), actions }: Props = $props();
 	const i18n = useI18n();
+	const kept = lasting(() => model);
+	const shown = $derived(kept.value);
 	let name = $state('');
 	let anchor = $state<HTMLElement | null>(null);
 
@@ -39,10 +42,10 @@
 			<TextField {id} maxlength={160} bind:value={name} onkeydown={(event) => event.key === 'Enter' && void save()} />
 		{/snippet}
 	</FormField>
-	{#if model}
-		<p class="muted file"><bdi>{i18n.t('model.renameFile', { file: fileNameOf(model.path) })}</bdi></p>
-		{#if model.auto_name && name.trim() !== model.auto_name}
-			<Button size="sm" variant="ghost" icon="refresh" onclick={() => (name = model?.auto_name ?? name)}>{i18n.t('model.renameAuto', { name: model.auto_name })}</Button>
+	{#if shown}
+		<p class="muted file"><bdi>{i18n.t('model.renameFile', { file: fileNameOf(shown.path) })}</bdi></p>
+		{#if shown.auto_name && name.trim() !== shown.auto_name}
+			<Button size="sm" variant="ghost" icon="refresh" onclick={() => (name = shown.auto_name ?? name)}>{i18n.t('model.renameAuto', { name: shown.auto_name })}</Button>
 		{/if}
 	{/if}
 	{#snippet footer()}

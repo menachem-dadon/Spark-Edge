@@ -8,6 +8,8 @@ export type SearchIn = 'all' | 'conversations';
 // State of the app frame that several parts change: the command palette, opened from the title bar or with Ctrl+K.
 export class ShellState {
 	paletteOpen = $state(false);
+	// The words typed while the search window loads, the first time it opens. Null once it takes the keys by itself.
+	early: string | null = '';
 	// What the search window looks in: everything, or only the conversations.
 	searchIn = $state<SearchIn>('all');
 	// A screen can add its item to the title bar, such as the model name on a model page.
@@ -32,14 +34,26 @@ export class ShellState {
 	}
 
 	togglePalette(): void {
-		this.searchIn = 'all';
-		this.paletteOpen = !this.paletteOpen;
+		if (this.paletteOpen) this.paletteOpen = false;
+		else this.#openPalette('all');
 	}
 
 	// The search button of the conversation list.
 	searchConversations(): void {
-		this.searchIn = 'conversations';
+		this.#openPalette('conversations');
+	}
+
+	#openPalette(searchIn: SearchIn): void {
+		if (this.early) this.early = '';
+		this.searchIn = searchIn;
 		this.paletteOpen = true;
+	}
+
+	// The search window is there: the words that were typed for it.
+	takeEarly(): string {
+		const words = this.early ?? '';
+		this.early = null;
+		return words;
 	}
 }
 

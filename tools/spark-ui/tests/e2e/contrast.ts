@@ -1,8 +1,10 @@
 // The contrast of every text on the screen, with see-through backgrounds laid over what is below them. axe skips
 // those ("incomplete"), so this check covers the color pairs it cannot. WCAG 1.4.3: 4.5:1, or 3:1 for large text.
 import type { Page } from '@playwright/test';
+import { rest } from './helpers';
 
 export async function lowContrast(page: Page): Promise<string[]> {
+	await rest(page);
 	return page.evaluate(() => {
 		type Rgba = [number, number, number, number];
 		const parse = (value: string): Rgba | null => {

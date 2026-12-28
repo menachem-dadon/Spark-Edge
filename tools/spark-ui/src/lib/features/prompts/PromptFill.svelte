@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from '$lib/design-system/components/Button.svelte';
 	import FormPopover from '$lib/design-system/components/FormPopover.svelte';
+	import { lasting } from '$lib/design-system/lasting.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import PromptFields from './PromptFields.svelte';
 	import PromptText from './PromptText.svelte';
@@ -18,19 +19,21 @@
 		onCloseFocus: () => boolean;
 	}
 
-	let { prompt, anchor, side, onClose, onInsert, onCloseFocus }: Props = $props();
+	let { prompt: asked, anchor, side, onClose, onInsert, onCloseFocus }: Props = $props();
 	const i18n = useI18n();
+	const shown = lasting(() => asked);
+	const prompt = $derived(shown.value);
 	let values = $state<Record<string, string>>({});
 
 	$effect.pre(() => {
-		void prompt;
+		if (!asked) return;
 		values = {};
 	});
 
 	const insert = () => prompt && onInsert(fillPrompt(prompt.text, values));
 </script>
 
-<FormPopover open={prompt !== null} title={i18n.t('slash.fill', { name: prompt?.name ?? '' })} {anchor} {side} width={440} onOpenChange={(open) => !open && onClose()} {onCloseFocus}>
+<FormPopover open={asked !== null} title={i18n.t('slash.fill', { name: prompt?.name ?? '' })} {anchor} {side} width={440} onOpenChange={(open) => !open && onClose()} {onCloseFocus}>
 	{#if prompt}
 		<p class="text" dir="auto"><PromptText text={prompt.text} /></p>
 		<PromptFields names={variablesOf(prompt.text)} bind:values onEnter={insert} />

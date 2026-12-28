@@ -218,7 +218,14 @@ export function createChat({ publish, status, load, helper }) {
 		const parts = url.pathname.split('/').filter(Boolean);
 		const route = `${method} ${url.pathname}`;
 		if (route === 'POST /api/test/chat') {
-			const { forget, ...rest } = body ?? {};
+			const { forget, many, ...rest } = body ?? {};
+			// A library of years: this many short conversations at once.
+			for (let at = 0; at < (many ?? 0); at++) {
+				const key = id();
+				const time = Date.now() - at * 3600_000;
+				conversations.set(key, { id: key, name: `Conversation ${at}`, model: 'qwen3-30b-a3b', settings: {}, pinned: false, messages: [], current: '', created_at: time, updated_at: time, revision: 1 });
+			}
+			if (many) changed();
 			// As if the engine restarted: the answers it was writing are gone.
 			if (forget) {
 				for (const session of sessions.values()) session.cancelled = true;

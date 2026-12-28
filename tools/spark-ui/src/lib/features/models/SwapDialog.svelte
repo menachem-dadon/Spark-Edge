@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ConfirmDialog from '$lib/design-system/components/ConfirmDialog.svelte';
+	import { lasting } from '$lib/design-system/lasting.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { SwapAsk } from './swap.svelte';
@@ -11,16 +12,18 @@
 	let open = $state(false);
 	let confirmed = false;
 
+	// Only a question opens it. The window closes itself, so this does not follow "open".
 	$effect(() => {
-		if (!ask.question) return;
-		confirmed = false;
-		open = true;
+		const asks = ask.question !== null;
+		open = asks;
+		if (asks) confirmed = false;
 	});
 	$effect(() => {
 		if (!open && ask.question && !confirmed) ask.answer(false);
 	});
 
-	const question = $derived(ask.question);
+	const asked = lasting(() => ask.question);
+	const question = $derived(asked.value);
 	const nameOf = (id: string) => live.library?.models.find((model) => model.id === id)?.display_name ?? id;
 	const body = $derived.by(() => {
 		if (!question) return '';

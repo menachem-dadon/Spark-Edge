@@ -16,6 +16,7 @@
 	import { capabilitiesOf, failureMessage, isLoaded, libraryFit, measuredSpeed, paramsOf, type Fit } from './model-info';
 	import { makerImage, userImage, makerName, vendorOf } from './vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import PartButton from './PartButton.svelte';
 	import MemoryBar from './MemoryBar.svelte';
 	import ParamTags from './ParamTags.svelte';
@@ -83,40 +84,40 @@
 <ContextMenu label={i18n.t('model.moreFor', { model: model.display_name })} focusable={false}>
 {#snippet target({ props })}
 <div {...props} class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id}>
-	<span class="hex-tile" title={makerName(model, vendor)} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} custom={userImage(model)} /></span>
+	<span class="hex-tile" {...tip(makerName(model, vendor))} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} custom={userImage(model)} /></span>
 	<div class="who">
 		<div class="mname" data-model-name>
-			{#if model.missing}<bdi title={fileTitle}>{name}</bdi>{:else}<a class="row-link" {href} title={fileTitle}><bdi>{name}</bdi></a>{/if}
+			{#if model.missing}<bdi {...tip(fileTitle)}>{name}</bdi>{:else}<a class="row-link" {href} {...tip(fileTitle)}><bdi>{name}</bdi></a>{/if}
 			{#if helper}<LevelGate min="advanced"><span class="pill pill-helper">{i18n.t('model.helper')}</span></LevelGate>{/if}
 		</div>
 		<div class="mtags">
-			{#if model.purpose}<span class="tag purpose" title={i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint')}>{i18n.t(model.purpose === 'rerank' ? 'model.rerank' : 'model.embedding')}</span>{/if}
+			{#if model.purpose}<span class="tag purpose" {...tip(i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint'))}>{i18n.t(model.purpose === 'rerank' ? 'model.rerank' : 'model.embedding')}</span>{/if}
 			<ParamTags {params} />
 			{#if names.quant && tags.quant}<span class="tag ltr">{tags.quant}</span>{/if}
 			{#if context}<span class="tag">{i18n.t('model.ctxTag', { ctx: contextLabel(context) })}</span>{/if}
-			{#if names.org && tags.org}<span class="tag ltr" title={i18n.t('model.org')}>{tags.org}</span>{/if}
+			{#if names.org && tags.org}<span class="tag ltr" {...tip(i18n.t('model.org'))}>{tags.org}</span>{/if}
 			{#if names.allTags}{#each tags.aliases as alias (alias)}<span class="tag ltr">{alias}</span>{/each}{/if}
 			<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
 		</div>
 	</div>
 	<div class="caps">
-		{#if names.capabilities && caps.vision}<span class="cap" title={i18n.t('model.capVision')}><Icon name="eye" /><span class="sr-only">{i18n.t('model.capVision')}</span></span>{/if}
-		{#if names.capabilities && caps.audio}<span class="cap" title={i18n.t('model.capAudio')}><Icon name="mic" /><span class="sr-only">{i18n.t('model.capAudio')}</span></span>{/if}
+		{#if names.capabilities && caps.vision}<span class="cap" data-tip={i18n.t('model.capVision')}><Icon name="eye" /><span class="sr-only">{i18n.t('model.capVision')}</span></span>{/if}
+		{#if names.capabilities && caps.audio}<span class="cap" data-tip={i18n.t('model.capAudio')}><Icon name="mic" /><span class="sr-only">{i18n.t('model.capAudio')}</span></span>{/if}
 		{#if model.part}<PartButton {model} small />{/if}
-		{#if names.capabilities && caps.tools}<span class="cap" title={i18n.t('model.capTools')}><Icon name="tool" /><span class="sr-only">{i18n.t('model.capTools')}</span></span>{/if}
-		{#if names.capabilities && caps.reasoning}<span class="cap" title={i18n.t('model.capReasoning')}><Icon name="brain" /><span class="sr-only">{i18n.t('model.capReasoning')}</span></span>{/if}
-		{#if names.capabilities && caps.mtp}<LevelGate min="advanced"><span class="cap" title={i18n.t('model.capMtp')}><Icon name="bolt" /><span class="sr-only">{i18n.t('model.capMtp')}</span></span></LevelGate>{/if}
+		{#if names.capabilities && caps.tools}<span class="cap" data-tip={i18n.t('model.capTools')}><Icon name="tool" /><span class="sr-only">{i18n.t('model.capTools')}</span></span>{/if}
+		{#if names.capabilities && caps.reasoning}<span class="cap" data-tip={i18n.t('model.capReasoning')}><Icon name="brain" /><span class="sr-only">{i18n.t('model.capReasoning')}</span></span>{/if}
+		{#if names.capabilities && caps.mtp}<LevelGate min="advanced"><span class="cap" data-tip={i18n.t('model.capMtp')}><Icon name="bolt" /><span class="sr-only">{i18n.t('model.capMtp')}</span></span></LevelGate>{/if}
 	</div>
 	<div class={['fit', model.missing && 'gone']}>
 		{#if model.folder_missing}
-			<span class="muted note" title={i18n.t('model.folderMissingHint')}><Icon name="drive" />{i18n.t('model.folderMissing')}</span>
+			<span class="muted note" {...tip(i18n.t('model.folderMissingHint'))}><Icon name="drive" />{i18n.t('model.folderMissing')}</span>
 		{:else if model.missing}
-			<span class="muted note" title={i18n.t('model.fileMissingHint')}><Icon name="alert" />{i18n.t('model.fileMissing')}</span>
+			<span class="muted note" {...tip(i18n.t('model.fileMissingHint'))}><Icon name="alert" />{i18n.t('model.fileMissing')}</span>
 		{:else if !model.available && model.error}
 			<span class="muted note">{i18n.t('model.fileBroken', { error: model.error })}</span>
 		{:else}
 			<MemoryBar {fit} sizeBytes={model.size_bytes} {memoryBytes} sentence="title" />
-			<span class={['fit-label', fitClass[fit.fit]]} title={speedTitle}><Icon name={fitIcon[fit.fit]} />{label}</span>
+			<span class={['fit-label', fitClass[fit.fit]]} {...tip(speedTitle)}><Icon name={fitIcon[fit.fit]} />{label}</span>
 		{/if}
 	</div>
 	<!-- A missing file has one message, in the wide column before this one. -->
@@ -126,7 +127,7 @@
 		{:else if status === 'loading'}
 			<span class="pill pill-info"><span class="d"></span>{i18n.t('model.statusLoading')}</span>
 		{:else if status === 'failed'}
-			<span class="pill pill-miss" title={failureTitle}><Icon name="alert" />{i18n.t(failure?.crashed || crashes ? 'side.crashed' : 'model.statusFailed')}</span>
+			<span class="pill pill-miss" {...tip(failureTitle)}><Icon name="alert" />{i18n.t(failure?.crashed || crashes ? 'side.crashed' : 'model.statusFailed')}</span>
 		{/if}
 	</span>{/if}
 	<div class="mrow-actions">
@@ -134,11 +135,11 @@
 			<Button size="sm" icon="folder" onclick={() => void actions.locate(model)}>{i18n.t('model.locate')}</Button>
 		{:else}
 			<!-- Only a loaded model can chat at once. The place stays, so the row does not move when a model loads. -->
-			<span class="chat-slot">{#if loaded && !model.purpose}<IconButton size="sm" icon="chat" label={i18n.t('model.chatWith', { model: model.display_name })} title={i18n.t('model.chatWith', { model: model.display_name })} onclick={() => actions.chat(model)} />{/if}</span>
+			<span class="chat-slot">{#if loaded && !model.purpose}<IconButton size="sm" icon="chat" label={i18n.t('model.chatWith', { model: model.display_name })} onclick={() => actions.chat(model)} />{/if}</span>
 			<IconButton size="sm" icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
 			<!-- Load, stop and unload share one place and one width, so nothing moves when the state changes. -->
 			{#if model.purpose && !loaded && status !== 'loading'}
-				<span class="by-itself" title={i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint')}>{i18n.t('model.byItself')}</span>
+				<span class="by-itself" {...tip(i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint'))}>{i18n.t('model.byItself')}</span>
 			{:else}
 			<Button size="sm" icon={status === 'loading' ? 'x' : 'power'} class="swap-btn" disabled={status !== 'loading' && !loaded && !model.available} onclick={() => void (status === 'loading' ? actions.stopAndUnload(model.id) : loaded ? actions.unload(model) : actions.load(model))}>
 				<span class="swap"><span class={[(loaded || status === 'loading') && 'off']}>{i18n.t('model.load')}</span><span class={[status !== 'loading' && 'off']}>{i18n.t('model.stopLoad')}</span><span class={[!loaded && 'off']}>{i18n.t('side.unload')}</span></span>

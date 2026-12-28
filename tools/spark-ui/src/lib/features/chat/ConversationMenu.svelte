@@ -7,9 +7,11 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
+	import { usePreferences } from '$lib/state/preferences.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import { useCompact } from './compact-actions';
+	import { usePinnedOrder } from './pinned-order';
 	import { placeOf } from './places';
 
 	// The actions of one conversation, in the list row menu, its right-click menu and the chat head (3.31).
@@ -26,6 +28,8 @@
 	const shell = useShell();
 	const projects = useProjects();
 	const compact = useCompact();
+	const prefs = usePreferences();
+	const order = usePinnedOrder();
 	// The menu shows its own items, or the projects that the conversation can move to.
 	let moving = $state(false);
 	let top = $state<HTMLElement | null>(null);
@@ -54,9 +58,12 @@
 	}
 
 	async function pin() {
+		// The list changes "pinned" on the way.
+		const was = pinned;
 		try {
-			await chat.pin(id, !pinned);
-			toast.say(i18n.t(pinned ? 'chat.unpinnedToast' : 'chat.pinnedToast'));
+			await chat.pin(id, !was);
+			if (was) prefs.forgetPinned(id);
+			toast.say(i18n.t(was ? 'chat.unpinnedToast' : 'chat.pinnedToast'));
 		} catch (reason) {
 			failed(reason);
 		}
@@ -112,6 +119,10 @@
 {:else}
 <MenuItem icon="edit" onSelect={() => onRename(id)}>{i18n.t('chat.rename')}</MenuItem>
 <MenuItem icon="pin" onSelect={() => void pin()}>{i18n.t(pinned ? 'chat.unpin' : 'chat.pin')}</MenuItem>
+{#if pinned}
+	{#if order.canMove(id, -1)}<MenuItem icon="up" onSelect={() => order.moveBy(id, -1)}>{i18n.t('chat.moveUp')}</MenuItem>{/if}
+	{#if order.canMove(id, 1)}<MenuItem icon="arrow-down" onSelect={() => order.moveBy(id, 1)}>{i18n.t('chat.moveDown')}</MenuItem>{/if}
+{/if}
 <MenuItem icon="folder" end="next" stay onSelect={() => void turn(true)}>{i18n.t('chat.move')}</MenuItem>
 <MenuItem icon="branch" onSelect={() => void duplicate()}>{i18n.t('chat.duplicate')}</MenuItem>
 {#if !compared}<MenuItem icon="layers" onSelect={() => void compact.now(id)}>{i18n.t('chat.compact')}</MenuItem>{/if}

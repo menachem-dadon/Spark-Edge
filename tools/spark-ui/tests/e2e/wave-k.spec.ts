@@ -287,7 +287,7 @@ test('the per-layer table (PLE) has a tag of its own, and the active weights hav
 	const tags = row(page, 'Qwen3 30B A3B').locator('.mtags .tag');
 	await expect(tags.nth(0)).toHaveText('MoE · 35B');
 	await expect(tags.nth(1)).toHaveText('3.8B פעילים');
-	await expect(tags.nth(1)).toHaveAttribute('title', /.+/);
+	await expect(tags.nth(1)).toHaveAttribute('data-tip', /.+/);
 	await expect(row(page, 'Qwen3 30B A3B').locator('.mtags')).toContainText('PLE · 20B');
 });
 

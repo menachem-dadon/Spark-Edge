@@ -6,13 +6,14 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Late from '$lib/design-system/components/Late.svelte';
+	import PanelEdge from '$lib/design-system/components/PanelEdge.svelte';
 	import { dim, drawAhead, glide, holdPlace, springs, takePlace, yieldPlace, type Spring } from '$lib/design-system/motion';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import type ProjectScreen from '$lib/features/projects/ProjectScreen.svelte';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useLive } from '$lib/state/live.svelte';
-	import { usePreferences } from '$lib/state/preferences.svelte';
+	import { usePreferences, type PanelSize } from '$lib/state/preferences.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import ChatHead from './ChatHead.svelte';
 	import { useChat } from './chat.svelte';
@@ -24,6 +25,7 @@
 	import { useModelAbilities } from './model-abilities.svelte';
 	import NewChat from './NewChat.svelte';
 	import NewIdeas from './NewIdeas.svelte';
+	import { LIST, panelWidths, SETTINGS, sideWidths } from './panel-size';
 	import { chatPlaces, type ChatPlace } from './places';
 	import type { Attachment } from './types';
 	import { textOf, turnsOf } from './turns';
@@ -235,6 +237,18 @@
 	let screen = $state<HTMLElement | null>(null);
 	const listShown = $derived(chat.listOpen && !(beside && covering.current));
 	const sides = $derived([beside, settingsOpen, listShown]);
+
+	// The user drags the edges of the panels. A panel that lies over the conversation has no edge to drag.
+	let room = $state(0);
+	let sizing = $state.raw<{ key: PanelSize; size: number } | null>(null);
+	const wanted = (key: PanelSize) => (sizing?.key === key ? sizing.size : prefs[key]);
+	const besideList = $derived(listShown && !narrow.current);
+	const besideSettings = $derived(settingsOpen && !covering.current && !beside);
+	const widths = $derived(panelWidths(room, { list: besideList, settings: besideSettings }, { list: wanted('listWidth'), settings: wanted('inspectorWidth') }));
+	// The part that an artifact or a file takes until the user changes it, as in the style below.
+	const sideRoom = $derived(room - (besideList ? widths.list : 0));
+	const side = $derived(narrow.current ? null : sideWidths(sideRoom, covering.current ? 1.15 / 2.15 : 0.5, wanted('sideShare')));
+	const sized = (key: PanelSize) => wanted(key) !== null;
 	let sidesWere: boolean[] | undefined;
 	let slide: ((spring: Spring) => void) | undefined;
 	let slideOpens = false;
@@ -412,7 +426,7 @@
 
 <svelte:window onkeydown={keydown} />
 {#snippet ideas()}<NewIdeas {attachments} onSuggest={(text) => composer?.fill(text)} />{/snippet}
-<div bind:this={screen} class={['chat', !settingsOpen && 'insp-closed', !chat.listOpen && 'list-closed', beside && 'side-open']} data-chat>
+<div bind:this={screen} bind:clientWidth={room} class={['chat', !settingsOpen && 'insp-closed', !chat.listOpen && 'list-closed', beside && 'side-open', side && sized('sideShare') && 'side-sized']} style:--list-size={sized('listWidth') ? `${widths.list}px` : undefined} style:--insp-size={sized('inspectorWidth') ? `${widths.settings}px` : undefined} style:--side-size={side && sized('sideShare') ? `${side.width}px` : undefined} data-chat>
 	<!-- One head over the list, the conversation and its settings, so its buttons keep their place when a side opens. -->
 	<ChatHead project={opened?.name} {place} onRename={(target) => (renaming = target)} onToggleList={toggleList} onToggleSettings={toggleSettings} />
 	<ConversationList open={listShown} {project} {place} {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
@@ -479,6 +493,15 @@
 			<FilePanel {file} covering={narrow.current} onClose={() => void closeFile()} />
 		{/await}
 	{/if}
+	{#if besideList}
+		<PanelEdge label={i18n.t('chat.listWidth')} controls="chat-list" at="start" width={widths.list} min={LIST.min} max={widths.listMax} normal={LIST.normal} onMove={(size) => (sizing = size === null ? null : { key: 'listWidth', size })} onDone={(size) => void prefs.setPanelSize('listWidth', size)} />
+	{/if}
+	{#if besideSettings}
+		<PanelEdge label={i18n.t('chat.inspectorWidth')} controls="chat-settings" at="end" width={widths.settings} min={SETTINGS.min} max={widths.settingsMax} normal={SETTINGS.normal} onMove={(size) => (sizing = size === null ? null : { key: 'inspectorWidth', size })} onDone={(size) => void prefs.setPanelSize('inspectorWidth', size)} />
+	{/if}
+	{#if beside && side}
+		<PanelEdge label={i18n.t('chat.sideWidth')} controls="chat-side" at="end" width={side.width} min={side.min} max={side.max} normal={side.normal} onMove={(size) => (sizing = size === null ? null : { key: 'sideShare', size: size / sideRoom })} onDone={(size) => void prefs.setPanelSize('sideShare', size === null ? null : size / sideRoom)} />
+	{/if}
 	{#if covered}
 		<!-- The keyboard closes the panels with Esc or with their button in the head. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -493,16 +516,21 @@
 <style>
 	/* The panels lie over the columns that wait for them, each on a layer of its own. So a panel that opens or closes costs one
 	   layout, and then only the layers move. */
-	.chat { position: relative; display: grid; grid-template-columns: var(--list-now) minmax(0, 1fr) var(--insp-now) 0px; grid-template-rows: auto minmax(0, 1fr); height: 100%; overflow: clip; background: var(--surface); --list-now: var(--list-w); --insp-now: var(--insp-w); }
+	.chat { position: relative; display: grid; grid-template-columns: var(--list-now) minmax(0, 1fr) var(--insp-now) 0px; grid-template-rows: auto minmax(0, 1fr); height: 100%; overflow: clip; background: var(--surface); --list-size: var(--list-w); --insp-size: var(--insp-w); --list-now: var(--list-size); --insp-now: var(--insp-size); }
 	.chat.list-closed { --list-now: 0px; }
 	.chat.insp-closed { --insp-now: 0px; }
 	.chat.side-open { grid-template-columns: var(--list-now) minmax(0, 1fr) 0px minmax(0, 1fr); }
 	.chat > :global(.chat-head) { grid-column: 1 / -1; }
 	.chat > :global(:is(.conv-list, .inspector, .side-panel)) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset-block: 0; }
-	.chat > :global(.conv-list) { inset-inline-start: 0; width: var(--list-w); z-index: 3; }
-	.chat > :global(.inspector) { inset-inline-end: 0; width: var(--insp-w); z-index: 1; }
+	.chat > :global(.conv-list) { inset-inline-start: 0; --list-size: inherit; width: var(--list-size); z-index: 3; }
+	.chat > :global(.inspector) { inset-inline-end: 0; --insp-size: inherit; width: var(--insp-size); z-index: 1; }
 	/* Its width does not follow "side-open", so it keeps it while it leaves. */
 	.chat > :global(.side-panel) { inset-inline-end: 0; width: calc((100% - var(--list-now)) / 2); z-index: 2; --list-now: inherit; }
+	/* The edges to drag. A scroll bar can stand on the other side of the line: at the end of the list, and of the conversation. */
+	.chat > :global(.edge) { position: absolute; grid-area: 2 / 1 / 3 / -1; inset-block: 0; z-index: 4; --list-size: inherit; --insp-size: inherit; }
+	.chat > :global(.edge[aria-controls='chat-list']) { inset-inline-start: calc(var(--list-size) - 2px); }
+	.chat > :global(.edge[aria-controls='chat-settings']) { inset-inline-end: calc(var(--insp-size) - 8px); }
+	.chat > :global(.edge[aria-controls='chat-side']) { --side-size: inherit; --list-now: inherit; inset-inline-end: calc((100% - var(--list-now)) / 2 - 8px); }
 	/* An artifact or a file slides over the settings, and shows them again when it leaves. */
 	@media (min-width: 1181px) { .chat.side-open > :global(.inspector) { transform: none; } }
 	.tools-transition { margin: 0 16px 8px; align-items: center; }
@@ -526,13 +554,20 @@
 		.chat { grid-template-columns: var(--list-now) minmax(0, 1fr); }
 		.chat.side-open { grid-template-columns: 0px minmax(0, 1fr) minmax(0, 1.15fr); --list-now: 0px; }
 		.chat > :global(.side-panel) { width: calc(100% * 1.15 / 2.15); }
+		.chat > :global(.edge[aria-controls='chat-side']) { inset-inline-end: calc(100% * 1.15 / 2.15 - 8px); }
 		.chat > :global(.inspector) { z-index: 5; box-shadow: var(--shadow); }
 	}
 	@media (max-width: 999px) {
 		.chat, .chat.side-open { grid-template-columns: minmax(0, 1fr); --list-now: 0px; }
 		.chat-main { grid-area: 2 / 1; }
-		.chat > :global(.conv-list) { width: min(var(--list-w), 85%); z-index: 6; box-shadow: var(--shadow); }
+		.chat > :global(.conv-list) { width: min(var(--list-size), 85%); z-index: 6; box-shadow: var(--shadow); }
 		.chat > :global(.side-panel) { width: 100%; z-index: 6; }
-		.chat > :global(.inspector) { width: min(var(--insp-w), 85%); }
+		.chat > :global(.inspector) { width: min(var(--insp-size), 85%); }
 	}
+	@media (min-width: 1000px) {
+		.chat.side-open.side-sized { grid-template-columns: var(--list-now) minmax(0, 1fr) 0px var(--side-size); }
+		.chat.side-sized > :global(.side-panel) { --side-size: inherit; width: var(--side-size); }
+		.chat.side-sized > :global(.edge[aria-controls='chat-side']) { inset-inline-end: calc(var(--side-size) - 8px); }
+	}
+	@media (min-width: 1000px) and (max-width: 1180px) { .chat.side-open.side-sized { grid-template-columns: 0px minmax(0, 1fr) var(--side-size); } }
 </style>

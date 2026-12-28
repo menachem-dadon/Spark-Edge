@@ -14,8 +14,15 @@
 	$effect.pre(() => {
 		if (when) wanted = true;
 	});
+
+	// Code that did not come (the manager was away for a moment) is asked for again at the next opening.
+	const code = () =>
+		load().catch((reason: unknown) => {
+			wanted = false;
+			throw reason;
+		});
 </script>
 
 {#if wanted}
-	{#await load() then module}{@render children(module)}{/await}
+	{#await code() then module}{@render children(module)}{/await}
 {/if}

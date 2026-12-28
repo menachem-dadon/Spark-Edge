@@ -35,7 +35,8 @@
 		{ label: 'keys.copyLast', keys: ['Ctrl', 'Shift', 'C'] },
 		{ label: 'keys.inspector', keys: ['Ctrl', ']'] },
 		{ label: 'keys.prompts', keys: ['/'] },
-		{ label: 'keys.menu', keys: ['Shift', 'F10'] }
+		{ label: 'keys.menu', keys: ['Shift', 'F10'] },
+		{ label: 'keys.move', keys: ['Alt', i18n.t('keys.arrows')] }
 	]);
 </script>
 

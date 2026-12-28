@@ -93,7 +93,7 @@ test.describe('the state of the server', () => {
 	test('the way out asks first, and says that an answer will stop', async ({ page }) => {
 		await open(page, 'server');
 		await page.locator('[data-card="exit"]').getByRole('button').click();
-		const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+		const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog')).and(page.locator('[data-state="open"]'));
 		await expect(dialog).toContainText('תשובה שנכתבת עכשיו תיעצר.');
 		expect(await axe(page)).toEqual([]);
 		await dialog.getByRole('button', { name: 'ביטול' }).click();
@@ -114,10 +114,10 @@ test.describe('addresses and samples', () => {
 		// The button has only an icon, and a check mark takes its place for a moment.
 		const copy = page.getByRole('button', { name: 'העתקת הכתובת: Anthropic' });
 		await expect(copy).toHaveText('');
-		const icon = () => copy.locator('svg').evaluate((svg) => svg.innerHTML);
+		const icon = () => copy.locator('svg').evaluateAll((all) => all.map((svg) => svg.innerHTML).join());
 		const before = await icon();
 		await copy.click();
-		await expect.poll(icon).not.toBe(before);
+		await expect.poll(icon).not.toContain(before);
 		await expect(page.locator('.ep [role="status"]').filter({ hasText: 'הכתובת הועתקה: Anthropic.' })).toHaveCount(1);
 		await expect(toast(page)).toHaveCount(0);
 		await expect.poll(icon, { timeout: 6000 }).toBe(before);
@@ -216,7 +216,8 @@ test.describe('the network and the keys', () => {
 		expect(await page.content()).not.toContain('0123456789abcdef');
 
 		await page.getByRole('button', { name: 'ביטול המפתח Phone' }).click();
-		const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+		// The window of the new key can still be on its way out (wave UI-16).
+		const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog')).and(page.locator('[data-state="open"]'));
 		await expect(dialog).toContainText('זה המפתח האחרון');
 		await dialog.getByRole('button', { name: 'להשאיר את המפתח' }).click();
 		await expect(page.locator('.key')).toHaveCount(1);

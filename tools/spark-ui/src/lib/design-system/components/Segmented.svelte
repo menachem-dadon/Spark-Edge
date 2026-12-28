@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string">
+	import { slidingMark } from '../mark.svelte';
 	import type { SegmentedOption } from '../types';
 	import Icon from './Icon.svelte';
 
@@ -15,6 +16,8 @@
 	}
 
 	let { options, value = $bindable(), label, labelledby, describedby, size = 'md', disabled = false, onchange }: Props = $props();
+	let box = $state<HTMLElement | null>(null);
+	slidingMark(() => box, () => value, '[aria-pressed="true"]');
 
 	function choose(next: T) {
 		if (next === value) return;
@@ -23,10 +26,10 @@
 	}
 </script>
 
-<div class={['seg', size === 'sm' && 'sm']} role="group" aria-label={label} aria-labelledby={labelledby} aria-describedby={describedby}>
+<div class={['seg', size === 'sm' && 'sm']} role="group" aria-label={label} aria-labelledby={labelledby} aria-describedby={describedby} bind:this={box}>
 	{#each options as option (option.value)}
-		<button type="button" aria-pressed={option.value === value} {disabled} onclick={() => choose(option.value)}>
-			{#if option.icon}<Icon name={option.icon} />{/if}{option.label}{#if option.count !== undefined}<span class="count">{option.count}</span>{/if}
+		<button type="button" aria-pressed={option.value === value} aria-label={option.bare ? option.label : undefined} {disabled} onclick={() => choose(option.value)}>
+			{#if option.icon}<Icon name={option.icon} />{/if}{#if !option.bare}{option.label}{/if}{#if option.count !== undefined}<span class="count">{option.count}</span>{/if}
 		</button>
 	{/each}
 </div>

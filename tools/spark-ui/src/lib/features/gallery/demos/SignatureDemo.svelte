@@ -3,6 +3,7 @@
 	import Hive from '$lib/design-system/components/Hive.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { icons, type IconName } from '$lib/design-system/icons';
+	import { tip } from '$lib/design-system/tip';
 
 	const names = Object.keys(icons) as IconName[];
 </script>
@@ -14,7 +15,7 @@
 		<BrandMark size={96} tone="mono" />
 	</div>
 	<ul class="icons">
-		{#each names as name (name)}<li title={name}><Icon {name} /><span class="ltr">{name}</span></li>{/each}
+		{#each names as name (name)}<li {...tip(name)}><Icon {name} /><span class="ltr">{name}</span></li>{/each}
 	</ul>
 </div>
 

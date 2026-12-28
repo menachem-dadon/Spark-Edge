@@ -34,7 +34,7 @@ function loaded(id = 'qwen3-30b-a3b') {
 
 const rows = (page: Page) => page.locator('.mrow');
 const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
-const toast = (page: Page) => page.locator('.toast');
+const toast = (page: Page) => page.locator('.toast:not([inert])');
 
 async function nextPick(page: Page, path: string) {
 	await page.request.post('/api/test/browse', { data: { cancelled: false, path } });
@@ -134,7 +134,7 @@ test.describe('library', () => {
 		await expect.poll(order).toEqual(['qwen3-4b', 'gemma-3-4b', 'qwen3-8b']);
 		// The logo of the maker takes the place of the letter.
 		await expect(row(page, 'Gemma 3 4B').locator('.hex-tile img.vendor-mark')).toHaveAttribute('src', /google-color/);
-		await expect(row(page, 'Gemma 3 4B').locator('.hex-tile')).toHaveAttribute('title', 'Google');
+		await expect(row(page, 'Gemma 3 4B').locator('.hex-tile')).toHaveAttribute('data-tip', 'Google');
 	});
 
 	test('a maker with no logo shows the image that the download saved, and a broken image gives the generic icon (wave UI-8.4)', async ({ page }) => {
@@ -150,7 +150,7 @@ test.describe('library', () => {
 		const image = row(page, 'Lab 7B').locator('.hex-tile img.vendor-mark.maker');
 		await expect(image).toHaveAttribute('src', '/api/model-maker-image?model=lab-7b');
 		await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1);
-		await expect(row(page, 'Lab 7B').locator('.hex-tile')).toHaveAttribute('title', 'SomeLab');
+		await expect(row(page, 'Lab 7B').locator('.hex-tile')).toHaveAttribute('data-tip', 'SomeLab');
 		await expect(row(page, 'Broken 7B').locator('.hex-tile .vendor-mark.generic')).toBeVisible();
 		await expect(row(page, 'Broken 7B').locator('.hex-tile img')).toHaveCount(0);
 		await expect(row(page, 'Plain 7B').locator('.hex-tile .vendor-mark.generic')).toBeVisible();
@@ -227,7 +227,7 @@ test.describe('library', () => {
 		await openApp(page, 'models', { live: { library, models } });
 		const label = row(page, 'Qwen3 4B').locator('.fit-label');
 		await expect(label).toContainText('כ-14.2 טוקנים/שנ׳');
-		await expect(label).toHaveAttribute('title', 'נמדד ב-12 בקשות');
+		await expect(label).toHaveAttribute('data-tip', 'נמדד ב-12 בקשות');
 		await expect(row(page, 'Gemma 3 4B').locator('.fit-label')).not.toContainText('טוקנים');
 		await page.goto('/#/models/qwen3-4b');
 		await expect(page.locator('[data-speed]')).toHaveText('כ-14.2 טוקנים/שנ׳ · נמדד ב-12 בקשות');
@@ -306,10 +306,10 @@ test.describe('the memory bar (wave UI-8.4)', () => {
 		expect(inRow.parts).toBe('ram:100');
 		expect(inRow.label).toMatch(/^המודל כולו, 7\.3GB\. זיכרון 7\.3GB\. יישארו פנויים כ-.+ מתוך .+ זיכרון זמין$/);
 		// In the row the sentence is a tooltip; the bar keeps the model as its whole.
-		await expect(row(page, 'Gemma 3 12B').locator('[data-memory-bar] .tier')).toHaveAttribute('title', /יישארו פנויים/);
+		await expect(row(page, 'Gemma 3 12B').locator('[data-memory-bar] .tier')).toHaveAttribute('data-tip', /יישארו פנויים/);
 		const big = row(page, 'Qwen3 30B A3B').locator('[data-memory-bar]');
 		await expect(big).toHaveAttribute('data-parts', /^ram:\d+ drive:\d+$/);
-		await expect(big.locator('.tier')).toHaveAttribute('title', /נקראים מהכונן לפי הצורך$/);
+		await expect(big.locator('.tier')).toHaveAttribute('data-tip', /נקראים מהכונן לפי הצורך$/);
 
 		await page.goto('/#/models/gemma-3-12b');
 		const side = page.locator('.side [data-memory-bar]');
@@ -347,9 +347,9 @@ test.describe('discover and downloads', () => {
 		// A model in two files is one choice.
 		await expect(quant.locator('option').nth(2)).toHaveText(/Q8_0 · 36\.9GB · 2 קבצים/);
 		await expect(result.locator('.fit-sum')).toContainText('דרך SSD: 3');
-		await expect(result.locator('.cap[title="ראייה"]')).toHaveCount(1);
-		await expect(result.locator('.cap[title="חשיבה"]')).toHaveCount(1);
-		await expect(result.locator('.cap[title="MTP"]')).toHaveCount(1);
+		await expect(result.locator('.cap[data-tip="ראייה"]')).toHaveCount(1);
+		await expect(result.locator('.cap[data-tip="חשיבה"]')).toHaveCount(1);
+		await expect(result.locator('.cap[data-tip="MTP"]')).toHaveCount(1);
 		const small = page.locator('.result[data-repo="Qwen/Qwen4-4B-Instruct-GGUF"]').getByRole('combobox', { name: 'כימות', exact: true });
 		await expect(small.locator('option:checked')).toHaveText(/Q4_K_M · 2\.6GB · נכנס בנוחות · מומלץ/);
 

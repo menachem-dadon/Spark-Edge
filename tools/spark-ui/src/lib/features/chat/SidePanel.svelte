@@ -33,7 +33,7 @@
 
 <!-- Esc is a shortcut; the panel has a close button. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside bind:this={ref} class="side-panel" role={covering ? 'dialog' : undefined} aria-labelledby="{uid}-name" data-artifact={artifact} onkeydown={keydown} transition:sheet|global>
+<aside bind:this={ref} id="chat-side" class="side-panel" role={covering ? 'dialog' : undefined} aria-labelledby="{uid}-name" data-artifact={artifact} onkeydown={keydown} transition:sheet|global>
 	<div class="side-head">
 		<span class="at"><Icon name={icon} /></span>
 		<h2 id="{uid}-name"><bdi>{title}</bdi></h2>

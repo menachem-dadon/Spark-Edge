@@ -17,7 +17,8 @@ const setting = (page: Page, term: string) => page.locator(`[data-setting="${ter
 const box = (page: Page, term: string) => setting(page, term).getByRole('textbox');
 const pick = async (page: Page, id: string) => {
 	await bar(page).locator('.pick').click();
-	await page.locator(`[data-profile="${id}"]`).click();
+	// A list that still leaves shows the same row for a moment, and answers nothing (wave UI-16).
+	await page.getByRole('button').and(page.locator(`[data-profile="${id}"]`)).click();
 };
 const profiles = async (page: Page) => (await (await page.request.get('/api/sampling-profiles')).json()) as { profiles: { id: string; name: string; values: object; revision: number }[]; models: Record<string, { own: boolean; name: string | null; values: object }> };
 

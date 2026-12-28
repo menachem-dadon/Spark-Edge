@@ -9,6 +9,7 @@
 	import Select from '$lib/design-system/components/Select.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { clock, day, daysBetween } from '$lib/time';
@@ -147,7 +148,7 @@
 				{#if details.length > 0 || (event.rid && !request)}
 					<div class="more">
 						{#each details as detail (detail)}<bdi class="code">{detail}</bdi>{/each}
-						{#if event.rid && !request}<LinkButton title={i18n.t('logs.toRequest')} onclick={() => (request = event.rid ?? '')}><bdi class="code">{event.rid}</bdi></LinkButton>{/if}
+						{#if event.rid && !request}<LinkButton {...tip(i18n.t('logs.toRequest'))} onclick={() => (request = event.rid ?? '')}><bdi class="code">{event.rid}</bdi></LinkButton>{/if}
 					</div>
 				{/if}
 			</div>
@@ -162,7 +163,8 @@
 <p class="muted note">{i18n.t('logs.eventsNote')}</p>
 
 <style>
-	.toolbar :global(.pick .field) { height: 32px; min-width: 130px; max-width: 200px; font-size: 13px; }
+	.toolbar :global(.pick) { max-width: 200px; font-size: 13px; }
+	.toolbar :global(.pick .field) { height: 32px; min-width: 130px; }
 	.find { width: 200px; }
 	.find :global(.field) { height: 32px; }
 	.only { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; padding: 8px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }

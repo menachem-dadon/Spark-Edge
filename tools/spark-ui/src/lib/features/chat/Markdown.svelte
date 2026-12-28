@@ -363,7 +363,7 @@
 			const label = button.textContent?.trim();
 			if (!label) continue;
 			button.setAttribute('aria-label', label);
-			button.title = label;
+			button.dataset.tip = label;
 			button.innerHTML = svgIcon(icons['copy' in button.dataset ? 'copy' : 'expand']);
 		}
 		let what = head.querySelector<HTMLElement>('.made');
@@ -440,7 +440,7 @@
 		const label = i18n.t(folded ? 'chat.codeUnfold' : 'chat.codeFold');
 		button.setAttribute('aria-expanded', String(!folded));
 		button.setAttribute('aria-label', label);
-		button.title = label;
+		button.dataset.tip = label;
 		const icon = button.querySelector('svg');
 		if (icon) icon.innerHTML = icons[folded ? 'expandVertical' : 'collapseVertical'];
 	}
@@ -511,7 +511,7 @@
 		const icon = { copy: icons.copy, retryDiagram: icons.refresh, zoom: null }[action];
 		if (icon) {
 			button.setAttribute('aria-label', label);
-			button.title = label;
+			button.dataset.tip = label;
 			button.innerHTML = svgIcon(icon);
 		} else {
 			button.textContent = label;
@@ -761,6 +761,8 @@
 	.md :global(.mermaid-block pre) { margin: 0; text-align: start; direction: ltr; font: 12.5px/1.6 var(--font-mono); white-space: pre-wrap; }
 	.md :global(.diagram-art svg) { max-width: 100%; height: auto; }
 	.md :global(.diagram-zoom) { position: absolute; top: 6px; inset-inline-end: 6px; }
+	/* In a row of buttons it stands beside them, not over the last one. */
+	.md :global(.codeblock-head > .diagram-zoom) { position: relative; inset: auto; }
 	.md :global(.diagram-head) { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-block-end: 6px; }
 	.md :global(.diagram-actions) { display: flex; flex: none; gap: 4px; }
 	.md :global(.diagram-actions .btn) { width: 30px; padding-inline: 0; }

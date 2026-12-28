@@ -4,6 +4,7 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Hive from '$lib/design-system/components/Hive.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { readAppearance } from '$lib/state/appearance';
@@ -68,10 +69,14 @@
 	{/each}
 	<div class="end">
 		<Select class="sort" options={sortOptions} bind:value={sort} aria-label={i18n.t('library.sort')} />
-		<div class="seg" role="group" aria-label={i18n.t('library.view')}>
-			<button type="button" aria-pressed={view === 'list'} aria-label={i18n.t('library.viewList')} onclick={() => (view = 'list')}><Icon name="list" /></button>
-			<button type="button" aria-pressed={view === 'grid'} aria-label={i18n.t('library.viewGrid')} onclick={() => (view = 'grid')}><Icon name="grid" /></button>
-		</div>
+		<Segmented
+			label={i18n.t('library.view')}
+			options={[
+				{ value: 'list', label: i18n.t('library.viewList'), icon: 'list', bare: true },
+				{ value: 'grid', label: i18n.t('library.viewGrid'), icon: 'grid', bare: true }
+			]}
+			bind:value={view}
+		/>
 	</div>
 </div>
 
@@ -135,11 +140,8 @@
 
 <style>
 	.toolbar :global(.search) { width: 280px; }
-	.end :global(.sort .field) { height: 32px; min-width: 160px; font-size: 13px; }
-	.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-control); background: var(--surface-2); border: 1px solid var(--border); }
-	.seg button { height: 30px; padding-inline: 12px; border-radius: 8px; font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; transition: background var(--m-fast) var(--ease), color var(--m-fast); }
-	.seg button:hover { color: var(--text); }
-	.seg button[aria-pressed="true"] { background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: var(--shadow-sm); }
+	.end :global(.sort) { font-size: 13px; }
+	.end :global(.sort .field) { height: 32px; min-width: 160px; }
 	.family { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 10px 4px 2px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
 	.family:first-child { margin-block-start: 0; }
 	.head-mark { width: 22px; height: 22px; display: grid; place-items: center; }

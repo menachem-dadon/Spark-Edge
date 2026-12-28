@@ -9,7 +9,9 @@
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Dialog from '$lib/design-system/components/Dialog.svelte';
 	import type { IconName } from '$lib/design-system/icons';
+	import { fold } from '$lib/design-system/motion';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { canAlwaysAllow } from './catalog';
 	import { problemText, whyKey } from './messages';
@@ -130,6 +132,19 @@
 	const time = (at: number) => new Date(at).toLocaleTimeString(i18n.locale === 'he' ? 'he-IL' : 'en-US');
 </script>
 
+{#snippet toolRow(tool: McpTool)}
+		<div class="tool-row" data-tool={tool.name}>
+			<div class="tool-text">
+				<div class="tn">
+					{#if tool.title && tool.title !== tool.name}<bdi>{tool.title}</bdi>{/if}<code>{tool.name}</code>
+					{#if tool.kind === 'files'}<span class="warn-chip"><Icon name="alert" />{i18n.t('tools.changesFiles')}</span>{:else if tool.kind === 'act'}<span class="warn-chip"><Icon name="alert" />{i18n.t('tools.actsForYou')}</span>{/if}
+				</div>
+				{#if tool.description}<div class="td" dir="auto" {...tip(tool.description)}>{tool.description}</div>{/if}
+			</div>
+			<Segmented size="sm" options={permissions} value={tool.permission} label={i18n.t('tools.permissionFor', { name: tool.title || tool.name })} onchange={(value) => permit(tool, value)} />
+		</div>
+{/snippet}
+
 {#snippet actions()}
 	<Menu label={i18n.t('tools.moreFor', { name: server.name })}>
 		{#snippet trigger({ props })}<IconButton {...props} size="sm" icon="dots" label={i18n.t('tools.moreFor', { name: server.name })} />{/snippet}
@@ -144,7 +159,7 @@
 		<span class="app-tile" aria-hidden="true">{#if tile}<Icon name={tile} />{:else}<bdi>{[...server.name][0]?.toUpperCase() ?? ''}</bdi>{/if}</span>
 		<div class="srv-text">
 			<h2 class="srv-name" id="{uid}-name"><bdi>{server.name}</bdi></h2>
-			<div class="srv-sub"><span class="tag">{i18n.t(server.kind === 'http' ? 'tools.kindHttp' : 'tools.kindStdio')}</span><code title={address}>{address}</code></div>
+			<div class="srv-sub"><span class="tag">{i18n.t(server.kind === 'http' ? 'tools.kindHttp' : 'tools.kindStdio')}</span><code {...tip(address)}>{address}</code></div>
 		</div>
 		<span role="status">
 			{#if !on}<span class="pill pill-off">{i18n.t('tools.off')}</span>
@@ -166,8 +181,8 @@
 			{/if}
 		</div>
 	</div>
-	{#if on}
-		<div class="srv-body" id="{uid}-body" hidden={!open}>
+	{#if on && open}
+		<div class="srv-body" id="{uid}-body" transition:fold>
 			{#if server.status === 'error'}
 				<div class="srv-err">
 					<div class="callout err">
@@ -179,18 +194,8 @@
 			{:else if server.status === 'connected' && list.length === 0}
 				<p class="muted srv-none">{i18n.t('tools.noTools')}</p>
 			{/if}
-			{#each shown as tool (tool.name)}
-				<div class="tool-row" data-tool={tool.name}>
-					<div class="tool-text">
-						<div class="tn">
-							{#if tool.title && tool.title !== tool.name}<bdi>{tool.title}</bdi>{/if}<code>{tool.name}</code>
-							{#if tool.kind === 'files'}<span class="warn-chip"><Icon name="alert" />{i18n.t('tools.changesFiles')}</span>{:else if tool.kind === 'act'}<span class="warn-chip"><Icon name="alert" />{i18n.t('tools.actsForYou')}</span>{/if}
-						</div>
-						{#if tool.description}<div class="td" dir="auto" title={tool.description}>{tool.description}</div>{/if}
-					</div>
-					<Segmented size="sm" options={permissions} value={tool.permission} label={i18n.t('tools.permissionFor', { name: tool.title || tool.name })} onchange={(value) => permit(tool, value)} />
-				</div>
-			{/each}
+			{#each list.slice(0, SHOWN) as tool (tool.name)}{@render toolRow(tool)}{/each}
+			{#if all}<div class="rest" transition:fold>{#each list.slice(SHOWN) as tool (tool.name)}{@render toolRow(tool)}{/each}</div>{/if}
 			{#if stillAsks}<p class="muted srv-note"><Icon name="shield" />{i18n.t('tools.alwaysStillAsks')}</p>{/if}
 			<div class="srv-foot">
 				{#if hidden > 0}<LinkButton aria-expanded={all} onclick={() => (all = !all)}>{all ? i18n.t('tools.lessTools') : i18n.t('tools.moreTools', { count: hidden })}</LinkButton>{/if}
@@ -199,10 +204,10 @@
 				{#if server.prompts?.length}<span>{i18n.t('tools.promptsCount', { count: server.prompts.length })}</span>{/if}
 				<span class="grow"></span>
 				{#if server.resources?.length || server.templates?.length}<LinkButton iconEnd="next" onclick={(event) => onResources(event.currentTarget as HTMLElement)}>{i18n.t('tools.browseResources')}</LinkButton>{/if}
-				<IconButton size="sm" icon="list" label={i18n.t('tools.log')} title={i18n.t('tools.log')} onclick={() => void showLog()} />
-				<IconButton size="sm" icon="refresh" label={i18n.t('tools.refresh')} title={i18n.t('tools.refresh')} disabled={busy} onclick={() => void refresh()} />
-				<IconButton size="sm" icon="edit" label={i18n.t('tools.edit')} title={i18n.t('tools.edit')} onclick={onEdit} />
-				<IconButton size="sm" icon="trash" label={i18n.t('tools.remove')} title={i18n.t('tools.remove')} disabled={busy} onclick={() => void remove()} />
+				<IconButton size="sm" icon="list" label={i18n.t('tools.log')} onclick={() => void showLog()} />
+				<IconButton size="sm" icon="refresh" label={i18n.t('tools.refresh')} disabled={busy} onclick={() => void refresh()} />
+				<IconButton size="sm" icon="edit" label={i18n.t('tools.edit')} onclick={onEdit} />
+				<IconButton size="sm" icon="trash" label={i18n.t('tools.remove')} disabled={busy} onclick={() => void remove()} />
 			</div>
 		</div>
 	{/if}
@@ -234,7 +239,7 @@
 	.srv-none { margin: 0; padding: 12px 18px; font-size: 13px; }
 	.detail { display: block; margin-top: 4px; font: 12px/1.5 var(--font-mono); direction: ltr; text-align: start; unicode-bidi: isolate; color: var(--text-2); overflow-wrap: anywhere; }
 	.tool-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding-block: 10px; padding-inline: 16px 18px; }
-	.tool-row + .tool-row { border-top: 1px solid var(--border); }
+	.tool-row + .tool-row, .rest > .tool-row { border-top: 1px solid var(--border); }
 	.tn { font-size: 13.5px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 	.tn code { font: 12px var(--font-mono); color: var(--text-2); font-weight: 400; direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; }
 	.td { font-size: 12.5px; color: var(--text-2); margin-top: 1px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

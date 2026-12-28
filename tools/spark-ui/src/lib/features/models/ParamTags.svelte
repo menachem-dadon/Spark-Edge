@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tip } from '$lib/design-system/tip';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ParamsView } from './model-info';
 
@@ -10,10 +11,10 @@
 
 {#if params.total}
 	{#if params.moe}
-		<span class="tag ltr" title={i18n.t('model.moeHint')}>{i18n.t('model.moe', { total: params.total })}</span>
-		{#if params.active}<span class="tag" title={i18n.t('model.activeHint')}>{i18n.t('model.moeActive', { active: params.active })}</span>{/if}
+		<span class="tag ltr" {...tip(i18n.t('model.moeHint'))}>{i18n.t('model.moe', { total: params.total })}</span>
+		{#if params.active}<span class="tag" {...tip(i18n.t('model.activeHint'))}>{i18n.t('model.moeActive', { active: params.active })}</span>{/if}
 	{:else}
 		<span class="tag">{i18n.t('model.dense', { total: params.total })}</span>
 	{/if}
 {/if}
-{#if params.ple}<span class="tag ltr" data-ple title={i18n.t('model.pleHint')}>{i18n.t('model.ple', { count: params.ple })}</span>{/if}
+{#if params.ple}<span class="tag ltr" data-ple {...tip(i18n.t('model.pleHint'))}>{i18n.t('model.ple', { count: params.ple })}</span>{/if}

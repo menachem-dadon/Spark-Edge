@@ -9,6 +9,7 @@
 	import { forChat, isLoaded, libraryFit, runtimeStatus, speedOf, type Fit } from '$lib/features/models/model-info';
 	import { groupByVendor, makerImage, userImage, vendorOf } from '$lib/features/models/vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { fileNameOf } from '$lib/features/models/model-names';
 	import ModelTags from '$lib/features/models/ModelTags.svelte';
 	import { readAppearance } from '$lib/state/appearance';
@@ -128,7 +129,7 @@
 <Popover label={i18n.t('chat.modelMenu')} align="center" {anchor} width={390} bind:open={chat.pickerOpen} onCloseFocus={menuClosed} onOpenFocus={openFocus}>
 	{#snippet trigger({ props })}
 		<!-- Names of models are English, so the picture is at the left in every language. The words in the middle follow the language. The name is in the middle, and the tags are only in the list. -->
-		<button {...props} class="model-chip" dir="ltr" title={i18n.t('chat.modelChip')}>
+		<button {...props} class="model-chip" dir="ltr" {...tip(i18n.t('chat.modelChip'))}>
 			<span class={['face', entry && 'known']} aria-hidden="true">
 				{#if entry}<VendorMark vendor={vendorOf(entry)} image={makerImage(entry)} custom={userImage(entry)} />{/if}
 				<span class={['live-dot', active.state === 'loaded' ? '' : active.state === 'loading' ? 'busy' : 'off']}></span>

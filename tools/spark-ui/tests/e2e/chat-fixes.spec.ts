@@ -440,7 +440,7 @@ test.describe('The focus of the message box (8.3.7)', () => {
 		const toggle = page.locator('.chat-head [data-toggle="inspector"]');
 		if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
 		await slowAnswer(page);
-		await page.locator('.inspector input.range').first().click();
+		await page.locator('.inspector .slide').first().click();
 		await expect(composer(page)).not.toBeFocused();
 		await answerEnds(page);
 		await expect(composer(page)).toBeFocused();

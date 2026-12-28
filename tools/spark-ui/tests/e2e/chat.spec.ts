@@ -21,7 +21,7 @@ function loaded() {
 const composer = (page: Page) => page.getByRole('textbox', { name: /^(הודעה|Message)$/ });
 const answers = (page: Page) => page.locator('.msg-ai');
 const userMessages = (page: Page) => page.locator('.msg-user');
-const toast = (page: Page) => page.locator('.toast');
+const toast = (page: Page) => page.locator('.toast:not([inert])');
 const sendButton = (page: Page) => page.locator('.send-btn');
 
 async function script(page: Page, value: Record<string, unknown>) {
@@ -114,7 +114,7 @@ test.describe('writing and answers', () => {
 		await expect(page.locator('.conv[aria-current="true"]')).toContainText('מה שלומך היום?');
 		await expect(page.locator('.titlebar')).toContainText('מה שלומך היום?');
 		// The ring in the message box says how full the context is.
-		await expect(page.locator('.context-ring')).toHaveAttribute('title', /מתוך 32\.8K/);
+		await expect(page.locator('.context-ring')).toHaveAttribute('data-tip', /מתוך 32\.8K/);
 		const sent = await state(page);
 		expect(sent.requests[0]?.body.stream).toBe(true);
 		expect(sent.requests[0]?.body.model).toBe('qwen3-30b-a3b');
@@ -313,7 +313,8 @@ test.describe('writing and answers', () => {
 		await openChat(page);
 		await script(page, { delayMs: 90, reply: 'תשובה שממשיכה להיכתב גם כשהחלון נטען מחדש, עד הסוף.' });
 		await send(page, 'שאלה');
-		await expect(page.locator('.msg-ai.streaming')).toBeVisible();
+		// The place of the answer shows before the engine has the question, and only its first words mean that it is written there.
+		await expect(page.locator('.msg-ai.streaming')).toContainText('תשובה');
 		await page.reload();
 		await expect(answers(page)).toContainText('תשובה שממשיכה להיכתב גם כשהחלון נטען מחדש, עד הסוף.', { timeout: 20_000 });
 		await expect(page.locator('.msg-ai.streaming')).toHaveCount(0);

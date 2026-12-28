@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tip } from '$lib/design-system/tip';
 	import { formatBytes } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { gib, memoryParts, type FitView } from './model-info';
@@ -39,8 +40,8 @@
 </script>
 
 <div class="memory" data-memory-bar data-parts={items.map((item) => `${item.part}:${Math.round((item.bytes / Math.max(1, sizeBytes)) * 100)}`).join(' ')}>
-	<div class={['tier', large && 'lg']} role="img" aria-label={[i18n.t('mem.title', { size: size(sizeBytes) }), ...items.map((item) => `${item.label} ${size(item.bytes)}`), text].filter(Boolean).join('. ')} title={sentence === 'title' ? text : undefined}>
-		{#each items as item (item.part)}<span class={item.css} data-part={item.part} style:flex={gib(item.bytes)} title="{item.label}: {size(item.bytes)}"></span>{/each}
+	<div class={['tier', large && 'lg']} role="img" aria-label={[i18n.t('mem.title', { size: size(sizeBytes) }), ...items.map((item) => `${item.label} ${size(item.bytes)}`), text].filter(Boolean).join('. ')} {...tip(sentence === 'title' ? text : undefined)}>
+		{#each items as item (item.part)}<span class={item.css} data-part={item.part} style:flex={gib(item.bytes)} {...tip(`${item.label}: ${size(item.bytes)}`)}></span>{/each}
 	</div>
 	{#if legend === 'grid'}
 		<div class="legend" aria-hidden="true">

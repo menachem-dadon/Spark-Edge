@@ -2,10 +2,12 @@
 	import { untrack } from 'svelte';
 	import type { LibraryModel } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Fill from '$lib/design-system/components/Fill.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { failureMessage, isMoe } from '$lib/features/models/model-info';
 	import { makerImage, userImage, vendorOf } from '$lib/features/models/vendors';
 	import { formatBytes, formatNumber } from '$lib/format';
@@ -79,7 +81,7 @@
 </script>
 
 {#snippet stat(key: MessageKey, value: string, icon: 'bolt' | 'clock' | 'power' | 'drive', title: MessageKey)}
-	<span class="ec" title={i18n.t(title)}><Icon name={icon} />{#each translateParts(i18n.locale, key, { value }) as part, at (at)}{#if part.param}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
+	<span class="ec" {...tip(i18n.t(title))}><Icon name={icon} />{#each translateParts(i18n.locale, key, { value }) as part, at (at)}{#if part.param}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</span>
 {/snippet}
 {#snippet named(key: MessageKey, params: Params)}{#each translateParts(i18n.locale, key, params) as part, at (at)}{#if part.param}<bdi>{part.text}</bdi>{:else}{part.text}{/if}{/each}{/snippet}
 
@@ -110,7 +112,7 @@
 		{:else if loading}
 			<div class="cmp-load">
 				<span>{@render named(side.step === 'beside' ? 'compare.loadingBeside' : swaps ? 'compare.loadingSwap' : 'compare.loadingAlone', { model: nameOf(side.model), other: nameOf(other.model) })}</span>
-				<div class="meter" aria-hidden="true"><i style:width="{percent}%"></i></div>
+				<div class="meter" aria-hidden="true"><Fill value={percent / 100} brief /></div>
 			</div>
 		{:else if !answer}
 			<p class="empty">{@render named('compare.empty', { model: nameOf(side.model) || i18n.t('compare.thisModel') })}</p>
@@ -153,8 +155,8 @@
 	.cmp-col { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 	.cmp-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--layer); }
 	.cmp-head .hex-tile { width: 28px; height: 31px; font-size: 12px; flex: none; }
-	.cmp-head :global(.cmp-model) { flex: 1; min-width: 0; }
-	.cmp-head :global(.cmp-model .field) { height: 32px; width: 100%; min-width: 0; font-weight: 600; font-size: 13px; text-overflow: ellipsis; }
+	.cmp-head :global(.cmp-model) { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; }
+	.cmp-head :global(.cmp-model .field) { height: 32px; min-width: 0; }
 	.cmp-head .pill { flex: none; }
 	.cmp-body { flex: 1; overflow: auto; padding: 14px 16px; line-height: 1.8; font-size: calc(var(--fs-body) * var(--chat-scale) * .96); }
 	.cmp-body:focus-visible { outline-offset: -3px; }
