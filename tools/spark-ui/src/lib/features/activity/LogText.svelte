@@ -7,6 +7,8 @@
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import Waiting from '$lib/design-system/components/Waiting.svelte';
+	import { waits } from '$lib/design-system/waiting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { saveLink } from '$lib/files';
 	import { useLive } from '$lib/state/live.svelte';
@@ -29,6 +31,7 @@
 	let loading = $state(true);
 	let earlier = $state(false);
 	let failed = $state('');
+	const wait = waits(() => loading && !failed);
 	let filter = $state<LogFilter>('all');
 	let query = $state('');
 	let follow = $state(true);
@@ -161,7 +164,9 @@
 	{#each shown as line (line.id)}
 		<div class={['ll', line.level === 'WARN' && 'warn', line.level === 'ERROR' && 'err']}><span class="lt">{line.time}</span><span class="lv">{line.level}</span><span class="lm">{line.text}</span></div>
 	{:else}
-		<div class="message" dir={i18n.dir}>{failed ? i18n.t('logs.failed', { error: failed }) : i18n.t(loading ? 'logs.loading' : 'logs.noMatch')}</div>
+		<div class="message" dir={i18n.dir}>
+			{#if loading && !failed}<Waiting text={i18n.t('logs.loading')} shape={wait.stage === 'shape'} count={8} />{:else}{failed ? i18n.t('logs.failed', { error: failed }) : i18n.t('logs.noMatch')}{/if}
+		</div>
 	{/each}
 </div>
 

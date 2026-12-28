@@ -4,7 +4,7 @@
 	import '$lib/design-system/styles/screens.css';
 	import { untrack, type Snippet } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { api, diagnosticsUrl } from '$lib/api/client';
 	import { saveLink } from '$lib/files';
 	import { describeError, errorText } from '$lib/api/errors';
@@ -14,12 +14,14 @@
 	import TipHost from '$lib/design-system/components/TipHost.svelte';
 	import ToastHost from '$lib/design-system/components/ToastHost.svelte';
 	import { layerOpen } from '$lib/design-system/frame';
+	import { FADE_MS, reducedMotion, rise, springs } from '$lib/design-system/motion';
 	import { watchPresses } from '$lib/design-system/origin';
 	import { provideToaster } from '$lib/design-system/toast.svelte';
 	import { provideSwapAsk } from '$lib/features/models/swap.svelte';
 	import { ChatStore, setChat } from '$lib/features/chat/chat.svelte';
 	import { openCompare } from '$lib/features/chat/new-chat';
 	import { chatPlaces, placeOf } from '$lib/features/chat/places';
+	import { aheadScreens, loadAhead, loadNow } from '$lib/features/shell/ahead';
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import type { SettingEntry } from '$lib/features/settings/setting-index';
 	import CommandTrigger from '$lib/features/shell/CommandTrigger.svelte';
@@ -41,7 +43,8 @@
 	import { desktop } from '$lib/platform/desktop';
 	import { readAppearance } from '$lib/state/appearance';
 	import { setVoice, VoiceStore } from '$lib/features/voice/voice.svelte';
-	import { LiveState, provideLive } from '$lib/state/live.svelte';
+	import { provideLive } from '$lib/state/live.svelte';
+	import { openingLive } from '$lib/state/opening.svelte';
 	import { Preferences, providePreferences, type ThemeChoice } from '$lib/state/preferences.svelte';
 	import { setUiScope } from '$lib/state/ui-scope';
 
@@ -56,7 +59,7 @@
 	}
 
 	const prefs = providePreferences(new Preferences(storage()));
-	const live = provideLive(new LiveState());
+	const live = provideLive(openingLive);
 	const shell = provideShell(new ShellState());
 	setUiScope({
 		get locale() {
@@ -96,6 +99,8 @@
 	const opened = page.route.id?.startsWith('/open') ?? false;
 	const appearance = $derived(readAppearance(live.ui?.values.appearance));
 	const current = $derived(areaOfRoute(page.route.id));
+	// The mark of the rail leaves with the press, while the screen is still on its way.
+	const headed = $derived(navigating.to ? areaOfRoute(navigating.to.route.id) : current);
 	const crumb = $derived.by(() => {
 		const base = page.route.id === '/gallery' ? t('screen.gallery') : quick ? t('quick.title') : current ? t(area(current).title) : undefined;
 		return base && shell.detail ? `${base} · ${shell.detail}` : base;
@@ -155,6 +160,49 @@
 	// The gallery has a back arrow of its own, so it is no way back: the two arrows would lead to each other.
 	afterNavigate(({ from, to }) => {
 		if (placeOf(to?.route.id) && from?.url && !placeOf(from.route.id) && from.route.id !== '/gallery') shell.back = from.url.hash;
+	});
+
+	// A screen of another area rises a little and clears. It works from its first picture: nothing waits for the end of the motion.
+	let content = $state<HTMLElement | null>(null);
+	afterNavigate(({ from, to, type }) => {
+		if (type === 'enter' || areaOfRoute(from?.route.id) === areaOfRoute(to?.route.id) || layerOpen('[role="dialog"], [role="alertdialog"]')) return;
+		for (const node of content?.children ?? []) if (!node.matches('.unavailable, .banner, .port-notice')) rise(node as HTMLElement, 8, springs.snappy);
+	});
+
+	// The other screens come while nothing else needs the computer.
+	const working = () => Boolean(live.status?.power?.saving) || live.models.some((model) => model.status.value === 'loading') || Object.values(live.metrics?.models ?? {}).some((model) => model.generating);
+	$effect(() => {
+		if (quick || !live.ready) return;
+		return untrack(() => {
+			const shown = visibleAreas(prefs.level).map((item) => item.id);
+			return loadAhead(working, undefined, aheadScreens.filter((path) => shown.includes(areaOfRoute(path.slice(2)) ?? 'chat')));
+		});
+	});
+
+	// The window of Windows shows the icon of the program until here. The page takes its place and clears over it, once: a page that
+	// loads again is there at once.
+	let app = $state<HTMLElement | null>(null);
+	$effect(() => {
+		if (!desktop.native || quick || !app) return;
+		const node = app;
+		const store = window.sessionStorage;
+		const again = store.getItem('spark-ui.drawn') !== null;
+		store.setItem('spark-ui.drawn', '1');
+		if (!again) {
+			// Not 0: the page draws all of itself out of sight, so nothing is left to draw when it comes.
+			node.style.opacity = '0.001';
+			const clear = () => {
+				clearTimeout(timer);
+				removeEventListener('spark-edge-visible', clear);
+				if (!node.style.opacity) return;
+				node.style.opacity = '';
+				node.animate([{ opacity: 0 }, { opacity: 1 }], reducedMotion() ? FADE_MS : 150);
+			};
+			// Without a word from the window the page shows by itself.
+			const timer = setTimeout(clear, 2000);
+			addEventListener('spark-edge-visible', clear);
+		}
+		requestAnimationFrame(() => requestAnimationFrame(() => desktop.send('window:drawn')));
 	});
 
 	const commands = $derived(
@@ -220,6 +268,8 @@
 	function keydown(event: KeyboardEvent) {
 		if (quick) return;
 		if (event.key === 'Control') paletteSoon();
+		// Alt and a digit go to a screen (below).
+		if (event.key === 'Alt' && !event.repeat && !working()) loadNow(visibleAreas(prefs.level).map((item) => item.href));
 		const key = letterOf(event);
 		const ctrl = event.ctrlKey || event.metaKey;
 		if (ctrl && !event.shiftKey && !event.altKey && key === 'k') {
@@ -399,12 +449,12 @@
 {#if quick}
 	{@render children()}
 {:else}
-	<div class="app">
+	<div class="app" bind:this={app}>
 		<Titlebar {crumb}>
 			{#snippet center()}<CommandTrigger expanded={shell.paletteOpen} onsoon={paletteSoon} onclick={() => shell.togglePalette()} />{/snippet}
 		</Titlebar>
-		<NavRail {current} level={prefs.level} {chatHref} />
-		<main class="content">
+		<NavRail current={headed} level={prefs.level} {chatHref} />
+		<main class="content" bind:this={content}>
 			{@render children()}
 			<ConnectionNotice />
 			<PortNotice url={apiUrl} onCopy={() => void copyApiUrl()} />

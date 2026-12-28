@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api } from '$lib/api/client';
+	import { firstOr } from '$lib/state/opening.svelte';
 	import { describeError, errorText } from '$lib/api/errors';
 	import Fill from '$lib/design-system/components/Fill.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
@@ -82,7 +83,7 @@
 	let version = $state('');
 	$effect(() => {
 		if (version || live.connection !== 'open') return;
-		api.getAbout().then(
+		firstOr('about').then(
 			(about) => (version = about.version),
 			() => undefined
 		);
@@ -151,7 +152,7 @@
 			{@render slot('memory', 'cpu', 'strip.memory', memory && { used: formatGigabytes(i18n.locale, view.memoryUsedBytes ?? 0), total: memory }, { used: formatGigabytes(i18n.locale, 88.8 * 2 ** 30), total: memory || '88GB' })}
 		{/if}
 	</span>
-	{#if version}<a class="version" href="#/settings/about" data-tip={i18n.t('strip.version', { version })} aria-label={i18n.t('strip.version', { version })} data-strip="version"><bdi>{version}</bdi></a>{/if}
+	{#if version}<a class="version" href="#/settings/about" data-tip={i18n.t('strip.version', { version })} aria-label={i18n.t('strip.version', { version })} data-strip="version"><bdi>{version}</bdi></a>{:else}<span class="version soon" aria-hidden="true"></span>{/if}
 </footer>
 
 <style>
@@ -170,6 +171,8 @@
 	.none { opacity: .5; }
 	.fit { display: inline-grid; font-variant-numeric: tabular-nums; }
 	.fit::after { content: attr(data-size); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+	/* Its room waits for it, so what is beside it hardly moves when it comes. */
+	.soon { box-sizing: content-box; width: 10ch; }
 	.version { flex: none; padding-inline: 8px 4px; border-radius: 6px; font-size: 11.5px; color: var(--text-2); text-decoration: none; }
 	.version:hover { color: var(--text); }
 	.es-link:disabled { opacity: 0.6; cursor: default; }

@@ -79,11 +79,13 @@ export class LiveState {
 		this.#timers = timers;
 	}
 
-	// Opens the stream. Returns a function that closes it.
+	// Opens the stream, once. Returns a function that closes it.
 	start(): () => void {
-		this.#stopped = false;
-		this.#open();
-		this.#watchAvailability();
+		if (this.#stopped) {
+			this.#stopped = false;
+			this.#open();
+			this.#watchAvailability();
+		}
 		return () => this.stop();
 	}
 

@@ -7,6 +7,8 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import Waiting from '$lib/design-system/components/Waiting.svelte';
+	import { waits } from '$lib/design-system/waiting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { tip } from '$lib/design-system/tip';
 	import { useShell } from '$lib/features/shell/shell.svelte';
@@ -38,6 +40,7 @@
 
 	let profile = $state<ModelProfileState | null>(null);
 	let failed = $state('');
+	const wait = waits(() => !live.library || (profile === null && !failed));
 	let engines = $state<string[]>([]);
 	// Changing it draws the settings again from the saved values, after a save that did not go through.
 	let settingsKey = $state(0);
@@ -236,7 +239,7 @@
 				{#if live.library}
 					<div class="callout info"><Icon name="info" /><div class="grow">{i18n.t('page.notFound')}</div><a class="back" href="#/models">{i18n.t('page.backToLibrary')}</a></div>
 				{:else}
-					<p class="muted">{i18n.t('library.loading')}</p>
+					<Waiting text={i18n.t('library.loading')} shape={wait.stage === 'shape'} kind="tiles" count={2} height={150} />
 				{/if}
 			</div>
 		{:else}
@@ -258,14 +261,14 @@
 					{/if}
 					{#if failed && !profile}
 						<div class="callout err"><Icon name="alert" /><div>{failed}</div></div>
-					{:else if profile}
+					{:else if profile && wait.stage !== 'shape'}
 						{#key settingsKey}
 							<ModelSettings {model} settings={profile} {loaded} paging={metrics?.paging} {fit} {engines} onSave={save} onApplyCache={(mib) => void applyCache(mib)} onError={actions.error} />
 						{/key}
 						{#if !model.purpose}<ModelSampling {model} />{/if}
 						<div class="inline-actions defaults"><Button variant="ghost" icon="undo" disabled={!profile.is_override} onclick={() => void defaults()}>{i18n.t('page.defaults')}</Button></div>
 					{:else}
-						<p class="muted">{i18n.t('library.loading')}</p>
+						<Waiting text={i18n.t('library.loading')} shape={wait.stage === 'shape'} kind="rows" count={5} height={64} />
 					{/if}
 				</div>
 				<div class="side-col">

@@ -5,6 +5,8 @@
 	import { api } from '$lib/api/client';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import Waiting from '$lib/design-system/components/Waiting.svelte';
+	import { waits } from '$lib/design-system/waiting.svelte';
 	import Late from '$lib/design-system/components/Late.svelte';
 	import PanelEdge from '$lib/design-system/components/PanelEdge.svelte';
 	import { dim, drawAhead, glide, holdPlace, springs, takePlace, yieldPlace, type Spring } from '$lib/design-system/motion';
@@ -43,6 +45,7 @@
 	const chat = useChat();
 	const projects = useProjects();
 	const opened = $derived(projects.find(project));
+	const projectWait = waits(() => project !== '' && !opened && !projects.error);
 	let projectScreen = $state<ReturnType<typeof ProjectScreen> | null>(null);
 	const live = useLive();
 	const prefs = usePreferences();
@@ -459,7 +462,7 @@
 						{#key project}<Screen bind:this={projectScreen} project={opened} contextSize={info?.contextSize ?? 0} />{/key}
 					{/await}
 				{:else}
-					<p class="loading" role="status">{projects.error ? i18n.t('chat.actionFailed', { error: projects.error }) : i18n.t('project.loading')}</p>
+					<div class="loading">{#if projects.error}<p role="status">{i18n.t('chat.actionFailed', { error: projects.error })}</p>{:else}<Waiting text={i18n.t('project.loading')} shape={projectWait.stage === 'shape'} />{/if}</div>
 				{/if}
 			{:else if fresh}
 				<NewChat children={centered ? undefined : ideas} />

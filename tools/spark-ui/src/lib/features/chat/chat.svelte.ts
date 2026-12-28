@@ -13,6 +13,7 @@ import type { ToolEntry } from '$lib/features/tools/types';
 import { spoken } from '$lib/features/voice/message';
 import type { ToolsStore } from '$lib/features/tools/tools.svelte';
 import type { LiveState } from '$lib/state/live.svelte';
+import { firstOr } from '$lib/state/opening.svelte';
 import * as engine from './engine';
 import type { ProjectStore } from '$lib/features/projects/projects.svelte';
 import { endsAtContext } from './compaction';
@@ -189,6 +190,8 @@ export class ChatStore {
 	// The titles and the reading ahead that this window asked for, with the model that does them.
 	readonly #background = new Map<AbortController, string>();
 	#listRevision = -1;
+	// The read of the list that runs now, and the live revision it began with, so the same list is not asked for twice.
+	#reading: { revision: number; done: Promise<void> } | null = null;
 	// The conversation that opens now. Another choice meanwhile takes its place.
 	#opening = '';
 	#started = false;
@@ -364,11 +367,19 @@ export class ChatStore {
 	}
 
 	// The list, newest first. Called again when another window changes a conversation.
-	async refresh(): Promise<void> {
+	refresh(): Promise<void> {
 		const revision = this.live.conversations;
+		const done = this.#readList(revision).finally(() => {
+			if (this.#reading?.done === done) this.#reading = null;
+		});
+		this.#reading = { revision, done };
+		return done;
+	}
+
+	async #readList(revision: number): Promise<void> {
 		let result;
 		try {
-			const [live, trash] = await Promise.all([api.listConversations(), api.listConversations('', true)]);
+			const [live, trash] = await Promise.all([firstOr('conversations'), firstOr('trash')]);
 			result = live;
 			this.trash = trash.conversations;
 			this.listError = null;
@@ -378,7 +389,8 @@ export class ChatStore {
 		}
 		this.list = result.conversations;
 		this.listLoaded = true;
-		this.#listRevision = revision;
+		// The first list can be here before the live revision is.
+		this.#listRevision = result.revision ?? revision;
 		// Conversations kept from before that another window changed or deleted are read again when opened.
 		for (const [id, kept] of this.#cache) {
 			if (id === this.current?.id || this.isRunning(id)) continue;
@@ -403,7 +415,7 @@ export class ChatStore {
 	async start(): Promise<void> {
 		if (this.#started) return;
 		this.#started = true;
-		await this.refresh();
+		await this.sync();
 		await this.resume();
 		await this.importOld();
 	}
@@ -415,7 +427,10 @@ export class ChatStore {
 
 	// Reads the list again when the live revision moved past the one this window read.
 	async sync(): Promise<void> {
-		if (this.live.conversations !== this.#listRevision) await this.refresh();
+		const revision = this.live.conversations;
+		if (revision === this.#listRevision) return;
+		if (this.#reading?.revision === revision) return this.#reading.done;
+		await this.refresh();
 	}
 
 	async #reload(id: string): Promise<Conversation> {

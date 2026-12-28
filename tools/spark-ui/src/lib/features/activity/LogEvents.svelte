@@ -8,6 +8,8 @@
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import Waiting from '$lib/design-system/components/Waiting.svelte';
+	import { waits } from '$lib/design-system/waiting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { tip } from '$lib/design-system/tip';
 	import { useLive } from '$lib/state/live.svelte';
@@ -32,6 +34,7 @@
 	let complete = $state(true);
 	let loading = $state(true);
 	let failed = $state('');
+	const wait = waits(() => loading && events.length === 0 && !failed);
 	let level = $state<'trace' | 'warn' | 'error'>('trace');
 	let component = $state('');
 	let model = $state('');
@@ -154,7 +157,11 @@
 			</div>
 		</div>
 	{:else}
-		<p class="none" role="status">{failed ? i18n.t('logs.failed', { error: failed }) : i18n.t(loading ? 'logs.loading' : 'logs.noEvents')}</p>
+		{#if loading && !failed}
+			<Waiting text={i18n.t('logs.loading')} shape={wait.stage === 'shape'} kind="rows" count={6} height={56} />
+		{:else}
+			<p class="none" role="status">{failed ? i18n.t('logs.failed', { error: failed }) : i18n.t('logs.noEvents')}</p>
+		{/if}
 	{/each}
 </div>
 {#if !complete && limit < MOST && events.length >= limit}

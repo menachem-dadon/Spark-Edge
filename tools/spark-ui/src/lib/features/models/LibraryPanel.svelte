@@ -4,6 +4,8 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Hive from '$lib/design-system/components/Hive.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import Waiting from '$lib/design-system/components/Waiting.svelte';
+	import { waits } from '$lib/design-system/waiting.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
@@ -58,6 +60,7 @@
 	const groups = $derived(names.vendor ? groupByVendor(rest) : [{ vendor: undefined, models: rest }]);
 	const memory = $derived(live.metrics?.memory.total_bytes ?? 0);
 	const helperId = $derived(live.status?.config?.background_model ?? '');
+	const wait = waits(() => !live.library);
 </script>
 
 <div class="toolbar">
@@ -80,8 +83,8 @@
 	</div>
 </div>
 
-{#if !live.library}
-	<p class="muted">{i18n.t('library.loading')}</p>
+{#if !live.library || wait.stage === 'shape'}
+	<Waiting text={i18n.t('library.loading')} shape={wait.stage === 'shape'} kind={view === 'list' ? 'rows' : 'tiles'} count={6} height={view === 'list' ? 64 : 150} />
 {:else if all.length === 0}
 	<div class="empty-lib">
 		<Hive rings={2} size={9} gap={2} width={92} height={84} lit={0.4} />

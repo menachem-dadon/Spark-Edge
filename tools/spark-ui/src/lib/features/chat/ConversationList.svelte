@@ -3,6 +3,8 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import ContextMenu from '$lib/design-system/components/ContextMenu.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import Waiting from '$lib/design-system/components/Waiting.svelte';
+	import { waits } from '$lib/design-system/waiting.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import Menu from '$lib/design-system/components/Menu.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
@@ -96,6 +98,7 @@
 
 	// The rows slide to their new places when the list changes (list-glide.ts). What the list starts with is there at once.
 	let view = $state<HTMLElement | null>(null);
+	const wait = waits(() => !chat.listLoaded && !chat.listError);
 	let list = $state<HTMLElement | null>(null);
 	let glide: ListGlide | undefined;
 	let keysWere: string[] | null = null;
@@ -190,7 +193,7 @@
 		{/each}
 		<button class="conv-proj add" aria-haspopup="dialog" onclick={() => shell.newProject()}><Icon name="plus" /><span class="t">{i18n.t('chat.newProject')}</span></button>
 		{#if !chat.listLoaded}
-			<p class="list-note">{chat.listError ? i18n.t('chat.listFailed', { error: chat.listError }) : i18n.t('chat.listLoading')}</p>
+			<div class="list-note">{#if chat.listError}{i18n.t('chat.listFailed', { error: chat.listError })}{:else}<Waiting text={i18n.t('chat.listLoading')} shape={wait.stage === 'shape'} count={6} />{/if}</div>
 		{:else if chat.list.length === 0}
 			<p class="list-note">{i18n.t('chat.listEmpty')}</p>
 		{/if}

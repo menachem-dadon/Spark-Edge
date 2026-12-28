@@ -158,3 +158,9 @@
 .split .t-comp, .sw.t-comp { background: #0369A1; }
 .split .t-queue, .sw.t-queue { background: #64748B; }
 .split .t-load, .sw.t-load { background: #B45309; }
+
+/* The gray shape of a line that is on the way. */
+.bone { display: block; height: 12px; border-radius: 6px; background: var(--surface-2); }
+.bone.w30 { width: 30%; }
+.bone.w50 { width: 50%; }
+.bone.w70 { width: 70%; }

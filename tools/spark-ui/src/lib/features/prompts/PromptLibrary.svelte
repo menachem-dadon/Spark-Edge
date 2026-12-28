@@ -7,6 +7,8 @@
 	import Page from '$lib/design-system/components/Page.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import Waiting from '$lib/design-system/components/Waiting.svelte';
+	import { waits } from '$lib/design-system/waiting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useChat } from '$lib/features/chat/chat.svelte';
 	import { wayBack } from '$lib/features/chat/places';
@@ -25,6 +27,7 @@
 	const prompts = usePrompts();
 	const i18n = useI18n();
 	const toast = useToast();
+	const wait = waits(() => !prompts.loaded && !prompts.error);
 	let query = $state('');
 	let filter = $state<PromptFilter>('all');
 	// The prompt that is edited, or "new" for the form of a new one.
@@ -122,12 +125,12 @@
 	{#if editing === 'new'}<div class="new"><PromptForm onSaved={(prompt) => void saved(prompt)} onCancel={cancel} /></div>{/if}
 	{#if prompts.error}
 		<p class="note" role="alert">{i18n.t('prompts.failed', { error: prompts.error })}</p>
-	{:else if !prompts.loaded}
-		<p class="note">{i18n.t('prompts.loading')}</p>
+	{:else if !prompts.loaded || wait.stage === 'shape'}
+		<Waiting text={i18n.t('prompts.loading')} shape={wait.stage === 'shape'} kind="tiles" count={4} height={120} />
 	{:else if shown.length === 0}
 		<p class="note" role="status">{i18n.t('prompts.none')}</p>
 	{/if}
-	{#if shown.length}
+	{#if shown.length && wait.stage !== 'shape'}
 		<ul class="list" aria-label={i18n.t('chat.prompts')}>
 			{#each shown as prompt (prompt.id)}
 				{#if editing === prompt.id}

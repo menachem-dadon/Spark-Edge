@@ -14,6 +14,8 @@ export type WindowCommand =
 	| 'window:minimize'
 	| 'window:toggle-maximize'
 	| 'window:close'
+	// The first picture is ready, so the page takes the place of the icon that the window shows until then.
+	| 'window:drawn'
 	| 'window:backdrop:mica'
 	| 'window:backdrop:none'
 	| 'window:theme:light'

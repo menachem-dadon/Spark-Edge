@@ -12,9 +12,16 @@ namespace sparkmoe {
 
 class desktop_window {
 public:
+    // The color of the window until its page is there, and where the page did not draw yet: --bg of the two themes in
+    // tools/spark-ui/src/lib/design-system/tokens.ts.
+    static constexpr unsigned light_background = 0xF3F5F8;
+    static constexpr unsigned dark_background = 0x0F1218;
+
     struct options {
         std::string url;
         std::filesystem::path user_data_directory;
+        // The theme before the page tells its own: -1 follows Windows, 0 is light, 1 is dark.
+        int theme = -1;
         std::function<bool()> keep_in_background;
         std::function<bool()> use_hebrew;
         std::function<bool()> has_active_requests;
@@ -36,6 +43,10 @@ public:
 
     // Call start and stop from the owner thread. Callbacks must not join this window's thread.
     bool start(options config);
+    // The same in two steps, so the user sees the window at once: prepare shows it with the icon and starts WebView2 before the
+    // manager can answer, and open gives it the page and waits for it. The url of the options is not used.
+    void prepare(options config);
+    bool open(const std::string & url);
     bool show();
     // Shows the window with a page of the manager. For "/" an open page stays as it is, so its state is kept.
     // A route with a place in the UI, for example "/#/models", always goes there.

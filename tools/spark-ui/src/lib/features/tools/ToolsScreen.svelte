@@ -4,6 +4,8 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Page from '$lib/design-system/components/Page.svelte';
+	import Waiting from '$lib/design-system/components/Waiting.svelte';
+	import { waits } from '$lib/design-system/waiting.svelte';
 	import { lasting } from '$lib/design-system/lasting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import AreaTabs from '$lib/features/shell/AreaTabs.svelte';
@@ -36,6 +38,7 @@
 	// The button that opened the resources: they stand under it.
 	let opener = $state<HTMLElement | null>(null);
 	let loadError = $state('');
+	const wait = waits(() => live.mcp === null && !loadError);
 	let picker = $state<HTMLInputElement | null>(null);
 
 	const tabs = $derived([
@@ -101,8 +104,8 @@
 			<div class="callout info what"><Icon name="info" /><div><b>{i18n.t('tools.whatTitle')}</b>{' '}{i18n.t('tools.what')}</div></div>
 			{#if live.mcp === null && loadError}
 				<div class="callout err"><Icon name="alert" /><div>{i18n.t('tools.loadFailed', { error: loadError })}</div></div>
-			{:else if live.mcp === null}
-				<p class="muted" role="status">{i18n.t('tools.loading')}</p>
+			{:else if live.mcp === null || wait.stage === 'shape'}
+				<Waiting text={i18n.t('tools.loading')} shape={wait.stage === 'shape'} kind="rows" count={3} height={72} />
 			{:else if tools.servers.length === 0}
 				<div class="none"><h2>{i18n.t('tools.empty')}</h2><p>{i18n.t('tools.emptyText')}</p></div>
 			{:else}

@@ -4787,15 +4787,16 @@ json publish_models(app_state & state, sparkmoe::event_hub & events) {
 }
 
 json publish_live_state(app_state & state, sparkmoe::event_hub & events, sparkmoe::downloads & downloads, std::map<std::string, engine_sample> & samples) {
-    const json models = publish_models(state, events);
     int port;
     {
+        // A window that opens draws with these, so they do not wait for the answer of the engine.
         std::lock_guard<std::mutex> lock(state.mutex);
         port = state.applied_router.port;
         events.publish("library", library_response_locked(state));
         events.publish("application", application_json_locked(state));
         events.publish("ui", ui_preferences_json_locked(state));
     }
+    const json models = publish_models(state, events);
     events.publish("downloads", downloads.dispatch("list", json::object()));
     const json metrics = live_metrics(port, models["data"], samples, state.activity);
     observe_requests(state, models["data"], metrics);
@@ -5686,6 +5687,46 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         apply_log_settings_locked(state);
     }
     if (!environment_manager_port()) listening_port() = state.router.manager_port;
+    // The window shows at once. The scan of the models and the start of the engine, which can take many seconds, go on behind it.
+    httplib::Server server;
+    server.set_socket_options(use_own_port);
+    std::atomic<bool> serving{false};
+    std::atomic<bool> exit_early{false};
+    std::mutex tray_notice_mutex;
+    std::function<void()> tray_notice;
+    bool tray_notice_due = false;
+    sparkmoe::desktop_window desktop;
+    const bool shows_window = std::getenv("SPARKMOE_NO_BROWSER") == nullptr && std::getenv("SPARKMOE_BROWSER_ONLY") == nullptr;
+    if (shows_window) {
+        sparkmoe::desktop_window::options options;
+        options.user_data_directory = state.data_directory / "WebView2";
+        const std::string theme = state.ui.value("theme", std::string("system"));
+        options.theme = theme == "dark" ? 1 : theme == "light" ? 0 : -1;
+        options.keep_in_background = [&]() { return state.background_mode.load(); };
+        // The first time X keeps Spark Edge running, a notice says where it went.
+        options.hidden_to_tray = [&]() {
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                if (state.application.value("tray_notice_shown", false)) return;
+                state.application["tray_notice_shown"] = true;
+                try { save_config_locked(state); } catch (const std::exception &) {}
+            }
+            std::lock_guard<std::mutex> lock(tray_notice_mutex);
+            // The icon next to the clock comes later in the start, and tells it then.
+            if (tray_notice) tray_notice();
+            else tray_notice_due = true;
+        };
+        options.use_hebrew = [&]() { return state.hebrew.load(); };
+        options.has_active_requests = [&]() { return state.active_requests.load() > 0; };
+        // The server cannot stop before it runs, so an exit that comes first waits for it.
+        options.request_shutdown = [&]() {
+            exit_early = true;
+            if (serving) stop_http_server(state, server);
+        };
+        options.log = [&](const std::string & message) { append_log(state, message); };
+        options.browser_fallback = [&]() { open_browser(manager_port(), "/"); };
+        desktop.prepare(std::move(options));
+    }
     auto initial_directory = model_folders(state.router);
     auto initial_files = model_folders_snapshot(initial_directory);
     try {
@@ -5725,9 +5766,6 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     std::condition_variable publisher_wakeup;
     bool publish_now = false;
     bool stop_publisher = false;
-    httplib::Server server;
-    server.set_socket_options(use_own_port);
-    sparkmoe::desktop_window desktop;
     std::atomic<bool> desktop_ready{false};
     // A request that comes while the window starts waits here for it.
     std::mutex start_mutex;
@@ -8307,6 +8345,8 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     auto waits_for_window = [&](const std::string & route) {
         std::lock_guard<std::mutex> lock(start_mutex);
         if (window_starting && !route.empty()) start_route = route;
+        // The window can be there before its page, also closed to the notification area or behind other windows.
+        if (window_starting) desktop.show();
         return window_starting;
     };
     state.open_ui = [&]() { if (!waits_for_window("") && (!desktop_ready || !desktop.show())) open_browser(manager_port(), initial_route); };
@@ -8352,11 +8392,24 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     const bool tray_ready = tray_enabled && tray.start();
     if (tray_enabled) append_log(state, tray_ready ? "Notification area icon ready" : "Notification area icon unavailable");
     if (tray_ready) state.hotkey_changed = [&]() { tray.refresh_hotkey(); };
+    if (tray_enabled) {
+        std::lock_guard<std::mutex> lock(tray_notice_mutex);
+        tray_notice = [&]() {
+            if (state.hebrew) tray.notify(L"Spark Edge \u05de\u05de\u05e9\u05d9\u05da \u05dc\u05e4\u05e2\u05d5\u05dc",
+                L"\u05d4\u05de\u05d5\u05d3\u05dc\u05d9\u05dd \u05d5\u05d4\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05de\u05de\u05e9\u05d9\u05db\u05d9\u05dd \u05dc\u05e2\u05d1\u05d5\u05d3. "
+                L"\u05dc\u05e4\u05ea\u05d9\u05d7\u05d4: \u05dc\u05d7\u05d9\u05e6\u05d4 \u05e2\u05dc \u05d4\u05e1\u05de\u05dc \u05dc\u05d9\u05d3 \u05d4\u05e9\u05e2\u05d5\u05df. "
+                L"\u05dc\u05d9\u05e6\u05d9\u05d0\u05d4: \u05dc\u05d7\u05d9\u05e6\u05d4 \u05d9\u05de\u05e0\u05d9\u05ea \u05e2\u05dc\u05d9\u05d5, \u05d5\u05d0\u05d6 \u05d9\u05e6\u05d9\u05d0\u05d4.");
+            else tray.notify(L"Spark Edge keeps running", L"Models and agents keep working. To open it, click its icon next to the clock. To exit, right-click the icon and choose Exit.");
+        };
+        if (tray_notice_due) tray_notice();
+    }
 #endif
     std::thread window_thread([&]() {
         if (std::getenv("SPARKMOE_NO_BROWSER")) return;
         for (int attempt = 0; attempt < 100 && !server.is_running(); ++attempt) std::this_thread::sleep_for(std::chrono::milliseconds(25));
         if (!server.is_running()) return;
+        serving = true;
+        if (exit_early) { stop_http_server(state, server); return; }
         try { if (launched["action"] != "show") open_request(launched); }
         catch (const std::exception & error) { append_log(state, std::string("The request of Windows failed: ") + error.what()); }
         const auto next_route = [&]() {
@@ -8364,37 +8417,13 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             return std::exchange(start_route, std::string());
         };
         const auto first_route = next_route();
-        sparkmoe::desktop_window::options options;
-        options.url = "http://127.0.0.1:" + std::to_string(manager_port()) + (first_route.empty() ? initial_route : first_route);
-        options.user_data_directory = state.data_directory / "WebView2";
-        options.keep_in_background = [&]() { return state.background_mode.load(); };
-        // The first time X keeps Spark Edge running, a notice says where it went.
-        options.hidden_to_tray = [&]() {
-            {
-                std::lock_guard<std::mutex> lock(state.mutex);
-                if (state.application.value("tray_notice_shown", false)) return;
-                state.application["tray_notice_shown"] = true;
-                try { save_config_locked(state); } catch (const std::exception &) {}
-            }
-#if defined(_WIN32)
-            if (!tray_enabled) return;
-            if (state.hebrew) tray.notify(L"Spark Edge \u05de\u05de\u05e9\u05d9\u05da \u05dc\u05e4\u05e2\u05d5\u05dc",
-                L"\u05d4\u05de\u05d5\u05d3\u05dc\u05d9\u05dd \u05d5\u05d4\u05e1\u05d5\u05db\u05e0\u05d9\u05dd \u05de\u05de\u05e9\u05d9\u05db\u05d9\u05dd \u05dc\u05e2\u05d1\u05d5\u05d3. "
-                L"\u05dc\u05e4\u05ea\u05d9\u05d7\u05d4: \u05dc\u05d7\u05d9\u05e6\u05d4 \u05e2\u05dc \u05d4\u05e1\u05de\u05dc \u05dc\u05d9\u05d3 \u05d4\u05e9\u05e2\u05d5\u05df. "
-                L"\u05dc\u05d9\u05e6\u05d9\u05d0\u05d4: \u05dc\u05d7\u05d9\u05e6\u05d4 \u05d9\u05de\u05e0\u05d9\u05ea \u05e2\u05dc\u05d9\u05d5, \u05d5\u05d0\u05d6 \u05d9\u05e6\u05d9\u05d0\u05d4.");
-            else tray.notify(L"Spark Edge keeps running", L"Models and agents keep working. To open it, click its icon next to the clock. To exit, right-click the icon and choose Exit.");
-#endif
-        };
-        options.use_hebrew = [&]() { return state.hebrew.load(); };
-        options.has_active_requests = [&]() { return state.active_requests.load() > 0; };
-        options.request_shutdown = [&]() { stop_http_server(state, server); };
-        options.log = [&](const std::string & message) { append_log(state, message); };
-        options.browser_fallback = [&]() { open_browser(manager_port(), initial_route); };
-        desktop_ready = std::getenv("SPARKMOE_BROWSER_ONLY") == nullptr && desktop.start(std::move(options));
+        desktop_ready = shows_window && desktop.open("http://127.0.0.1:" + std::to_string(manager_port()) + (first_route.empty() ? initial_route : first_route));
         {
             std::lock_guard<std::mutex> lock(start_mutex);
             window_starting = false;
         }
+        // An exit while the window started is no reason for a browser.
+        if (state.next_manager_port < 0) return;
         const auto route = next_route();
         if (!desktop_ready) open_browser(manager_port(), !route.empty() ? route : first_route.empty() ? initial_route : first_route);
         else if (!route.empty()) state.open_route(route);

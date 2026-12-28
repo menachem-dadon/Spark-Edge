@@ -2,6 +2,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { slidingMark } from '$lib/design-system/mark.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
+	import { loadNow } from './ahead';
 	import { visibleAreas, type AreaId } from './areas';
 	import type { Level } from '$lib/state/preferences.svelte';
 
@@ -19,9 +20,15 @@
 	const shown = $derived(visibleAreas(level));
 	const main = $derived(shown.filter((item) => item.id !== 'settings'));
 	const settings = $derived(shown.find((item) => item.id === 'settings'));
+
+	// The pointer brings a screen before the press (app.html), and so does the focus of the keyboard.
+	function focused(event: FocusEvent) {
+		const href = (event.target as Element).closest('a')?.getAttribute('href');
+		if (href) loadNow([href]);
+	}
 </script>
 
-<nav class="rail" aria-label={i18n.t('nav.main')} bind:this={box}>
+<nav class="rail" aria-label={i18n.t('nav.main')} bind:this={box} onfocusin={focused}>
 	{#each main as item (item.id)}
 		<a class="nav-item" href={item.id === 'chat' ? chatHref : item.href} data-area={item.id} aria-current={current === item.id ? 'page' : undefined}><Icon name={item.icon} /><span>{i18n.t(item.label)}</span></a>
 	{/each}

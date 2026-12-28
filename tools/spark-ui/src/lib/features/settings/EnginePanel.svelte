@@ -4,6 +4,8 @@
 	import type { EnginePackage, EnginesState, Hardware } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
+	import Waiting from '$lib/design-system/components/Waiting.svelte';
+	import { waits } from '$lib/design-system/waiting.svelte';
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import type { IconName } from '$lib/design-system/icons';
@@ -23,7 +25,9 @@
 
 	let hardware = $state<Hardware | null>(null);
 	let hardwareError = $state('');
+	const hardwareWait = waits(() => !hardware && !hardwareError);
 	let engines = $state<EnginesState | null>(null);
+	const enginesWait = waits(() => !engines);
 	let measuring = $state(false);
 	let checking = $state(false);
 	// The engine that downloads or starts now, "builtin" for the built-in one.
@@ -189,7 +193,7 @@
 
 	<div class="card hw" data-hardware>
 		<h3>{i18n.t('engine.hardware')}<span class="end"><Button size="sm" icon="gauge" disabled={measuring || !hardware} onclick={() => void measure()}>{measuring ? i18n.t('engine.measuring') : i18n.t('engine.measure')}</Button></span></h3>
-		{#if hardware}
+		{#if hardware && hardwareWait.stage !== 'shape'}
 			<div class="kv">
 				<div><span class="k">{i18n.t('hw.cpu')}</span><span><bdi>{hardware.cpu.name}</bdi> · {cpuDetail(hardware, i18n.t)}</span></div>
 				<div><span class="k">{i18n.t('hw.ram')}</span><span>{memoryLine(hardware, i18n.t, i18n.locale)}</span></div>
@@ -198,7 +202,7 @@
 				<div><span class="k">{i18n.t('hw.os')}</span><span><bdi>{osLine(hardware)}</bdi></span></div>
 			</div>
 		{:else}
-			<p class="muted">{hardwareError ? i18n.t('engine.hardwareFailed', { error: hardwareError }) : i18n.t('engine.hardwareLoading')}</p>
+			{#if hardwareError}<p class="muted">{i18n.t('engine.hardwareFailed', { error: hardwareError })}</p>{:else}<Waiting text={i18n.t('engine.hardwareLoading')} shape={hardwareWait.stage === 'shape'} count={5} />{/if}
 		{/if}
 	</div>
 
@@ -248,7 +252,7 @@
 				{/snippet}
 			</SettingRow>
 		{:else}
-			<p class="muted loading">{i18n.t('engine.enginesLoading')}</p>
+			<div class="loading"><Waiting text={i18n.t('engine.enginesLoading')} shape={enginesWait.stage === 'shape'} count={3} /></div>
 		{/if}
 	</SettingGroup>
 

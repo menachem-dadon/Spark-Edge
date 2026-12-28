@@ -3,6 +3,7 @@ import { api, ApiError } from '$lib/api/client';
 import type { ApplicationSettings, UiPreferences } from '$lib/api/types';
 import { hasMessages, isLocale, loadMessages, type Locale } from '$lib/i18n';
 import { themes, type Theme } from '$lib/design-system/tokens';
+import { firstOr } from './opening.svelte';
 
 export type ThemeChoice = Theme | 'system';
 export type Level = 'basic' | 'advanced' | 'developer';
@@ -178,7 +179,7 @@ export class Preferences {
 
 	// Reads the stored choices from the manager. Without a manager (a development server) the browser copy stays.
 	async connect(): Promise<void> {
-		const [application, ui] = await Promise.allSettled([api.getApplication(), api.getUiPreferences()]);
+		const [application, ui] = await Promise.allSettled([firstOr('application'), firstOr('ui')]);
 		if (application.status === 'fulfilled') this.applyApplication(application.value);
 		else this.#appRevision = null;
 		if (ui.status === 'fulfilled') {

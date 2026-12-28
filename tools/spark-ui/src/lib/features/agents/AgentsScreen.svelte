@@ -302,10 +302,6 @@
 	.none h2 { font: 600 18px/1.3 var(--font-display); color: var(--text); margin: 0 0 6px; }
 	.none p { margin: 0 auto; max-width: 480px; line-height: 1.7; }
 	/* The skeleton: the cards and rows of the list in their final size, until the list comes. */
-	.bone { display: block; height: 12px; border-radius: 6px; background: var(--surface-2); }
-	.bone.w30 { width: 30%; }
-	.bone.w50 { width: 50%; }
-	.bone.w70 { width: 70%; }
 	.bone.tall { height: 30px; border-radius: 8px; }
 	.skel .app-tile { background: var(--surface-2); }
 	.skel .grow, .skel .desc { display: grid; gap: 8px; align-content: start; }

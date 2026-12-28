@@ -40,8 +40,13 @@ struct desktop_window::implementation {
     static constexpr UINT page_message = WM_APP + 13;
     static constexpr UINT move_message = WM_APP + 14;
     static constexpr UINT toggle_message = WM_APP + 15;
+    static constexpr UINT open_message = WM_APP + 16;
     static constexpr UINT_PTR startup_timer = 1;
     static constexpr UINT_PTR away_timer = 2;
+    static constexpr UINT_PTR picture_timer = 3;
+    // The title bar and its three buttons, as the page draws them (Titlebar.svelte), in points.
+    static constexpr int title_height = 44;
+    static constexpr int button_width = 46;
     static constexpr const wchar_t * main_class_name = L"SparkMoE.Desktop";
     static constexpr const wchar_t * quick_class_name = L"SparkMoE.QuickAsk";
     static constexpr const wchar_t * edge_class_name = L"SparkMoE.DesktopEdge";
@@ -65,8 +70,17 @@ struct desktop_window::implementation {
     bool reveal_pending = false;
     // The Windows 11 Mica material is behind the page. Only the UI asks for it, not the old UI.
     bool mica = false;
-    // The theme the page asked for: -1 follows Windows, 0 is light, 1 is dark.
+    // The page asked for Mica before it took its place. Both come together.
+    bool mica_due = false;
+    // The theme of the page: -1 follows Windows, 0 is light, 1 is dark.
     int page_theme = -1;
+    unsigned background = 0;
+    HBRUSH background_brush = nullptr;
+    // The window shows before its page, with the icon in the middle. page_drawn: the page took its place.
+    std::atomic<bool> early{false};
+    bool page_drawn = false;
+    // WebView2 waits for the address of the page.
+    bool page_ready = false;
     // The small window stays open while the user works in another program: it holds a text or an answer.
     bool keep_open = false;
     // The user moved the small window or changed its size, so it comes back to the same place.
@@ -82,6 +96,7 @@ struct desktop_window::implementation {
     std::wstring url;
     std::wstring origin;
     std::wstring next_origin;     // guarded by mutex: the address after a change of the port
+    std::wstring first_page;      // guarded by mutex: what open() asks for
 
     void log(const std::string & message) const {
         if (config.log) {
@@ -144,6 +159,8 @@ struct desktop_window::implementation {
         if (controller) {
             RECT bounds{};
             GetClientRect(window.load(), &bounds);
+            // Until the page has its first picture it draws beside the window, so the icon and the buttons stay.
+            if (waits_for_page()) OffsetRect(&bounds, bounds.right, 0);
             controller->put_Bounds(bounds);
             controller->NotifyParentWindowPositionChanged();
         }
@@ -239,6 +256,104 @@ struct desktop_window::implementation {
             dark = light == 0;
         }
         set_window_attribute(20, &dark, sizeof(dark));   // DWMWA_USE_IMMERSIVE_DARK_MODE
+        const unsigned color = dark ? dark_background : light_background;
+        if (background_brush && color == background) return;
+        if (background_brush) DeleteObject(background_brush);
+        background = color;
+        background_brush = CreateSolidBrush(RGB(color >> 16 & 255, color >> 8 & 255, color & 255));
+        page_background();
+        InvalidateRect(window.load(), nullptr, TRUE);
+    }
+
+    // What shows where the page did not draw yet, such as the new edge of a window that grows. With Mica nothing covers it.
+    void page_background() {
+        ComPtr<ICoreWebView2Controller2> page;
+        if (!controller || FAILED(controller.As(&page))) return;
+        const auto part = [&](int shift) { return static_cast<BYTE>(background >> shift & 255); };
+        page->put_DefaultBackgroundColor(mica ? COREWEBVIEW2_COLOR{0, 0, 0, 0} : COREWEBVIEW2_COLOR{255, part(16), part(8), part(0)});
+    }
+
+    // The window is there at once, in its last place, while the manager and WebView2 start. Its frame is already the one that the
+    // page draws, so nothing of it changes later.
+    void show_early() {
+        const HWND hwnd = window.load();
+        early = custom_frame = true;
+        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        ShowWindow(hwnd, restore_placement());
+        SetForegroundWindow(hwnd);
+        UpdateWindow(hwnd);
+    }
+
+    bool waits_for_page() const { return early && !page_drawn; }
+
+    void show_controller() {
+        const HWND hwnd = window.load();
+        if (controller) controller->put_IsVisible(IsWindowVisible(hwnd) && !IsIconic(hwnd));
+    }
+
+    // The page takes the place of the icon in one step.
+    void page_took_over() {
+        if (!waits_for_page()) return;
+        page_drawn = true;
+        const HWND hwnd = window.load();
+        KillTimer(hwnd, picture_timer);
+        reveal_pending = true;
+        reveal_when_visible();
+        resize();
+        if (mica_due) backdrop(true);
+        InvalidateRect(hwnd, nullptr, TRUE);
+        if (controller && GetForegroundWindow() == hwnd) controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+    }
+
+    // The place of a window button before the page draws it: 0 closes, 1 fills the screen, 2 hides. In Hebrew they stand on the left.
+    RECT button_place(int index) const {
+        const HWND hwnd = window.load();
+        const UINT dpi = GetDpiForWindow(hwnd);
+        const int width = MulDiv(button_width, dpi, 96);
+        RECT client{};
+        GetClientRect(hwnd, &client);
+        const int left = config.use_hebrew && config.use_hebrew() ? index * width : client.right - (index + 1) * width;
+        return {left, 0, left + width, MulDiv(title_height, dpi, 96)};
+    }
+
+    int button_at(POINT point) const {
+        for (int index = 0; index < 3; ++index) {
+            const RECT place = button_place(index);
+            if (PtInRect(&place, point)) return index;
+        }
+        return -1;
+    }
+
+    // The icon in the middle and the window buttons, until the page is there.
+    void paint_early(HDC context) {
+        const HWND hwnd = window.load();
+        const UINT dpi = GetDpiForWindow(hwnd);
+        RECT client{};
+        GetClientRect(hwnd, &client);
+        const int size = MulDiv(64, dpi, 96);
+        HICON icon = nullptr;
+        if (SUCCEEDED(LoadIconWithScaleDown(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), size, size, &icon))) {
+            DrawIconEx(context, (client.right - size) / 2, (client.bottom - size) / 2, icon, size, size, 0, nullptr, DI_NORMAL);
+            DestroyIcon(icon);
+        }
+        const HFONT font = CreateFontW(-MulDiv(10, dpi, 96), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe MDL2 Assets");
+        const HGDIOBJ previous = SelectObject(context, font);
+        SetBkMode(context, TRANSPARENT);
+        SetTextColor(context, background == dark_background ? RGB(0xED, 0xF0, 0xF7) : RGB(0x25, 0x2B, 0x36));
+        const wchar_t * signs[] = {L"\uE8BB", IsZoomed(hwnd) ? L"\uE923" : L"\uE922", L"\uE921"};
+        for (int index = 0; index < 3; ++index) {
+            RECT place = button_place(index);
+            DrawTextW(context, signs[index], 1, &place, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        }
+        SelectObject(context, previous);
+        DeleteObject(font);
+    }
+
+    // Opens the first page when both are there: its address, and a WebView2 that can draw it.
+    void go() {
+        if (!page_ready || url.empty()) return;
+        const HRESULT status = webview->Navigate(url.c_str());
+        if (FAILED(status)) fail("startup navigation", status);
     }
 
     // Puts Mica behind the page, or takes it away. Mica needs Windows 11 22H2. On older versions the page keeps its own background.
@@ -262,12 +377,8 @@ struct desktop_window::implementation {
             if (empty) DeleteObject(empty);
             FreeLibrary(dwm);
         }
-        ComPtr<ICoreWebView2Controller2> transparent;
-        if (controller && SUCCEEDED(controller.As(&transparent))) {
-            // A transparent page background lets Mica show where the page has no background of its own.
-            transparent->put_DefaultBackgroundColor(applied ? COREWEBVIEW2_COLOR{0, 0, 0, 0} : COREWEBVIEW2_COLOR{255, 255, 255, 255});
-        }
         mica = applied;
+        page_background();
         if (applied && webview) webview->ExecuteScript(L"document.documentElement.dataset.backdrop = 'mica'", nullptr);
         InvalidateRect(hwnd, nullptr, TRUE);
     }
@@ -409,7 +520,11 @@ struct desktop_window::implementation {
                         if (command == L"window:minimize") PostMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0);
                         if (command == L"window:toggle-maximize") PostMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
                         if (command == L"window:close") PostMessageW(hwnd, WM_CLOSE, 0, 0);
-                        if (command == L"window:backdrop:mica") backdrop(true);
+                        if (command == L"window:drawn") page_took_over();
+                        if (command == L"window:backdrop:mica") {
+                            if (waits_for_page()) mica_due = true;
+                            else backdrop(true);
+                        }
                         // Settings > Appearance turned Mica off: the page paints its own background.
                         if (command == L"window:backdrop:none" && mica) backdrop(false);
                         if (command == L"window:theme:light" || command == L"window:theme:dark") {
@@ -509,12 +624,17 @@ struct desktop_window::implementation {
                 KillTimer(window.load(), startup_timer);
                 if (!ever_ready && config.quick) {
                     show_quick();
-                } else if (!ever_ready) {
+                } else if (waits_for_page()) {
+                    // The page says when it has its first picture. One that never says it shows as it is.
+                    SetTimer(window.load(), picture_timer, 1500, nullptr);
+                } else if (!ever_ready && !early) {
                     ShowWindow(window.load(), restore_placement());
                     SetForegroundWindow(window.load());
                 }
-                reveal_pending = true;
-                reveal_when_visible();
+                if (!waits_for_page()) {
+                    reveal_pending = true;
+                    reveal_when_visible();
+                }
                 ever_ready = true;
                 complete(true);
                 log("navigation ready");
@@ -534,7 +654,7 @@ struct desktop_window::implementation {
                 fail("webview process", E_FAIL);
             } else {
                 recovered = true;
-                complete(false);
+                if (!url.empty()) complete(false);
                 log("webview process failed; recreating once");
                 PostMessageW(window.load(), recover_message, 0, 0);
             }
@@ -542,16 +662,24 @@ struct desktop_window::implementation {
         }).Get(), &token);
         if (FAILED(result)) { return result; }
         resize();
-        result = controller->put_IsVisible(IsWindowVisible(window.load()) && !IsIconic(window.load()));
-        if (FAILED(result)) { return result; }
-        return webview->AddScriptToExecuteOnDocumentCreated(
-            custom_frame ? L"if (window.top === window) {window.sparkEdgeNative = true; window.sparkEdgeFrame = true;}"
-                         : L"if (window.top === window) window.sparkEdgeNative = true;",
+        page_background();
+        show_controller();
+        std::wstring script = L"if (window.top === window) {window.sparkEdgeNative = true;";
+        if (custom_frame) script += L" window.sparkEdgeFrame = true;";
+        // The page starts light until its own code runs. The first page of a dark window is dark from its first picture.
+        if (waits_for_page() && background == dark_background) {
+            script += L" try { if (!sessionStorage.getItem('spark-ui.drawn')) new MutationObserver((list, own) => {"
+                      L" const root = document.documentElement; if (root) { root.dataset.theme = 'dark'; own.disconnect(); }"
+                      L" }).observe(document, {childList: true}); } catch {}";
+        }
+        script += L"}";
+        return webview->AddScriptToExecuteOnDocumentCreated(script.c_str(),
             Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
                 [this, lifetime](HRESULT status, PCWSTR) -> HRESULT {
                     if (lifetime.expired()) { return S_OK; }
-                    if (SUCCEEDED(status)) status = webview->Navigate(url.c_str());
-                    if (FAILED(status)) fail("startup navigation", status);
+                    if (FAILED(status)) { fail("startup script", status); return S_OK; }
+                    page_ready = true;
+                    go();
                     return S_OK;
                 }).Get());
     }
@@ -565,7 +693,9 @@ struct desktop_window::implementation {
         environment_options->put_ReleaseChannels(COREWEBVIEW2_RELEASE_CHANNELS_STABLE);
         // Thin scroll bars that float over the page, so a bar that comes or goes moves nothing. An older WebView2 keeps its own.
         environment_options->put_ScrollBarStyle(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY);
-        SetTimer(window.load(), startup_timer, 20000, nullptr);
+        page_ready = false;
+        // Before that the manager still starts, which takes as long as it takes.
+        if (!url.empty()) SetTimer(window.load(), startup_timer, 20000, nullptr);
         const HRESULT result = create_environment(nullptr, config.user_data_directory.c_str(), environment_options.Get(),
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([this, lifetime](HRESULT status, ICoreWebView2Environment * created) -> HRESULT {
                 if (lifetime.expired()) { return S_OK; }
@@ -594,6 +724,17 @@ struct desktop_window::implementation {
         }
         if (!self) { return DefWindowProcW(hwnd, message, wparam, lparam); }
         switch (message) {
+            case open_message: {
+                {
+                    std::lock_guard<std::mutex> lock(self->mutex);
+                    if (!self->url.empty() || self->first_page.empty()) return 0;
+                    self->url = self->first_page;
+                }
+                self->origin = self->url.substr(0, self->url.find(L'/', 7));
+                SetTimer(hwnd, startup_timer, 20000, nullptr);
+                self->go();
+                return 0;
+            }
             case move_message: {
                 // The manager serves another port now. A page that did not move by itself goes there with its place in the UI.
                 const std::wstring previous = self->origin;
@@ -674,15 +815,41 @@ struct desktop_window::implementation {
                         return HTTOP;
                     }
                 }
+                if (self->waits_for_page()) {
+                    // Until the page is there, its title bar moves the window and holds the buttons.
+                    POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+                    ScreenToClient(hwnd, &point);
+                    const LRESULT place = DefWindowProcW(hwnd, message, wparam, lparam);
+                    if (place != HTCLIENT || point.y >= MulDiv(title_height, GetDpiForWindow(hwnd), 96) || self->button_at(point) >= 0) return place;
+                    return HTCAPTION;
+                }
+                break;
+            case WM_LBUTTONUP:
+                if (self->waits_for_page()) {
+                    const int button = self->button_at({GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
+                    if (button == 0) PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                    if (button == 1) PostMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
+                    if (button == 2) PostMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0);
+                    return 0;
+                }
+                break;
+            case WM_PAINT:
+                if (self->waits_for_page()) {
+                    PAINTSTRUCT paint{};
+                    self->paint_early(BeginPaint(hwnd, &paint));
+                    EndPaint(hwnd, &paint);
+                    return 0;
+                }
                 break;
             case WM_SIZE:
+                if (self->waits_for_page()) InvalidateRect(hwnd, nullptr, TRUE);
                 self->reveal_when_visible();
                 if (self->custom_frame && self->webview && self->ever_ready && wparam != SIZE_MINIMIZED) {
                     self->webview->ExecuteScript(wparam == SIZE_MAXIMIZED
                         ? L"document.documentElement.dataset.maximized = 'true'"
                         : L"delete document.documentElement.dataset.maximized", nullptr);
                 }
-                if (self->controller) { self->controller->put_IsVisible(wparam != SIZE_MINIMIZED && IsWindowVisible(hwnd)); }
+                self->show_controller();
                 self->resize();
                 return 0;
             case WM_SHOWWINDOW:
@@ -722,9 +889,16 @@ struct desktop_window::implementation {
                     FillRect(reinterpret_cast<HDC>(wparam), &client, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
                     return 1;
                 }
+                if (self->background_brush) {
+                    RECT client{};
+                    GetClientRect(hwnd, &client);
+                    FillRect(reinterpret_cast<HDC>(wparam), &client, self->background_brush);
+                    return 1;
+                }
                 break;
             case WM_TIMER:
                 if (wparam == startup_timer) { self->fail("startup timeout", HRESULT_FROM_WIN32(ERROR_TIMEOUT)); }
+                if (wparam == picture_timer) { self->page_took_over(); }
                 if (wparam == away_timer) {
                     KillTimer(hwnd, away_timer);
                     // A dialog that chooses a file belongs to this window.
@@ -794,6 +968,9 @@ struct desktop_window::implementation {
         LPWSTR runtime = nullptr;
         const HRESULT runtime_result = version ? version(nullptr, &runtime) : HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND);
         const bool available = SUCCEEDED(runtime_result) && runtime && *runtime && create_environment;
+        // 123 is the first WebView2 whose page can draw the frame of the window (ICoreWebView2Settings9). With an older one the
+        // window waits for the page, as its frame can still change.
+        const bool page_draws_frame = available && _wtoi(runtime) >= 123;
         CoTaskMemFree(runtime);
         if (available && !stop_requested) {
             WNDCLASSEXW definition{sizeof(definition)};
@@ -808,7 +985,6 @@ struct desktop_window::implementation {
                 definition.hIconSm = LoadIconW(definition.hInstance, MAKEINTRESOURCEW(101));
             }
             definition.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-            definition.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
             definition.lpszClassName = class_name;
             RegisterClassExW(&definition);
             const HWND hwnd = CreateWindowExW(config.quick ? WS_EX_TOPMOST | WS_EX_TOOLWINDOW : 0, class_name, L"Spark Edge", config.quick ? WS_POPUP | WS_THICKFRAME : WS_OVERLAPPEDWINDOW,
@@ -818,8 +994,12 @@ struct desktop_window::implementation {
                     const DWORD round = 2;
                     set_window_attribute(33, &round, sizeof(round));   // DWMWA_WINDOW_CORNER_PREFERENCE
                 } else create_top_edge(hwnd, definition.hInstance);
+                page_theme = config.theme;
                 theme();
+                if (page_draws_frame && !config.quick && !stop_requested) show_early();
                 initialize_webview();
+                // open() may have come before the window was there
+                PostMessageW(hwnd, open_message, 0, 0);
                 if (stop_requested) { PostMessageW(hwnd, stop_message, 0, 0); }
                 MSG message{};
                 while (GetMessageW(&message, nullptr, 0, 0) > 0) {
@@ -837,6 +1017,7 @@ struct desktop_window::implementation {
         }
         close_webview();
         complete(false);
+        if (background_brush) { DeleteObject(background_brush); background_brush = nullptr; }
         CoUninitialize();
         if (loader) { FreeLibrary(loader); loader = nullptr; }
     }
@@ -846,23 +1027,33 @@ desktop_window::desktop_window() : impl_(std::make_unique<implementation>()) {}
 desktop_window::~desktop_window() { stop(); }
 
 bool desktop_window::start(options config) {
+    const std::string url = config.url;
+    prepare(std::move(config));
+    return open(url);
+}
+
+void desktop_window::prepare(options config) {
     stop();
     impl_ = std::make_unique<implementation>();
     impl_->config = std::move(config);
+    impl_->thread = std::thread([this]() { impl_->run(); });
+}
+
+bool desktop_window::open(const std::string & url) {
     const std::string prefix = "http://127.0.0.1:";
-    if (impl_->config.url.compare(0, prefix.size(), prefix) != 0) {
-        impl_->log("invalid manager URL");
-        return false;
-    }
-    const auto end = impl_->config.url.find('/', prefix.size());
-    const auto port = impl_->config.url.substr(prefix.size(), end == std::string::npos ? end : end - prefix.size());
+    const auto end = url.find('/', prefix.size());
+    const auto port = url.compare(0, prefix.size(), prefix) == 0 ? url.substr(prefix.size(), end == std::string::npos ? end : end - prefix.size()) : std::string();
     if (port.empty() || port.size() > 5 || port.find_first_not_of("0123456789") != std::string::npos || std::stoi(port) < 1 || std::stoi(port) > 65535) {
         impl_->log("invalid manager URL");
+        stop();
         return false;
     }
-    impl_->url.assign(impl_->config.url.begin(), impl_->config.url.end());
-    impl_->origin = L"http://127.0.0.1:" + std::wstring(port.begin(), port.end());
-    impl_->thread = std::thread([this]() { impl_->run(); });
+    if (!impl_->thread.joinable()) return false;
+    {
+        std::lock_guard<std::mutex> lock(impl_->mutex);
+        impl_->first_page.assign(url.begin(), url.end());
+    }
+    if (const HWND hwnd = impl_->window.load()) PostMessageW(hwnd, implementation::open_message, 0, 0);
     std::unique_lock<std::mutex> lock(impl_->mutex);
     const bool signaled = impl_->condition.wait_for(lock, std::chrono::seconds(25), [this]() { return impl_->initialized; });
     const bool ready = signaled && impl_->ready;
@@ -874,7 +1065,9 @@ bool desktop_window::start(options config) {
 bool desktop_window::show() {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     const HWND hwnd = impl_->window.load();
-    return impl_->ready && hwnd && PostMessageW(hwnd, implementation::show_message, 0, 0);
+    // A window that shows before its page comes to the front as well.
+    const bool there = impl_->ready || (impl_->early && !impl_->initialized);
+    return there && hwnd && PostMessageW(hwnd, implementation::show_message, 0, 0);
 }
 
 bool desktop_window::show_page(const std::string & route) {
@@ -920,6 +1113,8 @@ struct desktop_window::implementation {};
 desktop_window::desktop_window() : impl_(std::make_unique<implementation>()) {}
 desktop_window::~desktop_window() = default;
 bool desktop_window::start(options) { return false; }
+void desktop_window::prepare(options) {}
+bool desktop_window::open(const std::string &) { return false; }
 bool desktop_window::show() { return false; }
 bool desktop_window::show_page(const std::string &) { return false; }
 bool desktop_window::toggle() { return false; }

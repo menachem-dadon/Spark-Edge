@@ -5,6 +5,7 @@ import { estimateText } from '$lib/features/chat/compaction';
 import { countTokens } from '$lib/features/chat/engine';
 import { attachmentText, projectText, type ProjectContext } from '$lib/features/chat/request';
 import type { LiveState } from '$lib/state/live.svelte';
+import { firstOr } from '$lib/state/opening.svelte';
 import type { Project, ProjectContent, ProjectFields, ProjectFileInput } from './types';
 
 // How much of the context a project takes. Not exact: the model does not run, so the numbers are a careful guess.
@@ -40,7 +41,7 @@ export class ProjectStore {
 
 	async #read(): Promise<void> {
 		try {
-			const result = await api.getProjects();
+			const result = await firstOr('projects');
 			this.list = result.projects;
 			this.#revision = result.revision;
 			this.loaded = true;
