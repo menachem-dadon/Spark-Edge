@@ -267,7 +267,7 @@ test.describe('an embedding model', () => {
 		await expect(picker(page).locator(`[data-model="${GEMMA}"]`)).toBeVisible();
 		await expect(picker(page)).not.toContainText('EmbeddingGemma');
 		await page.keyboard.press('Escape');
-		await go(page, 'models');
+		await go(page, 'models?kind=embedding');
 		await expect(row(page, 'EmbeddingGemma 2').locator('.mtags')).toContainText('הטמעה');
 		expect(await axe(page)).toEqual([]);
 	});
@@ -276,7 +276,7 @@ test.describe('an embedding model', () => {
 		await openApp(page, 'chat', { live: { models: models() } });
 		await pushLive(page, { library: await withEmbedding(page), models: { data: [{ id: EMBED, status: { value: 'loaded' } }], stale: false } });
 		await expect(chip(page)).toHaveText('אין מודל טעון');
-		await go(page, 'models');
+		await go(page, 'models?kind=embedding');
 		await expect(row(page, 'EmbeddingGemma 2').getByRole('button', { name: 'פריקה', exact: true })).toBeVisible();
 		await expect(row(page, 'EmbeddingGemma 2').getByRole('button', { name: /^שיחה חדשה/ })).toHaveCount(0);
 	});

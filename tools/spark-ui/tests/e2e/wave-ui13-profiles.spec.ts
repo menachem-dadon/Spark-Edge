@@ -220,7 +220,7 @@ test('the prompt of the conversation comes from the library, and the arrow bring
 
 test.describe('a model that the program loads by itself', () => {
 	test('has no load button in the library, on its page and in the picker, and says why', async ({ page }) => {
-		await openApp(page, 'models', { live: { ...loaded, library }, level: 'advanced' });
+		await openApp(page, 'models?kind=embedding', { live: { ...loaded, library }, level: 'advanced' });
 		const row = page.locator(`.mrow`).filter({ hasText: 'Embed Small' });
 		await expect(row).toContainText('נטען לבד לפי הצורך');
 		await expect(row.getByRole('button', { name: /טעינה/ })).toHaveCount(0);

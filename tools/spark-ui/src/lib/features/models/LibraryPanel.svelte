@@ -20,24 +20,27 @@
 	import type { ModelActions } from './actions.svelte';
 	import ModelRow from './ModelRow.svelte';
 	import RenameModel from './RenameModel.svelte';
+	import { findHref, type LibraryKind } from './kinds';
 	import { filterModels, inUse, runtimeStatus, sortModels, type LibraryFilter, type LibrarySort } from './model-info';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { groupByVendor } from './vendors';
 	import type { IconName } from '$lib/design-system/icons';
 
 	interface Props {
+		// The category. Another one is another list, so the panel starts again for it.
+		kind: LibraryKind;
 		actions: ModelActions;
 		onAdd: () => void;
+		sort: LibrarySort;
+		view: 'list' | 'grid';
 	}
 
-	let { actions, onAdd }: Props = $props();
+	let { kind, actions, onAdd, sort = $bindable(), view = $bindable() }: Props = $props();
 	const i18n = useI18n();
 	const live = useLive();
 
 	let query = $state('');
 	let filter = $state<LibraryFilter>('all');
-	let sort = $state<LibrarySort>('recent');
-	let view = $state<'list' | 'grid'>('list');
 	let renaming = $state<LibraryModel | null>(null);
 
 	const filters: { value: LibraryFilter; label: 'library.filterAll' | 'library.filterFavorites' | 'library.filterLoaded' | 'library.filterVision' | 'library.filterTools'; icon?: IconName }[] = [
@@ -47,13 +50,14 @@
 		{ value: 'vision', label: 'library.filterVision', icon: 'eye' },
 		{ value: 'tools', label: 'library.filterTools', icon: 'tool' }
 	];
+	const shownFilters = $derived(filters.filter((item) => kind.filters.includes(item.value)));
 	const sortOptions = $derived([
 		{ value: 'recent' as const, label: i18n.t('library.sortRecent') },
 		{ value: 'name' as const, label: i18n.t('library.sortName') },
 		{ value: 'size' as const, label: i18n.t('library.sortSize') }
 	]);
 
-	const all = $derived((live.library?.models ?? []).filter((model) => !model.draft_only));
+	const all = $derived((live.library?.models ?? []).filter(kind.holds));
 	const collator = $derived(new Intl.Collator(localeInfo[i18n.locale].tag, { numeric: true, sensitivity: 'base' }));
 	const shown = $derived(sortModels(filterModels(all, filter, query, live.models), sort, collator));
 	const names = $derived(readAppearance(live.ui?.values.appearance).names);
@@ -89,7 +93,7 @@
 	const CARD = 280;
 	const GAP = 12;
 	const part = new RowWindow<Row>({
-		name: 'models',
+		name: untrack(() => `models-${kind.id}`),
 		rows: () => rows,
 		list: () => list,
 		guess: (kind) => ({ list: 75, grid: 190, title: 46 })[kind] ?? 28,
@@ -186,9 +190,11 @@
 	const wait = waits(() => !live.library);
 </script>
 
+<!-- There is nothing to look for in an empty category. The language models keep the place of the search. -->
+{#if all.length > 0 || kind.id === 'language'}
 <div class="toolbar">
 	<TextField search placeholder={i18n.t('library.search')} aria-label={i18n.t('library.search')} bind:value={query} />
-	{#each filters as item (item.value)}
+	{#each shownFilters as item (item.value)}
 		<button type="button" class="filter" aria-pressed={filter === item.value} onclick={() => (filter = item.value)}>
 			{#if item.icon}<Icon name={item.icon} />{/if}{i18n.t(item.label)}
 		</button>
@@ -205,17 +211,18 @@
 		/>
 	</div>
 </div>
+{/if}
 
 {#if !live.library || wait.stage === 'shape'}
 	<Waiting text={i18n.t('library.loading')} shape={wait.stage === 'shape'} kind={view === 'list' ? 'rows' : 'tiles'} count={6} height={view === 'list' ? 64 : 150} />
 {:else if all.length === 0}
 	<div class="empty-lib">
 		<Hive rings={2} size={9} gap={2} width={92} height={84} lit={0.4} />
-		<h2>{i18n.t('library.emptyTitle')}</h2>
-		<p>{i18n.t('library.emptyBody')}</p>
+		<h2>{i18n.t(live.library.models.some((model) => !model.draft_only) || kind.id !== 'language' ? kind.none : 'library.emptyTitle')}</h2>
+		<p>{i18n.t(kind.about)}</p>
 		<div class="inline-actions">
 			<Button icon="folder" onclick={onAdd}>{i18n.t('models.addFromComputer')}</Button>
-			<Button variant="primary" icon="download" onclick={() => void goto('#/discover')}>{i18n.t('models.downloadModel')}</Button>
+			<Button variant="primary" icon="download" onclick={() => void goto(findHref(kind.id))}>{i18n.t('models.downloadModel')}</Button>
 		</div>
 	</div>
 {:else if shown.length === 0}

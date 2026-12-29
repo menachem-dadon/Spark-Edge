@@ -16,6 +16,7 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n, useLevel } from '$lib/state/ui-scope';
 	import { useModelActions } from './actions.svelte';
+	import { kindHref, kindOf } from './kinds';
 	import ModelImage from './ModelImage.svelte';
 	import ModelSampling from './ModelSampling.svelte';
 	import ModelSettings from './ModelSettings.svelte';
@@ -178,7 +179,7 @@
 	<div class="page-top">
 		<div class="page-inner">
 			<div class="mhead">
-				<BackLink href="#/models" label={i18n.t('page.back')} />
+				<BackLink href={model ? kindHref(kindOf(model)) : '#/models'} label={i18n.t('page.back')} />
 				{#if model}
 					{#key model.id}<ModelImage {model} {vendor} />{/key}
 					<div class="grow">

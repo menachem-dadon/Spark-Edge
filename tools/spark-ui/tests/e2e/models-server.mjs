@@ -223,7 +223,7 @@ export function createModels({ live, publish, chat }) {
 				if (!/\.gguf$/i.test(path)) return [400, { error: 'Select a readable GGUF file or model folder.' }];
 				if (live().library.models.some((model) => model.path === path)) return [200, live().library];
 				const stem = path.split(/[\\/]/).pop().replace(/\.gguf$/i, '');
-				const model = removed.get(path) ?? { id: slug(stem), display_name: stem, path, size_bytes: 4.1 * GB, favorite: false, available: true, missing: false, draft_only: false, metadata: { params: 4e9 } };
+				const model = removed.get(path) ?? { id: slug(stem), display_name: stem, path, size_bytes: 4.1 * GB, favorite: false, available: true, missing: false, draft_only: false, metadata: { params: 4e9 }, ...(/embed|rerank/i.test(stem) && { purpose: /rerank/i.test(stem) ? 'rerank' : 'embedding' }) };
 				removed.delete(path);
 				return [200, publishLibrary((models) => [...models, { ...model, favorite: false, display_name: stem }])];
 			}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '$lib/api/client';
 	import type { Catalog, CatalogFile, CatalogPart, DownloadSettings, SearchModel } from '$lib/api/types';
@@ -23,9 +24,11 @@
 
 	interface Props {
 		actions: ModelActions;
+		// What the box holds when the screen opens.
+		find?: string;
 	}
 
-	let { actions }: Props = $props();
+	let { actions, find = '' }: Props = $props();
 	const i18n = useI18n();
 	const live = useLive();
 	const toast = useToast();
@@ -35,7 +38,7 @@
 
 	let settings = $state<DownloadSettings | null>(null);
 	// One box (wave UI-8.4): words to search, a repository (owner/name or its link), or a link to a GGUF file.
-	let query = $state('');
+	let query = $state(untrack(() => find));
 	let results = $state<SearchModel[] | null>(null);
 	let searching = $state(false);
 	let details = $state<Record<string, Details>>({});

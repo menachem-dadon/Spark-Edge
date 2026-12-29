@@ -3,22 +3,25 @@
 	import Fill from '$lib/design-system/components/Fill.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
+	import type { VoiceModel } from '$lib/api/types';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { formatBytes } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { downloadProblem, useVoice, voiceProblem } from './voice.svelte';
 
-	// Whether the speech model of the chosen language is here, and the button that downloads it.
+	// Whether a speech model is here, and the button that downloads it.
 	interface Props {
+		// Without it: the model of the chosen language.
+		model?: VoiceModel;
 		// The model can be deleted here.
 		removable?: boolean;
 	}
 
-	let { removable = false }: Props = $props();
+	let { model: given, removable = false }: Props = $props();
 	const voice = useVoice();
 	const i18n = useI18n();
 	const toast = useToast();
-	const model = $derived(voice.model);
+	const model = $derived(given ?? voice.model);
 	const percent = $derived(model ? Math.min(100, Math.floor((model.downloaded_bytes / model.size_bytes) * 100)) : 0);
 
 	async function change(action: 'download' | 'cancel' | 'remove') {

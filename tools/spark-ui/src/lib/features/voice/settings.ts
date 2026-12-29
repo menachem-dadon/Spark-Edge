@@ -72,3 +72,8 @@ export function storedVoice(current: VoiceSettings, patch: Partial<VoiceSettings
 export function speechModel(settings: VoiceSettings): string {
 	return settings.language === 'he' ? settings.hebrewModel : settings.otherModel;
 }
+
+// The model for the language that is spoken now.
+export const chooseModel = (settings: VoiceSettings, model: string): Partial<VoiceSettings> => (settings.language === 'he' ? { hebrewModel: model } : { otherModel: model });
+
+export const knowsLanguage = (model: { languages: readonly string[] }, language: string): boolean => !model.languages.length || model.languages.includes(language);

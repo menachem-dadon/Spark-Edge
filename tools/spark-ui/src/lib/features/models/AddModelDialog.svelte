@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api } from '$lib/api/client';
+	import type { LibraryState } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import FormField from '$lib/design-system/components/FormField.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
@@ -13,9 +14,11 @@
 	interface Props {
 		open: boolean;
 		actions: ModelActions;
+		// The models that the library did not have before.
+		onAdded?: (models: LibraryState['models']) => void;
 	}
 
-	let { open = $bindable(false), actions }: Props = $props();
+	let { open = $bindable(false), actions, onAdded }: Props = $props();
 	const i18n = useI18n();
 	const live = useLive();
 	const toast = useToast();
@@ -51,18 +54,21 @@
 		try {
 			const before = new Set((live.library?.models ?? []).map((model) => model.id));
 			// A folder with the box checked joins the scanned folders; the manager then adds its files too.
+			let state: LibraryState;
 			const looksLikeFolder = folder || !/\.gguf$/i.test(target);
 			if (looksLikeFolder && scan) {
 				const result = await api.addModelFolder(target);
-				live.apply('library', await api.getLibrary());
+				state = await api.getLibrary();
+				live.apply('library', state);
 				toast.say(i18n.t(result.listed ? 'add.folderListed' : 'add.folderAdded', { count: result.models }));
 			} else {
-				const state = await api.addToLibrary(target);
+				state = await api.addToLibrary(target);
 				live.apply('library', state);
 				const added = state.models.filter((model) => !before.has(model.id)).length;
 				toast.show(added > 0 ? i18n.t('add.added', { count: added }) : i18n.t('add.none'));
 			}
 			open = false;
+			onAdded?.(state.models.filter((model) => !before.has(model.id)));
 		} catch (reason) {
 			actions.error(reason);
 		} finally {

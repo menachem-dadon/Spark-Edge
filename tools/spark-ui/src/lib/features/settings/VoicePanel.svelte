@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
@@ -11,7 +12,7 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import LanguageSelect from '$lib/features/voice/LanguageSelect.svelte';
 	import { listMicrophones, MicrophoneError, nameMicrophones, type Microphone } from '$lib/features/voice/recorder';
-	import type { VoiceSettings } from '$lib/features/voice/settings';
+	import { chooseModel, knowsLanguage, type VoiceSettings } from '$lib/features/voice/settings';
 	import SpeechModel from '$lib/features/voice/SpeechModel.svelte';
 	import { useVoice, voiceProblem } from '$lib/features/voice/voice.svelte';
 	import { formatBytes } from '$lib/format';
@@ -37,7 +38,7 @@
 	const hebrew = $derived(settings.language === 'he');
 	const modelOptions = $derived(
 		voice.models
-			.filter((model) => !model.languages.length || model.languages.includes(settings.language))
+			.filter((model) => knowsLanguage(model, settings.language))
 			.map((model) => ({ value: model.id, label: `${model.name} (${formatBytes(i18n.locale, model.size_bytes)})` }))
 	);
 
@@ -107,11 +108,11 @@
 			{#snippet control(ids)}<LanguageSelect labelledby={ids.titleId} describedby={ids.descId} />{/snippet}
 		</SettingRow>
 		<SettingRow icon="model" title={i18n.t('voice.model')} description={i18n.t(hebrew ? 'voice.modelHebrew' : 'voice.modelOther')}>
-			{#snippet extra()}{#if voice.model}{i18n.t('voice.modelCredit', { name: voice.model.name, credit: voice.model.credit, license: voice.model.license })}{/if}{/snippet}
+			{#snippet extra()}{#if voice.model}{i18n.t('voice.modelCredit', { name: voice.model.name, credit: voice.model.credit, license: voice.model.license })}{/if} <LinkButton iconEnd="next" onclick={() => void goto('#/models?kind=dictation')}>{i18n.t('kind.allDictation')}</LinkButton>{/snippet}
 			{#snippet control(ids)}
 				<div class="model">
 					<LevelGate min="advanced">
-						<Select options={modelOptions} value={voice.model?.id ?? ''} aria-labelledby={ids.titleId} aria-describedby={ids.descId} onchange={(model) => void save(hebrew ? { hebrewModel: model } : { otherModel: model })} />
+						<Select options={modelOptions} value={voice.model?.id ?? ''} aria-labelledby={ids.titleId} aria-describedby={ids.descId} onchange={(model) => void save(chooseModel(settings, model))} />
 					</LevelGate>
 					<SpeechModel removable />
 				</div>

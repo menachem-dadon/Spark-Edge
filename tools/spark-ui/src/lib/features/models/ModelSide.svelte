@@ -129,7 +129,7 @@
 				{#if engine}<LevelGate min="advanced"><div><span class="k">{i18n.t('side.engineRow')}</span><span><bdi>{engine}</bdi></span></div></LevelGate>{/if}
 			</div>
 			{#if runtime?.sparkmoe?.careful}
-				<div class="why" data-careful>{i18n.t('side.carefulNow')} <LinkButton onclick={onLoad}>{i18n.t('side.loadNormal')}</LinkButton></div>
+				<div class="why" data-careful>{i18n.t('side.carefulNow')}{#if !model.purpose}{' '}<LinkButton onclick={onLoad}>{i18n.t('side.loadNormal')}</LinkButton>{/if}</div>
 			{/if}
 			<LinkButton class="why-btn" iconEnd="down" aria-expanded={whyOpen} aria-controls="why-box" onclick={() => (whyOpen = !whyOpen)}>{i18n.t('side.why')}</LinkButton>
 			{#if whyOpen}

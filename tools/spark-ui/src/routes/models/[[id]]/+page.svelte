@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api } from '$lib/api/client';
+	import { kindInAddress } from '$lib/features/models/kinds';
 	import ModelPage from '$lib/features/models/ModelPage.svelte';
 	import ModelsScreen from '$lib/features/models/ModelsScreen.svelte';
 	import { useLive } from '$lib/state/live.svelte';
@@ -19,5 +20,5 @@
 		<ModelPage id={page.params.id} />
 	{/key}
 {:else}
-	<ModelsScreen tab="library" />
+	<ModelsScreen tab="library" kind={kindInAddress(page.url.hash)} />
 {/if}

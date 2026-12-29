@@ -124,7 +124,7 @@
 				<div class="mrow-actions">
 					{#if job.status === 'completed'}
 						{@const model = libraryModel(job)}
-						{#if model && forChat(model)}<Button size="sm" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('model.chat')}</Button>{/if}
+						{#if model && forChat(model)}<Button size="sm" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('model.chat')}</Button>{:else if model && !model.draft_only}<Button size="sm" onclick={() => void goto(`#/models/${encodeURIComponent(model.id)}`)}>{i18n.t('open.page')}</Button>{/if}
 						<IconButton size="sm" icon="x" label={i18n.t('downloads.removeFor', { name })} onclick={() => void act(() => api.removeDownload(job.id), i18n.t('downloads.removed'))} />
 					{:else}
 						{#if job.status === 'paused' || job.status === 'failed'}
