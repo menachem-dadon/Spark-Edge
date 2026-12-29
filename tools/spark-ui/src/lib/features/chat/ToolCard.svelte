@@ -10,7 +10,7 @@
 	import { formatNumber } from '$lib/format';
 	import type { MessageKey } from '$lib/i18n';
 	import { useI18n } from '$lib/state/ui-scope';
-	import AttachmentChip from './AttachmentChip.svelte';
+	import AttachmentList from './AttachmentList.svelte';
 	import { useChat } from './chat.svelte';
 	import type { ToolCallDelta } from './stream';
 	import { isOpen } from './tool-run';
@@ -128,7 +128,7 @@
 		</div>
 	{/if}
 	{#if result?.extra?.length}
-		<div class="files" data-part={result.id}>{#each result.extra as file, index (index)}<AttachmentChip {file} onOpen={() => (chat.openFile = file)} />{/each}</div>
+		<div class="files"><AttachmentList files={result.extra} part={result.id} /></div>
 	{/if}
 </div>
 
@@ -159,5 +159,5 @@
 	.part + .plain { margin-top: 10px; }
 	.approve { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line-soft); background: transparent; line-height: 1.6; }
 	.why { flex: 1 1 260px; background: var(--inner); border: 1px solid transparent; }
-	.files { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line-soft); }
+	.files { padding: 8px 12px; border-top: 1px solid var(--line-soft); }
 </style>

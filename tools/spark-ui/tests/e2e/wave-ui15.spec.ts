@@ -2,7 +2,7 @@
 // written evenly under it, and a new chat has its message box in the middle. These tests run with less motion; the movement
 // itself is in wave-ui15-motion.spec.ts.
 import { expect, test, type Page } from '@playwright/test';
-import { axe, go } from './helpers';
+import { axe, go, wholeThinking } from './helpers';
 import { composer, loaded, open, script, store } from './ui11-helpers';
 
 const list = (page: Page) => page.locator('.msgs');
@@ -331,27 +331,6 @@ test.describe('a new chat (UI-15.5)', () => {
 });
 
 test.describe('the thinking, the end button and the edges (UI-15.6)', () => {
-	test('while the thinking is folded, the step that the model is at shows beside the button', async ({ page }) => {
-		await open(page);
-		const steps = ['Reading the question', 'Checking the memory', 'Comparing the drives', 'Planning the answer'];
-		await script(page, { reasoning: steps.map((step) => `**${step}**\n\n${'The model writes a few sentences about it here. '.repeat(5)}`).join('\n\n'), reply: 'Done.', chunk: 6, delayMs: 40 });
-		await send(page, 'Think');
-		await expect(page.locator('.think')).toHaveAttribute('aria-expanded', 'true');
-		await expect(page.locator('.think-line')).toHaveCount(0);
-		await page.locator('.think').click();
-		const line = page.locator('.think-line .step').last();
-		await expect(line).toHaveText(steps[0]!);
-		expect((await page.locator('.think-row').boundingBox())!.height).toBeLessThan(40);
-		// It stands next to its button, also in Hebrew.
-		const [button, step] = [(await page.locator('.think').boundingBox())!, (await line.boundingBox())!];
-		expect(Math.abs(button.x - (step.x + step.width))).toBeLessThan(16);
-		expect(await axe(page)).toEqual([]);
-		await expect(line).toHaveText(/^(Checking|Comparing|Planning) the \w+$/);
-		// The thinking alone takes more than five seconds.
-		await expect(page.locator('.msg-ai .body')).toContainText('Done.', { timeout: 15000 });
-		await expect(page.locator('.think-line')).toHaveCount(0);
-	});
-
 	test('the end button says that there is new text, also to a screen reader', async ({ page }) => {
 		await open(page, { locale: 'en' });
 		await go(page, `chat/${await store(page, 'talk', talk(6))}`);
@@ -374,6 +353,7 @@ test.describe('the thinking, the end button and the edges (UI-15.6)', () => {
 
 	test('thinking that folds by itself brings the end to a reader who left it, and the button goes', async ({ page }) => {
 		await open(page);
+		await wholeThinking(page);
 		await script(page, { reasoning: Array.from({ length: 40 }, (_, index) => `Step ${index} of the thinking.`).join('\n\n'), reply: 'Short.', chunk: 30, delayMs: 40 });
 		await send(page, 'Think');
 		await expect.poll(() => page.evaluate(() => { const box = document.querySelector('.msgs'); return box ? box.scrollHeight - box.clientHeight : 0; })).toBeGreaterThan(200);

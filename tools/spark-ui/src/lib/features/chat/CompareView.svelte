@@ -9,7 +9,7 @@
 	import { formatBytes } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
-	import AttachmentChip from './AttachmentChip.svelte';
+	import AttachmentList from './AttachmentList.svelte';
 	import { useChat } from './chat.svelte';
 	import type { Comparison, Side } from './compare.svelte';
 	import CompareColumn from './CompareColumn.svelte';
@@ -90,9 +90,7 @@
 	{#if question}
 		<div class="cmp-prompt">
 			<div class="asked">
-				{#if question.extra?.length}
-					<div class="files">{#each question.extra as file, index (index)}<AttachmentChip {file} onOpen={() => (chat.openFile = file)} />{/each}</div>
-				{/if}
+				{#if question.extra?.length}<AttachmentList files={question.extra} end />{/if}
 				{#if question.content}<div class="bubble" dir="auto">{question.content}</div>{/if}
 			</div>
 		</div>
@@ -113,7 +111,6 @@
 	.few { margin: 12px 20px 0; font-size: 13px; color: var(--text-2); }
 	.cmp-prompt { flex: none; display: flex; justify-content: flex-end; padding: 14px 20px 4px; }
 	.asked { max-width: 80%; display: grid; gap: 8px; justify-items: end; }
-	.files { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 	.bubble { max-height: 30vh; overflow: auto; background: var(--surface-2); padding: 10px 16px; border-radius: var(--r-m); border-end-end-radius: var(--r-s); line-height: 1.7; overflow-wrap: anywhere; white-space: pre-wrap; }
 	.cmp-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 10px 16px 6px; }
 	/* A narrow window: one answer under the other, and the whole comparison scrolls. */

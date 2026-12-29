@@ -2,7 +2,7 @@
 // of Appearance, against the test manager in server.mjs and the chat stand-in in chat-server.mjs.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { axe, openApp, said, type OpenOptions } from './helpers';
+import { axe, openApp, said, type OpenOptions, wholeThinking } from './helpers';
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -189,16 +189,17 @@ test.describe('writing and answers', () => {
 
 	test('the thinking shows while it is written and folds when the answer starts', async ({ page }) => {
 		await openChat(page);
+		await wholeThinking(page);
 		await script(page, { reasoning: 'צריך לחשוב על זה רגע לפני שעונים.', delayMs: 60 });
 		await send(page, 'שאלה קשה');
 		const think = answers(page).locator('.think');
-		await expect(think).toHaveText('מהלך החשיבה');
+		await expect(think).toHaveAccessibleName('מהלך החשיבה');
 		await expect(page.locator('.gen-status [role="status"]')).toHaveText('חושב...');
 		await expect(page.getByRole('button', { name: 'סיים חשיבה' })).toHaveCount(1);
 		await expect(think).toHaveAttribute('aria-expanded', 'true');
 		await expect(answers(page)).toContainText('שלום! זו תשובה לדוגמה.');
 		await expect(think).toHaveAttribute('aria-expanded', 'false');
-		await expect(think).toContainText(/חשב/);
+		await expect(think).toHaveAccessibleName(/חשב/);
 		await expect(page.getByRole('button', { name: 'סיים חשיבה' })).toHaveCount(0);
 		await think.click();
 		await expect(answers(page).locator('.think-body')).toContainText('צריך לחשוב על זה רגע');

@@ -92,7 +92,7 @@
 		const few = rows.slice(0, FEW);
 		if (rows.length > FEW) few.push({ id: 'conversations.more', group: 'conversations', icon: 'search', label: i18n.t('palette.moreChats', { count: rows.length }), run: () => (searchIn = 'conversations') });
 		const others = filterCommands(commands.filter((command) => !command.id.startsWith('conv.')), query, groupLabel);
-		const settings = (index?.findSettings(term) ?? []).slice(0, SETTINGS).map((entry) => settingCommand({ t: i18n.t, level: level.current }, entry, showSetting));
+		const settings = (index?.findSettings(term, i18n.locale) ?? []).slice(0, SETTINGS).map((entry) => settingCommand({ t: i18n.t, level: level.current }, entry, showSetting));
 		return groupOrder.flatMap((group) => [...others.filter((command) => command.group === group), ...(group === 'conversations' ? few : group === 'settings' ? settings : [])]);
 	});
 	const groups = $derived(groupOrder.map((group) => ({ group, items: results.filter((command) => command.group === group) })).filter((entry) => entry.items.length > 0));

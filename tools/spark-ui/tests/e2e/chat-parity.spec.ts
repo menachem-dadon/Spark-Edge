@@ -65,7 +65,7 @@ const chatCases: FrameCase[] = [
 	{ name: 'answer', theirs: `${C} .msg-ai`, ours: '.msg-ai', props: ['line-height'] },
 	{ name: 'answer paragraph', theirs: `${C} .msg-ai p`, ours: '.msg-ai .body p', props: ['margin-top', 'margin-bottom'] },
 	{ name: 'answer list', theirs: `${C} .msg-ai ul`, ours: '.msg-ai .body ul', props: ['margin-top', 'margin-bottom', 'padding-inline-start'] },
-	{ name: 'thinking button', theirs: `${C} .msg-ai .think`, ours: '.msg-ai .think', props: ['align-items', 'column-gap', 'height', ...box, ...paint, 'font-size'] },
+	// The thinking button has its own look since the fixes of 29 December 2026 (wave-fixes3.spec.ts).
 	{ name: 'code block', theirs: `${C} .codeblock`, ours: '.msg-ai .codeblock', props: ['direction', 'border-top-width', 'border-top-color', 'border-top-left-radius', 'background-color', 'margin-top', 'margin-bottom'] },
 	{ name: 'code head', theirs: `${C} .codeblock-head`, ours: '.msg-ai .codeblock-head', props: ['display', 'align-items', 'padding-top', 'padding-left', 'padding-right', 'font-size', 'color', 'border-bottom-width', 'background-color'] },
 	{ name: 'code copy button', theirs: `${C} .codeblock-head .btn`, ours: '.msg-ai .codeblock-head .btn', props: ['height', 'column-gap', ...box, ...paint, 'font-size', 'font-weight'] },

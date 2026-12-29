@@ -1,6 +1,6 @@
 // Every setting of the settings screen, for its search and for the search window (Ctrl+K). It loads with the first search. A test
 // reads the panels and fails when a setting in them is missing here, or stands in another group or level.
-import type { MessageKey, Messages } from '$lib/i18n';
+import type { Locale, MessageKey, Messages } from '$lib/i18n';
 import { en } from '$lib/i18n/messages/en';
 import { he } from '$lib/i18n/messages/he';
 import { foldSearch } from '$lib/features/chat/search';
@@ -84,7 +84,8 @@ const index: Partial<Record<SettingsPanel, Partial<Record<MessageKey, readonly R
 			['cs.copyPlain', 'cs.copyPlainDesc', 'developer']
 		],
 		'cs.display': [
-			['cs.showThinking', 'cs.showThinkingDesc'],
+			['cs.thinkingView', 'cs.thinkingLineDesc', 'basic', 'cs.thinkingTimeline'],
+			['cs.thinkingHebrew', 'cs.thinkingHebrewDesc'],
 			['cs.stats', 'cs.statsDesc'],
 			['cs.statsAll', 'cs.statsAllDesc', 'advanced'],
 			['cs.autoScroll', 'cs.autoScrollDesc'],
@@ -208,8 +209,8 @@ export const settingEntries: readonly Indexed[] = Object.entries(index).flatMap(
 const stemOf = (word: string) => /^([\u05d0-\u05ea]{3,})(?:\u05d5\u05ea|\u05d9\u05dd|\u05d4|\u05ea)$/.exec(word)?.[1] ?? word;
 
 // The settings that have every word of the search, in both languages. The ones that have them in their name come first. One
-// letter is in almost every description, so it looks only in the names.
-export function findSettings(query: string): SettingEntry[] {
+// letter is in almost every description, so it looks only in the names. A setting of the Hebrew window is not in the others.
+export function findSettings(query: string, locale: Locale = 'he'): SettingEntry[] {
 	const words = foldSearch(query).split(/[\s\-\u05be]+/).filter(Boolean);
 	if (!words.length) return [];
 	const stems = words.map(stemOf);
@@ -219,5 +220,5 @@ export function findSettings(query: string): SettingEntry[] {
 			for (const entry of settingEntries) if (parts.every((part) => entry[field].includes(part))) found.add(entry);
 		}
 	}
-	return [...found];
+	return [...found].filter(({ title }) => locale === 'he' || title !== 'cs.thinkingHebrew');
 }

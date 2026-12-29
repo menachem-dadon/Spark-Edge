@@ -56,7 +56,7 @@
 	$effect(() => {
 		if (query.trim() && !index) void import('./setting-index').then((module) => (index = module));
 	});
-	const found = $derived(index?.findSettings(query) ?? []);
+	const found = $derived(index?.findSettings(query, i18n.locale) ?? []);
 	const shown = $derived(settingPanels.map((topic) => ({ topic, settings: found.filter((entry) => entry.panel === topic.id) })).filter(({ topic, settings }) => settings.length > 0 || matches(topic)));
 	const current = $derived(settingPanels.find((item) => item.id === panel) ?? settingPanels[1]);
 

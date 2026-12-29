@@ -96,12 +96,16 @@ describe('the message tree', () => {
 
 describe('chat settings', () => {
 	it('keeps only known values of the right type', () => {
-		const settings = readSettings({ temperature: 0.5, top_k: 'x', stats: 'short', sendKey: 'space', unknown: 1, showThinking: false });
+		const settings = readSettings({ temperature: 0.5, top_k: 'x', stats: 'short', sendKey: 'space', unknown: 1, showThinking: false, thinkingView: 'timeline', thinkingHebrew: 'no' });
 		expect(settings.temperature).toBe(0.5);
 		expect(settings.top_k).toBeNull();
 		expect(settings.stats).toBe('short');
 		expect(settings.sendKey).toBe('enter');
-		expect(settings.showThinking).toBe(false);
+		expect(settings.thinkingView).toBe('timeline');
+		expect(settings.thinkingHebrew).toBe(true);
+		expect(readSettings({ thinkingView: 'other' }).thinkingView).toBe('line');
+		// The setting of the versions before it.
+		expect('showThinking' in settings).toBe(false);
 		expect('unknown' in settings).toBe(false);
 	});
 

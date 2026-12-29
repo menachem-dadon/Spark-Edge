@@ -6,10 +6,9 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { spoken } from '$lib/features/voice/message';
 	import { useI18n } from '$lib/state/ui-scope';
-	import AttachmentChip from './AttachmentChip.svelte';
+	import AttachmentList from './AttachmentList.svelte';
 	import { useChat } from './chat.svelte';
 	import Markdown from './Markdown.svelte';
-	import MessageEditor from './MessageEditor.svelte';
 	import { attachmentText } from './request';
 	import type { ChatSettings } from './settings';
 	import type { ChatMessage } from './types';
@@ -47,29 +46,25 @@
 <ContextMenu label={i18n.t('chat.messageMenu')} disabled={editing} focusable={false} skip={(event) => generalFirst(event) || linkOf(event.target) !== null}>
 {#snippet target({ props })}
 <div {...props} class={['msg-user', editing && 'editing']} data-message={message.id}>
-	{#if message.extra?.length}
-		<div class="files" role="list" data-part={message.id} aria-label={i18n.t('chat.attachments')}>
-			{#each message.extra as file, index (index)}
-				<span role="listitem"><AttachmentChip {file} onOpen={() => (chat.openFile = file)} /></span>
-			{/each}
-		</div>
-	{/if}
+	{#if message.extra?.length}<AttachmentList files={message.extra} part={message.id} end />{/if}
 	<!-- What was said in a voice message, so it can be read too. -->
 	{#if said}<p class="said" data-part={message.id} dir="auto" aria-label={i18n.t('voice.said')}>{said}</p>{/if}
 	{#if editing}
-		<MessageEditor
-			text={message.content}
-			canSend={!busy}
-			onCancel={() => (editing = false)}
-			onSave={(text) => {
-				editing = false;
-				void chat.edit(message.id, text, false);
-			}}
-			onSend={(text) => {
-				editing = false;
-				void chat.edit(message.id, text, true);
-			}}
-		/>
+		{#await import('./MessageEditor.svelte') then { default: MessageEditor }}
+			<MessageEditor
+				text={message.content}
+				canSend={!busy}
+				onCancel={() => (editing = false)}
+				onSave={(text) => {
+					editing = false;
+					void chat.edit(message.id, text, false);
+				}}
+				onSend={(text) => {
+					editing = false;
+					void chat.edit(message.id, text, true);
+				}}
+			/>
+		{/await}
 	{:else if message.content}
 		<div class="bubble" data-part={message.id}>
 			{#if settings.userMarkdown}<Markdown text={message.content} fold={!settings.fullHeight} />{:else}<p class="plain" dir="auto">{message.content}</p>{/if}
@@ -91,7 +86,6 @@
 <style>
 	.msg-user { position: relative; align-self: flex-end; max-width: 80%; display: grid; gap: 8px; justify-items: end; }
 	.msg-user.editing { align-self: stretch; max-width: none; }
-	.files { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 	.bubble { background: var(--surface-2); padding: 10px 16px; border-radius: var(--r-m); border-end-end-radius: var(--r-s); line-height: 1.7; overflow-wrap: anywhere; }
 	.plain { margin: 0; white-space: pre-wrap; }
 	.said { margin: 0; padding-inline: 4px; font-size: 14px; line-height: 1.6; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }

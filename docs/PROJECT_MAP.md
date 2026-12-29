@@ -110,6 +110,8 @@ tools/spark-ui/
 
 אפליקציית Svelte 5 שמוטמעת ב-`SparkMoE.exe` ומוגשת ב-`/` (מגל UI-9). התוכנית והמבנה: [UI_REDESIGN_PLAN_HE.md](UI_REDESIGN_PLAN_HE.md), פרק 7. בדיקות: `npm run test:unit` (vitest) ו-`npm run test:e2e` (Playwright עם Edge, כולל axe).
 
+שורת החשיבה: `src/lib/features/chat/think-steps.ts` מוצא את השורה שהמודל כותב עכשיו וחותך ממנה רק את הפתיחה. ב-`src/lib/i18n/thinking/` נמצא התרגום שלה: `think-hebrew.ts` מתרגם, ושלושה קבצים מחזיקים את המילון (`think-actions.ts`, `think-things.ts`, `think-qualities.ts`). מוסיפים מילה לקובץ המתאים, ודוגמה שלה ל-`tests/unit/think-cases.ts`.
+
 ### 4. כלי בדיקת ביצועי הכונן
 
 ```text

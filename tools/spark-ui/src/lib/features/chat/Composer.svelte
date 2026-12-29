@@ -28,11 +28,11 @@
 	import { useChat } from './chat.svelte';
 	import { listingName, pastedName, pasteAsFile } from './file-names';
 	import type { Capability, FileProblem } from './files';
+	import { TILE } from './media-size';
 	import { usedTokens } from './compaction';
 	import { composerField, focusComposer, menuClosed, returnFocus } from './focus';
 	import ContextRing from './ContextRing.svelte';
 	import GenStatus from './GenStatus.svelte';
-	import LiveMarkdown from './LiveMarkdown.svelte';
 	import { warmMarkdown } from './markdown-library';
 	import { chatPlaces } from './places';
 	import type { ChatSettings } from './settings';
@@ -75,6 +75,13 @@
 	// 'beside': it always shows next to the send button, for a send button that does something else in an empty box.
 	const MIC_PLACE = 'send' as 'send' | 'beside';
 	// The text and the files are in the store, so they are still here after a visit to another screen.
+	// The formatted text is off by itself, so its code comes only for who turned it on.
+	let live = $state.raw<typeof import('./LiveMarkdown.svelte').default>();
+	const LiveMarkdown = $derived(settings.liveMarkdown ? live : undefined);
+	$effect(() => {
+		if (settings.liveMarkdown) import('./LiveMarkdown.svelte').then((module) => (live = module.default), () => undefined);
+	});
+
 	$effect(() => onFilesChanged?.(chat.draftFiles));
 	let preparing = $state(0);
 	let field = $state<HTMLTextAreaElement | null>(null);
@@ -640,14 +647,14 @@
 			{#if chat.draftFiles.length || preparing}
 				<div class="files" role="list" aria-label={i18n.t('chat.attachments')}>
 					{#each chat.draftFiles as file, index (index)}
-						<span role="listitem"><AttachmentChip {file} onOpen={() => (chat.openFile = file)} onRemove={() => (chat.draftFiles = chat.draftFiles.filter((_, at) => at !== index))} /></span>
+						<span role="listitem"><AttachmentChip {file} tile={TILE} onOpen={() => (chat.openFile = file)} onRemove={() => (chat.draftFiles = chat.draftFiles.filter((_, at) => at !== index))} /></span>
 					{/each}
 					{#if preparing}<span class="preparing" role="listitem"><span class="gen-dot" aria-hidden="true"></span>{i18n.t('chat.preparing')}</span>{/if}
 				</div>
 			{/if}
 			<div class="box">
-				<textarea bind:this={field} class={[settings.liveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={comparison ? i18n.t('compare.placeholder') : project ? i18n.t('project.placeholder', { name: project.name }) : i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu && (menu.items.length || menu.footer) ? `${uid}-menu-${selected}` : undefined} oninput={typed} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
-				{#if settings.liveMarkdown}<LiveMarkdown {field} text={chat.draftText} />{/if}
+				<textarea bind:this={field} class={[LiveMarkdown && 'formatted']} bind:value={chat.draftText} rows="1" placeholder={comparison ? i18n.t('compare.placeholder') : project ? i18n.t('project.placeholder', { name: project.name }) : i18n.t('chat.placeholder')} aria-label={i18n.t('chat.composer')} data-composer aria-controls={menu ? `${uid}-menu` : undefined} aria-activedescendant={menu && (menu.items.length || menu.footer) ? `${uid}-menu-${selected}` : undefined} oninput={typed} onkeydown={key} onpaste={paste} onclick={() => trigger && suggest()} onblur={closeMenu}></textarea>
+				{#if LiveMarkdown}<LiveMarkdown {field} text={chat.draftText} />{/if}
 			</div>
 			{#if recording}
 				{#await import('$lib/features/voice/RecordingBar.svelte') then { default: RecordingBar }}<RecordingBar onCancel={cancelSpeaking} />{/await}
@@ -729,7 +736,8 @@
 		.composer textarea.formatted { color: FieldText; caret-color: FieldText; }
 	}
 	.composer textarea::placeholder { color: var(--text-2); }
-	.files { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 4px 8px; }
+	/* Three rows of pictures at the most, and then it scrolls. */
+	.files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: min(306px, 40vh); overflow-y: auto; padding: 4px 4px 8px; }
 	.preparing { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); padding-inline: 6px; }
 	.composer-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 	.depth { padding: 8px 10px 6px; }

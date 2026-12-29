@@ -1,6 +1,6 @@
 // Wave UI-8.3: fixes in the chat from the second round of checks (docs/UI_WAVE8_FIXES_PLAN_HE.md, section 5).
 import { expect, test, type Page } from '@playwright/test';
-import { axe, openApp, pushLive, type OpenOptions } from './helpers';
+import { axe, openApp, pushLive, type OpenOptions, wholeThinking } from './helpers';
 
 const GB = 1024 ** 3;
 
@@ -836,6 +836,7 @@ test.describe('Code blocks and the thinking (8.3.5)', () => {
 test.describe('Wave E rendering', () => {
 	test('reasoning keeps its formatting, literals and manual disclosure through the first answer and reload', async ({ page }, info) => {
 		await openChat(page);
+		await wholeThinking(page);
 		const literal = '<path d="M0 0 L4 4"/>';
 		const answerLiteral = '<svg width="40" height="30"><path d="M0 0"/></svg>';
 		const thinking = ['**מודגש** עם English ו-`code`', 'עוד שורה', '', '- רשימה', '- נוסחה $x^2$', '', literal, '', ...Array.from({ length: 60 }, (_, i) => `המשך ${i}`)].join('\n');

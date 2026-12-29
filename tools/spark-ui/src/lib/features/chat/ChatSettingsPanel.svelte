@@ -15,7 +15,7 @@
 	import { useChat } from './chat.svelte';
 	import OptionalNumber from './OptionalNumber.svelte';
 	import { parseCustom } from './request';
-	import { chatDefaults, type ChatSettings, type ReasoningChoice, type StatsMode } from './settings';
+	import { chatDefaults, type ChatSettings, type ReasoningChoice, type StatsMode, type ThinkingView } from './settings';
 	import { SUMMARY_PROMPT } from './compaction';
 	import { TITLE_TEMPLATE } from './title';
 	import { budgetLevels, reasoningName, timeKeys, tokenKeys } from './reasoning';
@@ -77,6 +77,12 @@
 		{ value: 'short', label: i18n.t('cs.statsShort') },
 		{ value: 'full', label: i18n.t('cs.statsFull') }
 	]);
+	const thinkingTexts = { line: 'cs.thinkingLineDesc', timeline: 'cs.thinkingTimelineDesc', full: 'cs.thinkingFullDesc' } as const;
+	const thinkingOptions = $derived<{ value: ThinkingView; label: string }[]>([
+		{ value: 'line', label: i18n.t('cs.thinkingLine') },
+		{ value: 'timeline', label: i18n.t('cs.thinkingTimeline') },
+		{ value: 'full', label: i18n.t('cs.thinkingFull') }
+	]);
 	const titleOptions = $derived<{ value: ChatSettings['titleMode']; label: string }[]>([
 		{ value: 'first-line', label: i18n.t('cs.titleFirstLine') },
 		{ value: 'helper', label: i18n.t('cs.titleHelper') }
@@ -87,7 +93,7 @@
 	];
 </script>
 
-{#snippet toggle(key: 'autoCompact' | 'backend_sampling' | 'pdfAsImage' | 'liveMarkdown' | 'copyTextAsPlain' | 'showThinking' | 'statsOnAll' | 'autoScroll' | 'fullHeight' | 'userMarkdown' | 'continueButton' | 'thinkingMarkdown' | 'showSystem' | 'rawOutput' | 'preEncode' | 'excludeReasoning' | 'rawSwitch', ids: { controlId: string; titleId: string; descId: string | undefined })}
+{#snippet toggle(key: 'autoCompact' | 'backend_sampling' | 'pdfAsImage' | 'liveMarkdown' | 'copyTextAsPlain' | 'thinkingHebrew' | 'statsOnAll' | 'autoScroll' | 'fullHeight' | 'userMarkdown' | 'continueButton' | 'thinkingMarkdown' | 'showSystem' | 'rawOutput' | 'preEncode' | 'excludeReasoning' | 'rawSwitch', ids: { controlId: string; titleId: string; descId: string | undefined })}
 	<Switch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={s[key]} onchange={(event) => void save({ [key]: event.currentTarget.checked })} />
 {/snippet}
 
@@ -182,9 +188,17 @@
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('cs.display')}>
-		<SettingRow icon="brain" title={i18n.t('cs.showThinking')} description={i18n.t('cs.showThinkingDesc')}>
-			{#snippet control(ids)}{@render toggle('showThinking', ids)}{/snippet}
+		<SettingRow icon="brain" title={i18n.t('cs.thinkingView')} description={i18n.t(thinkingTexts[s.thinkingView])}>
+			{#snippet control(ids)}
+				<Segmented options={thinkingOptions} value={s.thinkingView} labelledby={ids.titleId} describedby={ids.descId} onchange={(value) => void save({ thinkingView: value })} />
+			{/snippet}
 		</SettingRow>
+		<!-- Only the window in Hebrew has a dictionary. -->
+		{#if i18n.locale === 'he'}
+			<SettingRow icon="globe" title={i18n.t('cs.thinkingHebrew')} description={i18n.t('cs.thinkingHebrewDesc')}>
+				{#snippet control(ids)}{@render toggle('thinkingHebrew', ids)}{/snippet}
+			</SettingRow>
+		{/if}
 		<SettingRow icon="bolt" title={i18n.t('cs.stats')} description={i18n.t('cs.statsDesc')}>
 			{#snippet control(ids)}
 				<Segmented options={statsOptions} value={s.stats} labelledby={ids.titleId} describedby={ids.descId} onchange={(value) => void save({ stats: value })} />

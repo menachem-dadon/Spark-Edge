@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stepOf } from '$lib/features/chat/think-steps';
+import { shown, stepOf } from '$lib/features/chat/think-steps';
 
 describe('the step that a folded thinking shows', () => {
 	it.each([
@@ -16,7 +16,7 @@ describe('the step that a folded thinking shows', () => {
 		['a point of a list, without its signs', 'Let me list them.\n\n- the `cache` of **experts** is small. It', 'The cache of experts is small'],
 		['Hebrew', '\u05D4\u05DE\u05E9\u05EA\u05DE\u05E9 \u05E8\u05D5\u05E6\u05D4 \u05DE\u05D3\u05E8\u05D9\u05DA. \u05D0\u05D6', '\u05D4\u05DE\u05E9\u05EA\u05DE\u05E9 \u05E8\u05D5\u05E6\u05D4 \u05DE\u05D3\u05E8\u05D9\u05DA']
 	])('%s', (_, thinking, step) => {
-		expect(stepOf(thinking)).toBe(step);
+		expect(shown(stepOf(thinking))).toBe(step);
 	});
 
 	it('a long sentence ends at a word', () => {

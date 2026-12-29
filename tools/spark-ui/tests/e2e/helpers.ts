@@ -38,6 +38,13 @@ export async function openApp(page: Page, route: string, options: OpenOptions = 
 	await expect(page.locator('.engine-strip')).not.toHaveAttribute('data-state', 'offline');
 }
 
+// The thinking opens while it is written, as for a reader who chose so. By itself it is one line in its button.
+export async function wholeThinking(page: Page): Promise<void> {
+	await page.request.post('/api/ui-preferences', { data: { values: { chat: { thinkingView: 'full' } } } });
+	await page.reload();
+	await expect(page.locator('[data-composer]')).toBeVisible();
+}
+
 // What only a screen reader hears, for a result that the screen shows by itself.
 export const said = (page: Page) => page.locator('[data-said]');
 

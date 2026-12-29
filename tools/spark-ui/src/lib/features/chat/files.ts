@@ -138,6 +138,17 @@ async function textOf(file: File): Promise<string | null> {
 	}
 }
 
+// The size and the length of a video that is on the manager, for its preview. One that the browser cannot show is attached without them.
+async function videoSize(id: string): Promise<Pick<Attachment, 'width' | 'height' | 'seconds'>> {
+	try {
+		const { lookOf } = await import('./video-look');
+		const { width, height, seconds } = await lookOf(id);
+		return { width, height, ...(seconds ? { seconds } : {}) };
+	} catch {
+		return {};
+	}
+}
+
 export type Upload = (file: Blob, name: string) => Promise<{ id: string }>;
 
 export type Prepared = { attachment: Attachment } | { problem: FileProblem; name: string };
@@ -171,7 +182,7 @@ export async function prepareFile(file: File, settings: Pick<ChatSettings, 'maxI
 		return { attachment: { type: 'pdf', ...base, mime: 'application/pdf', attachment: stored.id, text: read.text, ...(pages.length ? { pages } : {}) } };
 	}
 	const stored = await upload(file, file.name);
-	return { attachment: { type: kind, ...base, attachment: stored.id } };
+	return { attachment: { type: kind, ...base, attachment: stored.id, ...(kind === 'video' ? await videoSize(stored.id) : {}) } };
 }
 
 // A file for a project, which keeps only its text: PDF, Word, text and code.

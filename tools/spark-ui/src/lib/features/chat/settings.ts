@@ -5,6 +5,9 @@ import { samplingKeys, type SamplingKey, type SamplingValues } from '$lib/featur
 
 export type ReasoningChoice = string;
 export type StatsMode = 'hidden' | 'short' | 'full';
+// A thinking while it is written: one line, the last few lines, or all of it.
+export const thinkingViews = ['line', 'timeline', 'full'] as const;
+export type ThinkingView = (typeof thinkingViews)[number];
 
 export interface ChatSettings {
 	systemPrompt: string;
@@ -52,7 +55,9 @@ export interface ChatSettings {
 	pdfDpi: number;
 	liveMarkdown: boolean;
 	copyTextAsPlain: boolean;
-	showThinking: boolean;
+	thinkingView: ThinkingView;
+	// In a Hebrew window: the lines of the thinking in Hebrew, where the dictionary knows them.
+	thinkingHebrew: boolean;
 	stats: StatsMode;
 	statsOnAll: boolean;
 	autoScroll: boolean;
@@ -122,7 +127,8 @@ export const chatDefaults: ChatSettings = {
 	pdfDpi: 108,
 	liveMarkdown: false,
 	copyTextAsPlain: false,
-	showThinking: true,
+	thinkingView: 'line',
+	thinkingHebrew: true,
 	stats: 'full',
 	statsOnAll: false,
 	autoScroll: true,
@@ -167,6 +173,7 @@ function valid(key: keyof ChatSettings, value: unknown): boolean {
 	if (key === 'compactPercent') return typeof value === 'number' && Number.isInteger(value) && value >= 10 && value <= 100;
 	if (key === 'compactKeep') return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100;
 	if (key === 'stats') return value === 'hidden' || value === 'short' || value === 'full';
+	if (key === 'thinkingView') return (thinkingViews as readonly unknown[]).includes(value);
 	if (key === 'sendKey') return value === 'enter' || value === 'ctrl-enter';
 	if (key === 'titleMode') return value === 'first-line' || value === 'helper';
 	if (fallback === null) return value === null || (typeof value === 'number' && Number.isFinite(value));
@@ -222,7 +229,6 @@ const oldNames: Record<string, keyof ChatSettings> = {
 	pasteLongTextToFileLen: 'pasteToFile',
 	pdfAsImage: 'pdfAsImage',
 	maxImageMPixels: 'maxImageMegapixels',
-	showThoughtInProgress: 'showThinking',
 	enableContinueGeneration: 'continueButton',
 	showSystemMessage: 'showSystem',
 	disableReasoningParsing: 'rawOutput',
@@ -248,6 +254,7 @@ export function importOldSettings(old: Record<string, unknown>): Partial<ChatSet
 		if (valid(key, value) && value !== fallback) result[key] = value;
 	}
 	if ('sendOnEnter' in old && typeof old.sendOnEnter === 'boolean') result.sendKey = old.sendOnEnter ? 'enter' : 'ctrl-enter';
+	if (old.showThoughtInProgress === true) result.thinkingView = 'full';
 	if (old.showMessageStats === false) result.stats = 'hidden';
 	if (old.disableAutoScroll === true) result.autoScroll = false;
 	if (old.titleGenerationUseLLM === true) result.titleMode = 'helper';

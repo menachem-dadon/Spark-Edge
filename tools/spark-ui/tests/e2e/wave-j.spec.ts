@@ -145,7 +145,7 @@ test.describe('the message box', () => {
 		await expect(page.locator('.gen-status')).toContainText(/חושב.*3\.1 טוקנים לשנייה.*\d+ טוקנים/);
 		await expect(page.locator('.gen-status')).not.toContainText('שנ׳');
 		await expect(answers(page)).toContainText('שלום! זו תשובה לדוגמה.', { timeout: 15_000 });
-		await expect(answers(page).locator('.think')).toContainText(/חשב/);
+		await expect(answers(page).locator('.think')).toHaveAccessibleName(/חשב/);
 	});
 
 	test('the thinking level stays when the engine does not answer for a moment, as after a change of the tools', async ({ page }) => {
