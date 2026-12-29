@@ -5,7 +5,9 @@
 #include "model-library.h"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
+#include <initializer_list>
 
 namespace sparkmoe {
 
@@ -91,6 +93,69 @@ void load_progress::ended(const std::string & model) {
 bool load_progress::active() {
     std::lock_guard<std::mutex> lock(mutex);
     return !loads.empty();
+}
+
+// "0.00.168.377 E llama_model_load: error ..." -> the level letter and the text after it
+static std::pair<char, std::string> split_level(const std::string & entry) {
+    const auto space = entry.find(' ');
+    if (space == std::string::npos || space + 3 > entry.size() || entry[space + 2] != ' ') return {' ', entry};
+    return {entry[space + 1], entry.substr(space + 3)};
+}
+
+// The line of a failed check that ended the engine, without the folder: "folder/llama-graph.cpp:234: GGML_ASSERT(...) failed". Empty for another line.
+static std::string stop_text(const std::string & entry) {
+    for (const std::string ending : {".cpp:", ".c:", ".h:", ".cu:"}) {
+        const auto at = entry.find(ending);
+        if (at == std::string::npos) continue;
+        const auto digits = at + ending.size(), after = entry.find_first_not_of("0123456789", digits);
+        if (after == digits || after == std::string::npos || entry.compare(after, 2, ": ") != 0) continue;
+        const auto folder = entry.find_last_of("\\/", at);
+        return entry.substr(folder == std::string::npos ? 0 : folder + 1);
+    }
+    return {};
+}
+
+nlohmann::ordered_json load_failure(const std::vector<std::string> & lines) {
+    nlohmann::ordered_json result = {{"code", "other"}, {"detail", ""}, {"text", ""}};
+    const auto contains = [](const std::string & text, std::initializer_list<const char *> words) {
+        std::string lower = text;
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return std::any_of(words.begin(), words.end(), [&](const char * word) { return lower.find(word) != std::string::npos; });
+    };
+    std::string first_error, stop;
+    for (const auto & entry : lines) {
+        const auto [level, text] = split_level(entry);
+        if (std::string("DIWE").find(level) == std::string::npos) {
+            if (const auto found = stop_text(entry); !found.empty()) stop = found;
+        }
+        // The engine tries a context while it fits the memory, and says that this error is normal.
+        if (level != 'E' || contains(text, {"this warning is normal"})) continue;
+        if (first_error.empty()) first_error = text;
+        std::string code;
+        if (contains(text, {"unknown model architecture"})) {
+            code = "architecture";
+            const auto open = text.find('\''), close = open == std::string::npos ? open : text.find('\'', open + 1);
+            if (close != std::string::npos) result["detail"] = text.substr(open + 1, close - open - 1);
+        } else if (contains(text, {"out of memory", "failed to allocate", "unable to allocate", "not enough memory", "bad_alloc", "outofdevicememory", "cudamalloc failed"})) {
+            code = "memory";
+        } else if (contains(text, {"failed to open", "no such file", "cannot open", "file not found", "failed to read"})) {
+            code = "file";
+        } else if (contains(text, {"invalid argument", "unknown argument", "error while handling argument", "invalid value", "not supported by this model", "is not supported",
+                "requested but model", "does not support", "doesn't contain"})) {
+            code = "setting";
+            // the setting by name when the line names one
+            const auto open = text.find('\''), close = open == std::string::npos ? open : text.find('\'', open + 1);
+            if (contains(text, {"mtp"})) result["detail"] = "MTP";
+            else if (close != std::string::npos) result["detail"] = text.substr(open + 1, close - open - 1);
+        }
+        if (!code.empty()) {
+            result["code"] = code;
+            result["text"] = text;
+            return result;
+        }
+    }
+    result["text"] = !stop.empty() ? stop : !first_error.empty() ? first_error : lines.empty() ? std::string() : split_level(lines.back()).second;
+    return result;
 }
 
 }

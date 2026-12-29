@@ -1029,10 +1029,14 @@ void write_profile(std::ostream & output, const model_profile & profile) {
 model_profile resolved_profile(const app_state & state, const std::string & model, bool compact = false);
 std::filesystem::path model_engine_path(const app_state & state, const model_profile & profile);
 
+void use_mtp_method(json & recipe, const json & model);
+
 json recipe_locked(const app_state & state, const std::string & model) {
     json recipe = profile_json(state.default_profile);
     const auto found = state.overrides.find(model);
     if (found != state.overrides.end()) recipe.update(found->second);
+    const auto entry = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == model; });
+    if (entry != state.library.end()) use_mtp_method(recipe, *entry);
     return recipe;
 }
 
@@ -1084,6 +1088,24 @@ bool drop_unsupported_mtp(std::string & speculative, bool & mtp_enabled, const s
     speculative = kept.empty() || kept == "none" ? "" : kept;
     mtp_enabled = false;
     return true;
+}
+
+// An MTP file cannot run as a draft model (draft-simple): the engine crashes. Saved settings that ask for it get the MTP method.
+// The MTP file of another model is removed from them.
+void use_mtp_method(json & recipe, const json & model) {
+    const std::string file = recipe.value("mtp_model", std::string());
+    std::string methods = "," + recipe.value("speculative_types", std::string()) + ",";
+    const std::string wrong = ",draft-simple,";
+    const auto at = methods.find(wrong);
+    if (file.empty() || at == std::string::npos) return;
+    const auto draft = draft_file_metadata(file);
+    if (draft.value("mtp_only", json(false)) != true) return;
+    methods.replace(at, wrong.size(), methods.find(",draft-mtp,") == std::string::npos ? ",draft-mtp," : ",");
+    // MTP alone keeps the simple form, as the settings page saves it.
+    recipe["speculative_types"] = methods == ",draft-mtp," ? "" : methods.substr(1, methods.size() - 2);
+    recipe["mtp_enabled"] = true;
+    const json metadata = model.value("metadata", json::object());
+    if (!metadata.is_object() || draft_kind(draft, metadata) != "draft-mtp") recipe["mtp_model"] = "";
 }
 
 // MTP comes from the layers in the model file, or from a separate MTP file. The folder scan pairs such a file with the
@@ -1796,14 +1818,21 @@ std::filesystem::path model_engine_path(const app_state & state, const model_pro
 }
 
 // The draft file kind for a target model: an MTP file of the same architecture and width, an EAGLE-3 or DFlash
-// family file, or an empty string.
+// family file, or an empty string. The MTP file of Gemma 4 has an architecture of its own (gemma4-assistant) and a smaller width,
+// and its output has the width of the model.
 std::string draft_kind(const json & draft, const json & target) {
     const auto variant = draft.value("draft_variant", json(nullptr));
     if (variant.is_string()) return variant.get<std::string>();
     const auto mtp = draft.value("supports_mtp", json(nullptr));
     if (mtp != true) return {};
-    if (draft.value("architecture", json(nullptr)) != target.value("architecture", json(nullptr))) return {};
-    const auto width = draft.value("embedding_length", json(nullptr)), target_width = target.value("embedding_length", json(nullptr));
+    const auto architecture = draft.value("architecture", json(nullptr)), target_architecture = target.value("architecture", json(nullptr));
+    const auto target_width = target.value("embedding_length", json(nullptr));
+    if (architecture.is_string() && target_architecture.is_string() && architecture.get<std::string>() == target_architecture.get<std::string>() + "-assistant") {
+        const auto output = draft.value("embedding_length_out", json(nullptr));
+        return output.is_number() && output == target_width ? "draft-mtp" : "";
+    }
+    if (architecture != target_architecture) return {};
+    const auto width = draft.value("embedding_length", json(nullptr));
     if (width.is_number() && target_width.is_number() && width != target_width) return {};
     return "draft-mtp";
 }
@@ -1837,7 +1866,7 @@ json speculation_options_locked(const app_state & state, const std::string & id,
         result["drafts"].push_back({{"path", path}, {"name", name_of(path)}, {"file", native_path(path).filename().u8string()}, {"kind", kind}, {"size_bytes", error ? 0 : size}});
     };
     auto add_draft_model = [&](const std::string & path, const json & draft) {
-        if (seen.count(path) || !vocab_close(metadata, draft) || !draft_vocab_check(target_path, path).empty()) return;
+        if (seen.count(path) || !vocab_close(metadata, draft) || draft_file_metadata(path).value("mtp_only", json(false)) == true || !draft_vocab_check(target_path, path).empty()) return;
         add(path, "draft-simple");
     };
     // The file next to the model, the file of the settings, then the draft files of the library.
@@ -1880,6 +1909,7 @@ void validate_draft_choice_locked(const app_state & state, const std::string & i
     } else if (method == "draft-eagle3") {
         if (kind != "draft-eagle3") throw std::runtime_error("Choose an EAGLE-3 draft file.");
     } else if (method == "draft-simple") {
+        if (draft.value("mtp_only", json(false)) == true) throw std::runtime_error("This is an MTP file, not a draft model. Choose MTP.");
         const auto reason = draft_vocab_check(target->value("path", std::string()), profile.mtp_model);
         if (!reason.empty()) throw std::runtime_error("The draft model does not use the same vocabulary as this model. " + reason);
     } else {
@@ -5102,7 +5132,6 @@ std::string file_tail(const std::filesystem::path & path, uint64_t limit) {
 }
 
 // Why a load failed, from the lines that its model process wrote to the session log. The router writes them as "[port] time level text".
-// code: architecture (the engine does not know the model type, detail = the type), memory, file, setting or other.
 json load_failure_reason(const std::filesystem::path & log_path, const std::string & port, int exit_code) {
     json result = {{"code", "other"}, {"detail", ""}, {"text", ""}, {"lines", json::array()}, {"exit_code", exit_code}, {"at_ms", now_ms()}};
     if (port.empty()) return result;
@@ -5123,45 +5152,7 @@ json load_failure_reason(const std::filesystem::path & log_path, const std::stri
     }
     if (lines.size() > 40) lines.erase(lines.begin(), lines.end() - 40);
     result["lines"] = lines;
-    // "0.00.168.377 E llama_model_load: error ..." -> the level letter and the text after it
-    const auto split = [](const std::string & entry) -> std::pair<char, std::string> {
-        const auto space = entry.find(' ');
-        if (space == std::string::npos || space + 3 > entry.size() || entry[space + 2] != ' ') return {' ', entry};
-        return {entry[space + 1], entry.substr(space + 3)};
-    };
-    const auto contains = [](const std::string & text, std::initializer_list<const char *> words) {
-        const auto lower = lowercase(text);
-        return std::any_of(words.begin(), words.end(), [&](const char * word) { return lower.find(word) != std::string::npos; });
-    };
-    std::string first_error;
-    for (const auto & entry : lines) {
-        const auto [level, text] = split(entry);
-        if (level != 'E') continue;
-        if (first_error.empty()) first_error = text;
-        std::string code;
-        if (contains(text, {"unknown model architecture"})) {
-            code = "architecture";
-            const auto open = text.find('\''), close = open == std::string::npos ? open : text.find('\'', open + 1);
-            if (close != std::string::npos) result["detail"] = text.substr(open + 1, close - open - 1);
-        } else if (contains(text, {"out of memory", "failed to allocate", "unable to allocate", "not enough memory", "bad_alloc", "outofdevicememory", "cudamalloc failed"})) {
-            code = "memory";
-        } else if (contains(text, {"failed to open", "no such file", "cannot open", "file not found", "failed to read"})) {
-            code = "file";
-        } else if (contains(text, {"invalid argument", "unknown argument", "error while handling argument", "invalid value", "not supported by this model", "is not supported",
-                "requested but model", "does not support", "doesn't contain"})) {
-            code = "setting";
-            // the setting by name when the line names one
-            const auto open = text.find('\''), close = open == std::string::npos ? open : text.find('\'', open + 1);
-            if (contains(text, {"mtp"})) result["detail"] = "MTP";
-            else if (close != std::string::npos) result["detail"] = text.substr(open + 1, close - open - 1);
-        }
-        if (!code.empty()) {
-            result["code"] = code;
-            result["text"] = text;
-            return result;
-        }
-    }
-    result["text"] = !first_error.empty() ? first_error : lines.empty() ? std::string() : split(lines.back()).second;
+    result.update(sparkmoe::load_failure(lines));
     return result;
 }
 

@@ -457,7 +457,7 @@ library_json inspect_file(const std::filesystem::path & path, weight_layout & la
         result["vocab_size"] = tokens >= 0 && gguf_get_kv_type(metadata.get(), tokens) == GGUF_TYPE_ARRAY ? library_json(gguf_get_arr_n(metadata.get(), tokens)) : library_json(nullptr);
     }
     const auto arch = result["architecture"].is_string() ? result["architecture"].get<std::string>() : "";
-    for (const auto & entry : {"context_length", "embedding_length", "block_count", "expert_count", "expert_used_count", "attention.head_count", "attention.head_count_kv", "attention.key_length", "attention.value_length", "pooling_type"}) {
+    for (const auto & entry : {"context_length", "embedding_length", "embedding_length_out", "block_count", "expert_count", "expert_used_count", "attention.head_count", "attention.head_count_kv", "attention.key_length", "attention.value_length", "pooling_type"}) {
         result[entry] = value(arch + "." + entry);
     }
     result["split_count"] = value("split.count");
@@ -516,6 +516,7 @@ library_json inspect_file(const std::filesystem::path & path, weight_layout & la
     }
     uint64_t expert_bytes = 0, resident_bytes = 0, streamed_bytes = 0, param_count = 0, expert_params = 0;
     uint64_t active_expert_params = 0, ple_params = 0, mtp_params = 0;
+    bool main_layers = false;
     const auto file_size = std::filesystem::file_size(path);
     for (int64_t i = 0; i < gguf_get_n_tensors(metadata.get()); ++i) {
         const std::string name = gguf_get_tensor_name(metadata.get(), i);
@@ -526,6 +527,7 @@ library_json inspect_file(const std::filesystem::path & path, weight_layout & la
         const uint64_t count = type_size ? gguf_get_tensor_size(metadata.get(), i) / type_size * uint64_t(ggml_blck_size(type)) : 0;
         // The published size of a model leaves out its per-layer embedding table and its MTP layers, so each has a number of its own.
         const int64_t layer = tensor_layer(name);
+        main_layers = main_layers || (layer >= 0 && layer < layout.first_mtp_layer);
         if (name == "per_layer_token_embd.weight") ple_params += count;
         else if (layer >= layout.first_mtp_layer) mtp_params += count;
         else {
@@ -549,6 +551,10 @@ library_json inspect_file(const std::filesystem::path & path, weight_layout & la
     result["active_params"] = param_count - expert_params + active_expert_params;
     result["ple_params"] = ple_params;
     result["mtp_params"] = mtp_params;
+    // A file with MTP layers and no others runs only with its model, never as a draft model of its own. The first part of a split model can hold any layers.
+    const auto blocks = result["block_count"], parts = result["split_count"];
+    const bool split = parts.is_number_integer() && parts.get<int64_t>() > 1;
+    result["mtp_only"] = result["supports_mtp"].get<bool>() && !split && (!main_layers || (blocks.is_number_integer() && blocks.get<int64_t>() <= nextn.get<int64_t>()));
     return result;
 }
 }
@@ -614,6 +620,8 @@ bool is_draft_model(const library_json & model) {
     const auto metadata = model.value("metadata", library_json::object());
     const auto architecture = metadata.is_object() ? metadata.value("architecture", library_json(nullptr)) : library_json(nullptr);
     if (architecture == "dflash" || architecture == "dspark" || architecture == "lilicorr" || architecture == "eagle3") return true;
+    // The MTP file of Gemma 4 has an architecture of its own: gemma4-assistant.
+    if (architecture == "gemma4-assistant") return true;
 
     const auto name = std::filesystem::u8path(model.value("path", std::string{})).stem().u8string();
     static const std::regex draft_name(

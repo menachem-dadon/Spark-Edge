@@ -55,6 +55,18 @@ def model_keys(**extra):
     return keys
 
 
+def gemma_keys(architecture, blocks, width, **extra):
+    keys = {"general.architecture": architecture, f"{architecture}.embedding_length": width, f"{architecture}.block_count": blocks,
+            f"{architecture}.context_length": 4096, "tokenizer.ggml.model": "gemma4", "tokenizer.ggml.tokens": TOKENS,
+            "tokenizer.ggml.bos_token_id": 1, "tokenizer.ggml.add_bos_token": False}
+    keys.update({f"{architecture}.{key}": value for key, value in extra.items()})
+    return keys
+
+
+def gemma_mtp_keys(width):
+    return gemma_keys("gemma4-assistant", 4, 256, embedding_length_out=width, nextn_predict_layers=4)
+
+
 @pytest.fixture(scope="module")
 def own(bin_dir_option):
     with tempfile.TemporaryDirectory(prefix="spark-edge-שמות-", ignore_cleanup_errors=True) as folder:
@@ -71,6 +83,15 @@ def own(bin_dir_option):
         write_gguf(models / "family" / "Tiny-0.5B-Q8_0.gguf", model_keys(**{"general.name": "Tiny"}))
         write_gguf(models / "family" / "Other-0.5B-Q8_0.gguf", model_keys(**{"general.name": "Other", "tokenizer.ggml.tokens": [f"o{i}" for i in range(300)]}))
         write_gguf(models / "family" / "Qwen3.5-4B-DSpark.gguf", {"general.architecture": "dflash", "dflash.embedding_length": 64}, ["markov_w1.weight"])
+        # A file with MTP layers and no others. Its name does not say so.
+        write_gguf(models / "family" / "Layers-7B.gguf", model_keys(**{"llama.nextn_predict_layers": 1}))
+        # Gemma 4: the MTP file has an architecture of its own and a smaller width. Its output has the width of the model.
+        (models / "gemma").mkdir()
+        write_gguf(models / "gemma" / "Gemma-4-Two-Q4_K_M.gguf", gemma_keys("gemma4", 35, 1536))
+        write_gguf(models / "gemma" / "mtp-Gemma-4-Two.gguf", gemma_mtp_keys(1536))
+        (models / "larger").mkdir()
+        write_gguf(models / "larger" / "Gemma-4-Four-Q4_K_M.gguf", gemma_keys("gemma4", 42, 2560))
+        write_gguf(models / "larger" / "Gemma-4-Four-assistant.gguf", gemma_mtp_keys(2560))
         instance = Manager(bin_dir_option, root / "manager-state", root / "manager.log")
         instance.root = root
         instance.models = models
@@ -143,6 +164,71 @@ def test_the_menu_offers_checked_draft_files(own):
     assert paired_kinds.get("mtp-Paired-Model-7B.gguf") == "draft-mtp", paired_kinds
 
 
+def drafts_of(manager, file_name):
+    """The draft files of the menu for a model. The DSpark file has no size to compare, so every model gets it."""
+    return {Path(item["path"]).name: item["kind"] for item in speculation(manager, entry(manager, file_name)["id"])["drafts"] if item["kind"] != "draft-dspark"}
+
+
+def preset_section(manager, model_id):
+    text = (manager.state_dir / "model-profiles.ini").read_text(encoding="utf-8")
+    start = text.index(f"[{model_id}]")
+    end = text.find("\n[", start + 1)
+    return text[start:] if end < 0 else text[start:end]
+
+
+def test_an_mtp_file_is_offered_only_as_mtp_and_only_to_its_model(own):
+    # The architecture of the file is not the one of the model, and its width is smaller. The width of its output is the one that must fit.
+    assert drafts_of(own, "Gemma-4-Two-Q4_K_M.gguf") == {"mtp-Gemma-4-Two.gguf": "draft-mtp"}
+    assert drafts_of(own, "Gemma-4-Four-Q4_K_M.gguf") == {"Gemma-4-Four-assistant.gguf": "draft-mtp"}
+    # The file is no model to talk to, also when its name does not say what it is.
+    assert entry(own, "Gemma-4-Four-assistant.gguf")["draft_only"] is True
+    # A file with nothing but MTP layers has the vocabulary of the model, but it is no draft model.
+    assert "Layers-7B.gguf" not in drafts_of(own, "Qwen3.5-4B-UD-Q4_K_XL.gguf")
+
+    target = entry(own, "Gemma-4-Two-Q4_K_M.gguf")["id"]
+
+    def save(name, **changes):
+        return own.call("POST", "/api/model-profile", {"model": target, "profile": {"mtp_model": str(own.models / name), **changes}})
+
+    refused = save("gemma/mtp-Gemma-4-Two.gguf", speculative_types="draft-simple", mtp_enabled=False)
+    assert refused.status_code == 400 and "This is an MTP file" in refused.json()["error"], refused.text
+    refused = save("larger/Gemma-4-Four-assistant.gguf", speculative_types="", mtp_enabled=True)
+    assert refused.status_code == 400 and "no MTP layers for this model" in refused.json()["error"], refused.text
+    assert save("gemma/mtp-Gemma-4-Two.gguf", speculative_types="", mtp_enabled=True).status_code == 200
+    assert own.call("DELETE", "/api/model-profile?model=" + target).status_code == 200
+
+
+def test_a_saved_mtp_file_as_a_draft_model_becomes_mtp(own):
+    """Settings and a library from before: the MTP file was saved as a draft model, and the library knew nothing of its output width."""
+    two, four = entry(own, "Gemma-4-Two-Q4_K_M.gguf")["id"], entry(own, "Gemma-4-Four-Q4_K_M.gguf")["id"]
+    own_file, other_file = own.models / "gemma" / "mtp-Gemma-4-Two.gguf", own.models / "larger" / "Gemma-4-Four-assistant.gguf"
+    own.stop()
+    config_path = own.state_dir / "config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["profiles"][two] = {"speculative_types": "ngram-mod,draft-simple", "mtp_enabled": False, "mtp_model": str(own_file)}
+    config["profiles"][four] = {"speculative_types": "draft-simple", "mtp_enabled": False, "mtp_model": str(own_file)}
+    for model in config["library"]:
+        for key in ("embedding_length_out", "mtp_only"):
+            model["metadata"].pop(key, None)
+    config_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
+    own.start(own.models, models_max=1)
+
+    profile = own.api("GET", "/api/model-profile?model=" + two)["profile"]
+    assert (profile["speculative_types"], profile["mtp_enabled"], Path(profile["mtp_model"])) == ("ngram-mod,draft-mtp", True, own_file)
+    section = preset_section(own, two)
+    assert "spec-type = ngram-mod,draft-mtp\n" in section and "mtp-Gemma-4-Two.gguf" in section, section
+    # The MTP file of another model does not stay, and without a file next to the model nothing guesses.
+    profile = own.api("GET", "/api/model-profile?model=" + four)["profile"]
+    assert (profile["speculative_types"], profile["mtp_enabled"], profile["mtp_model"]) == ("", True, "")
+    section = preset_section(own, four)
+    assert "spec-type = none" in section and "model-draft" not in section, section
+    # A change of another setting is accepted, and the new file is chosen as MTP.
+    own.configure(four, mtp_model=str(other_file))
+    own.configure(two, mtp_draft_tokens=2)
+    for model in (two, four):
+        assert own.call("DELETE", "/api/model-profile?model=" + model).status_code == 200
+
+
 def test_a_draft_file_must_suit_the_method(own):
     target = entry(own, "Qwen3.5-4B-UD-Q4_K_XL.gguf")["id"]
     folder = own.models / "family"
@@ -172,10 +258,7 @@ def test_mtp_from_the_file_next_to_the_model_reaches_the_engine(own):
     own.configure(paired["id"], speculative_types="", mtp_enabled=True, mtp_model="")
     own.stop()
     own.start(own.models, models_max=1)
-    text = (own.state_dir / "model-profiles.ini").read_text(encoding="utf-8")
-    start = text.index(f"[{paired['id']}]")
-    end = text.find("\n[", start + 1)
-    section = text[start:] if end < 0 else text[start:end]
+    section = preset_section(own, paired["id"])
     assert "spec-type = draft-mtp" in section, section
     assert "model-draft = " in section and "mtp-Paired-Model-7B.gguf" in section, section
     wait_until(lambda: own.api("GET", "/api/status", timeout=5)["server_ready"], 60, "router start")

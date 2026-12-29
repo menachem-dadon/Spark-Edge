@@ -168,6 +168,9 @@ int main() {
     CHECK(count_of(moe, "ple_params") == 5000);
     CHECK(count_of(moe, "mtp_params") == 2470);
     CHECK(moe["supports_mtp"] == true);
+    CHECK(moe["mtp_only"] == false);
+    CHECK(sparkmoe::is_draft_model({{"path", "gemma-4-E2B-it.gguf"}, {"metadata", {{"architecture", "gemma4-assistant"}}}}));
+    CHECK(!sparkmoe::is_draft_model({{"path", "gemma-4-E2B-it.gguf"}, {"metadata", {{"architecture", "gemma4"}}}}));
     // The memory plan still counts every weight.
     CHECK(count_of(moe, "expert_bytes") == 4 * 4800);
     CHECK(count_of(moe, "streamed_bytes") == 4 * 5000);

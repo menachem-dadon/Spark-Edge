@@ -8,6 +8,9 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
 
 namespace sparkmoe {
 
@@ -41,5 +44,9 @@ private:
     std::map<std::string, load> loads;
     std::map<std::string, durations> history;
 };
+
+// Why a load failed, as {code, detail, text}, from the lines that the model process wrote, each as "time level text".
+// code: architecture (the engine does not know the model type, detail = the type), memory, file, setting or other.
+nlohmann::ordered_json load_failure(const std::vector<std::string> & lines);
 
 }

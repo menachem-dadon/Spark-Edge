@@ -85,6 +85,25 @@ int main() {
             last = value;
         }
     }
+    {
+        // The reason of a failed load. The engine says that its first error is normal, and a failed check ended it.
+        const std::string normal = "0.02.563.653 E llama_init_from_model: failed to initialize the context: Gemma4Assistant requires ctx_other to be set (this warning is normal during memory fitting)";
+        const std::string check = "C:\\Users\\some one\\src\\llama-graph.cpp:234: GGML_ASSERT(ubatch->embd_state && \"this graph requires a state embedding\") failed";
+        auto reason = sparkmoe::load_failure({"0.00.025.845 I srv    load_model: loading model 'm.gguf'", normal, "0.12.449.117 W srv    load_model: cache_reuse is not supported by this context", check});
+        CHECK(reason["code"] == "other");
+        CHECK(reason["text"] == "llama-graph.cpp:234: GGML_ASSERT(ubatch->embd_state && \"this graph requires a state embedding\") failed");
+        // An error with a known cause says more than the check that failed after it.
+        reason = sparkmoe::load_failure({normal, "0.03.000.000 E ggml_aligned_malloc: failed to allocate 900 MB", check});
+        CHECK(reason["code"] == "memory");
+        CHECK(reason["text"] == "ggml_aligned_malloc: failed to allocate 900 MB");
+        reason = sparkmoe::load_failure({normal, "0.03.000.000 E srv    load_model: failed to load model", "0.03.100.000 I srv    clean up"});
+        CHECK(reason["text"] == "srv    load_model: failed to load model");
+        reason = sparkmoe::load_failure({"0.00.168.377 E llama_model_load: error loading model: unknown model architecture: 'lalma'"});
+        CHECK(reason["code"] == "architecture");
+        CHECK(reason["detail"] == "lalma");
+        CHECK(sparkmoe::load_failure({normal, "0.03.100.000 I the last line"})["text"] == "the last line");
+        CHECK(sparkmoe::load_failure({})["text"] == "");
+    }
     std::ofstream(file) << "not json";
     CHECK(sparkmoe::load_progress(file).loading("a", -1, 0) == 0);
     std::filesystem::remove(file);
