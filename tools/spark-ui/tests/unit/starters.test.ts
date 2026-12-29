@@ -15,13 +15,16 @@ describe('chat starter catalog', () => {
 			expect(icons[task.icon]).toBeTruthy();
 			for (const locale of ['he', 'en'] as const) {
 				const { preview, prompt } = task[locale];
-				// A box holds a short title, so it has no full stop. After a ":" the user goes on writing.
+				// A box holds a short title, so it has no full stop. After a "…" the user goes on in the same line, and the box has no
+				// sign to delete first. After a ":" the text comes in a line of its own.
 				expect(preview).toMatch(/[^\s.!?]$/);
 				expect(preview.length).toBeLessThanOrEqual(64);
 				expect(prompt).not.toMatch(/\{\{|\[.*\]|\.\.\./);
-				if (preview.endsWith(':')) expect([`${preview} `, `${preview}\n`]).toContain(prompt);
+				if (preview.endsWith('…')) expect(prompt).toBe(`${preview.slice(0, -1)} `);
+				else if (preview.endsWith(':')) expect(prompt).toBe(`${preview}\n`);
 				else expect(prompt).toMatch(/^.+\. \S.+\.$/);
-				expect(prompt.startsWith(preview)).toBe(true);
+				expect(prompt).not.toMatch(/: $/);
+				expect(prompt.startsWith(preview.replace('…', ''))).toBe(true);
 			}
 			expect(task.he.prompt).toMatch(/[א-ת]/);
 			expect(task.en.prompt).toMatch(/[A-Za-z]/);
@@ -34,7 +37,9 @@ describe('chat starter catalog', () => {
 			expect(task.he.prompt).not.toMatch(/שאל אותי|בקש ממני|שאל מה|שאל מי|להדביק/);
 			expect(task.en.prompt).not.toMatch(/ask me to paste|ask for the/i);
 			// Both languages wait for the same thing.
-			expect(task.he.preview.endsWith(':')).toBe(task.en.preview.endsWith(':'));
+			for (const sign of [':', '…']) expect(task.he.preview.endsWith(sign)).toBe(task.en.preview.endsWith(sign));
+			// They ask the model to do something ("translate"), and do not name the action ("to translate").
+			expect(task.he.prompt).not.toMatch(/(^|[.:] )ל(סכם|הסביר|תאר|העתיק|תרגם|נסח|תקן|למד|שפר|מצוא|חלק|כתוב|ציין|הציג|שמור|התחיל|הדגיש|שאול|הראות) /);
 		}
 	});
 

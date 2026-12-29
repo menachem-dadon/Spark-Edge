@@ -132,7 +132,6 @@
 		<button {...props} class="model-chip" dir="ltr" {...tip(i18n.t('chat.modelChip'))}>
 			<span class={['face', entry && 'known']} aria-hidden="true">
 				{#if entry}<VendorMark vendor={vendorOf(entry)} image={makerImage(entry)} custom={userImage(entry)} />{/if}
-				<span class={['live-dot', active.state === 'loaded' ? '' : active.state === 'loading' ? 'busy' : 'off']}></span>
 			</span>
 			<span class="chip-label" dir={i18n.dir}>{#if active.state === 'loading'}<span class="chip-word">{i18n.t('chat.chipLoading')}</span>{/if}<bdi>{current ? (entry ? nameOf(entry) : current) : i18n.t(active.state === 'none' ? 'chat.noModel' : 'chat.modelChecking')}</bdi></span><Icon name="down" />
 		</button>
@@ -195,11 +194,9 @@
 	/* The state is in the second row, so the name and all its tags have the whole width. */
 	.menu-item .under { justify-content: space-between; gap: 8px; min-height: 20px; }
 	.menu-item .pill { height: 20px; padding-inline: 8px; font-size: 12px; }
-	/* The picture of the model, with the dot that says whether it is loaded on its corner. */
-	.face { position: relative; display: grid; place-items: center; justify-self: start; min-width: 8px; }
+	.face { display: grid; place-items: center; justify-self: start; }
 	.face.known { width: 20px; height: 20px; }
 	.face.known :global(.vendor-mark) { width: 100%; height: 100%; }
-	.face.known .live-dot { position: absolute; inset-inline-end: -3px; inset-block-end: -2px; box-shadow: 0 0 0 2px var(--layer); }
 	.family { margin: 6px 10px 2px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 	.menu-act { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: calc(var(--r-m) - 6px); font-size: 13px; text-align: start; color: var(--text); }
 	.menu-act:hover, .menu-act:focus-visible { background: var(--fill-hover); }

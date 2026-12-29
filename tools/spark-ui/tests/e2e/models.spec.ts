@@ -346,7 +346,10 @@ test.describe('discover and downloads', () => {
 		await expect(quant.locator('option:checked')).toHaveText(/UD-IQ4_NL · 17\.6GB · דרך SSD · מומלץ/);
 		// A model in two files is one choice.
 		await expect(quant.locator('option').nth(2)).toHaveText(/Q8_0 · 36\.9GB · 2 קבצים/);
-		await expect(result.locator('.fit-sum')).toContainText('דרך SSD: 3');
+		// How many of them fit each way is not a thing to count, and the downloads are in the language of the screen.
+		await expect(result).not.toContainText('דרך SSD: 3');
+		await expect(result.locator('.mtags')).toContainText('הורדות');
+		await expect(result.locator('.mtags')).not.toContainText('downloads');
 		await expect(result.locator('.cap[data-tip="ראייה"]')).toHaveCount(1);
 		await expect(result.locator('.cap[data-tip="חשיבה"]')).toHaveCount(1);
 		await expect(result.locator('.cap[data-tip="MTP"]')).toHaveCount(1);

@@ -8,17 +8,14 @@
 	import ToolSwitch from '$lib/features/tools/ToolSwitch.svelte';
 	import { useTools } from '$lib/features/tools/tools.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
-	import { useChat } from './chat.svelte';
 	import { menuClosed } from './focus';
 
-	const chat = useChat();
 	const tools = useTools();
 	const i18n = useI18n();
 	const toast = useToast();
 	const uid = $props.id();
 	let open = $state(false);
 
-	const supported = $derived(chat.supportsTools(chat.model));
 	const rows = $derived(globalSources(tools.settings, tools.servers));
 	// The button counts the switches that are on, also when one switch gives the model a few tools.
 	const count = $derived(rows.filter((item) => item.on).length);
@@ -33,7 +30,7 @@
 		if (open && tools.live.mcp === null) tools.connect().catch(() => undefined);
 	});
 	$effect(() => {
-		if (supported === true) tools.ready(tools.settings).catch(() => undefined);
+		tools.ready(tools.settings).catch(() => undefined);
 	});
 
 	function detailOf(item: ToolSource): string {
@@ -72,9 +69,6 @@
 	{/snippet}
 	<div class="head">{i18n.t('chat.toolsTitle')}</div>
 	<p class="note">{i18n.t('chat.toolsShared')}</p>
-	{#if supported !== true}
-		<p class="note">{i18n.t(supported === false ? 'chat.toolsNoModel' : 'chat.toolsUnknown')}</p>
-	{/if}
 	<div class="rows">
 		{#each rows as item, index (item.source)}
 			{@const title = item.kind === 'folder' || item.kind === 'builtin' ? titles[item.name] : item.name}

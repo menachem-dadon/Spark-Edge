@@ -102,9 +102,10 @@ test.describe('writing and answers', () => {
 		const catalog: string[][] = JSON.parse(readFileSync(new URL('../../src/lib/features/chat/starter-catalog.json', import.meta.url), 'utf8'));
 		const suggestion = catalog.find((item) => item[0] === id)!;
 		expect(suggestion[2]).toBe('none');
-		await expect(choices.first()).toHaveAccessibleName(suggestion[4]!);
+		const [title, details] = [suggestion[4]!, suggestion[5]!];
+		await expect(choices.first()).toHaveAccessibleName(details === ' ' ? `${title}…` : details === '\n' ? `${title}:` : title);
 		await choices.first().click();
-		await expect(composer(page)).toHaveValue(suggestion[4]!.endsWith(':') ? `${suggestion[4]}${suggestion[5]}` : `${suggestion[4]}. ${suggestion[5]}`);
+		await expect(composer(page)).toHaveValue(details === ' ' ? `${title} ` : details === '\n' ? `${title}:\n` : `${title}. ${details}`);
 		expect((await state(page)).requests).toHaveLength(0);
 		await send(page, 'מה שלומך היום?');
 		await expect(page).toHaveURL(/#\/chat\/[0-9a-f]+$/);

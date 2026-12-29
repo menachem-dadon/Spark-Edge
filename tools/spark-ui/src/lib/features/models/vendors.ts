@@ -175,11 +175,16 @@ type VendorSource = Pick<LibraryModel, 'display_name' | 'path' | 'metadata'> & {
 // and then the words of its names. A repository of someone who only converts files (such as unsloth) says nothing,
 // and the search goes on. The architecture is the last guess, and only when the model card named no other maker:
 // many models of other makers use the llama architecture.
+// A model that was made out of another one (such as SmartiLM, out of Gemma) is not a model of that maker: the card names there
+// who made the first model, so it only answers when nothing about the model itself does.
 export function vendorOf(model: VendorSource): Vendor | undefined {
 	const meta = model.metadata;
 	const maker = meta?.maker ? byOrg.get(orgKey(meta.maker)) : undefined;
-	if (maker && (!maker.repoPacker || meta?.source_relation === 'quantized')) return maker;
-	if (meta?.maker && !maker && orgKey(meta.maker) !== orgKey(meta.repo_owner ?? '')) return undefined;
+	const derived = meta?.source_relation !== undefined && meta.source_relation !== 'quantized';
+	if (!derived) {
+		if (maker && (!maker.repoPacker || meta?.source_relation === 'quantized')) return maker;
+		if (meta?.maker && !maker && orgKey(meta.maker) !== orgKey(meta.repo_owner ?? '')) return undefined;
+	}
 	const organization = meta?.organization ? byOrg.get(orgKey(meta.organization)) : undefined;
 	if (organization && !organization.repoPacker) return organization;
 	for (const org of [model.org, meta?.repo_owner, orgOf(model.path)]) {
@@ -191,7 +196,7 @@ export function vendorOf(model: VendorSource): Vendor | undefined {
 		const found = text ? vendorInName(text) : undefined;
 		if (found) return found;
 	}
-	return undefined;
+	return derived && !maker?.repoPacker ? maker : undefined;
 }
 
 // The image of the maker that a download from Hugging Face saved next to the model, for a maker with no logo here.

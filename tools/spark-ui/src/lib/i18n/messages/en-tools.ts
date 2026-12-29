@@ -291,8 +291,6 @@ export const enTools: { readonly [K in keyof typeof heTools]: Message } = {
 	'chat.toolsLegacy': 'This chat previously blocked tools that are now on globally. They stay off here until you choose to use the global tool settings.',
 	'chat.toolsUseGlobal': 'Use global tool settings',
 	'chat.toolsShared': 'Changes here apply to every chat, as in the Tools screen.',
-	'chat.toolsNoModel': 'This model cannot use tools. You can choose a model with the "Tools" tag.',
-	'chat.toolsUnknown': 'It is not known yet if this model can use tools, so they are off.',
 	'chat.toolsManage': 'Manage tools',
 	'chat.toolsCost': 'Each tool adds text that the model reads at the start of the chat. Fewer tools = a faster start.',
 	'chat.statusTools': 'Using the tool {name}',

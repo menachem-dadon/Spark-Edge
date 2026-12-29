@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { onMount, untrack } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { api, ApiError } from '$lib/api/client';
 	import type { Catalog, CatalogFile, CatalogPart, DownloadSettings, SearchModel } from '$lib/api/types';
 	import { describeError, errorText } from '$lib/api/errors';
@@ -50,13 +50,19 @@
 	let mtpChoice = $state<Record<string, string>>({});
 	let searchError = $state('');
 	let sequence = 0;
+	let field = $state<HTMLInputElement | null>(null);
+
+	// The box is ready for typing when the screen opens. A tab or a button that holds the focus keeps it.
+	function start() {
+		if (!document.activeElement || document.activeElement === document.body) field?.focus({ preventScroll: true });
+	}
+	onMount(start);
+	afterNavigate(start);
 
 	const memory = $derived(live.metrics?.memory.total_bytes ?? 0);
 	const off = $derived(settings?.huggingface === false);
 	const input = $derived(readDiscoverInput(query));
 	const fitText: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
-	const fitClass: Record<Fit, string> = { ok: 'fit-ok', tight: 'fit-tight', ssd: 'fit-ssd', slow: 'fit-tight' };
-	const fitOrder: Fit[] = ['ok', 'tight', 'ssd', 'slow'];
 	const compact = new Intl.NumberFormat('en-US', { notation: 'compact' });
 
 	$effect(() => {
@@ -184,16 +190,6 @@
 		});
 	}
 
-	// How many quantizations fit each way, in the order from best to worst.
-	function fitSummary(catalog: Catalog): { fit: Fit; count: number }[] {
-		const counts = new Map<Fit, number>();
-		for (const file of catalog.files) {
-			const fit = sizeFit(file.size_bytes, catalog.moe, memory);
-			counts.set(fit, (counts.get(fit) ?? 0) + 1);
-		}
-		return fitOrder.filter((fit) => counts.has(fit)).map((fit) => ({ fit, count: counts.get(fit)! }));
-	}
-
 	function partOptions(parts: readonly CatalogPart[]) {
 		return parts.map((part) => ({ value: part.url, label: `${part.quant || part.name} \u00b7 ${formatBytes(i18n.locale, part.size_bytes)}` }));
 	}
@@ -236,6 +232,7 @@
 			aria-label={i18n.t('discover.search')}
 			aria-describedby="{uid}-hint"
 			disabled={off}
+			bind:ref={field}
 			bind:value={query}
 			onkeydown={(event) => event.key === 'Enter' && input.kind === 'file' && void downloadLink()}
 		/>
@@ -279,7 +276,7 @@
 					<div class="mname"><bdi>{model.id}</bdi></div>
 					<div class="mtags">
 						{#if info?.state === 'ready'}{#each tags(info.catalog) as tag, index (index)}<span class="tag">{tag}</span>{/each}{/if}
-						<span class="tag ltr">{i18n.t('discover.downloads', { count: compact.format(model.downloads) })}</span>
+						<span class="tag">{i18n.t('discover.downloads', { count: compact.format(model.downloads) })}</span>
 						{#if info?.state === 'ready' && info.catalog.gated}<span class="tag gated" {...tip(i18n.t('discover.gatedHint'))}><Icon name="lock" />{i18n.t('discover.gated')}</span>{/if}
 						{#if info?.state === 'ready'}
 							{#each caps(info.catalog) as cap (cap.icon)}<span class="cap" data-tip={cap.label}><Icon name={cap.icon} /><span class="sr-only">{cap.label}</span></span>{/each}
@@ -309,9 +306,6 @@
 								<span class="lbl">{i18n.t('discover.quant')}</span>
 								<Select options={quantOptions(catalog)} value={file?.name ?? ''} onchange={(value) => (chosen[model.id] = value)} />
 							</label>
-							<div class="fit-sum" aria-label={i18n.t('discover.fitSummary')}>
-								{#each fitSummary(catalog) as item (item.fit)}<span class={['fit-label', fitClass[item.fit]]}>{i18n.t('discover.fitCount', { fit: i18n.t(fitText[item.fit]), count: item.count })}</span>{/each}
-							</div>
 						</div>
 						{#if catalog.projectors.length > 0}
 							<div class="part">
@@ -365,7 +359,6 @@
 	.result { max-height: 360px; overflow: auto; }
 	.pick { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; }
 	.pick-field { display: grid; gap: 4px; }
-	.fit-sum { display: flex; flex-wrap: wrap; gap: 6px 12px; padding-bottom: 8px; }
 	.part { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 	.part-text { display: grid; font-size: 13px; line-height: 1.45; min-width: 200px; flex: 1; }
 	.part-name { font-weight: 600; font-size: 13px; }

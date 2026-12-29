@@ -121,6 +121,8 @@
 	const project = $derived(chat.current ? undefined : projects.find(chat.draft.project));
 	const menuReasoning = $derived(reasoningMenu(reasoning, reasoningProfile));
 	const chosenReasoning = $derived(menuReasoning.choices.includes(settings.reasoning) ? settings.reasoning : 'model');
+	// Only a model that is known to use tools gets them, so only then there is a button.
+	const usesTools = $derived(chat.supportsTools(chat.model || chat.standby) === true);
 	let depthOpen = $state(false);
 	let depth = $state<ReturnType<typeof ReasoningSlider> | null>(null);
 	// The conversation chose its own thinking depth.
@@ -669,7 +671,7 @@
 				<input bind:this={picker} type="file" multiple hidden onchange={picked} />
 				{#if !compact}
 					<IconButton icon="book" label={i18n.t('chat.prompts')} onclick={() => void goto(chatPlaces.prompts.href)} />
-					{#if !comparison}<LevelGate min="advanced"><ToolsPopover /></LevelGate>{/if}
+					{#if !comparison && usesTools}<LevelGate min="advanced"><ToolsPopover /></LevelGate>{/if}
 				{/if}
 				{#if menuReasoning.choices.length}
 					<!-- From the edge that stays in place, as the name of the level in the button changes its width. -->

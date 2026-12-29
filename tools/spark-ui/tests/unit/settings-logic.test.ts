@@ -101,6 +101,15 @@ describe('model names', () => {
 		expect(vendorOf(unknown)).toBeUndefined();
 		expect(vendorOf(model('known-bundler', { display_name: 'Qwen3 4B', metadata: meta({ maker: 'unsloth', repo_owner: 'unsloth' }) }))?.id).toBe('alibaba');
 		expect(vendorOf(model('unknown-lab', { display_name: 'Llama 3B', metadata: meta({ maker: 'SomeLab', organization: 'Meta' }) }))).toBeUndefined();
+		// The card of a model that was made out of another one names who made the first one. The model itself comes before that.
+		const made = (name: string, fields: Record<string, string> = {}) => vendorOf(model('own', { display_name: name, path: `C:/m/download-6/${name}.gguf`, metadata: meta({ maker: 'google', source_relation: 'finetune', repo_owner: 'EMD123', architecture: 'gemma3', name, ...fields }) }))?.id;
+		expect(made('SmartiLM Nano 176M')).toBe('smartiai');
+		expect(made('SmartiLM Nano 176M', { source_relation: 'merge' })).toBe('smartiai');
+		expect(made('My helper', { repo_owner: 'mistralai' })).toBe('mistral');
+		expect(made('My helper')).toBe('google');
+		expect(made('My helper', { maker: 'unsloth' })).toBeUndefined();
+		// Files that were only converted stay with the maker of the model, whatever their name says first.
+		expect(made('Llama 3.1 Nemotron 8B', { source_relation: 'quantized', maker: 'nvidia' })).toBe('nvidia');
 		expect(makerImage(unknown)).toBe('/api/model-maker-image?model=lab-7b');
 		expect(makerName(unknown, undefined)).toBe('SomeLab');
 		// The architecture guesses only when the model card named no maker: a TinyLlama model is not a Meta model.

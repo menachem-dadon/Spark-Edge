@@ -14,6 +14,7 @@
 	import Titlebar from '$lib/design-system/components/Titlebar.svelte';
 	import TipHost from '$lib/design-system/components/TipHost.svelte';
 	import ToastHost from '$lib/design-system/components/ToastHost.svelte';
+	import { keepCaret } from '$lib/design-system/caret';
 	import { layerOpen } from '$lib/design-system/frame';
 	import { frameFirst } from '$lib/design-system/frame-first.svelte';
 	import { FADE_MS, reducedMotion, rise, springs } from '$lib/design-system/motion';
@@ -359,6 +360,7 @@
 
 	// A window grows out of the button that opened it.
 	$effect(watchPresses);
+	$effect(keepCaret);
 
 	// Settings > Appearance: the text and width of the chat, less motion, Mica and the CSS of the user.
 	$effect(() => {

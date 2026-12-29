@@ -12,16 +12,21 @@ type Starter = {
 	en: { preview: string; prompt: string };
 };
 
-// Three kinds of ideas. Most are ready to send. A preview that ends with ":" waits for the user: the cursor stands after it, or in
-// the next line for a longer text. The model asks questions only where a talk needs them, such as a quiz or a mock interview.
-type CatalogRow = [id: string, domain: string, needs: Requirement, icon: IconName, hePreview: string, heDetails: string, enPreview: string, enDetails: string];
+// Three kinds of ideas, by their details. Most are ready to send. With a space as its details an idea waits for the end of its
+// sentence, and the cursor stands right after it. With a new line it waits for a text that comes under it, after a ":". The model
+// asks questions only where a talk needs them, such as a quiz or a mock interview.
+type CatalogRow = [id: string, domain: string, needs: Requirement, icon: IconName, heTitle: string, heDetails: string, enTitle: string, enDetails: string];
 
-const promptOf = (preview: string, details: string) => (preview.endsWith(':') ? preview + details : `${preview}. ${details}`);
+const textOf = (title: string, details: string) => {
+	if (details === ' ') return { preview: `${title}\u2026`, prompt: `${title} ` };
+	if (details === '\n') return { preview: `${title}:`, prompt: `${title}:\n` };
+	return { preview: title, prompt: `${title}. ${details}` };
+};
 
-export const starters: readonly Starter[] = (catalog as CatalogRow[]).map(([id, domain, needs, icon, hePreview, heDetails, enPreview, enDetails]) => ({
+export const starters: readonly Starter[] = (catalog as CatalogRow[]).map(([id, domain, needs, icon, heTitle, heDetails, enTitle, enDetails]) => ({
 	id, domain, needs, icon,
-	he: { preview: hePreview, prompt: promptOf(hePreview, heDetails) },
-	en: { preview: enPreview, prompt: promptOf(enPreview, enDetails) }
+	he: textOf(heTitle, heDetails),
+	en: textOf(enTitle, enDetails)
 }));
 
 const HISTORY = 'spark-edge.chat.starter-history';

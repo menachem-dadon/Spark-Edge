@@ -205,8 +205,6 @@ export const enModels: { readonly [K in keyof typeof heModels]: Message } = {
 	'discover.searchHint': 'A model page link (huggingface.co or hf.co) or a repository name opens the model. A link to a GGUF file downloads it. Any other text searches.',
 	'discover.linkFile': 'A direct link to a file. A model in several parts downloads whole.',
 	'discover.quant': 'Quantization',
-	'discover.fitSummary': 'How the quantizations fit this computer',
-	'discover.fitCount': '{fit}: {count}',
 	'discover.vision': 'Vision part',
 	'discover.visionHint': 'A small file (mmproj) that lets the model read images.',
 	'discover.visionQuant': 'Quantization of the vision part',

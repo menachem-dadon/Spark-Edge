@@ -353,25 +353,27 @@ test.describe('recommended models in Discover', () => {
 	});
 });
 
-test('an idea of a new chat that ends with ":" waits for the user, with the cursor after it', async ({ page }) => {
-	await openApp(page, 'chat', { live: { models: models({ [QWEN]: 'loaded' }) } });
-	const ideas = page.locator('[data-starter]');
-	await expect(ideas).toHaveCount(3);
-	// The ideas change with each new chat, so this looks until one of this kind comes.
-	const open = ideas.filter({ hasText: /:\s*$/ });
-	for (let round = 0; round < 30 && (await open.count()) === 0; round++) {
-		for (const text of await ideas.allTextContents()) expect(text.trim()).not.toMatch(/[.!?]$/);
-		await composer(page).fill(`שאלה ${round}`);
-		await composer(page).press('Enter');
-		await expect(page).toHaveURL(/#\/chat\/[0-9a-f]+$/);
-		await expect(page.locator('.msg-ai.streaming')).toHaveCount(0);
-		await go(page, 'chat');
+for (const [sign, after] of [['…', ' '], [':', ':\n']] as const) {
+	test(`an idea of a new chat that ends with "${sign}" waits for the user, with the cursor after it`, async ({ page }) => {
+		await openApp(page, 'chat', { live: { models: models({ [QWEN]: 'loaded' }) } });
+		const ideas = page.locator('[data-starter]');
 		await expect(ideas).toHaveCount(3);
-	}
-	const text = (await open.first().textContent())!.trim();
-	await open.first().click();
-	await expect(composer(page)).toBeFocused();
-	await expect(composer(page)).toHaveValue(new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\n]$`));
-	await page.keyboard.type('בדיקה');
-	expect(await composer(page).inputValue()).toMatch(/:[ \n]בדיקה$/);
-});
+		// The ideas change with each new chat, so this looks until one of this kind comes.
+		const open = ideas.filter({ hasText: new RegExp(`${sign}\\s*$`) });
+		for (let round = 0; round < 30 && (await open.count()) === 0; round++) {
+			for (const text of await ideas.allTextContents()) expect(text.trim()).not.toMatch(/[.!?]$/);
+			await composer(page).fill(`שאלה ${round}`);
+			await composer(page).press('Enter');
+			await expect(page).toHaveURL(/#\/chat\/[0-9a-f]+$/);
+			await expect(page.locator('.msg-ai.streaming')).toHaveCount(0);
+			await go(page, 'chat');
+			await expect(ideas).toHaveCount(3);
+		}
+		const text = (await open.first().textContent())!.trim().slice(0, -1);
+		await open.first().click();
+		await expect(composer(page)).toBeFocused();
+		await expect(composer(page)).toHaveValue(text + after);
+		await page.keyboard.type('בדיקה');
+		await expect(composer(page)).toHaveValue(`${text}${after}בדיקה`);
+	});
+}
