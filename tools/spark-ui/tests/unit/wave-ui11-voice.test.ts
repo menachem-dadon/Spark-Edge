@@ -26,7 +26,7 @@ const tone = (seconds: number, loud: number) => Float32Array.from({ length: Math
 describe('the settings of speech', () => {
 	it('follow the language of the window until the user chooses', () => {
 		expect(readVoice(undefined, 'he')).toEqual(voiceDefaults('he'));
-		expect(readVoice(undefined, 'he')).toMatchObject({ language: 'he', mode: 'auto', micButton: true, transcripts: true, boost: true, noise: false });
+		expect(readVoice(undefined, 'he')).toMatchObject({ language: 'he', mode: 'dictate', micButton: true, transcripts: true, boost: true, noise: false });
 		expect(readVoice(undefined, 'en').language).toBe('en');
 		expect(readVoice({ language: 'fr' }, 'he').language).toBe('fr');
 	});
@@ -38,8 +38,17 @@ describe('the settings of speech', () => {
 
 	it('store only what differs from the defaults', () => {
 		const current = readVoice({ language: 'fr', noise: true }, 'he');
-		expect(storedVoice(current, { mode: 'dictate' }, 'he')).toEqual({ mode: 'dictate', language: 'fr', noise: true });
+		expect(storedVoice(current, { mode: 'auto' }, 'he')).toEqual({ mode: 'auto', language: 'fr', noise: true });
 		expect(storedVoice(current, { language: 'he', noise: false }, 'he')).toBeNull();
+	});
+
+	it('dictate until the user chooses the recording itself, and keep that choice', () => {
+		const chosen = storedVoice(readVoice(undefined, 'he'), { mode: 'auto' }, 'he');
+		expect(chosen).toEqual({ mode: 'auto' });
+		expect(readVoice(chosen, 'he').mode).toBe('auto');
+		expect(storedVoice(readVoice(chosen, 'he'), { mode: 'dictate' }, 'he')).toBeNull();
+		// Stored by a version where the recording itself was the default.
+		expect(readVoice({ mode: 'dictate' }, 'he').mode).toBe('dictate');
 	});
 
 	it('choose a model that knows the language', () => {
@@ -176,7 +185,7 @@ describe('one recording', () => {
 	});
 
 	it('goes as sound to a model that hears, with its words', async () => {
-		const voice = store();
+		const voice = store({ mode: 'auto' });
 		await voice.start(true, vi.fn());
 		expect(voice.message).toBe(true);
 		const result = await voice.finish();
@@ -185,7 +194,7 @@ describe('one recording', () => {
 
 	it('is whole without its words when they fail, are off, or have no model', async () => {
 		vi.mocked(api.transcribe).mockRejectedValueOnce(new ApiError(500, 'no', 'voice-failed'));
-		for (const voice of [store(), store({ transcripts: false }), store({}, [row('ivrit-zipformer', false)])]) {
+		for (const voice of [store({ mode: 'auto' }), store({ mode: 'auto', transcripts: false }), store({ mode: 'auto' }, [row('ivrit-zipformer', false)])]) {
 			await voice.start(true, vi.fn());
 			expect(await voice.finish()).toMatchObject({ kind: 'sound', transcript: '' });
 		}
@@ -194,11 +203,11 @@ describe('one recording', () => {
 
 	it('becomes text when it is too long for a model that hears', async () => {
 		sound = tone(31, 0.3);
-		const voice = store();
+		const voice = store({ mode: 'auto' });
 		await voice.start(true, vi.fn());
 		expect(await voice.finish()).toEqual({ kind: 'text', text: 'שלום', tooLong: true });
 		// Without a speech model it ends at 30 seconds and stays sound.
-		const alone = store({}, []);
+		const alone = store({ mode: 'auto' }, []);
 		const end = vi.fn();
 		await alone.start(true, end);
 		vi.advanceTimersByTime(30_200);
@@ -206,8 +215,8 @@ describe('one recording', () => {
 		expect(await alone.finish()).toMatchObject({ kind: 'sound', seconds: 30 });
 	});
 
-	it('always becomes text when the user chose that', async () => {
-		const voice = store({ mode: 'dictate' });
+	it('becomes text also for a model that hears, until the user chooses the recording itself', async () => {
+		const voice = store();
 		await voice.start(true, vi.fn());
 		expect(voice.message).toBe(false);
 		expect(await voice.finish()).toMatchObject({ kind: 'text', tooLong: false });

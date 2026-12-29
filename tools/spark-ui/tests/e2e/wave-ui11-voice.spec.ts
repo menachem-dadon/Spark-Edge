@@ -24,10 +24,9 @@ async function heard(page: Page) {
 // "beside" puts the microphone next to the send button, so it is there with text in the box too.
 async function openVoice(page: Page, { installed = [HEBREW], hears = false, beside = false, ...options }: { installed?: string[]; hears?: boolean; beside?: boolean } & Parameters<typeof open>[1] = {}): Promise<void> {
 	await open(page, options);
-	if (beside) {
-		await page.request.post('/api/ui-preferences', { data: { values: { voice: { micButton: false } } } });
-		await expect(smallMic(page)).toBeVisible();
-	}
+	// A model that hears gets the recording itself only when the user chose that.
+	if (beside || hears) await page.request.post('/api/ui-preferences', { data: { values: { voice: { ...(beside && { micButton: false }), ...(hears && { mode: 'auto' }) } } } });
+	if (beside) await expect(smallMic(page)).toBeVisible();
 	if (hears) {
 		await script(page, { audio: true });
 		// The model is asked again when it loads.
@@ -267,7 +266,7 @@ test.describe('a voice message for a model that hears', () => {
 		await expect(files(page)).toHaveCount(0);
 	});
 
-	test('works without a speech model, and becomes text when the user chose that', async ({ page }) => {
+	test('works without a speech model, and becomes text when nobody chose the recording itself', async ({ page }) => {
 		await openVoice(page, { hears: true, installed: [] });
 		await record(page);
 		await smallMic(page).click();
@@ -275,7 +274,7 @@ test.describe('a voice message for a model that hears', () => {
 		expect(await heard(page)).toEqual([]);
 		await files(page).getByRole('button', { name: 'הסרת הודעה קולית' }).click();
 		await speech(page, { installed: [HEBREW] });
-		await page.request.post('/api/ui-preferences', { data: { values: { voice: { mode: 'dictate' } } } });
+		await page.request.post('/api/ui-preferences', { data: { values: { voice: null } } });
 		await record(page);
 		await sendButton(page).click();
 		await expect(composer(page)).toHaveValue('שלום מהמיקרופון');
@@ -328,11 +327,13 @@ test.describe('Settings > Voice', () => {
 		await expect(microphones.locator('option')).not.toHaveCount(1);
 		await microphones.selectOption({ index: 1 });
 		await panel(page).getByRole('switch', { name: 'סינון רעשי רקע' }).click();
-		await panel(page).getByRole('button', { name: 'תמיד הכתבה' }).click();
-		await expect.poll(() => saved(page)).toMatchObject({ language: 'en', otherModel: 'whisper-small', noise: true, mode: 'dictate', microphone: expect.stringMatching(/.+/) });
+		await expect(panel(page).getByRole('button', { name: 'תמיד הכתבה' })).toHaveAttribute('aria-pressed', 'true');
+		await panel(page).getByRole('button', { name: 'אוטומטי', exact: true }).click();
+		await expect.poll(() => saved(page)).toMatchObject({ language: 'en', otherModel: 'whisper-small', noise: true, mode: 'auto', microphone: expect.stringMatching(/.+/) });
 		await page.reload();
 		await expect(panel(page).getByRole('switch', { name: 'סינון רעשי רקע' })).toBeChecked();
 		await expect(microphones).not.toHaveValue('');
+		await expect(panel(page).getByRole('button', { name: 'אוטומטי', exact: true })).toHaveAttribute('aria-pressed', 'true');
 	});
 
 	test('the microphone button can stay out of the empty box', async ({ page }) => {

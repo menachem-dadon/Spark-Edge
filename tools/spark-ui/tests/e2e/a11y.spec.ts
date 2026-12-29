@@ -141,17 +141,17 @@ test('screen readers hear the name of each screen once, and the end of an answer
 	await expect(page).toHaveTitle(/^שיחות · .+ - Spark Edge$/);
 });
 
-test('the mark of a new chat floats, in the colors of the theme', async ({ page }) => {
+test('the mark of a new chat stands still, in the colors of the theme', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await openApp(page, 'chat', { live: busyEngine() });
 	const mark = page.locator('.new-chat .brand-mark');
 	await expect(mark).toBeVisible();
 	const image = () => mark.evaluate((item) => getComputedStyle(item).backgroundImage);
 	const light = await image();
-	expect(light).toContain('spark-edge-ambient-glyph-light-surface');
+	expect(light).toContain('spark-edge-glyph-light-surface');
 	await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
 	const dark = await image();
-	expect(dark).toContain('spark-edge-ambient-glyph');
+	expect(dark).toContain('spark-edge-glyph');
 	expect(dark).not.toContain('light-surface');
 	for (const value of [light, dark]) {
 		const address = /url\("?([^")]+)"?\)/.exec(value)?.[1] ?? '';
@@ -181,12 +181,16 @@ for (const way of ['the setting of the app', 'the choice of Windows'] as const) 
 				};
 				return document.getAnimations().filter((animation) => animation.playState === 'running' && !shortFade(animation.effect)).length;
 			});
-		// A new chat: the mark that floats is the still image.
-		await go(page, 'chat');
-		await expect(page.locator('.new-chat')).toBeVisible();
-		const image = await page.locator('.new-chat .brand-mark').evaluate((item) => getComputedStyle(item).backgroundImage);
+		// The About page: the mark that floats is the still image.
+		await go(page, 'settings/about');
+		const mark = page.locator('[data-panel="about"] .brand-mark').first();
+		await expect(mark).toBeVisible();
+		const image = await mark.evaluate((item) => getComputedStyle(item).backgroundImage);
 		expect(image).toContain('spark-edge-glyph');
 		expect(image).not.toContain('ambient');
+		expect(await running()).toBe(0);
+		await go(page, 'chat');
+		await expect(page.locator('.new-chat')).toBeVisible();
 		expect(await running()).toBe(0);
 		// An answer being written: the dots and the line do not move.
 		await page.request.post('/api/test/chat', { data: { reply: 'A slow answer that takes a while to write, word by word.', chunk: 2, delayMs: 120 } });

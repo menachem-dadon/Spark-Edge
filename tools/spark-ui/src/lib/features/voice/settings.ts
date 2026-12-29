@@ -31,7 +31,7 @@ export const speechLanguages = ['ar', 'cs', 'da', 'de', 'el', 'en', 'es', 'fa', 
 
 export function voiceDefaults(locale: Locale): VoiceSettings {
 	return {
-		mode: 'auto',
+		mode: 'dictate',
 		microphone: '',
 		micButton: true,
 		language: locale,
@@ -55,7 +55,7 @@ export function readVoice(value: unknown, locale: Locale): VoiceSettings {
 	const result = voiceDefaults(locale);
 	for (const key of ['micButton', 'transcripts', 'boost', 'noise', 'echo', 'gain'] as const) if (typeof saved[key] === 'boolean') result[key] = saved[key];
 	for (const key of ['microphone', 'hebrewModel', 'otherModel'] as const) if (typeof saved[key] === 'string') result[key] = saved[key];
-	if (saved.mode === 'dictate') result.mode = 'dictate';
+	if (saved.mode === 'auto' || saved.mode === 'dictate') result.mode = saved.mode;
 	if (saved.language === 'auto' || speechLanguages.some((language) => language === saved.language)) result.language = saved.language as string;
 	return result;
 }

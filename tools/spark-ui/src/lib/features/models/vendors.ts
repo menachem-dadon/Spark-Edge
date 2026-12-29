@@ -27,6 +27,7 @@ export const vendors: readonly Vendor[] = [
 	{ id: 'openbmb', name: 'OpenBMB', icon: 'minicpm', names: /minicpm/i, orgs: ['openbmb'] },
 	{ id: 'liquid', name: 'Liquid AI', icon: 'liquid', mono: true, names: /(?<![a-z])lfm/i, orgs: ['liquidai', 'liquid'] },
 	{ id: 'inclusionai', name: 'inclusionAI', icon: 'ling-color', names: /(?<![a-z])(ling|ring|ming)(?![a-z])/i, orgs: ['inclusionai'] },
+	{ id: 'smartiai', name: 'SmartiAI', icon: 'smartiai', names: /smarti(?:lm|ai|(?![a-z]))/i, orgs: ['smartiai', 'smarti'] },
 	{ id: 'dicta', name: 'Dicta', icon: 'dicta', names: /dictalm/i, orgs: ['dicta', 'dictail'] },
 	{ id: 'openai', name: 'OpenAI', icon: 'openai', mono: true, names: /gpt[-_ ]?oss|\bwhisper\b|\bdall[-_ ]?e\b/i, orgs: ['openai'] },
 	{ id: 'ibm', name: 'IBM', icon: 'ibm', mono: true, names: /granite/i, orgs: ['ibm', 'ibmgranite', 'ibmresearch'] },

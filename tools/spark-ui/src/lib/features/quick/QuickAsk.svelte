@@ -123,7 +123,7 @@
 		<MessageList {settings} />
 	{:else}
 		<div class="start">
-			<BrandMark size={72} motion="ambient" />
+			<BrandMark size={72} />
 			<h2>{i18n.t('quick.empty')}</h2>
 			{#if none}
 				<p>{i18n.t('chat.ncNoModel')}</p>

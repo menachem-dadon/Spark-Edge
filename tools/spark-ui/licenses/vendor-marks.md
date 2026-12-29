@@ -9,6 +9,7 @@ The SVG marks in `src/lib/assets/vendors` come from [LobeHub Icons 1.107.0](http
 | eleutherai.png | [EleutherAI logo](https://commons.wikimedia.org/wiki/File:EleutherAI_logo.png) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), Sid Black, unmodified |
 | google-color.svg | [Google Favicon 2025](https://commons.wikimedia.org/wiki/File:Google_Favicon_2025.svg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) per source, Google LLC trademark, unmodified |
 | naver.svg | [NAVER logotype](https://commons.wikimedia.org/wiki/File:Naver_Logotype.svg) | Public domain text logo per source, NAVER Corporation trademark |
+| smartiai.png | [SmartiAI Windows application icon](https://github.com/menachem-dadon/SmartiAI-Agent-for-Windows/blob/4f6e8c0cc250c39c2cbee1269796f6b922f1f903/desktop/src-tauri/icons/128x128.png) | PolyForm Noncommercial 1.0.0, the same file as in `src/lib/assets/agents` |
 
 The following assets are resized PNG copies of the model makers' public Hugging Face profile images. The marks belong to their respective owners.
 

@@ -73,6 +73,15 @@ describe('model names', () => {
 		expect(id({ display_name: 'Granite Micro 3B' })).toBe('ibm');
 		expect(id({ display_name: 'DictaLM 3.0 24B' })).toBe('dicta');
 		expect(id({ display_name: 'TinyLlama 1.1B' })).toBeUndefined();
+		// SmartiLM is built on Gemma: the name comes before the architecture, and a plain Gemma model stays with Google.
+		const gemma = { architecture: 'gemma3', organization: null } as unknown as LibraryModel['metadata'];
+		expect(id({ display_name: 'SmartiLM Nano 176M', path: 'C:/m/SmartiLM-Nano-Chat-176M-Q8_0.gguf', metadata: { ...gemma, name: 'SmartiLM-Nano-Chat-176M' } as LibraryModel['metadata'] })).toBe('smartiai');
+		expect(id({ display_name: 'My small one', path: 'C:/m/SmartiLM-Mobile-Nano-176M-Q8_0.gguf', metadata: gemma })).toBe('smartiai');
+		expect(id({ display_name: 'Smarti 2 Gemma', metadata: gemma })).toBe('smartiai');
+		expect(id({ display_name: 'x', path: 'C:/m/x.gguf', metadata: { ...gemma, organization: 'SmartiAI' } as LibraryModel['metadata'] })).toBe('smartiai');
+		expect(vendorOfRepo('SmartiAI/Nano-GGUF')?.id).toBe('smartiai');
+		expect(id({ display_name: 'Gemma 3 270M', path: 'C:/m/gemma-3-270m-Q8_0.gguf', metadata: { ...gemma, name: 'Gemma 3 270m' } as LibraryModel['metadata'] })).toBe('google');
+		expect(id({ display_name: 'Smartie 7B' })).toBeUndefined();
 		// The organization in the file and the owner of the repository come before the name.
 		expect(id({ display_name: 'My model', metadata: { organization: 'Meta Llama' } as LibraryModel['metadata'] })).toBe('meta');
 		expect(id({ display_name: 'Coder', metadata: { repo_owner: 'mistralai' } as LibraryModel['metadata'] })).toBe('mistral');

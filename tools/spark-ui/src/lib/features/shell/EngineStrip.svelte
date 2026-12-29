@@ -68,12 +68,19 @@
 		return i18n.t(message.key, message.params);
 	});
 
-	// Every number has a place of its own at the end of the strip, as wide as its longest text. Without a value it dims and stays,
+	// Every number has a place of its own beside the model, as wide as its longest text. Without a value it dims and stays,
 	// so its neighbors do not move.
 	const NONE = '\u2013';
 	const tier = $derived(view.tier && view.tier.ramBytes + view.tier.driveBytes > 0 ? view.tier : undefined);
 	const memory = $derived(view.memoryTotalBytes ? formatGigabytes(i18n.locale, view.memoryTotalBytes) + 'GB' : '');
 	const longest = (first: string, second: string) => (first.length > second.length ? first : second);
+
+	// The state of a model has such a place too: the numbers after it stay while the model loads, waits and writes.
+	const stateSize = $derived.by(() => {
+		if (view.state === 'reloading') return i18n.t('strip.reloading', { percent: 100 });
+		if (view.state !== 'loading' && view.state !== 'loaded' && view.state !== 'generating') return undefined;
+		return longest(i18n.t('strip.loading', { percent: 100 }), longest(i18n.t('strip.loaded'), i18n.t('strip.generating')));
+	});
 
 	function parts(key: MessageKey, params: Params) {
 		return translateParts(i18n.locale, key, params);
@@ -125,7 +132,7 @@
 	<span class="es-item" data-strip="state">
 		{#if view.state === 'starting'}<span class="gen-dot" aria-hidden="true"></span>{:else}<span class={['live-dot', dot]} aria-hidden="true"></span>{/if}
 		{#if hasModel}<b><bdi>{view.modelName}</bdi></b>{/if}
-		<span class="text" aria-live="polite">{stateText}</span>
+		<span class="text fit" data-size={stateSize}><span aria-live="polite">{stateText}</span></span>
 		{#if reason}<span class="reason" data-strip="reason" {...tip(reason)}>{reason}</span>{/if}
 		{#if view.otherLoaded > 0}<span class="more">{i18n.t('strip.more', { count: view.otherLoaded })}</span>{/if}
 	</span>
@@ -166,14 +173,14 @@
 	.es-link { display: flex; align-items: center; gap: 4px; height: 24px; padding-inline: 8px; border-radius: var(--r-s); color: var(--text-2); font-size: 13px; text-decoration: none; }
 	.es-link:hover { background: var(--fill); color: var(--text); }
 	.es-link { flex: none; }
-	.slots { display: flex; flex: none; margin-inline-start: auto; }
-	.slots .es-item { transition: opacity var(--m-snappy) var(--spring-snappy); }
+	.slots { display: flex; flex: none; }
+	.slots .es-item { border-inline-start: 1px solid var(--border); transition: opacity var(--m-snappy) var(--spring-snappy); }
 	.none { opacity: .5; }
 	.fit { display: inline-grid; font-variant-numeric: tabular-nums; }
 	.fit::after { content: attr(data-size); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
 	/* Its room waits for it, so what is beside it hardly moves when it comes. */
 	.soon { box-sizing: content-box; width: 10ch; }
-	.version { flex: none; padding-inline: 8px 4px; border-radius: var(--r-s); font-size: 12px; color: var(--text-2); text-decoration: none; }
+	.version { flex: none; margin-inline-start: auto; padding-inline: 8px 4px; border-radius: var(--r-s); font-size: 12px; color: var(--text-2); text-decoration: none; }
 	.version:hover { color: var(--text); }
 	.es-link:disabled { opacity: 0.6; cursor: default; }
 	.es-link :global(svg.i) { width: 14px; height: 14px; }
@@ -182,7 +189,8 @@
 	/* A narrow window (200% zoom): the numbers that the activity screen also shows give way first. */
 	.engine-strip { overflow: hidden; }
 	[data-strip='state'] { min-width: 0; flex-shrink: 1; }
-	[data-strip='state'] :is(b, .text) { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	[data-strip='state'] :is(b, .text, .text > span) { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+	.text { grid-template-columns: minmax(0, auto); }
 	@media (max-width: 1180px) { [data-strip='drive'] { display: none; } }
 	@media (max-width: 999px) { [data-strip='memory'] { display: none; } }
 	@media (max-width: 799px) { [data-strip='tier'] { display: none; } }

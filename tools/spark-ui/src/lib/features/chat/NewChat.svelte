@@ -27,7 +27,7 @@
 
 <div class={['new-chat', children && 'low']} in:takePlace out:yieldPlace>
 	<div>
-		<BrandMark size={132} motion="ambient" />
+		<BrandMark size={132} />
 		{#if project}
 			<div class="nc-proj" data-new-in={project.id}><Icon name="folder" /><span>{#each translateParts(i18n.locale, 'project.inChat', { name: project.name }) as part, index (index)}{#if part.param}<b><bdi>{part.text}</bdi></b>{:else}{part.text}{/if}{/each}</span></div>
 		{/if}
