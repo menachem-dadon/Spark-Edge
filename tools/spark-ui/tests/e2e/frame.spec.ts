@@ -19,7 +19,7 @@ async function boxOf(locator: Locator): Promise<Box> {
 	});
 }
 
-const title = (page: Page) => page.locator('main h1').first();
+const title = (page: Page) => page.locator('main h1:visible').first();
 const main = ['library', 'discover', 'downloads', 'agents', 'saved agents', 'mcp servers', 'built-in tools', 'tool behavior', 'server', 'engine activity', 'requests', 'logs'];
 
 test.describe('the head of a screen stays in place', () => {

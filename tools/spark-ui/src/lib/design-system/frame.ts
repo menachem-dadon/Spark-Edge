@@ -39,7 +39,7 @@ export function holdPage(): () => void {
 
 // A window, a menu or a list is open over the page. One that closes still shows for a moment, and does not count.
 export function layerOpen(kinds: string): boolean {
-	return [...document.querySelectorAll(kinds)].some((node) => !node.closest('[data-state="closed"], [inert]'));
+	return [...document.querySelectorAll(kinds)].some((node) => !node.closest('[data-state="closed"], [inert], .keep.away'));
 }
 
 // The room a menu keeps from the edges of the window. On top it also keeps clear of the title bar.

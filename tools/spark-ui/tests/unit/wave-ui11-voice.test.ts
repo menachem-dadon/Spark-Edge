@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from '$lib/api/client';
 import type { VoiceModel } from '$lib/api/types';
 import { transcriptOf } from '$lib/features/chat/compaction';
-import { shownName } from '$lib/features/chat/files';
+import { shownName } from '$lib/features/chat/file-names';
 import { messagesWith } from '$lib/features/chat/find.svelte';
 import { contentOf } from '$lib/features/chat/request';
 import { openingWords } from '$lib/features/chat/tree';

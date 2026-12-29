@@ -38,9 +38,12 @@
 		names: ModelNameOptions;
 		actions: ModelActions;
 		onRename: (model: LibraryModel) => void;
+		// What the list says about the row (rows.svelte.ts), and the space above it for the rows that are not drawn.
+		row?: Record<string, unknown>;
+		space?: string;
 	}
 
-	let { model, status, failure, crashes, metrics, memoryBytes, helper, view, names, actions, onRename }: Props = $props();
+	let { model, status, failure, crashes, metrics, memoryBytes, helper, view, names, actions, onRename, row = {}, space }: Props = $props();
 	const i18n = useI18n();
 
 	const href = $derived(`#/models/${encodeURIComponent(model.id)}`);
@@ -83,7 +86,7 @@
 
 <ContextMenu label={i18n.t('model.moreFor', { model: model.display_name })} focusable={false}>
 {#snippet target({ props })}
-<div {...props} class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id}>
+<div {...props} {...row} class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id} style:margin-block-start={space}>
 	<span class="hex-tile" {...tip(makerName(model, vendor))} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} custom={userImage(model)} /></span>
 	<div class="who">
 		<div class="mname" data-model-name>

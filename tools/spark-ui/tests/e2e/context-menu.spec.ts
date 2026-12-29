@@ -25,7 +25,7 @@ test.beforeEach(async ({ context }) => {
 test('a right click on an empty place shows no menu at all, and Edge shows none either', async ({ page }) => {
 	await openApp(page, 'models');
 	expect(await rightClickTaken(page, '.page-title')).toBe(true);
-	await page.locator('.page-title').click({ button: 'right' });
+	await page.locator('.page-title:visible').click({ button: 'right' });
 	await page.waitForTimeout(200);
 	await expect(menu(page)).toHaveCount(0);
 });

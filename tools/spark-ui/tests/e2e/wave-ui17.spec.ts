@@ -23,7 +23,7 @@ test.describe('the screens that come ahead (UI-17.2)', () => {
 		await page.waitForTimeout(400);
 		const before = asked.length;
 		await rail(page, 'activity').click();
-		await expect(page.locator('main h1')).toHaveText('פעילות');
+		await expect(page.locator('main h1:visible')).toHaveText('פעילות');
 		const later = asked.slice(before).filter((url) => /\/nodes\//.test(url));
 		expect(later).toEqual([]);
 	});
@@ -133,6 +133,25 @@ test.describe('the window of Windows (UI-17.4)', () => {
 		await page.reload();
 		await expect(page.locator('[data-composer]')).toBeVisible();
 		expect(await opacity()).toBe(1);
+	});
+
+	test('under the picture of the start the page is there at once, and the window fades the picture', async ({ page }) => {
+		await page.addInitScript(() => {
+			const own = window as unknown as { sparkEdgeNative: boolean; sent: string[]; chrome: { webview: { postMessage: (text: string) => void } } };
+			own.sparkEdgeNative = true;
+			own.sent = [];
+			own.chrome = { webview: { postMessage: (text) => void own.sent.push(text) } };
+		});
+		await page.goto('/#/chat');
+		await expect.poll(() => page.evaluate(() => (window as unknown as { sent: string[] }).sent.includes('window:drawn'))).toBe(true);
+		const look = await page.evaluate(() => {
+			dispatchEvent(new CustomEvent('spark-edge-visible', { detail: 'covered' }));
+			const app = document.querySelector('.app')!;
+			return { opacity: getComputedStyle(app).opacity, fades: app.getAnimations().length };
+		});
+		expect(look).toEqual({ opacity: '1', fades: 0 });
+		// The window waits for this word, so the picture never clears over a page that is not there yet.
+		await expect.poll(() => page.evaluate(() => (window as unknown as { sent: string[] }).sent.filter((text) => text.startsWith('window:') && !/theme|backdrop/.test(text)))).toEqual(['window:drawn', 'window:shown']);
 	});
 });
 

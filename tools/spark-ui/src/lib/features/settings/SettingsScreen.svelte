@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { bodyFollows } from '$lib/design-system/frame-first.svelte';
 	import type { IconName } from '$lib/design-system/icons';
 	import { slidingMark } from '$lib/design-system/mark.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
@@ -37,6 +38,7 @@
 	let query = $state('');
 	let nav = $state<HTMLElement | null>(null);
 	let content = $state<HTMLElement | null>(null);
+	const rest = bodyFollows();
 
 	slidingMark(() => nav, () => panel, '.snav-item[aria-current]');
 	const icons: Record<SettingsPanel, IconName> = {
@@ -153,7 +155,9 @@
 	<!-- tabindex: the keyboard can scroll a topic with no controls in it (Keyboard, Voice). -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div class="spanel" role="region" aria-label={i18n.t('settings.content')} tabindex="0" bind:this={content}>
-		{#if current?.id === 'general'}
+		{#if !rest.here}
+			<!-- The frame shows first. -->
+		{:else if current?.id === 'general'}
 			<GeneralPanel />
 		{:else if current?.id === 'storage'}
 			<StoragePanel />

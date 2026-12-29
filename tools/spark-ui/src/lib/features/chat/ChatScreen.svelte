@@ -16,7 +16,7 @@
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { usePreferences, type PanelSize } from '$lib/state/preferences.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useI18n, useUiScope } from '$lib/state/ui-scope';
 	import ChatHead from './ChatHead.svelte';
 	import { useChat } from './chat.svelte';
 	import Composer from './Composer.svelte';
@@ -51,6 +51,7 @@
 	const prefs = usePreferences();
 	const shell = useShell();
 	const i18n = useI18n();
+	const scope = useUiScope();
 	const toast = useToast();
 	let composer = $state<ReturnType<typeof Composer> | null>(null);
 	let dragging = $state(0);
@@ -175,6 +176,8 @@
 		const wanted = id;
 		const inside = project;
 		const away = place !== null;
+		// The way back from another screen asks again, as that screen may have opened another conversation.
+		if (scope.away) return void (address = '');
 		untrack(() => {
 			if (narrow.current) chat.listOpen = false;
 			// The library and the bin leave the conversation behind them as it is, and so does the way back from them.
@@ -208,6 +211,7 @@
 	// puts the focus on the page after each move, so this runs after it. A result of the search window starts in its bar.
 	const finding = $derived(!comparison && chat.find.query !== '' && chat.find.conversation === id);
 	afterNavigate(() => {
+		if (scope.away) return;
 		if (!finding) focusComposer();
 		else focusFind();
 	});
@@ -308,6 +312,7 @@
 
 	// The name of the conversation in the title bar, after the area.
 	$effect(() => {
+		if (scope.away) return;
 		shell.detail = place ? i18n.t(chatPlaces[place].title) : opened ? opened.name : chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new');
 		return () => (shell.detail = undefined);
 	});
@@ -335,7 +340,7 @@
 
 	// Shortcuts of the chat (Settings > Keyboard shortcuts). The key codes work with a Hebrew keyboard layout too.
 	function keydown(event: KeyboardEvent) {
-		if (event.defaultPrevented) return;
+		if (event.defaultPrevented || scope.away) return;
 		if (covering.current && chat.inspectorOpen && event.key === 'Tab') keepPanelFocus(event);
 		// A key that writes a letter, out of every field, writes it in the message box (type-to-focus).
 		if (typesToComposer(event)) {

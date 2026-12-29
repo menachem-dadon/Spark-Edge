@@ -3,24 +3,28 @@
 	import '$lib/design-system/styles/base.css';
 	import '$lib/design-system/styles/screens.css';
 	import { untrack, type Snippet } from 'svelte';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { api, diagnosticsUrl } from '$lib/api/client';
 	import { saveLink } from '$lib/files';
 	import { describeError, errorText } from '$lib/api/errors';
+	import Keep from '$lib/design-system/components/Keep.svelte';
 	import Late from '$lib/design-system/components/Late.svelte';
 	import SparkDefs from '$lib/design-system/components/SparkDefs.svelte';
 	import Titlebar from '$lib/design-system/components/Titlebar.svelte';
 	import TipHost from '$lib/design-system/components/TipHost.svelte';
 	import ToastHost from '$lib/design-system/components/ToastHost.svelte';
 	import { layerOpen } from '$lib/design-system/frame';
+	import { frameFirst } from '$lib/design-system/frame-first.svelte';
 	import { FADE_MS, reducedMotion, rise, springs } from '$lib/design-system/motion';
 	import { watchPresses } from '$lib/design-system/origin';
 	import { provideToaster } from '$lib/design-system/toast.svelte';
 	import { provideSwapAsk } from '$lib/features/models/swap.svelte';
 	import { ChatStore, setChat } from '$lib/features/chat/chat.svelte';
+	import { composerField } from '$lib/features/chat/focus';
 	import { openCompare } from '$lib/features/chat/new-chat';
-	import { chatPlaces, placeOf } from '$lib/features/chat/places';
+	import { chatPlaces, placeOf, type ChatPlace } from '$lib/features/chat/places';
+	import { chatScreen } from '$lib/features/chat/screen.svelte';
 	import { aheadScreens, loadAhead, loadNow } from '$lib/features/shell/ahead';
 	import { area, areaOfRoute, visibleAreas } from '$lib/features/shell/areas';
 	import type { SettingEntry } from '$lib/features/settings/setting-index';
@@ -30,7 +34,7 @@
 	import { ProjectStore, setProjects } from '$lib/features/projects/projects.svelte';
 	import { SamplingStore, setSampling } from '$lib/features/sampling/sampling.svelte';
 	import { PromptStore, setPrompts } from '$lib/features/prompts/prompts.svelte';
-	import { buildCommands } from '$lib/features/shell/commands';
+	import type { CommandContext } from '$lib/features/shell/commands';
 	import ConnectionNotice from '$lib/features/shell/ConnectionNotice.svelte';
 	import PortNotice from '$lib/features/shell/PortNotice.svelte';
 	import EngineStrip from '$lib/features/shell/EngineStrip.svelte';
@@ -101,6 +105,9 @@
 	const current = $derived(areaOfRoute(page.route.id));
 	// The mark of the rail leaves with the press, while the screen is still on its way.
 	const headed = $derived(navigating.to ? areaOfRoute(navigating.to.route.id) : current);
+	// The chat stays alive behind the other screens, with the address it had. It starts with the first visit.
+	let seat: { id: string; project: string; place: ChatPlace | null } | undefined;
+	const chatSeat = $derived.by(() => (current === 'chat' ? (seat = { id: page.params.id ?? '', project: page.params.project ?? '', place: placeOf(page.route.id) }) : seat));
 	const crumb = $derived.by(() => {
 		const base = page.route.id === '/gallery' ? t('screen.gallery') : quick ? t('quick.title') : current ? t(area(current).title) : undefined;
 		return base && shell.detail ? `${base} · ${shell.detail}` : base;
@@ -162,11 +169,22 @@
 		if (placeOf(to?.route.id) && from?.url && !placeOf(from.route.id) && from.route.id !== '/gallery') shell.back = from.url.hash;
 	});
 
+	// A screen is slow to build the first time, and while a model works. Then its frame comes first. The chat stays alive, so it needs none.
+	const built = new Set<string>();
+	beforeNavigate(({ from, to }) => {
+		const next = areaOfRoute(to?.route.id);
+		frameFirst(next !== null && next !== 'chat' && next !== areaOfRoute(from?.route.id) && (working() || !built.has(next)));
+	});
+	afterNavigate(({ to }) => {
+		built.add(areaOfRoute(to?.route.id) ?? '');
+		frameFirst(false);
+	});
+
 	// A screen of another area rises a little and clears. It works from its first picture: nothing waits for the end of the motion.
 	let content = $state<HTMLElement | null>(null);
 	afterNavigate(({ from, to, type }) => {
 		if (type === 'enter' || areaOfRoute(from?.route.id) === areaOfRoute(to?.route.id) || layerOpen('[role="dialog"], [role="alertdialog"]')) return;
-		for (const node of content?.children ?? []) if (!node.matches('.unavailable, .banner, .port-notice')) rise(node as HTMLElement, 8, springs.snappy);
+		for (const node of content?.children ?? []) if (!node.matches('.unavailable, .banner, .port-notice, .away')) rise(node as HTMLElement, 8, springs.snappy);
 	});
 
 	// The other screens come while nothing else needs the computer.
@@ -179,8 +197,9 @@
 		});
 	});
 
-	// The window of Windows shows the icon of the program until here. The page takes its place and clears over it, once: a page that
-	// loads again is there at once.
+	const afterPicture = (then: () => void) => requestAnimationFrame(() => requestAnimationFrame(then));
+	// The window of Windows shows the mark of the program until here. Then its last picture clears over the page, and a window without
+	// that picture lets the page come by itself. Only once: a page that loads again is there at once.
 	let app = $state<HTMLElement | null>(null);
 	$effect(() => {
 		if (!desktop.native || quick || !app) return;
@@ -191,49 +210,49 @@
 		if (!again) {
 			// Not 0: the page draws all of itself out of sight, so nothing is left to draw when it comes.
 			node.style.opacity = '0.001';
-			const clear = () => {
+			const clear = (event: Event | null = null) => {
 				clearTimeout(timer);
 				removeEventListener('spark-edge-visible', clear);
 				if (!node.style.opacity) return;
 				node.style.opacity = '';
+				if (event instanceof CustomEvent && event.detail === 'covered') return afterPicture(() => desktop.send('window:shown'));
 				node.animate([{ opacity: 0 }, { opacity: 1 }], reducedMotion() ? FADE_MS : 150);
 			};
 			// Without a word from the window the page shows by itself.
-			const timer = setTimeout(clear, 2000);
+			const timer = setTimeout(() => clear(), 2000);
 			addEventListener('spark-edge-visible', clear);
 		}
-		requestAnimationFrame(() => requestAnimationFrame(() => desktop.send('window:drawn')));
+		afterPicture(() => desktop.send('window:drawn'));
 	});
 
-	const commands = $derived(
-		buildCommands({
-			t,
-			level: prefs.level,
-			library: live.library?.models ?? [],
-			runtime: live.models,
-			conversations: chat.list,
-			projects: projects.list,
-			apiUrl,
-			go: (href) => void goto(href),
-			setTheme: (theme) => void setTheme(theme),
-			copyApiUrl: () => void copyApiUrl(),
-			downloadDiagnostics,
-			restartServer: () => void restart(),
-			reloadModel: (id) => void reloadModel(id),
-			openOnboarding: () => (shell.onboardingOpen = true),
-			openPrompts: () => void goto(chatPlaces.prompts.href),
-			openExport: () => (shell.exporting = chat.current ? { kind: 'conversation', id: chat.current.id } : { kind: 'all' }),
-			openBin: () => void goto(chatPlaces.bin.href),
-			newProject: () => shell.newProject(),
-			newChat,
-			compare: () => openCompare(chat)
-		})
-	);
+	// What the search window makes its commands of. The commands themselves come with its code.
+	const commandContext: CommandContext = $derived({
+		t,
+		level: prefs.level,
+		library: live.library?.models ?? [],
+		runtime: live.models,
+		conversations: chat.list,
+		projects: projects.list,
+		apiUrl,
+		go: (href) => void goto(href),
+		setTheme: (theme) => void setTheme(theme),
+		copyApiUrl: () => void copyApiUrl(),
+		downloadDiagnostics,
+		restartServer: () => void restart(),
+		reloadModel: (id) => void reloadModel(id),
+		openOnboarding: () => (shell.onboardingOpen = true),
+		openPrompts: () => void goto(chatPlaces.prompts.href),
+		openExport: () => (shell.exporting = chat.current ? { kind: 'conversation', id: chat.current.id } : { kind: 'all' }),
+		openBin: () => void goto(chatPlaces.bin.href),
+		newProject: () => shell.newProject(),
+		newChat,
+		compare: () => openCompare(chat)
+	});
 
 	function newChat() {
 		chat.draft.project = undefined;
 		chat.compare.forgetNew();
-		void goto('#/chat').then(() => document.querySelector<HTMLElement>('[data-composer]')?.focus());
+		void goto('#/chat').then(() => composerField()?.focus());
 	}
 
 	// The English letter of a key. With a Hebrew keyboard layout the key writes a Hebrew letter (Ctrl+K gives Lamed),
@@ -285,8 +304,8 @@
 		}
 		// Ctrl+L goes to the message box of the chat, when the screen has one.
 		if (ctrl && !event.shiftKey && !event.altKey && key === 'l') {
-			const composer = document.querySelector<HTMLElement>('[data-composer]');
-			if (composer) {
+			const composer = composerField();
+			if (composer?.checkVisibility()) {
 				event.preventDefault();
 				composer.focus();
 			}
@@ -300,7 +319,7 @@
 		// Alt and the arrow that points back follow the back arrow of an inner page: the right arrow in Hebrew. With no back
 		// arrow on the screen, or with the other arrow, the window goes through its history as usual.
 		if (event.altKey && !ctrl && !event.shiftKey && (event.code === 'ArrowLeft' || event.code === 'ArrowRight')) {
-			const back = document.querySelector<HTMLAnchorElement>('main a[data-back]');
+			const back = [...document.querySelectorAll<HTMLAnchorElement>('main a[data-back]')].find((link) => link.checkVisibility());
 			const toward = localeInfo[prefs.locale].dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
 			if (back && event.code === toward && !layerOpen('[role="dialog"], [role="alertdialog"]')) {
 				event.preventDefault();
@@ -455,6 +474,7 @@
 		</Titlebar>
 		<NavRail current={headed} level={prefs.level} {chatHref} />
 		<main class="content" bind:this={content}>
+			{#if chatScreen.drawn && chatSeat}<Keep shown={current === 'chat'}><chatScreen.drawn {...chatSeat} /></Keep>{/if}
 			{@render children()}
 			<ConnectionNotice />
 			<PortNotice url={apiUrl} onCopy={() => void copyApiUrl()} />
@@ -463,7 +483,7 @@
 	</div>
 	<Late when={shell.paletteOpen} load={loadPalette}>
 		{#snippet children({ default: CommandPalette })}
-			<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} {commands} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} showSetting={openSetting} early={() => shell.takeEarly()} />
+			<CommandPalette bind:open={shell.paletteOpen} bind:searchIn={shell.searchIn} context={commandContext} conversations={chat.list} search={(text, signal) => chat.search(text, signal)} go={(href) => void goto(href)} find={openFound} showSetting={openSetting} early={() => shell.takeEarly()} />
 		{/snippet}
 	</Late>
 	<Late when={shell.projectOpen} load={() => import('$lib/features/projects/ProjectDialog.svelte')}>

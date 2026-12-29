@@ -47,7 +47,7 @@ export async function open(page: Page, route: string, { servers = [filesServer],
 	await page.request.post('/api/ui-preferences', { data: { values: { tools: chosen } } });
 	await page.request.post('/api/test/tools', { data: { servers, results } });
 	await page.evaluate((value) => (location.hash = value), `#/${route}`);
-	await expect(route.startsWith('chat') ? composer(page) : page.locator('main h1').first()).toBeVisible();
+	await expect(route.startsWith('chat') ? composer(page) : page.locator('main h1:visible').first()).toBeVisible();
 }
 
 export interface Turn {

@@ -33,7 +33,7 @@
 		<DropdownMenu.Content align="start" sideOffset={4} collisionPadding={floatingPadding} preventScroll={false} strategy="fixed" aria-label={label} onCloseAutoFocus={closeFocus}>
 			<!-- The menu part mounts this only while the menu is open (and while it closes). -->
 			{#snippet child({ wrapperProps, props })}
-				<div {...wrapperProps}><MenuSurface {props}>{@render children()}</MenuSurface></div>
+				<div {...wrapperProps}><MenuSurface {props} onClose={() => (open = false)}>{@render children()}</MenuSurface></div>
 			{/snippet}
 		</DropdownMenu.Content>
 	</DropdownMenu.Portal>

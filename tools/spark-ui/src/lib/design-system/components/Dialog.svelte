@@ -54,7 +54,8 @@
 	}
 </script>
 
-<Dialog.Root bind:open {onOpenChange}>
+<!-- A window of a screen that another one covers shows again together with it. -->
+<Dialog.Root bind:open={() => open && !scope.away, (value) => (open = value)} {onOpenChange}>
 	<Dialog.Portal to={scope.portal}>
 		<Dialog.Content onOpenAutoFocus={(event) => focusFirstField(event, body)} onCloseAutoFocus={closeFocus} onInteractOutside={pressBeside}>
 			{#snippet child({ props })}

@@ -2,6 +2,7 @@
 // Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
 #include "desktop-window.h"
+#include "startup-mark.h"
 
 #if defined(_WIN32) && defined(SPARKMOE_WEBVIEW2)
 
@@ -41,15 +42,23 @@ struct desktop_window::implementation {
     static constexpr UINT move_message = WM_APP + 14;
     static constexpr UINT toggle_message = WM_APP + 15;
     static constexpr UINT open_message = WM_APP + 16;
+    static constexpr UINT cleared_message = WM_APP + 17;
     static constexpr UINT_PTR startup_timer = 1;
     static constexpr UINT_PTR away_timer = 2;
     static constexpr UINT_PTR picture_timer = 3;
+    static constexpr UINT_PTR clear_timer = 4;
     // The title bar and its three buttons, as the page draws them (Titlebar.svelte), in points.
     static constexpr int title_height = 44;
     static constexpr int button_width = 46;
+    // The square that the mark is drawn in, in points. The mark itself is 4/5 of its height.
+    static constexpr int mark_width = 112;
+    // The page comes through the picture of the start in this time, in milliseconds. With less motion it only fades, shortly.
+    static constexpr int clear_ms = 280;
+    static constexpr int short_clear_ms = 100;
     static constexpr const wchar_t * main_class_name = L"SparkMoE.Desktop";
     static constexpr const wchar_t * quick_class_name = L"SparkMoE.QuickAsk";
     static constexpr const wchar_t * edge_class_name = L"SparkMoE.DesktopEdge";
+    static constexpr const wchar_t * picture_class_name = L"SparkMoE.DesktopPicture";
     using create_environment_fn = HRESULT (STDAPICALLTYPE *)(PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions *, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler *);
     using runtime_version_fn = HRESULT (STDAPICALLTYPE *)(PCWSTR, LPWSTR *);
 
@@ -76,9 +85,20 @@ struct desktop_window::implementation {
     int page_theme = -1;
     unsigned background = 0;
     HBRUSH background_brush = nullptr;
-    // The window shows before its page, with the icon in the middle. page_drawn: the page took its place.
+    // The window shows before its page, with the mark in the middle. page_drawn: the page took its place.
     std::atomic<bool> early{false};
     bool page_drawn = false;
+    // The mark that draws itself, and then the last picture of the start, which clears over the page. Each is a layer over the window
+    // with a transparency of its own. A thread draws them: this one is busy with WebView2 just then.
+    HWND mark = nullptr;
+    HWND cover = nullptr;
+    std::thread painter;
+    std::mutex painter_mutex;
+    std::condition_variable painter_wakeup;
+    bool painter_ends = false;    // guarded by painter_mutex
+    int mark_size = 0;            // guarded by painter_mutex, in pixels
+    bool mark_dark = false;       // guarded by painter_mutex
+    std::chrono::steady_clock::time_point mark_start;
     // WebView2 waits for the address of the page.
     bool page_ready = false;
     // The small window stays open while the user works in another program: it holds a text or an answer.
@@ -205,6 +225,241 @@ struct desktop_window::implementation {
         if (!top_edge) log("top edge strip unavailable; the window keeps a border on top");
     }
 
+    // Pixels for a layer: 32 bits, the top row first.
+    struct bitmap {
+        HDC context = CreateCompatibleDC(nullptr);
+        HBITMAP handle = nullptr;
+        HGDIOBJ previous = nullptr;
+        uint32_t * pixels = nullptr;
+        int width;
+        int height;
+
+        bitmap(int wide, int high) : width(wide), height(high) {
+            BITMAPINFO info{};
+            info.bmiHeader.biSize = sizeof(info.bmiHeader);
+            info.bmiHeader.biWidth = width;
+            info.bmiHeader.biHeight = -height;
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            void * bits = nullptr;
+            handle = CreateDIBSection(context, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+            pixels = static_cast<uint32_t *>(bits);
+            if (handle) previous = SelectObject(context, handle);
+        }
+        ~bitmap() {
+            if (previous) SelectObject(context, previous);
+            if (handle) DeleteObject(handle);
+            DeleteDC(context);
+        }
+        bitmap(const bitmap &) = delete;
+        bitmap & operator=(const bitmap &) = delete;
+
+        bool put_on(HWND layer) const {
+            SIZE size{width, height};
+            POINT origin{};
+            BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+            return pixels && UpdateLayeredWindow(layer, nullptr, nullptr, &size, context, &origin, 0, &blend, ULW_ALPHA);
+        }
+    };
+
+    // A layer over the window. The mouse goes through it.
+    HWND create_layer(const RECT & place) const {
+        const HWND layer = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, picture_class_name, L"", WS_CHILD,
+            place.left, place.top, place.right - place.left, place.bottom - place.top, window.load(), nullptr, GetModuleHandleW(nullptr), nullptr);
+        if (layer) SetWindowPos(layer, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        return layer;
+    }
+
+    // Less motion: the setting of the app, or the one of Windows.
+    bool less_motion() const {
+        BOOL animations = TRUE;
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0);
+        return config.reduced_motion || !animations;
+    }
+
+    RECT mark_place(int size) const {
+        RECT client{};
+        GetClientRect(window.load(), &client);
+        const int left = (client.right - size) / 2;
+        const int top = (client.bottom - size) / 2;
+        return {left, top, left + size, top + size};
+    }
+
+    // The mark starts to draw itself, once in the life of the program. Without it the window shows the icon.
+    void start_mark() {
+        const int size = MulDiv(mark_width, GetDpiForWindow(window.load()), 96);
+        WNDCLASSEXW definition{sizeof(definition)};
+        definition.lpfnWndProc = DefWindowProcW;
+        definition.hInstance = GetModuleHandleW(nullptr);
+        definition.lpszClassName = picture_class_name;
+        RegisterClassExW(&definition);
+        mark = create_layer(mark_place(size));
+        if (!mark) {
+            log("the mark of the start is unavailable; the window shows the icon");
+            return;
+        }
+        mark_size = size;
+        mark_dark = background == dark_background;
+        const bool still = less_motion();
+        mark_start = std::chrono::steady_clock::now() - (still ? std::chrono::seconds(60) : std::chrono::seconds(0));
+        ShowWindow(mark, SW_SHOWNOACTIVATE);
+        painter = std::thread([this]() { paint_mark(); });
+    }
+
+    // The window has another size, scale or theme.
+    void place_mark() {
+        if (!mark) return;
+        const int size = MulDiv(mark_width, GetDpiForWindow(window.load()), 96);
+        const RECT place = mark_place(size);
+        SetWindowPos(mark, HWND_TOP, place.left, place.top, size, size, SWP_NOACTIVATE);
+        {
+            std::lock_guard<std::mutex> lock(painter_mutex);
+            mark_size = size;
+            mark_dark = background == dark_background;
+        }
+        painter_wakeup.notify_all();
+    }
+
+    double mark_seconds() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - mark_start).count(); }
+
+    // Waits for the next picture of the screen, so every step shows once.
+    struct screen_clock {
+        HMODULE dwm = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        HRESULT (WINAPI * flush)() = dwm ? reinterpret_cast<HRESULT (WINAPI *)()>(GetProcAddress(dwm, "DwmFlush")) : nullptr;
+        ~screen_clock() { if (dwm) FreeLibrary(dwm); }
+        void wait() const {
+            const auto before = std::chrono::steady_clock::now();
+            if (!flush || FAILED(flush()) || std::chrono::steady_clock::now() - before < std::chrono::milliseconds(2)) Sleep(8);
+        }
+    };
+
+    // On the painter's thread. It works only while the mark moves.
+    void paint_mark() {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        const screen_clock clock;
+        std::optional<startup_mark> drawing;
+        std::optional<bitmap> picture;
+        std::vector<uint32_t> pixels;
+        bool dark = false;
+        bool whole = false;
+        while (true) {
+            {
+                std::unique_lock<std::mutex> lock(painter_mutex);
+                const auto changed = [&]() { return !drawing || drawing->size() != mark_size || dark != mark_dark; };
+                if (whole) painter_wakeup.wait(lock, [&]() { return painter_ends || changed(); });
+                if (painter_ends) return;
+                if (changed()) {
+                    dark = mark_dark;
+                    const int size = mark_size;
+                    lock.unlock();
+                    drawing.emplace(size, dark);
+                    picture.emplace(size, size);
+                }
+            }
+            const double seconds = mark_seconds();
+            drawing->draw(seconds, pixels);
+            if (!picture->pixels) return;
+            std::copy(pixels.begin(), pixels.end(), picture->pixels);
+            picture->put_on(mark);
+            whole = seconds >= startup_mark::duration;
+            if (!whole) clock.wait();
+        }
+    }
+
+    void stop_painter() {
+        {
+            std::lock_guard<std::mutex> lock(painter_mutex);
+            painter_ends = true;
+        }
+        painter_wakeup.notify_all();
+        if (painter.joinable()) painter.join();
+        painter_ends = false;
+    }
+
+    // Nothing of the start is left over the window.
+    void end_pictures() {
+        stop_painter();
+        for (HWND * layer : {&mark, &cover}) {
+            if (*layer) DestroyWindow(*layer);
+            *layer = nullptr;
+        }
+    }
+
+    // The last picture of the start, over all of the window. The page comes under it, and then it clears.
+    void cover_window() {
+        const HWND hwnd = window.load();
+        const double seconds = mark_seconds();
+        const bool drawn = mark != nullptr;
+        stop_painter();
+        RECT client{};
+        GetClientRect(hwnd, &client);
+        if (drawn && IsWindowVisible(hwnd) && !IsIconic(hwnd) && client.right > 0 && client.bottom > 0) {
+            const bitmap picture(client.right, client.bottom);
+            if (picture.pixels) {
+                FillRect(picture.context, &client, background_brush);
+                paint_early(picture.context);
+                GdiFlush();
+                // GDI knows nothing of transparency.
+                const size_t count = static_cast<size_t>(client.right) * client.bottom;
+                for (size_t index = 0; index < count; ++index) picture.pixels[index] |= 0xFF000000;
+                add_mark(picture, seconds);
+                cover = create_layer(client);
+                if (cover && picture.put_on(cover)) {
+                    ShowWindow(cover, SW_SHOWNOACTIVATE);
+                } else if (cover) {
+                    DestroyWindow(cover);
+                    cover = nullptr;
+                }
+            }
+        }
+        if (mark) DestroyWindow(mark);
+        mark = nullptr;
+    }
+
+    void add_mark(const bitmap & picture, double seconds) const {
+        const int size = MulDiv(mark_width, GetDpiForWindow(window.load()), 96);
+        const RECT place = mark_place(size);
+        std::vector<uint32_t> pixels;
+        startup_mark(size, background == dark_background).draw(seconds, pixels);
+        for (int y = std::max<int>(0, -place.top); y < size && place.top + y < picture.height; ++y) {
+            for (int x = std::max<int>(0, -place.left); x < size && place.left + x < picture.width; ++x) {
+                const uint32_t own = pixels[static_cast<size_t>(y) * size + x];
+                uint32_t & under = picture.pixels[static_cast<size_t>(place.top + y) * picture.width + place.left + x];
+                const uint32_t rest = 255 - (own >> 24);
+                uint32_t sum = 0xFF000000;
+                for (const int shift : {0, 8, 16}) sum |= std::min<uint32_t>(255, (own >> shift & 255) + ((under >> shift & 255) * rest + 127) / 255) << shift;
+                under = sum;
+            }
+        }
+    }
+
+    // The page under the last picture is ready to show.
+    void clear_cover() {
+        const HWND hwnd = window.load();
+        KillTimer(hwnd, clear_timer);
+        if (!cover || painter.joinable()) return;
+        const int time = less_motion() ? short_clear_ms : clear_ms;
+        painter = std::thread([this, hwnd, time]() {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+            const screen_clock clock;
+            const auto start = std::chrono::steady_clock::now();
+            double part = 0;
+            while (part < 1) {
+                {
+                    std::lock_guard<std::mutex> lock(painter_mutex);
+                    if (painter_ends) return;
+                }
+                part = std::min(1.0, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / time);
+                // Slow at both ends.
+                const double left = 1 - part * part * (3 - 2 * part);
+                BLENDFUNCTION blend{AC_SRC_OVER, 0, static_cast<BYTE>(left * 255 + 0.5), AC_SRC_ALPHA};
+                UpdateLayeredWindow(cover, nullptr, nullptr, nullptr, nullptr, nullptr, 0, &blend, ULW_ALPHA);
+                if (part < 1) clock.wait();
+            }
+            PostMessageW(hwnd, cleared_message, 0, 0);
+        });
+    }
+
     // The strip answers as the top border of the window and hands the clicks to the window, which then resizes as usual.
     static LRESULT CALLBACK edge_proc(HWND edge, UINT message, WPARAM wparam, LPARAM lparam) {
         switch (message) {
@@ -229,11 +484,10 @@ struct desktop_window::implementation {
     void reveal_when_visible() {
         const HWND hwnd = window.load();
         if (!reveal_pending || !webview || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return;
-        const HRESULT result = webview->ExecuteScript(
-            IsZoomed(hwnd)
-                ? L"document.documentElement.dataset.maximized = 'true'; window.dispatchEvent(new Event('spark-edge-visible'));"
-                : L"window.dispatchEvent(new Event('spark-edge-visible'));", nullptr);
-        if (SUCCEEDED(result)) reveal_pending = false;
+        std::wstring script = IsZoomed(hwnd) ? L"document.documentElement.dataset.maximized = 'true';" : L"";
+        // Under the last picture of the start the page is there at once. Without it the page comes by itself.
+        script += cover ? L"window.dispatchEvent(new CustomEvent('spark-edge-visible', {detail: 'covered'}));" : L"window.dispatchEvent(new CustomEvent('spark-edge-visible'));";
+        if (SUCCEEDED(webview->ExecuteScript(script.c_str(), nullptr))) reveal_pending = false;
     }
 
     // Calls DwmSetWindowAttribute from dwmapi.dll, which is loaded only when it is needed.
@@ -262,6 +516,7 @@ struct desktop_window::implementation {
         background = color;
         background_brush = CreateSolidBrush(RGB(color >> 16 & 255, color >> 8 & 255, color & 255));
         page_background();
+        place_mark();
         InvalidateRect(window.load(), nullptr, TRUE);
     }
 
@@ -279,7 +534,9 @@ struct desktop_window::implementation {
         const HWND hwnd = window.load();
         early = custom_frame = true;
         SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-        ShowWindow(hwnd, restore_placement());
+        const int state = restore_placement();
+        start_mark();
+        ShowWindow(hwnd, state);
         SetForegroundWindow(hwnd);
         UpdateWindow(hwnd);
     }
@@ -291,13 +548,16 @@ struct desktop_window::implementation {
         if (controller) controller->put_IsVisible(IsWindowVisible(hwnd) && !IsIconic(hwnd));
     }
 
-    // The page takes the place of the icon in one step.
+    // The page takes its place under the last picture of the start.
     void page_took_over() {
         if (!waits_for_page()) return;
-        page_drawn = true;
         const HWND hwnd = window.load();
         KillTimer(hwnd, picture_timer);
+        cover_window();
+        page_drawn = true;
         theme();
+        // The page says when it is on the screen. One that does not answer shows too.
+        if (cover) SetTimer(hwnd, clear_timer, 1000, nullptr);
         reveal_pending = true;
         reveal_when_visible();
         resize();
@@ -325,7 +585,7 @@ struct desktop_window::implementation {
         return -1;
     }
 
-    // The icon in the middle and the window buttons, until the page is there.
+    // The window buttons, until the page is there, and the icon in the middle when the mark cannot draw itself.
     void paint_early(HDC context) {
         const HWND hwnd = window.load();
         const UINT dpi = GetDpiForWindow(hwnd);
@@ -333,7 +593,7 @@ struct desktop_window::implementation {
         GetClientRect(hwnd, &client);
         const int size = MulDiv(64, dpi, 96);
         HICON icon = nullptr;
-        if (SUCCEEDED(LoadIconWithScaleDown(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), size, size, &icon))) {
+        if (!mark && SUCCEEDED(LoadIconWithScaleDown(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(101), size, size, &icon))) {
             DrawIconEx(context, (client.right - size) / 2, (client.bottom - size) / 2, icon, size, size, 0, nullptr, DI_NORMAL);
             DestroyIcon(icon);
         }
@@ -521,7 +781,16 @@ struct desktop_window::implementation {
                         if (command == L"window:minimize") PostMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0);
                         if (command == L"window:toggle-maximize") PostMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
                         if (command == L"window:close") PostMessageW(hwnd, WM_CLOSE, 0, 0);
-                        if (command == L"window:drawn") page_took_over();
+                        if (command == L"window:drawn") {
+                            if (waits_for_page()) {
+                                page_took_over();
+                            } else {
+                                // It came after the time of the picture.
+                                reveal_pending = true;
+                                reveal_when_visible();
+                            }
+                        }
+                        if (command == L"window:shown") clear_cover();
                         if (command == L"window:backdrop:mica") {
                             if (waits_for_page()) mica_due = true;
                             else backdrop(true);
@@ -628,7 +897,7 @@ struct desktop_window::implementation {
                     show_quick();
                 } else if (waits_for_page()) {
                     // The page says when it has its first picture. One that never says it shows as it is.
-                    SetTimer(window.load(), picture_timer, 1500, nullptr);
+                    SetTimer(window.load(), picture_timer, 3000, nullptr);
                 } else if (!ever_ready && !early) {
                     ShowWindow(window.load(), restore_placement());
                     SetForegroundWindow(window.load());
@@ -844,7 +1113,13 @@ struct desktop_window::implementation {
                 }
                 break;
             case WM_SIZE:
-                if (self->waits_for_page()) InvalidateRect(hwnd, nullptr, TRUE);
+                if (self->waits_for_page()) {
+                    InvalidateRect(hwnd, nullptr, TRUE);
+                    if (wparam != SIZE_MINIMIZED) self->place_mark();
+                } else if (self->cover) {
+                    // The picture has the old size.
+                    self->end_pictures();
+                }
                 self->reveal_when_visible();
                 if (self->custom_frame && self->webview && self->ever_ready && wparam != SIZE_MINIMIZED) {
                     self->webview->ExecuteScript(wparam == SIZE_MAXIMIZED
@@ -901,11 +1176,15 @@ struct desktop_window::implementation {
             case WM_TIMER:
                 if (wparam == startup_timer) { self->fail("startup timeout", HRESULT_FROM_WIN32(ERROR_TIMEOUT)); }
                 if (wparam == picture_timer) { self->page_took_over(); }
+                if (wparam == clear_timer) { self->clear_cover(); }
                 if (wparam == away_timer) {
                     KillTimer(hwnd, away_timer);
                     // A dialog that chooses a file belongs to this window.
                     if (!self->keep_open && GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) != hwnd) ShowWindow(hwnd, SW_HIDE);
                 }
+                return 0;
+            case cleared_message:
+                self->end_pictures();
                 return 0;
             case recover_message:
                 self->close_webview();
@@ -935,10 +1214,12 @@ struct desktop_window::implementation {
             case stop_message:
                 self->stop_requested.store(true);
                 if (self->ever_ready && !self->config.quick) { self->save_placement(); }
+                self->end_pictures();
                 self->close_webview();
                 DestroyWindow(hwnd);
                 return 0;
             case WM_DESTROY:
+                self->end_pictures();
                 self->window.store(nullptr);
                 PostQuitMessage(0);
                 return 0;
@@ -1013,6 +1294,7 @@ struct desktop_window::implementation {
             }
             UnregisterClassW(class_name, definition.hInstance);
             UnregisterClassW(edge_class_name, definition.hInstance);
+            UnregisterClassW(picture_class_name, definition.hInstance);
         } else {
             fail("Runtime detection", FAILED(runtime_result) ? runtime_result : E_FAIL);
             log("WebView2 loader or Runtime unavailable; use browser fallback");

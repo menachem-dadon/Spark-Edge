@@ -19,7 +19,7 @@ interface Look {
 async function watch(page: Page): Promise<() => Promise<Look[]>> {
 	await page.evaluate(() => {
 		const looks: Look[] = [];
-		const old = document.querySelector('main.content > :first-child');
+		const old = document.querySelector('main.content > :not(.away)');
 		interface Look {
 			opacity: number;
 			y: number;
@@ -28,7 +28,7 @@ async function watch(page: Page): Promise<() => Promise<Look[]>> {
 		let on = true;
 		const tick = () => {
 			if (!on) return;
-			const now = document.querySelector<HTMLElement>('main.content > :first-child');
+			const now = document.querySelector<HTMLElement>('main.content > :not(.away)');
 			if (now && now !== old) {
 				const style = getComputedStyle(now);
 				looks.push({ opacity: Number(style.opacity), y: style.translate === 'none' ? 0 : Number.parseFloat(style.translate.split(' ')[1] ?? '0'), animated: now.getAnimations().length });
@@ -62,7 +62,7 @@ test('the inner pages of one area change with no motion', async ({ page }) => {
 	await openApp(page, 'settings');
 	await page.waitForTimeout(500);
 	await go(page, 'settings/about');
-	expect(await page.evaluate(() => document.querySelector('main.content > :first-child')!.getAnimations().length)).toBe(0);
+	expect(await page.evaluate(() => document.querySelector('main.content > :not(.away)')!.getAnimations().length)).toBe(0);
 });
 
 test('the first screen of the window has no entrance', async ({ page }) => {
@@ -70,7 +70,7 @@ test('the first screen of the window has no entrance', async ({ page }) => {
 		const seen: number[] = [];
 		(window as unknown as { seen: number[] }).seen = seen;
 		const tick = () => {
-			const screen = document.querySelector('main.content > :first-child');
+			const screen = document.querySelector('main.content > :not(.away)');
 			if (screen) seen.push(screen.getAnimations().length);
 			requestAnimationFrame(tick);
 		};
@@ -89,14 +89,14 @@ test('after a hover, a press shows each screen soon', async ({ page }) => {
 	for (const area of ['models', 'agents', 'tools', 'server', 'activity', 'settings']) {
 		const button = page.locator(`.rail [data-area="${area}"]`);
 		await page.evaluate(() => {
-			const old = document.querySelector('main h1');
+			const old = [...document.querySelectorAll('main h1')].find((node) => node.checkVisibility());
 			(window as unknown as { way: Promise<number> }).way = new Promise((resolve) => {
 				addEventListener(
 					'click',
 					() => {
 						const from = performance.now();
 						const look = () => {
-							const now = document.querySelector('main h1');
+							const now = [...document.querySelectorAll('main h1')].find((node) => node.checkVisibility());
 							if (now && now !== old) resolve(performance.now() - from);
 							else requestAnimationFrame(look);
 						};

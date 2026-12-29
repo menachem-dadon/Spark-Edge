@@ -22,6 +22,8 @@ public:
         std::filesystem::path user_data_directory;
         // The theme before the page tells its own: -1 follows Windows, 0 is light, 1 is dark.
         int theme = -1;
+        // The user asked the app for less motion. The setting of Windows counts too.
+        bool reduced_motion = false;
         std::function<bool()> keep_in_background;
         std::function<bool()> use_hebrew;
         std::function<bool()> has_active_requests;
@@ -43,7 +45,7 @@ public:
 
     // Call start and stop from the owner thread. Callbacks must not join this window's thread.
     bool start(options config);
-    // The same in two steps, so the user sees the window at once: prepare shows it with the icon and starts WebView2 before the
+    // The same in two steps, so the user sees the window at once: prepare shows it with the mark and starts WebView2 before the
     // manager can answer, and open gives it the page and waits for it. The url of the options is not used.
     void prepare(options config);
     bool open(const std::string & url);

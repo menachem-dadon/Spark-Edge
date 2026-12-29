@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { hiveLayout } from '../hive';
 	import { reducedMotion } from '../motion';
+	import { useUiScope } from '$lib/state/ui-scope';
 
 	interface Props {
 		rings?: number;
@@ -14,6 +15,7 @@
 
 	let { rings = 1, size = 10, gap = 2, width, height, lit = 'none' }: Props = $props();
 
+	const scope = useUiScope();
 	const layout = $derived(hiveLayout(rings, size, gap));
 	let on = $state<boolean[]>([]);
 
@@ -23,7 +25,7 @@
 		else if (typeof lit === 'number') on = layout.cells.map((_, i) => i < Math.round(count * lit));
 		else if (lit === 'ambient') on = layout.cells.map(() => Math.random() < 0.4);
 		else on = layout.cells.map(() => false);
-		if (lit !== 'ambient') return;
+		if (lit !== 'ambient' || scope.away) return;
 		const timer = setInterval(() => {
 			if (reducedMotion()) return;
 			const i = Math.floor(Math.random() * count);

@@ -4,7 +4,7 @@
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import { bring, COLUMN_CHANGE } from '$lib/design-system/column';
 	import { Mover, pop, rise, springs } from '$lib/design-system/motion';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useI18n, useUiScope } from '$lib/state/ui-scope';
 	import AssistantMessage from './AssistantMessage.svelte';
 	import BranchNote from './BranchNote.svelte';
 	import CompactNote from './CompactNote.svelte';
@@ -28,6 +28,7 @@
 	let { settings }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
+	const scope = useUiScope();
 	let box = $state<HTMLElement | null>(null);
 	let inner = $state<HTMLElement | null>(null);
 	// The reader is at the end of the list, so new text keeps it there.
@@ -221,6 +222,7 @@
 	}
 
 	$effect(() => {
+		if (scope.away) return;
 		const release = () => {
 			// The browser takes the finger over, and goes on scrolling with it.
 			if (holding) handAt = performance.now();
@@ -242,6 +244,14 @@
 	const END_MS = 1000;
 	let openedAt = 0;
 	let endedAt = -Infinity;
+	// The way ends behind another screen, and the reader who comes back is at the end at once.
+	$effect.pre(() => {
+		void scope.away;
+		untrack(() => {
+			way.stop();
+			openedAt = performance.now();
+		});
+	});
 	// Text that is written moves the page smoothly. The real heights of a conversation that opens do not: they are there before
 	// its picture.
 	const smooth = () => way.moving || (busy ? performance.now() - openedAt > 400 : performance.now() - endedAt < END_MS);

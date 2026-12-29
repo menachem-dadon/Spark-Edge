@@ -28,7 +28,7 @@
 	});
 </script>
 
-<AlertDialog.Root bind:open>
+<AlertDialog.Root bind:open={() => open && !scope.away, (value) => (open = value)}>
 	<AlertDialog.Portal to={scope.portal}>
 		<AlertDialog.Content onInteractOutside={keepOnTitlebar}>
 			{#snippet child({ props })}

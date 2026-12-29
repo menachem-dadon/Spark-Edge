@@ -11,12 +11,13 @@
 	import { listGlide, type ListGlide } from '$lib/design-system/list-glide';
 	import { dim } from '$lib/design-system/motion';
 	import { reorder } from '$lib/design-system/reorder';
+	import { RowWindow, type ListRow } from '$lib/design-system/rows.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import type { MessageKey } from '$lib/i18n';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { usePreferences } from '$lib/state/preferences.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useI18n, useUiScope } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import ConversationMenu from './ConversationMenu.svelte';
 	import { focusListToggle } from './focus';
@@ -41,6 +42,7 @@
 	let { project, place, open, onRename, renaming, onRenamed }: Props = $props();
 	const chat = useChat();
 	const i18n = useI18n();
+	const scope = useUiScope();
 	const toast = useToast();
 	const shell = useShell();
 	const projects = useProjects();
@@ -53,15 +55,18 @@
 	// The time labels move on by themselves (now, then the hour, then yesterday).
 	let now = $state(Date.now());
 	$effect(() => {
+		if (scope.away) return;
+		now = Date.now();
 		const timer = setInterval(() => (now = Date.now()), 30_000);
 		return () => clearInterval(timer);
 	});
 
 	// One list of titles and conversations, so a conversation that goes to another group keeps its row.
-	type Row = { key: string; group: ListGroup; item: ConversationSummary | null };
-	const rows = $derived(
-		groupList(chat.list, now, prefs.pinnedOrder).flatMap(({ group, items }): Row[] => [{ key: `group-${group}`, group, item: null }, ...items.map((item) => ({ key: item.id, group, item }))])
-	);
+	type Row = ListRow & { group: ListGroup; item: ConversationSummary | null; place: number };
+	const rows = $derived.by(() => {
+		let place = 0;
+		return groupList(chat.list, now, prefs.pinnedOrder).flatMap(({ group, items }): Row[] => [{ key: `group-${group}`, kind: 'title', group, item: null, place: 0 }, ...items.map((item) => ({ key: item.id, kind: 'conversation', group, item, place: ++place }))]);
+	});
 	const groupTitle: Record<ListGroup, MessageKey> = { pinned: 'chat.pinned', today: 'chat.today', yesterday: 'chat.yesterday', week: 'chat.week', older: 'chat.older' };
 	const words = $derived({ now: i18n.t('chat.now'), yesterday: i18n.t('chat.yesterday') });
 
@@ -103,6 +108,15 @@
 	let glide: ListGlide | undefined;
 	let keysWere: string[] | null = null;
 	let moving = $state.raw(false);
+	// A hand that changes the order of the pinned conversations needs all of them.
+	let ordering = $state.raw(false);
+	const part = new RowWindow<Row>({
+		name: 'conversations',
+		rows: () => rows,
+		list: () => list,
+		guess: (kind) => (kind === 'title' ? 34 : 36),
+		keep: () => [...(renaming ? [renaming] : []), ...(ordering ? pinned.ids() : [])]
+	});
 	const rowOf = (key: string) => list?.querySelector<HTMLElement>(`:scope > [data-row="${CSS.escape(key)}"]`) ?? null;
 
 	function measure(thrown: { row: HTMLElement; velocity: number } | null = null) {
@@ -110,6 +124,7 @@
 		glide ??= listGlide(view, list);
 		if (thrown) glide.thrown(thrown.row, thrown.velocity);
 		glide.before();
+		part.hold();
 		moving = true;
 	}
 	$effect.pre(() => {
@@ -135,22 +150,26 @@
 
 	// A row that was deleted fades where it stood, and the rows under it close the gap. When the whole list goes away, nothing fades.
 	function leave(row: HTMLElement) {
-		row.dataset.leaves = '';
 		const place = moving ? glide?.placeOf(row) : undefined;
 		if (place === undefined) return { duration: 0 };
-		row.style.cssText += `; position: absolute; inset-inline: 0; top: ${place}px`;
+		row.dataset.leaves = '';
+		row.style.cssText += `; position: absolute; inset-inline: 0; margin: 0; top: ${place}px`;
 		return dim();
 	}
 
 	const drag = reorder({
 		axis: 'y',
-		items: () => pinned.ids().map(rowOf).filter((row) => row !== null),
+		items() {
+			flushSync(() => (ordering = true));
+			return pinned.ids().map(rowOf).filter((row) => row !== null);
+		},
 		view: () => view,
 		onLetGo: (row, velocity) => measure({ row, velocity }),
 		onDone(change) {
 			if (change) pinned.move(change.from, change.to);
 			flushSync();
 			if (moving) settle(rows.map((row) => row.key));
+			ordering = false;
 		}
 	});
 	onDestroy(() => {
@@ -197,14 +216,14 @@
 		{:else if chat.list.length === 0}
 			<p class="list-note">{i18n.t('chat.listEmpty')}</p>
 		{/if}
-		<div class="convs" bind:this={list}>
-			{#each rows as { key, group, item } (key)}
-				{#if !item}
-					<div class="conv-group" data-row={key} out:leave|global>{i18n.t(groupTitle[group])}</div>
-				{:else}
-					<!-- The pointer can drag a pinned conversation. The keyboard has Alt with an arrow, and the menu of the row. -->
-					<!-- svelte-ignore a11y_no_static_element_interactions -->
-					<div class="conv-row" data-row={key} out:leave|global onpointerdown={(event) => item.pinned && renaming !== item.id && drag.press(event, event.currentTarget)}>
+		<div class="convs" role="list" bind:this={list}>
+			{#each part.drawn as { key, kind, group, item, place: at } (key)}
+				<!-- The pointer can drag a pinned conversation. The keyboard has Alt with an arrow, and the menu of the row. -->
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div class={item ? 'conv-row' : 'conv-group'} role={item ? 'listitem' : undefined} aria-setsize={item ? chat.list.length : undefined} aria-posinset={item ? at : undefined} data-row={key} data-kind={kind} style:margin-block-start={part.space(key)} out:leave onpointerdown={(event) => item?.pinned && renaming !== item.id && drag.press(event, event.currentTarget)}>
+					{#if !item}
+						{i18n.t(groupTitle[group])}
+					{:else}
 						{#if renaming === item.id}
 							<TextField class="conv-rename" aria-label={i18n.t('chat.renameLabel')} bind:value={renameText} bind:ref={renameField} onkeydown={(event: KeyboardEvent) => renameKey(event, item.id)} onblur={() => !moving && void saveRename(item.id)} />
 						{:else}
@@ -225,8 +244,8 @@
 								<ConversationMenu id={item.id} pinned={item.pinned} {onRename} />
 							</Menu>
 						{/if}
-					</div>
-				{/if}
+					{/if}
+				</div>
 			{/each}
 		</div>
 	</div>

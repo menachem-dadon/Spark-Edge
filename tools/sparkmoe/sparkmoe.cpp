@@ -5698,6 +5698,8 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         options.user_data_directory = state.data_directory / "WebView2";
         const std::string theme = state.ui.value("theme", std::string("system"));
         options.theme = theme == "dark" ? 1 : theme == "light" ? 0 : -1;
+        const json appearance = state.ui.value("appearance", json::object());
+        options.reduced_motion = appearance.is_object() && appearance.contains("reduceMotion") && appearance["reduceMotion"] == true;
         options.keep_in_background = [&]() { return state.background_mode.load(); };
         // The first time X keeps Spark Edge running, a notice says where it went.
         options.hidden_to_tray = [&]() {

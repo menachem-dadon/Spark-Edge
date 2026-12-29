@@ -8,9 +8,10 @@
 	interface Props {
 		props: Record<string, unknown>;
 		children: Snippet;
+		onClose: () => void;
 	}
 
-	let { props, children }: Props = $props();
+	let { props, children, onClose }: Props = $props();
 	const scope = useUiScope();
 	const out = leaves(() => scope.portal);
 	// The menu parts pass forceMount too. It is not an HTML attribute. Rest keeps the symbol keys (the ref attachment).
@@ -20,6 +21,9 @@
 	});
 	const open = $derived(props['data-state'] === 'open');
 	$effect(() => (open ? holdPage() : undefined));
+	$effect(() => {
+		if (open && scope.away) untrack(onClose);
+	});
 	// Every opening starts with the first page of the menu, also one that turns it back on its way out.
 	let openings = $state(0);
 	$effect.pre(() => {

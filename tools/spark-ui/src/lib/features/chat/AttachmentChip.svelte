@@ -6,7 +6,7 @@
 	import { clock } from '$lib/features/voice/message';
 	import { formatBytes } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
-	import { shownName } from './files';
+	import { shownName } from './file-names';
 	import type { Attachment } from './types';
 
 	// A file attached to a message (3.13): a small preview, the name and its size. A click opens the viewer.

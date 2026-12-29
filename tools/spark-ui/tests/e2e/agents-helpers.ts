@@ -164,8 +164,8 @@ export async function open(page: Page, route: string, { manager = {}, config = {
 	const saved = (await (await page.request.post('/api/config', { data: { models_max: 3, background_model: 'qwen3.5-2b', ...config } })).json()) as { status: Record<string, unknown> };
 	await page.request.post('/api/test/live', { data: { status: { ...saved.status, pending: false, started_at_ms: Date.now() - (3 * 60 + 12) * 60_000, ...status } } });
 	await page.evaluate((value) => (location.hash = value), `#/${route}`);
-	await expect(page.locator('main h1').first()).toBeVisible();
-	await expect(page.locator('.page .page-title')).toBeVisible();
+	await expect(page.locator('main h1:visible').first()).toBeVisible();
+	await expect(page.locator('.page .page-title:visible')).toBeVisible();
 }
 
 export interface ManagerState {

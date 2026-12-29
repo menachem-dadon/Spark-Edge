@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { LibraryModel } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
@@ -9,6 +10,9 @@
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import { listGlide, type ListGlide } from '$lib/design-system/list-glide';
+	import { RowWindow, type ListRow } from '$lib/design-system/rows.svelte';
+	import { scrollWay } from '$lib/design-system/scroll-way';
 	import { readAppearance } from '$lib/state/appearance';
 	import { useLive } from '$lib/state/live.svelte';
 	import { localeInfo } from '$lib/i18n';
@@ -58,6 +62,125 @@
 	const rest = $derived(active.length ? shown.filter((model) => !active.includes(model)) : shown);
 	// With "group by maker", every maker gets a heading. The groups keep the chosen order.
 	const groups = $derived(names.vendor ? groupByVendor(rest) : [{ vendor: undefined, models: rest }]);
+
+	// The models and the titles over their groups, in one list, so a model that goes to another group keeps its row.
+	interface Title {
+		group: string;
+		text: string;
+		count: number;
+		vendor?: (typeof groups)[number]['vendor'];
+		marked?: boolean;
+	}
+	type Row = ListRow & { title: Title | null; model: LibraryModel | null; place: number };
+	const rows = $derived.by(() => {
+		const list: Row[] = [];
+		let place = 0;
+		const add = (title: Title | null, models: readonly LibraryModel[]) => {
+			if (title) list.push({ key: `title-${title.group}`, kind: list.length ? 'title' : 'first title', title, model: null, place: 0 });
+			for (const model of models) list.push({ key: model.id, kind: view, title: null, model, place: ++place });
+		};
+		if (active.length) add({ group: 'loaded', text: i18n.t('library.loadedNow'), count: active.length }, active);
+		if (active.length && rest.length && !names.vendor) add({ group: 'all', text: i18n.t('library.allModels'), count: rest.length }, []);
+		for (const { vendor, models } of groups) add(names.vendor ? { group: vendor?.id ?? 'other', text: vendor?.name ?? i18n.t('library.vendorOther'), count: models.length, vendor, marked: true } : null, models);
+		return list;
+	});
+	let list = $state<HTMLElement | null>(null);
+	// The least width of a card and the space between two cards, as in .model-grid.
+	const CARD = 280;
+	const GAP = 12;
+	const part = new RowWindow<Row>({
+		name: 'models',
+		rows: () => rows,
+		list: () => list,
+		guess: (kind) => ({ list: 75, grid: 190, title: 46 })[kind] ?? 28,
+		columns: (width) => (view === 'grid' ? Math.floor((width + GAP) / (CARD + GAP)) : 1),
+		wide: (kind) => kind.endsWith('title'),
+		gap: () => (view === 'grid' ? GAP : 0)
+	});
+
+	// A model that starts to load goes up to "Loaded now", and the other rows make room for it. When the load was asked for here, the
+	// screen goes there with it.
+	let asked = '';
+	let glide: ListGlide | undefined;
+	let activeWas: string | null = null;
+	let moving = false;
+	let stopWay: (() => void) | undefined;
+	let anchor: { row: Element; top: number } | undefined;
+	// The first row in sight that keeps its place among the others. What comes in above it moves nothing on the screen.
+	function anchorRow(leaving: readonly string[]) {
+		const top = part.scroller!.getBoundingClientRect().top;
+		if (list!.getBoundingClientRect().top >= top) return undefined;
+		const was = (activeWas ?? '').split('\n');
+		for (const row of list!.children as HTMLCollectionOf<HTMLElement>) {
+			const box = row.getBoundingClientRect();
+			const id = row.dataset.row!;
+			if (box.bottom > top && !row.dataset.kind?.endsWith('title') && !leaving.includes(id) && !was.includes(id)) return { row, top: box.top };
+		}
+		return undefined;
+	}
+	const activeKey = $derived(live.library ? active.map((model) => model.id).join('\n') : null);
+	$effect.pre(() => {
+		const key = activeKey;
+		untrack(() => {
+			if (key === null || activeWas === null || key === activeWas || !list || !part.scroller) return;
+			glide ??= listGlide(part.scroller, list);
+			glide.before();
+			part.hold();
+			moving = true;
+			// The browser would hold on to the row with the focus, which is the one that leaves its place.
+			list.style.overflowAnchor = 'none';
+			anchor = anchorRow(key.split('\n'));
+		});
+	});
+	$effect(() => {
+		const key = activeKey;
+		untrack(() => {
+			if (anchor && part.scroller) part.scroller.scrollTop += anchor.row.getBoundingClientRect().top - anchor.top;
+			if (moving) requestAnimationFrame(() => requestAnimationFrame(() => list?.style.removeProperty('overflow-anchor')));
+			anchor = undefined;
+			if (moving) glide?.after(new Set(list?.querySelectorAll(':scope > [data-row^="title-"]')));
+			moving = false;
+			const came = (key ?? '').split('\n').includes(asked) && !(activeWas ?? '').split('\n').includes(asked);
+			activeWas = key;
+			if (came) goTo(asked);
+		});
+	});
+	onDestroy(() => {
+		stopWay?.();
+		glide?.end();
+	});
+
+	function goTo(id: string) {
+		asked = '';
+		const scroller = part.scroller;
+		if (!scroller || !list) return;
+		const above = list.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop + scroller.scrollTop;
+		// Not at the very edge, so the title of the group shows too.
+		const place = () => above + (part.placeOf(id) ?? 0) - scroller.clientHeight / 4;
+		const row = list.querySelector<HTMLElement>(`:scope > [data-row="${CSS.escape(id)}"]`);
+		// The model goes with the screen, by one clock. Two of them would come apart on a busy computer.
+		const far = row ? glide?.take(row) : undefined;
+		if (row && far) row.dataset.lead = '';
+		const along = (left: number) => {
+			if (!row || !far) return;
+			row.style.translate = left ? `${(far.aside * left).toFixed(2)}px ${(far.offset * left).toFixed(2)}px` : '';
+			if (!left) delete row.dataset.lead;
+		};
+		stopWay?.();
+		along(1);
+		stopWay = scrollWay(scroller, place, along);
+	}
+
+	const rowActions: ModelActions = $derived({
+		...actions,
+		load: async (model) => {
+			asked = model.id;
+			const started = await actions.load(model);
+			if (!started && asked === model.id) asked = '';
+			return started;
+		}
+	});
+
 	const memory = $derived(live.metrics?.memory.total_bytes ?? 0);
 	const helperId = $derived(live.status?.config?.background_model ?? '');
 	const wait = waits(() => !live.library);
@@ -98,43 +221,30 @@
 {:else if shown.length === 0}
 	<p class="muted">{i18n.t('library.noMatch')}</p>
 {:else}
-	<div class={view === 'list' ? 'model-list' : 'model-grid'}>
-		{#if active.length}
-			<h3 class="family loaded-head" data-group="loaded">{i18n.t('library.loadedNow')}<span class="count">{active.length}</span></h3>
-			{#each active as model (model.id)}
+	<div class={view === 'list' ? 'model-list' : 'model-grid'} role="list" bind:this={list}>
+		{#each part.drawn as { key, kind, title, model, place } (key)}
+			{#if title}
+				<div class="family-line" role="listitem" data-row={key} data-kind={kind} style:margin-block-start={part.space(key)}>
+					<h3 class="family" data-group={title.group}>{#if title.marked}<span class="head-mark" aria-hidden="true"><VendorMark vendor={title.vendor} /></span>{/if}<bdi>{title.text}</bdi><span class="count">{title.count}</span></h3>
+				</div>
+			{:else if model}
+				{@const runtime = live.models.find((entry) => entry.id === model.id)?.sparkmoe}
 				<ModelRow
 					{model}
 					status={runtimeStatus(live.models, model.id)}
-					failure={live.models.find((entry) => entry.id === model.id)?.sparkmoe?.failure}
-					crashes={live.models.find((entry) => entry.id === model.id)?.sparkmoe?.crashes}
+					failure={runtime?.failure}
+					crashes={runtime?.crashes}
 					metrics={live.metrics?.models[model.id]}
 					memoryBytes={memory}
 					helper={model.id === helperId}
 					{view}
 					{names}
-					{actions}
+					actions={rowActions}
 					onRename={(target) => (renaming = target)}
+					row={{ role: 'listitem', 'aria-setsize': shown.length, 'aria-posinset': place, 'data-row': key, 'data-kind': kind }}
+					space={part.space(key)}
 				/>
-			{/each}
-			{#if rest.length && !names.vendor}<h3 class="family" data-group="all">{i18n.t('library.allModels')}<span class="count">{rest.length}</span></h3>{/if}
-		{/if}
-		{#each groups as group ((group.vendor?.id ?? '') + group.models[0]?.id)}
-			{#if names.vendor}<h3 class="family" data-group={group.vendor?.id ?? 'other'}><span class="head-mark" aria-hidden="true"><VendorMark vendor={group.vendor} /></span><bdi>{group.vendor?.name ?? i18n.t('library.vendorOther')}</bdi><span class="count">{group.models.length}</span></h3>{/if}
-			{#each group.models as model (model.id)}
-				<ModelRow
-					{model}
-					status={runtimeStatus(live.models, model.id)}
-					failure={live.models.find((entry) => entry.id === model.id)?.sparkmoe?.failure}
-					crashes={live.models.find((entry) => entry.id === model.id)?.sparkmoe?.crashes}
-					metrics={live.metrics?.models[model.id]}
-					memoryBytes={memory}
-					helper={model.id === helperId}
-					{view}
-					{names}
-					{actions}
-					onRename={(target) => (renaming = target)}
-				/>
-			{/each}
+			{/if}
 		{/each}
 	</div>
 {/if}
@@ -145,8 +255,12 @@
 	.toolbar :global(.search) { width: 280px; }
 	.end :global(.sort) { font-size: 13px; }
 	.end :global(.sort .field) { height: var(--h-m); min-width: 160px; }
-	.family { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 18px 4px 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
-	.family:first-child { margin-block-start: 0; }
+	.model-list, .model-grid { position: relative; }
+	/* The model that goes to its new place passes over the others. */
+	.model-list > :global([data-lead]), .model-grid > :global([data-lead]) { z-index: 2; }
+	.family-line { grid-column: 1 / -1; padding: 18px 4px 8px; }
+	.family-line:first-child { padding-block-start: 0; }
+	.family { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
 	.head-mark { width: 22px; height: 22px; display: grid; place-items: center; }
 	.head-mark :global(.vendor-mark) { width: 16px; height: 16px; }
 	.family .count { font-size: 12px; font-weight: 600; min-width: 20px; height: 20px; border-radius: 999px; --corner: round; display: inline-grid; place-items: center; padding-inline: 6px; background: var(--surface-2); }

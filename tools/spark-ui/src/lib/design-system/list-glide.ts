@@ -9,6 +9,15 @@ const BEHIND = 60;
 interface Run extends Motion {
 	animation: Animation;
 	spring: Spring;
+	aside: number;
+}
+
+// Where a row was: on the screen, and in the list without its movement.
+interface Old {
+	top: number;
+	left: number;
+	place: number;
+	speed: number;
 }
 
 export interface ListGlide {
@@ -17,6 +26,8 @@ export interface ListGlide {
 	after(fresh?: ReadonlySet<Element>): void;
 	// The place that a row had before the change, for a row that leaves: from the top of the list, without its movement.
 	placeOf(row: Element): number | undefined;
+	// Something else moves this row from here on. How far it is from its place now.
+	take(row: HTMLElement): { offset: number; aside: number } | undefined;
 	// A hand let go of a row: it goes on with that speed, in pixels a second.
 	thrown(row: HTMLElement, velocity: number): void;
 	end(): void;
@@ -25,7 +36,7 @@ export interface ListGlide {
 // `list` holds the rows one after the other and is positioned, and `view` is the area that scrolls.
 export function listGlide(view: HTMLElement, list: HTMLElement): ListGlide {
 	const runs = new Map<HTMLElement, Run>();
-	let tops = new Map<HTMLElement, { top: number; place: number; speed: number }>();
+	let tops = new Map<HTMLElement, Old>();
 	let focused: HTMLElement | null = null;
 	const speeds = new Map<HTMLElement, number>();
 
@@ -58,15 +69,16 @@ export function listGlide(view: HTMLElement, list: HTMLElement): ListGlide {
 		return run ? springAt(run.spring, run.offset, run.velocity, Number(run.animation.currentTime ?? 0) / 1000).velocity : 0;
 	}
 
-	function play(row: HTMLElement, offset: number, velocity: number, spring: Spring, fresh = false): void {
+	// `aside` is the way along the line, for a row that goes to another column of a grid.
+	function play(row: HTMLElement, offset: number, velocity: number, spring: Spring, fresh = false, aside = 0): void {
 		const time = settleTime(spring);
 		const steps = Math.round(time / FRAME);
 		const frames = Array.from({ length: steps + 1 }, (_, step): Keyframe => ({
-			translate: `0 ${(step === steps ? 0 : springAt(spring, offset, velocity, step * FRAME).offset).toFixed(2)}px`,
+			translate: `${(step === steps || !aside ? 0 : springAt(spring, aside, 0, step * FRAME).offset).toFixed(2)}px ${(step === steps ? 0 : springAt(spring, offset, velocity, step * FRAME).offset).toFixed(2)}px`,
 			...(fresh ? { opacity: Math.min(1, (step * FRAME * 1000) / 160) } : {})
 		}));
 		const animation = row.animate(frames, { duration: time * 1000, easing: 'linear' });
-		runs.set(row, { animation, offset, velocity, spring });
+		runs.set(row, { animation, offset, velocity, spring, aside });
 		animation.onfinish = animation.oncancel = () => {
 			if (runs.get(row)?.animation === animation) runs.delete(row);
 		};
@@ -79,7 +91,8 @@ export function listGlide(view: HTMLElement, list: HTMLElement): ListGlide {
 			tops = new Map();
 			for (const row of new Set([...inSight(), ...runs.keys()])) {
 				if (!row.isConnected) continue;
-				tops.set(row, { top: row.getBoundingClientRect().top, place: row.offsetTop, speed: speeds.get(row) ?? speedOf(row) });
+				const { top, left } = row.getBoundingClientRect();
+				tops.set(row, { top, left, place: row.offsetTop, speed: speeds.get(row) ?? speedOf(row) });
 			}
 			speeds.clear();
 		},
@@ -90,18 +103,22 @@ export function listGlide(view: HTMLElement, list: HTMLElement): ListGlide {
 			const window = view.getBoundingClientRect();
 			for (const { animation } of [...runs.values()]) animation.cancel();
 			const rows = [...new Set([...inSight(), ...tops.keys()])].filter((row) => row.isConnected && !row.hasAttribute('data-leaves'));
-			const now = rows.map((row) => ({ row, top: row.getBoundingClientRect().top, height: row.offsetHeight }));
+			const now = rows.map((row) => {
+				const { top, left } = row.getBoundingClientRect();
+				return { row, top, left, height: row.offsetHeight };
+			});
 			if (reducedMotion()) {
 				for (const { row } of now) if (fresh?.has(row)) row.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS);
 				return;
 			}
 			// A row that was out of sight and did not come from the server now goes with its neighbors.
 			let near = 0;
-			for (const { row, top, height } of now) {
+			for (const { row, top, left, height } of now) {
 				const was = tops.get(row);
 				if (was) {
 					near = was.top - top;
-					if (Math.abs(near) > 0.5 || Math.abs(was.speed) > 1) play(row, near, was.speed, springs.smooth);
+					const aside = was.left - left;
+					if (Math.abs(near) > 0.5 || Math.abs(aside) > 0.5 || Math.abs(was.speed) > 1) play(row, near, was.speed, springs.smooth, false, aside);
 				} else if (fresh?.has(row)) {
 					if (top < window.bottom && top + height > window.top) play(row, -Math.min(height, 16), 0, springs.snappy, true);
 				} else {
@@ -111,6 +128,12 @@ export function listGlide(view: HTMLElement, list: HTMLElement): ListGlide {
 			}
 		},
 		placeOf: (row) => tops.get(row as HTMLElement)?.place,
+		take(row) {
+			const run = runs.get(row);
+			if (!run) return undefined;
+			run.animation.cancel();
+			return { offset: run.offset, aside: run.aside };
+		},
 		thrown: (row, velocity) => void speeds.set(row, velocity),
 		end() {
 			for (const { animation } of [...runs.values()]) animation.cancel();

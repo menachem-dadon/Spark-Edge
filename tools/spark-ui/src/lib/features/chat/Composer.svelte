@@ -23,10 +23,11 @@
 	import { useTools } from '$lib/features/tools/tools.svelte';
 	import type { WorkspaceFile, WorkspaceFiles } from '$lib/features/tools/types';
 	import type { MessageKey } from '$lib/i18n';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useI18n, useUiScope } from '$lib/state/ui-scope';
 	import AttachmentChip from './AttachmentChip.svelte';
 	import { useChat } from './chat.svelte';
-	import { listingName, pastedName, pasteAsFile, prepareFile, type Capability, type FileProblem } from './files';
+	import { listingName, pastedName, pasteAsFile } from './file-names';
+	import type { Capability, FileProblem } from './files';
 	import { usedTokens } from './compaction';
 	import { composerField, focusComposer, menuClosed, returnFocus } from './focus';
 	import ContextRing from './ContextRing.svelte';
@@ -66,6 +67,7 @@
 	const projects = useProjects();
 	const voice = useVoice();
 	const i18n = useI18n();
+	const scope = useUiScope();
 	const toast = useToast();
 	const uid = $props.id();
 	const MENU_ITEMS = 5;
@@ -377,6 +379,7 @@
 		for (const file of list) {
 			preparing += 1;
 			try {
+				const { prepareFile } = await import('./files');
 				const result = await prepareFile(file, settings, can, (blob, name) => api.uploadAttachment(blob, name));
 				if ('attachment' in result) chat.draftFiles = [...chat.draftFiles, result.attachment];
 				else toast.show(i18n.t(problemText[result.problem], { name: result.name }), { tone: 'error' });
@@ -464,17 +467,21 @@
 
 	// Esc cancels the recording from every place of the chat, before it does anything else there.
 	function escape(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || !recording || (event.target instanceof Element && event.target.closest('[role="dialog"]'))) return;
+		if (event.key !== 'Escape' || !recording || scope.away || (event.target instanceof Element && event.target.closest('[role="dialog"]'))) return;
 		event.preventDefault();
 		event.stopPropagation();
 		cancelSpeaking();
 	}
 
 	// Another screen opens: the microphone closes, and the words wait in the box.
-	onDestroy(() => {
+	function endSpeaking() {
 		if (compact) return;
 		if (voice.phase === 'recording') void finishSpeaking(false);
 		else if (voice.phase === 'starting') voice.cancel();
+	}
+	onDestroy(endSpeaking);
+	$effect(() => {
+		if (scope.away) untrack(endSpeaking);
 	});
 
 	function press() {

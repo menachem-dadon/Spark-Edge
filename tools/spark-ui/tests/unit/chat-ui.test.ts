@@ -2,7 +2,8 @@
 // come back to after a reload, and the conversations in the command palette.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { forgetAnswer, pendingAnswers, rememberAnswer } from '$lib/features/chat/engine';
-import { kindOf, looksLikeText, MAX_FILE_BYTES, pasteAsFile, prepareFile, problemOf, scaledSize } from '$lib/features/chat/files';
+import { pasteAsFile } from '$lib/features/chat/file-names';
+import { kindOf, looksLikeText, MAX_FILE_BYTES, prepareFile, problemOf, scaledSize } from '$lib/features/chat/files';
 import { groupList, groupOf, highlight, whenLabel } from '$lib/features/chat/groups';
 import { blobOf } from '$lib/features/chat/import';
 import type { ConversationSummary } from '$lib/features/chat/types';

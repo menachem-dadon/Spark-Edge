@@ -11,6 +11,10 @@ export interface UiScope {
 	readonly level: Level;
 	// Where menus and dialogs attach. Unset means document.body.
 	readonly portal: HTMLElement | undefined;
+	// Another screen covers this part (Keep.svelte): its menus close, and its timers and the keys it takes from the window stop.
+	readonly away?: boolean;
+	// Nothing in it runs. It stays true until the part is awake again, for a motion that would play then.
+	readonly asleep?: boolean;
 }
 
 const KEY = Symbol('ui-scope');

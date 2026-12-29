@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Popover } from 'bits-ui';
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { useUiScope } from '$lib/state/ui-scope';
 	import { floatingPadding, focusFirstField, keepOnTitlebar, shake } from '../frame';
 	import { leaves } from '../leaves';
@@ -32,6 +32,9 @@
 
 	$effect(() => {
 		if (open) typed = false;
+	});
+	$effect(() => {
+		if (scope.away && untrack(() => open)) untrack(() => onOpenChange(false));
 	});
 
 	function closeFocus(event: Event) {

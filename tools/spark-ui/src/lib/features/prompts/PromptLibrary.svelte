@@ -14,7 +14,7 @@
 	import { wayBack } from '$lib/features/chat/places';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { translateParts } from '$lib/i18n';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useI18n, useUiScope } from '$lib/state/ui-scope';
 	import PromptCard from './PromptCard.svelte';
 	import PromptForm from './PromptForm.svelte';
 	import { filterPrompts, slashed, usePrompts, type PromptFilter } from './prompts.svelte';
@@ -26,6 +26,7 @@
 	const shell = useShell();
 	const prompts = usePrompts();
 	const i18n = useI18n();
+	const scope = useUiScope();
 	const toast = useToast();
 	const wait = waits(() => !prompts.loaded && !prompts.error);
 	let query = $state('');
@@ -45,7 +46,9 @@
 	});
 
 	// The search takes the focus. The router puts it on the page after a move, so this runs after it too.
-	const start = () => search?.focus({ preventScroll: true });
+	const start = () => {
+		if (!scope.away) search?.focus({ preventScroll: true });
+	};
 	onMount(start);
 	afterNavigate(start);
 

@@ -202,7 +202,7 @@ test('the values that were for every model become a profile, once', async ({ pag
 	await expect.poll(async () => (await profiles(page)).profiles.map((item) => [item.name, item.values])).toEqual([['הערכים הכלליים הקודמים', { temperature: 0.3 }]]);
 	await expect.poll(async () => ((await (await page.request.get('/api/ui-preferences')).json()) as { values: { chat: object } }).values.chat).toEqual({ max_tokens: 512 });
 	await page.reload();
-	await expect(page.locator('h1')).toBeVisible();
+	await expect(page.locator('h1:visible')).toBeVisible();
 	expect((await profiles(page)).profiles).toHaveLength(1);
 });
 
@@ -225,7 +225,7 @@ test.describe('a model that the program loads by itself', () => {
 		await expect(row).toContainText('נטען לבד לפי הצורך');
 		await expect(row.getByRole('button', { name: /טעינה/ })).toHaveCount(0);
 		await go(page, `models/${embedding.id}`);
-		await expect(page.locator('h1')).toContainText('Embed Small');
+		await expect(page.locator('h1:visible')).toContainText('Embed Small');
 		await expect(page.getByRole('button', { name: /^(טעינה|טעינת המודל)/ })).toHaveCount(0);
 		await expect(page.locator('[data-model-sampling]')).toHaveCount(0);
 		expect(await axe(page)).toEqual([]);

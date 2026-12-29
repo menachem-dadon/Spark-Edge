@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
+	import { bodyFollows } from '../frame-first.svelte';
 
 	// The frame of a main screen (wave UI-8.2): the head (title, buttons, tabs) stays in place, and only the body scrolls.
 	interface Props {
@@ -16,6 +17,7 @@
 	let { head, children, side, scrollKey, section = false }: Props = $props();
 	let body = $state<HTMLElement | null>(null);
 	let scrolled = $state(false);
+	const rest = bodyFollows();
 
 	$effect(() => {
 		void scrollKey;
@@ -32,12 +34,12 @@
 	{#if side}
 		<div class="page-split beside">
 			<div class="page-inner mgrid">
-				<div class="mcol" bind:this={body} onscroll={() => (scrolled = (body?.scrollTop ?? 0) > 0)}>{@render children()}</div>
-				<div class="side-col">{@render side()}</div>
+				<div class="mcol" bind:this={body} onscroll={() => (scrolled = (body?.scrollTop ?? 0) > 0)}>{#if rest.here}{@render children()}{/if}</div>
+				<div class="side-col">{#if rest.here}{@render side()}{/if}</div>
 			</div>
 		</div>
 	{:else}
-		<div class="page-scroll" bind:this={body} onscroll={() => (scrolled = (body?.scrollTop ?? 0) > 0)}><div class="page-inner">{@render children()}</div></div>
+		<div class="page-scroll" bind:this={body} onscroll={() => (scrolled = (body?.scrollTop ?? 0) > 0)}><div class="page-inner">{#if rest.here}{@render children()}{/if}</div></div>
 	{/if}
 </svelte:element>
 

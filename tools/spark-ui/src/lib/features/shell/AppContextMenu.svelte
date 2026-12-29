@@ -127,7 +127,7 @@
 		<ContextMenu.Content side={scope.dir === 'rtl' ? 'left' : 'right'} collisionPadding={floatingPadding} preventScroll={false} strategy="fixed" aria-label={label} onCloseAutoFocus={closeFocus}>
 			{#snippet child({ wrapperProps, props })}
 				<div {...wrapperProps}>
-					<MenuSurface {props}>
+					<MenuSurface {props} onClose={() => (open = false)}>
 						{#if place?.kind === 'field'}
 							<MenuItem icon="cut" disabled={!place.writable || !place.selected} onSelect={() => command('cut')}>{i18n.t('ctx.cut')}</MenuItem>
 							<MenuItem icon="copy" disabled={!place.selected} onSelect={() => command('copy')}>{i18n.t('ctx.copy')}</MenuItem>

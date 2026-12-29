@@ -2,7 +2,7 @@
 	import { attachmentUrl } from '$lib/api/client';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
-	import { shownName } from './files';
+	import { shownName } from './file-names';
 	import SidePanel from './SidePanel.svelte';
 	import type { Attachment } from './types';
 

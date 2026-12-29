@@ -24,7 +24,7 @@ for (const locale of ['he', 'en'] as const) {
 					if (!rail) problems.push('no rail');
 					else if (dir === 'rtl' ? Math.abs(rail.right - width) > 1 : Math.abs(rail.left) > 1) problems.push(`the rail is not at the start: ${Math.round(rail.left)} to ${Math.round(rail.right)}`);
 					// The title of the screen starts at the start of its column.
-					const title = document.querySelector('main h1');
+					const title = [...document.querySelectorAll('main h1')].find((node) => node.checkVisibility());
 					const column = title?.parentElement?.getBoundingClientRect();
 					if (title && column) {
 						const range = document.createRange();

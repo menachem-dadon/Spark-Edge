@@ -102,7 +102,7 @@ test.describe('language and direction', () => {
 		await page.getByRole('group', { name: 'שפה' }).getByRole('button', { name: 'English' }).click();
 		await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 		await expect(page.locator('html')).toHaveAttribute('lang', 'en-US');
-		await expect(page.locator('h1')).toHaveText('Component gallery');
+		await expect(page.locator('h1:visible')).toHaveText('Component gallery');
 		await expect.poll(async () => (await (await page.request.get('/api/test/state')).json()).locale).toBe('en');
 		// Frames keep their own language and direction.
 		await expect(frame(page, 'buttons', 'light-he')).toHaveAttribute('dir', 'rtl');

@@ -429,7 +429,7 @@ test.describe('first-run wizard', () => {
 		await expect(wizard(page)).toBeHidden();
 		await expect.poll(async () => (await uiValues(page)).onboarding).toBe('done');
 		await page.reload();
-		await expect(page.locator('h1')).toBeVisible();
+		await expect(page.locator('h1:visible')).toBeVisible();
 		await expect(wizard(page)).toBeHidden();
 	});
 

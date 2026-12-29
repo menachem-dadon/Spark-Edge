@@ -7,7 +7,7 @@
 	import { foldSearch } from '$lib/features/chat/search';
 	import type { SettingEntry } from '$lib/features/settings/setting-index';
 	import { useI18n, useLevel, useUiScope } from '$lib/state/ui-scope';
-	import { conversationCommand, filterCommands, groupOrder, settingCommand, type Command, type CommandGroup, type FoundConversation } from './commands';
+	import { buildCommands, conversationCommand, filterCommands, groupOrder, settingCommand, type Command, type CommandContext, type CommandGroup, type FoundConversation } from './commands';
 	import type { SearchIn } from './shell.svelte';
 
 	// The one search window (2.3, 3.5): commands, models, settings and places, and every conversation with its messages.
@@ -15,7 +15,7 @@
 	interface Props {
 		open: boolean;
 		searchIn: SearchIn;
-		commands: readonly Command[];
+		context: CommandContext;
 		conversations: readonly FoundConversation[];
 		// Looks in the names and in the messages of all the conversations.
 		search: (text: string, signal: AbortSignal) => Promise<readonly FoundConversation[]>;
@@ -28,7 +28,7 @@
 		early: () => string;
 	}
 
-	let { open = $bindable(false), searchIn = $bindable('all'), commands, conversations, search, go, find, showSetting, early }: Props = $props();
+	let { open = $bindable(false), searchIn = $bindable('all'), context, conversations, search, go, find, showSetting, early }: Props = $props();
 	const i18n = useI18n();
 	const scope = useUiScope();
 	const level = useLevel();
@@ -46,6 +46,7 @@
 	let now = $state(Date.now());
 
 	const term = $derived(query.trim());
+	const commands = $derived(buildCommands(context));
 	const groupLabel = (group: CommandGroup) => i18n.t(`palette.group.${group}`);
 	const words = $derived({ now: i18n.t('chat.now'), yesterday: i18n.t('chat.yesterday') });
 

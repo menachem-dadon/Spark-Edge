@@ -8,7 +8,7 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useI18n, useUiScope } from '$lib/state/ui-scope';
 	import { ago } from '$lib/time';
 	import { useChat } from './chat.svelte';
 	import { wayBack } from './places';
@@ -19,6 +19,7 @@
 	const live = useLive();
 	const shell = useShell();
 	const i18n = useI18n();
+	const scope = useUiScope();
 	const toast = useToast();
 	const DAY = 24 * 60 * 60 * 1000;
 	// The row, or the whole bin, that waits for a yes before it is deleted.
@@ -87,7 +88,7 @@
 
 	// Esc goes back from the question.
 	function keydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || !asking) return;
+		if (event.key !== 'Escape' || !asking || scope.away) return;
 		event.preventDefault();
 		event.stopPropagation();
 		void cancel();

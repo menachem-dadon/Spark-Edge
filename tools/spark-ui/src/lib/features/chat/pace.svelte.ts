@@ -4,6 +4,7 @@
 // its text at once, for saving, copying, searching and counting.
 import { onDestroy, untrack } from 'svelte';
 import { reducedMotion } from '$lib/design-system/motion';
+import { useUiScope } from '$lib/state/ui-scope';
 import { closeSigns } from './open-signs';
 
 // The longest time a whole word waits.
@@ -121,9 +122,9 @@ export class Pace {
 		if (!text) this.#drawn = 0;
 	}
 
-	// The text of the message changed. live: it is written now, and the reader sees it.
-	push(full: string, live: boolean): void {
-		if (full === this.#full && (live || full === this.text)) {
+	// The text of the message changed. live: it is written now, and the reader sees it. whole: what waits shows at once.
+	push(full: string, live: boolean, whole = false): void {
+		if (full === this.#full && ((live && !whole) || full === this.text)) {
 			// The answer ended after all of it showed.
 			if (!live) {
 				this.#live = false;
@@ -135,7 +136,7 @@ export class Pace {
 		const wasLive = this.#live;
 		this.#full = full;
 		this.#live = live;
-		if (!live || !goesOn || document.hidden || reducedMotion()) return this.#finish(goesOn && wasLive && !document.hidden && !reducedMotion());
+		if (!live || whole || !goesOn || document.hidden || reducedMotion()) return this.#finish(goesOn && wasLive && !whole && !document.hidden && !reducedMotion());
 		this.#fades = true;
 		this.#came = performance.now();
 		this.#arrivals.push({ end: full.length, at: this.#came });
@@ -254,10 +255,15 @@ export class Pace {
 // The text of a message as it shows, for the component that draws it. Call it while the component is created.
 export function paced(text: () => string, live: () => boolean): Pace {
 	const pace = new Pace(untrack(text));
+	const scope = useUiScope();
+	let was = false;
 	$effect.pre(() => {
 		const full = text();
 		const now = live();
-		untrack(() => pace.push(full, now));
+		const away = Boolean(scope.away);
+		// Behind another screen nothing is seen, and what was written there is not new to a reader who comes back.
+		untrack(() => pace.push(full, now, away || was));
+		was = away;
 	});
 	$effect(() => {
 		if (!live()) return;

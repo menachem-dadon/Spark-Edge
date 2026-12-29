@@ -272,7 +272,7 @@ test.describe('the frame', () => {
 		await openApp(page, 'chat', { live: loaded, level: 'developer' });
 		for (const area of ['chat', 'models', 'agents', 'tools', 'server', 'activity', 'settings']) {
 			await page.locator(`.rail [data-area="${area}"]`).click();
-			await expect(page.locator('main h1').first()).toBeVisible();
+			await expect(page.locator('main h1:visible').first()).toBeVisible();
 			// A box inside a scroll area passes the wheel on to it, and the outer one of every chain ends the scroll quietly.
 			const loose = await page.evaluate(() => {
 				const scrolls = (element: Element) => element === document.documentElement || /(auto|scroll)/.test(getComputedStyle(element).overflowY);

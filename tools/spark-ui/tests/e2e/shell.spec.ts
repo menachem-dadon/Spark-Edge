@@ -47,7 +47,7 @@ test.describe('navigation rail', () => {
 		await expect(rail(page).getByRole('link', { name: 'שיחות' })).toHaveAttribute('aria-current', 'page');
 		await rail(page).getByRole('link', { name: 'מודלים' }).click();
 		await expect(page).toHaveURL(/#\/models$/);
-		await expect(page.locator('h1')).toHaveText('מודלים');
+		await expect(page.locator('h1:visible')).toHaveText('מודלים');
 		await expect(rail(page).getByRole('link', { name: 'מודלים' })).toHaveAttribute('aria-current', 'page');
 		await expect(rail(page).getByRole('link', { name: 'שיחות' })).not.toHaveAttribute('aria-current', 'page');
 		// The title bar names the screen.
@@ -204,7 +204,7 @@ test.describe('command palette', () => {
 		await expect(page.locator('.msg-user')).toHaveCount(0);
 		// Closed before it came: nothing opens later, and the next opening starts empty.
 		await page.reload();
-		await expect(page.locator('h1')).toBeVisible();
+		await expect(page.locator('h1:visible')).toBeVisible();
 		await page.keyboard.press('Control+k');
 		await page.keyboard.type('abc');
 		await page.keyboard.press('Escape');
@@ -214,7 +214,7 @@ test.describe('command palette', () => {
 		await expect(page.getByRole('combobox', { name: 'חיפוש ופקודות' })).toHaveValue('');
 		// The keys of a Hebrew keyboard. The test tool itself puts such letters in the page without a key.
 		await page.reload();
-		await expect(page.locator('h1')).toBeVisible();
+		await expect(page.locator('h1:visible')).toBeVisible();
 		await composer.focus();
 		await page.keyboard.press('Control+k');
 		const keys = await page.context().newCDPSession(page);
@@ -458,7 +458,7 @@ test('shows no errors in the console', async ({ page }) => {
 	await openApp(page, 'chat', { level: 'advanced', live: loadedMoe() });
 	for (const route of ['models', 'agents', 'tools', 'server', 'activity', 'settings', 'gallery']) {
 		await go(page, route);
-		await expect(page.locator('main h1').first()).toBeVisible();
+		await expect(page.locator('main h1:visible').first()).toBeVisible();
 	}
 	await page.keyboard.press('Control+k');
 	await page.keyboard.press('Escape');

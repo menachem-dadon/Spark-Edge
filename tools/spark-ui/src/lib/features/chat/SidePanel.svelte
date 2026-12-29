@@ -4,6 +4,7 @@
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import type { IconName } from '$lib/design-system/icons';
 	import { sheet } from '$lib/design-system/motion';
+	import { useUiScope } from '$lib/state/ui-scope';
 
 	// Something to look at beside the conversation, which stays in sight and in use: an artifact or an attached file.
 	interface Props {
@@ -23,6 +24,13 @@
 
 	let { icon, title, kind, closeLabel, covering, artifact, ref = $bindable(null), onClose, children }: Props = $props();
 	const uid = $props.id();
+	const scope = useUiScope();
+
+	// It does not come in again with a screen that was behind another one.
+	function side(node: HTMLElement): ReturnType<typeof sheet> {
+		const way = sheet(node);
+		return (options) => (scope.asleep ? { duration: 0, css: () => '' } : way(options));
+	}
 
 	function keydown(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -33,7 +41,7 @@
 
 <!-- Esc is a shortcut; the panel has a close button. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<aside bind:this={ref} id="chat-side" class="side-panel" role={covering ? 'dialog' : undefined} aria-labelledby="{uid}-name" data-artifact={artifact} onkeydown={keydown} transition:sheet|global>
+<aside bind:this={ref} id="chat-side" class="side-panel" role={covering ? 'dialog' : undefined} aria-labelledby="{uid}-name" data-artifact={artifact} onkeydown={keydown} transition:side|global>
 	<div class="side-head">
 		<span class="at"><Icon name={icon} /></span>
 		<h2 id="{uid}-name"><bdi>{title}</bdi></h2>

@@ -52,6 +52,8 @@ test.describe('the list of conversations', () => {
 		await go(page, 'models');
 		await expect(page.locator('#models-panel')).toBeVisible();
 		await go(page, 'chat');
+		// The chat is in the page also behind another screen.
+		await expect(chat).toBeVisible();
 		await expect(chat).toHaveClass(/list-closed/);
 		await expect.poll(async () => ((await (await page.request.get('/api/ui-preferences')).json()) as { values: Record<string, unknown> }).values.listOpen).toBe(false);
 		await page.reload();
@@ -59,7 +61,9 @@ test.describe('the list of conversations', () => {
 		await page.locator(list).click();
 		await expect(chat).not.toHaveClass(/list-closed/);
 		await go(page, 'models');
+		await expect(page.locator('#models-panel')).toBeVisible();
 		await go(page, 'chat');
+		await expect(chat).toBeVisible();
 		await expect(chat).not.toHaveClass(/list-closed/);
 	});
 

@@ -14,8 +14,10 @@ export type WindowCommand =
 	| 'window:minimize'
 	| 'window:toggle-maximize'
 	| 'window:close'
-	// The first picture is ready, so the page takes the place of the icon that the window shows until then.
+	// The first picture is ready, so the page takes the place of the mark that the window shows until then.
 	| 'window:drawn'
+	// The page is on the screen, under the last picture of the start. The window clears that picture now.
+	| 'window:shown'
 	| 'window:backdrop:mica'
 	| 'window:backdrop:none'
 	| 'window:theme:light'

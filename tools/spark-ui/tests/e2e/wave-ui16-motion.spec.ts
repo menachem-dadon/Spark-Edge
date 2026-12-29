@@ -287,7 +287,9 @@ test.describe('the list of conversations (UI-16.7)', () => {
 		await expect(page.locator('.conv-row').first()).toBeVisible({ timeout: 30_000 });
 		expect(await page.evaluate(() => document.querySelector('.convs')!.getAnimations({ subtree: true }).length)).toBe(0);
 		await page.waitForTimeout(800);
-		expect(await page.locator('.conv-row').count()).toBe(2000);
+		// Only the rows in sight and a few around them are in the page.
+		expect(await page.locator('.conv-row').count()).toBeLessThan(120);
+		await expect(page.locator('.conv-row').first()).toHaveAttribute('aria-setsize', '2000');
 		const name = (await page.locator('.conv-row .t').nth(5).textContent())!;
 		await page.locator('.conv-row').nth(5).click({ button: 'right' });
 		const moving = await page.evaluate(async () => {

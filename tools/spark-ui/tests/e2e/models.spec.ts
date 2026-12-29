@@ -47,7 +47,7 @@ async function profileOf(page: Page, model: string) {
 test.describe('library', () => {
 	test('lists the models with their size, fit and state, without draft models', async ({ page }) => {
 		await openApp(page, 'models');
-		await expect(page.locator('h1')).toHaveText('מודלים');
+		await expect(page.locator('h1:visible')).toHaveText('מודלים');
 		await expect(page.locator('.page-sub')).toHaveText('2 מודלים · 25.9GB בכונן');
 		await expect(rows(page)).toHaveCount(2);
 		// The favorite comes first while nothing was used yet.
@@ -541,7 +541,7 @@ test.describe('model page', () => {
 		await openApp(page, 'models', { level: 'advanced', live: loaded() });
 		await row(page, 'Qwen3 30B A3B').getByRole('link', { name: 'Qwen3 30B A3B' }).click();
 		await expect(page).toHaveURL(/#\/models\/qwen3-30b-a3b$/);
-		await expect(page.locator('h1')).toContainText('Qwen3 30B A3B');
+		await expect(page.locator('h1:visible')).toContainText('Qwen3 30B A3B');
 		await expect(page.locator('.path-chip')).toContainText('C:/Models/Qwen3-30B-A3B-Q4_K_M.gguf');
 		await expect(page.getByText('הקשר וזיכרון')).toBeVisible();
 		await expect(page.getByRole('heading', { name: /הזרמת מומחים/ })).toBeVisible();

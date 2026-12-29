@@ -109,7 +109,7 @@ for (const locale of ['he', 'en'] as const) {
 
 		// What was typed stays after a press beside it, and Esc leaves it.
 		await page.locator('.form-pop input').fill('Mine');
-		await page.locator('.page-title').click();
+		await page.locator('.page-title:visible').click();
 		await expect(page.locator('.form-pop input')).toHaveValue('Mine');
 		await page.locator('.form-pop input').press('Escape');
 		await expect(page.locator('.form-pop')).toHaveCount(0);

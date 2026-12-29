@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Popover } from 'bits-ui';
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { useUiScope } from '$lib/state/ui-scope';
 	import { floatingPadding } from '../frame';
 	import { leaves } from '../leaves';
@@ -30,6 +30,10 @@
 	let { label, open = $bindable(false), trigger, children, footer, align = 'end', side = 'bottom', anchor = null, width = 360, onCloseFocus, onOpenFocus }: Props = $props();
 	const scope = useUiScope();
 	const out = leaves(() => scope.portal);
+
+	$effect(() => {
+		if (scope.away) untrack(() => (open = false));
+	});
 
 	// The layer that holds the panel runs from left to right in every language.
 	const edge = $derived(align === 'start' && scope.dir === 'rtl' ? 'end' : align);
