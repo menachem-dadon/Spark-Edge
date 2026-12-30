@@ -5,8 +5,15 @@ import type { LibraryModel, LibraryState } from '$lib/api/types';
 import { describeError, errorText } from '$lib/api/errors';
 import { useToast } from '$lib/design-system/toast.svelte';
 import { useChat } from '$lib/features/chat/chat.svelte';
+import { useShell } from '$lib/features/shell/shell.svelte';
+import { formatBytes } from '$lib/format';
+import type { MessageKey } from '$lib/i18n';
 import { useLive } from '$lib/state/live.svelte';
 import { useI18n } from '$lib/state/ui-scope';
+import { libraryFit, type FitProblem } from './fit';
+import { memoryWords } from './fit-words';
+import { holdsFile, showInLibrary } from './kinds';
+import { fileNameOf } from './model-names';
 import { isLoaded, runtimeStatus } from './model-info';
 import { swapQuestion, useSwapAsk } from './swap.svelte';
 
@@ -21,7 +28,13 @@ export interface ModelActions {
 	recover(model: LibraryModel, how: 'careful' | 'known-good'): Promise<boolean>;
 	favorite(model: LibraryModel, value: boolean): Promise<void>;
 	rename(model: LibraryModel, name: string): Promise<boolean>;
-	remove(model: LibraryModel): Promise<void>;
+	remove(model: LibraryModel): Promise<boolean>;
+	// Deletes the files of the model from the drive, after a question. False when nothing was deleted.
+	deleteForever(model: LibraryModel): Promise<boolean>;
+	// Starts a download and goes to the downloads. Of a version that does not fit this computer it asks first.
+	download(url: string, extra?: string[], file?: { name: string; bytes: number; fits: boolean }): Promise<boolean>;
+	// Opens the library at this model.
+	show(model: LibraryModel): void;
 	reveal(path: string): Promise<void>;
 	copyPath(path: string): Promise<void>;
 	locate(model: LibraryModel): Promise<void>;
@@ -38,6 +51,8 @@ export function useModelActions(): ModelActions {
 	const live = useLive();
 	const chats = useChat();
 	const swap = useSwapAsk();
+	const shell = useShell();
+	const memory = () => live.metrics?.memory.total_bytes ?? 0;
 
 	const error = (reason: unknown) => toast.show(errorText(describeError(reason, i18n.locale)), { tone: 'error' });
 	// A library answer applies at once, so the screen does not wait for the next live event.
@@ -91,8 +106,22 @@ export function useModelActions(): ModelActions {
 		}
 	}
 
+	// A model that does not fit this computer loads only after a question that says what will happen.
+	async function agreed(model: LibraryModel): Promise<boolean> {
+		const fit = libraryFit(model, memory());
+		if (!fit.why || !swap) return true;
+		const warnings: Record<FitProblem, MessageKey> = { memory: 'fitAsk.load', fixed: 'fitAsk.loadFixed', slow: 'fitAsk.loadSlow' };
+		return swap.ask({
+			mark: 'fit',
+			title: i18n.t('fitAsk.title', { model: model.display_name }),
+			text: [`${memoryWords(fit, i18n.locale, i18n.t)}.`, i18n.t(warnings[fit.why])],
+			confirm: i18n.t('fitAsk.confirmLoad')
+		});
+	}
+
 	async function load(model: LibraryModel): Promise<boolean> {
 		try {
+			if (!(await agreed(model))) return false;
 			if (!(await loadChosen(model))) return false;
 			toast.say(i18n.t('model.loadStarted', { model: model.display_name }));
 			return true;
@@ -141,8 +170,8 @@ export function useModelActions(): ModelActions {
 				apply(await api.updateLibrary({ id: model.id, display_name: name }));
 				toast.say(i18n.t('model.renamed'));
 			}),
-		remove: async (model) => {
-			await attempt(async () => {
+		remove: (model) =>
+			attempt(async () => {
 				apply(await api.removeFromLibrary(model.id));
 				// Undo adds the same file again and puts back its name and star. Its settings stay saved by id.
 				toast.show(i18n.t('model.removed', { model: model.display_name }), {
@@ -154,8 +183,65 @@ export function useModelActions(): ModelActions {
 							toast.say(i18n.t('model.restored', { model: model.display_name }));
 						})
 				});
-			});
+			}),
+		deleteForever: async (model) => {
+			if (!swap) return false;
+			try {
+				const plan = await api.getDeletion(model.id);
+				const size = formatBytes(i18n.locale, plan.size_bytes);
+				const status = runtimeStatus(live.models, model.id);
+				const text = [i18n.t('delete.body', { count: plan.files.length, size })];
+				if (isLoaded(status) || status === 'loading') text.push(i18n.t('delete.loaded'));
+				if (plan.kept.length) text.push(i18n.t('delete.kept'));
+				text.push(i18n.t('delete.settings'));
+				const yes = await swap.ask({
+					mark: 'delete',
+					title: i18n.t('delete.title', { model: model.display_name }),
+					text,
+					files: plan.files.map((file) => file.path),
+					confirm: i18n.t('delete.confirm')
+				});
+				if (!yes) return false;
+				const state = await api.deleteModel(model.id);
+				apply(state);
+				toast.show(i18n.t('delete.done', { model: model.display_name, size: formatBytes(i18n.locale, state.deleted_bytes) }));
+				return true;
+			} catch (reason) {
+				error(reason);
+				return false;
+			}
 		},
+		download: async (url, extra = [], file) => {
+			try {
+				if (file && !file.fits && swap) {
+					const yes = await swap.ask({
+						mark: 'fit',
+						title: i18n.t('fitAsk.title', { model: file.name }),
+						text: [i18n.t('fitAsk.download', { size: formatBytes(i18n.locale, file.bytes) })],
+						confirm: i18n.t('fitAsk.confirmDownload')
+					});
+					if (!yes) return false;
+				}
+				const state = await api.addDownload(url, extra);
+				live.apply('downloads', state);
+				if (!state.here) {
+					toast.say(i18n.t('discover.started'));
+					void goto('#/discover/downloads');
+					return true;
+				}
+				// The file is on this computer from an earlier download. The library may have got it back only now.
+				const library = await api.getLibrary();
+				apply(library);
+				const model = library.models.find((item) => holdsFile(item, state.here ?? ''));
+				toast.show(i18n.t('discover.here', { model: model?.display_name ?? file?.name ?? fileNameOf(state.here) }));
+				if (model && !model.draft_only) showInLibrary(shell, model);
+				return true;
+			} catch (reason) {
+				error(reason);
+				return false;
+			}
+		},
+		show: (model) => showInLibrary(shell, model),
 		reveal: async (path) => {
 			await attempt(async () => {
 				const result = await api.reveal(path);

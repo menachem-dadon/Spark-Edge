@@ -494,6 +494,9 @@
 	<Late when={shell.exporting !== null} load={() => import('$lib/features/export/ExportDialog.svelte')}>
 		{#snippet children({ default: ExportDialog })}<ExportDialog />{/snippet}
 	</Late>
+	<Late when={(live.downloads?.jobs ?? []).some((job) => job.status !== 'completed')} load={() => import('$lib/features/models/Arrivals.svelte')}>
+		{#snippet children({ default: Arrivals })}<Arrivals />{/snippet}
+	</Late>
 	<Late when={shell.onboardingOpen} load={() => import('$lib/features/onboarding/Onboarding.svelte')}>
 		{#snippet children({ default: Onboarding })}<Onboarding />{/snippet}
 	</Late>

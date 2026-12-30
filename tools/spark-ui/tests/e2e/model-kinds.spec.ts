@@ -120,12 +120,6 @@ test.describe('embedding and rerank', () => {
 		await expect(names(page)).toHaveText(['bge-reranker']);
 	});
 
-	test('a finished download leads to the page of the model', async ({ page }) => {
-		const job = { id: 'a', url: '', filename: 'qwen3-embedding.gguf', quant: '', status: 'completed', downloaded_bytes: GB, total_bytes: GB, verified_bytes: GB, bytes_per_second: 0, verify: 'passed', error: '', path: embedding.path, created_at: 1, completed_at: 2 };
-		await openApp(page, 'discover/downloads', { live: { ...all, downloads: { jobs: [job], directory: 'C:/Models' } } });
-		await page.locator('.dl-row').getByRole('button', { name: 'לעמוד המודל' }).click();
-		await expect(page).toHaveURL(new RegExp(`#/models/${embedding.id}$`));
-	});
 });
 
 test.describe('dictation', () => {

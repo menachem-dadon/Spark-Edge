@@ -4,6 +4,10 @@ import { Mover, springs } from './motion';
 
 // Two pixels of a scaled screen are only the rounding of a place.
 const ROUNDING = 2;
+// Rows get their true heights a moment after they are drawn, which moves the place. The area stays with it for this time.
+const STAY_MS = 400;
+// A way has at least this many pictures.
+const LEAST_PICTURES = 6;
 
 // `place` is asked again on the way, because the rows that are drawn there can change it. `along` gets the part of the way that is
 // left, from 1 to 0, in every step, so something can go with the area. Returns what stops the way.
@@ -12,6 +16,8 @@ export function scrollWay(view: HTMLElement, place: () => number, along?: (left:
 	const anchor = view.style.overflowAnchor;
 	const from = view.scrollTop;
 	let last = from;
+	let arrived = false;
+	let since = 0;
 	const target = () => Math.min(Math.max(0, place()), Math.max(0, view.scrollHeight - view.clientHeight));
 	const way = new Mover(
 		last,
@@ -19,19 +25,32 @@ export function scrollWay(view: HTMLElement, place: () => number, along?: (left:
 			view.scrollTop = top;
 			last = view.scrollTop;
 			const to = way.target;
-			along?.(from === to ? 0 : (top - to) / (from - to));
+			if (!arrived) along?.(from === to ? 0 : (top - to) / (from - to));
 			if (way.moving) way.target = target();
-			else stop();
+			else if (!arrived) {
+				arrived = true;
+				requestAnimationFrame(stay);
+			}
 		},
 		() => springs.smooth,
 		0.5
 	);
+	// The first pictures of a way can be slow, as new rows are drawn. The spring follows the clock, so without this it would be there
+	// after one of them, and the user would see a jump.
+	way.limit = () => Math.max(ROUNDING, Math.abs(from - way.target) / LEAST_PICTURES);
+	function stay(now: number) {
+		if (hand.signal.aborted) return;
+		since ||= now;
+		if (now - since > STAY_MS && !way.moving) return stop();
+		if (Math.abs(target() - view.scrollTop) > ROUNDING) way.settle(target());
+		requestAnimationFrame(stay);
+	}
 	function stop() {
 		if (hand.signal.aborted) return;
 		hand.abort();
 		way.stop();
 		view.style.overflowAnchor = anchor;
-		if (last !== way.target) along?.(0);
+		if (!arrived && last !== way.target) along?.(0);
 	}
 	// The browser would move the area too when rows over it get another height.
 	view.style.overflowAnchor = 'none';

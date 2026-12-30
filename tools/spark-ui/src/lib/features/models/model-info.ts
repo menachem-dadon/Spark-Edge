@@ -1,30 +1,7 @@
 // What the model screens show about a model, worked out from the library, the live state and Hugging Face.
 // Plain functions, so the unit tests can check every case.
-import type { CatalogFile, LibraryModel, LoadFailure, LoadProgress, ModelCrashes, ModelMetrics, ModelRecommendation, RuntimeModel, RuntimeStatus } from '$lib/api/types';
-
-const GIB = 1024 ** 3;
-const MIB = 1024 ** 2;
-
-// How a model fits this computer. "slow" means it runs, but reads so much from the drive that it is very slow.
-export type Fit = 'ok' | 'tight' | 'ssd' | 'slow';
-
-export interface FitView {
-	fit: Fit;
-	// Bytes in memory, read from the drive when needed, and memory left free (the empty part of the tier bar).
-	ramBytes: number;
-	driveBytes: number;
-	freeBytes: number;
-}
-
-// The memory that models can use: about three quarters of the computer, the rest stays for Windows and the context.
-export function usableMemory(totalBytes: number): number {
-	return Math.max(0, totalBytes * 0.75);
-}
-
-export function isMoe(model: LibraryModel): boolean {
-	const meta = model.metadata ?? {};
-	return (meta.expert_count ?? 0) > 1 || (meta.expert_bytes ?? 0) > 0;
-}
+import type { CatalogFile, LibraryModel, LoadFailure, LoadProgress, ModelCrashes, ModelMetrics, RuntimeModel, RuntimeStatus } from '$lib/api/types';
+import { isMoe, sizeFit } from './fit';
 
 // "35B", "3.3B", "600M": one decimal under 10.
 export function formatParams(count: number): string {
@@ -92,48 +69,22 @@ export function capabilitiesOf(model: LibraryModel): Capabilities {
 	};
 }
 
-// The fit of a file of this size on this computer, before it is downloaded or measured.
-export function sizeFit(sizeBytes: number, moe: boolean, totalMemoryBytes: number): Fit {
-	const usable = usableMemory(totalMemoryBytes);
-	if (usable <= 0) return 'ok';
-	if (sizeBytes <= usable * 0.8) return 'ok';
-	if (sizeBytes <= usable) return 'tight';
-	// A mixture of experts streams the experts it needs from the drive. Far beyond memory, most words wait for the drive.
-	return moe && sizeBytes <= usable * 4 ? 'ssd' : 'slow';
-}
-
-// The fit of a library model. The model page passes the plan of the manager, which knows the real settings.
-export function libraryFit(model: LibraryModel, totalMemoryBytes: number, plan?: ModelRecommendation): FitView {
-	const size = Math.max(0, model.size_bytes);
-	const usable = usableMemory(totalMemoryBytes);
-	const moe = isMoe(model);
-	if (plan && plan.resident_mib > 0) {
-		const ram = Math.min(size, (plan.resident_mib + (plan.fits_in_ram ? plan.expert_mib : plan.cache_mib)) * MIB);
-		const drive = plan.fits_in_ram ? 0 : Math.max(0, size - ram);
-		const fit: Fit = plan.fits_in_ram ? (plan.memory_fit === 'limited' ? 'tight' : 'ok') : moe ? 'ssd' : 'slow';
-		return { fit, ramBytes: ram, driveBytes: drive, freeBytes: drive > 0 ? 0 : Math.max(0, usable - ram) };
-	}
-	const bySize = sizeFit(size, moe, totalMemoryBytes);
-	if (bySize === 'ok' || bySize === 'tight') return { fit: bySize, ramBytes: size, driveBytes: 0, freeBytes: Math.max(0, usable - size) };
-	// Through the drive: the always-needed weights and an expert cache stay in memory, the other experts are read when needed.
-	const resident = model.metadata?.resident_bytes ?? size * 0.1;
-	const fit: Fit = moe && resident < usable ? 'ssd' : 'slow';
-	const ram = Math.min(size, Math.max(resident, usable * 0.8));
-	return { fit, ramBytes: ram, driveBytes: Math.max(0, size - ram), freeBytes: 0 };
-}
-
 // The file the discover list marks as recommended: a 4-bit file that fits, else the largest that fits, else the smallest.
 export function recommendedFile(files: readonly CatalogFile[], moe: boolean, totalMemoryBytes: number): CatalogFile | undefined {
+	return bestOf(files, (file) => sizeFit(file.size_bytes, moe, totalMemoryBytes) !== 'none');
+}
+
+export function bestOf<T extends { quant: string; size_bytes: number }>(files: readonly T[], fits: (file: T) => boolean): T | undefined {
 	if (files.length === 0) return undefined;
-	const fitting = files.filter((file) => sizeFit(file.size_bytes, moe, totalMemoryBytes) !== 'slow');
-	const largest = (list: readonly CatalogFile[]) => list.reduce<CatalogFile | undefined>((best, file) => (!best || file.size_bytes > best.size_bytes ? file : best), undefined);
+	const fitting = files.filter(fits);
+	const largest = (list: readonly T[]) => list.reduce<T | undefined>((best, file) => (!best || file.size_bytes > best.size_bytes ? file : best), undefined);
 	const fourBit = fitting.filter((file) => /(^|-)I?Q4/.test(file.quant));
 	return largest(fourBit) ?? largest(fitting) ?? files.reduce((best, file) => (file.size_bytes < best.size_bytes ? file : best));
 }
 
 export type ModelsTab = 'library' | 'discover' | 'downloads';
 export type LibraryFilter = 'all' | 'favorites' | 'loaded' | 'vision' | 'tools';
-export type LibrarySort = 'recent' | 'name' | 'size';
+export type LibrarySort = 'recent' | 'added' | 'name' | 'size';
 
 export function runtimeStatus(runtime: readonly RuntimeModel[], id: string): RuntimeStatus | 'failed' {
 	const model = runtime.find((entry) => entry.id === id);
@@ -192,6 +143,7 @@ export function sortModels(models: readonly LibraryModel[], sort: LibrarySort, c
 	const list = [...models];
 	if (sort === 'name') return list.sort(byName);
 	if (sort === 'size') return list.sort((a, b) => b.size_bytes - a.size_bytes || byName(a, b));
+	if (sort === 'added') return list.sort((a, b) => (b.added_ms ?? 0) - (a.added_ms ?? 0) || byName(a, b));
 	// Recent: the last request time, then favorites.
 	return list.sort((a, b) => (b.last_used ?? 0) - (a.last_used ?? 0) || Number(b.favorite) - Number(a.favorite) || byName(a, b));
 }
@@ -249,34 +201,10 @@ export function speedOf(metrics: ModelMetrics | undefined): number | undefined {
 	return metrics && metrics.tokens_per_second > 0 ? metrics.tokens_per_second : undefined;
 }
 
-// Where the model sits: the whole bar is the size of the model (wave UI-8.4). The graphics card part comes from the
-// drive part first, as the expert cache there saves reads from the drive.
-export interface MemoryParts {
-	vram: number;
-	ram: number;
-	drive: number;
-	// Memory left for the rest of the computer after the model loads; 0 when the model reads from the drive.
-	free: number;
-	usable: number;
-}
-
-export function memoryParts(fit: FitView, sizeBytes: number, totalMemoryBytes: number, vramBytes = 0): MemoryParts {
-	const size = Math.max(0, sizeBytes);
-	const vram = Math.min(Math.max(0, vramBytes), size);
-	const drive = Math.min(Math.max(0, fit.driveBytes - vram), size - vram);
-	const ram = size - vram - drive;
-	const usable = usableMemory(totalMemoryBytes);
-	return { vram, ram, drive, usable, free: drive > 0 ? 0 : Math.max(0, usable - ram) };
-}
-
 // The measured writing speed of a model: the average the manager keeps, or the speed of the engine now.
 export function measuredSpeed(model: Pick<LibraryModel, 'speed'>, metrics?: ModelMetrics): { speed: number; samples: number } | undefined {
 	const saved = model.speed;
 	if (saved && saved.tokens_per_second > 0 && saved.samples > 0) return { speed: saved.tokens_per_second, samples: saved.samples };
 	const now = speedOf(metrics);
 	return now ? { speed: now, samples: 0 } : undefined;
-}
-
-export function gib(bytes: number): number {
-	return bytes / GIB;
 }

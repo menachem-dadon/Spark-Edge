@@ -13,6 +13,9 @@ export function modelPageOf(url: string): string | undefined {
 	return match ? `https://huggingface.co/${match[1]}` : undefined;
 }
 
+// It takes bytes, checks them, or waits for its turn.
+export const working = (job: DownloadJob): boolean => job.status === 'queued' || job.status === 'downloading' || job.status === 'verifying';
+
 export interface TimeLeft {
 	unit: 'seconds' | 'minutes' | 'hours';
 	count: number;

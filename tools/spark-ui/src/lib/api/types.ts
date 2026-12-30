@@ -81,6 +81,8 @@ export interface ModelMetadata {
 	expert_bytes?: number;
 	resident_bytes?: number;
 	streamed_bytes?: number;
+	// The part of resident_bytes that is a table: a word reads one row of it.
+	table_bytes?: number;
 	// Weights counted from the tensors: the model itself, its experts, and the ones each token uses.
 	params?: number;
 	expert_params?: number;
@@ -105,10 +107,35 @@ export interface ModelMetadata {
 	// The owner of the original model, from the model card, when the file was downloaded in the app.
 	maker?: string;
 	source_relation?: 'quantized' | 'finetune' | 'adapter' | 'merge';
+	// The repository the file came from, and the model that it is another version of.
+	source_repo?: string;
+	source_base?: string;
 	vocab_type?: string | null;
 	vocab_size?: number | null;
 	// The sampling values in the file. The engine uses them when a request does not name others.
 	sampling?: SamplingValues;
+}
+
+// What a permanent deletion takes from the drive. kept: files of the model that stay, because another model uses them.
+export interface ModelDeletion {
+	files: { path: string; size_bytes: number }[];
+	size_bytes: number;
+	kept: string[];
+}
+
+export interface ModelNeed {
+	// What every word needs, always in memory, and the experts of the model.
+	resident_bytes: number;
+	expert_bytes: number;
+	context_bytes: number;
+	work_bytes: number;
+	// The smallest part of the experts that has to be in memory.
+	cache_bytes: number;
+	table_bytes: number;
+	// The conversation and the work memory were measured on this computer.
+	measured: boolean;
+	// The read speed of the drive of the model, when it is known.
+	drive_bytes_per_second?: number | null;
 }
 
 export interface LibraryModel {
@@ -141,8 +168,15 @@ export interface LibraryModel {
 	// The sampling values that the maker recommends. Null: none are known.
 	sampling?: MakerSampling | null;
 	mtp_model?: string;
-	// When a request last used the model in this session (Unix milliseconds), 0 when not yet.
+	// When a request used the model last, when it was loaded last, and when its files came to this computer (Unix milliseconds).
+	// 0: not yet.
 	last_used?: number;
+	last_loaded?: number;
+	added_ms?: number;
+	// What the model asks for in memory, with a conversation of 8,000 tokens.
+	need?: ModelNeed;
+	// What a model that reads from the SSD held when it wrote last.
+	memory?: { bytes: number; cache_bytes: number };
 	error?: string;
 	metadata?: ModelMetadata;
 }
@@ -205,6 +239,8 @@ export interface DownloadJob {
 export interface DownloadsState {
 	jobs: DownloadJob[];
 	directory: string;
+	// The answer to a download of a file that is here from an earlier one: its path. Nothing downloads.
+	here?: string;
 }
 
 export interface PagingMetrics {
@@ -578,6 +614,8 @@ export interface Catalog {
 	pipeline_tag: string;
 	architecture: string;
 	params: number | null;
+	// The model that the files are another version of: "Qwen/Qwen3-4B". Empty for a model of its own.
+	base_model?: string;
 	context_length: number | null;
 	supports_tools: boolean | null;
 	supports_reasoning?: boolean | null;

@@ -139,6 +139,8 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'chat.modelSearch': 'Find a model',
 	'chat.modelsFound': { one: 'One model found', other: '{count} models found' },
 	'chat.modelsNone': 'No model has this name.',
+	'chat.modelsStarred': 'Favorites only',
+	'chat.modelsAll': 'Show all models',
 	'chat.compare': 'Compare models',
 	'chat.compareFromMenu': 'Compare two models on the same question',
 	'compare.turns': 'Two models answer the same question. They run in turns, one after the other, to stay within {memory} of memory. They use no tools here.',

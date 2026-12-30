@@ -1,4 +1,6 @@
 // The Activity screen: the engine board, the list of requests and the logs.
+import { addHebrew } from '../index';
+
 export const heActivity = {
 	'activity.areas': 'אזורי הפעילות',
 	'activity.tabEngine': 'לוח המנוע',
@@ -256,3 +258,5 @@ export const heActivity = {
 	'logs.failed': 'לא הצלחנו לקרוא את היומן: {error}',
 	'logs.earlier': 'היומן ארוך, ולכן מוצג כאן רק הסוף שלו. ההורדה כוללת את כולו.'
 } as const;
+
+addHebrew(heActivity);

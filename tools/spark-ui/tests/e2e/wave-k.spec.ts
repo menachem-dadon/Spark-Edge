@@ -314,22 +314,24 @@ test('a folder that is not connected is told once, and the buttons do not cover 
 });
 
 test.describe('recommended models in Discover', () => {
-	const cards = (page: Page) => page.locator('[data-suggestion]');
+	const cards = (page: Page) => page.locator('[data-suggestions] .result');
 
 	test('are there before a search, start a download, and leave when a search begins', async ({ page }) => {
 		await openApp(page, 'discover');
 		await expect(cards(page)).toHaveCount(4);
-		await expect(cards(page).locator('.mname')).toHaveText(['LFM3 1.7B', 'Qwen3.5 4B', 'Gemma 4 E4B', 'Qwen4 35B-A3B']);
-		await expect(page.locator('[data-suggestion="google/gemma-4-E4B-it-qat-q4_0-gguf"] .mtags')).toContainText('PLE · 2.8B');
+		await expect(cards(page).locator('.mname bdi')).toHaveText(['LFM3 1.7B', 'Qwen3.5 4B', 'Gemma 4 E4B', 'Qwen4 35B-A3B']);
+		await expect(page.locator('.result[data-repo="google/gemma-4-E4B-it-qat-q4_0-gguf"] .mtags')).toContainText('PLE · 2.8B');
 		expect(await axe(page)).toEqual([]);
-		const order = await cards(page).evaluateAll((list) => list.map((card) => card.getAttribute('data-suggestion')));
+		const order = await cards(page).evaluateAll((list) => list.map((card) => card.getAttribute('data-repo')));
 		await go(page, 'chat');
 		await go(page, 'discover');
 		await expect(cards(page)).toHaveCount(4);
-		expect(await cards(page).evaluateAll((list) => list.map((card) => card.getAttribute('data-suggestion')))).toEqual(order);
+		expect(await cards(page).evaluateAll((list) => list.map((card) => card.getAttribute('data-repo')))).toEqual(order);
 
-		await page.getByRole('button', { name: 'הורדה של Qwen3.5 4B' }).click();
+		await page.getByRole('button', { name: 'הורדה של Qwen3.5 4B, 3.2GB' }).click();
 		await expect(said(page)).not.toBeEmpty();
+		await expect(page).toHaveURL(/#\/discover\/downloads$/);
+		await go(page, 'discover');
 		await expect(page.getByRole('button', { name: 'Qwen3.5 4B כבר בהורדה' })).toBeDisabled();
 		const { jobs } = (await (await page.request.get('/api/downloads')).json()) as { jobs: { url: string; extra_urls?: string[] }[] };
 		expect(jobs.at(-1)!.url).toMatch(/unsloth\/Qwen3\.5-4B-GGUF\/.*Qwen3\.5-4B-Q4_K_M\.gguf$/);
@@ -344,9 +346,9 @@ test.describe('recommended models in Discover', () => {
 		const now = await library(page);
 		const add = (id: string, name: string, params: number) => ({ id, display_name: name, path: `C:/Models/${id}.gguf`, size_bytes: GB, favorite: false, available: true, missing: false, draft_only: false, metadata: { params } });
 		await pushLive(page, { library: { ...now, models: [...now.models, add('lfm3-1.7b', 'LFM3 1.7B', 1.73e9), add('qwen3.5-4b', 'Qwen3.5 4B', 4.21e9)] } });
-		await expect(cards(page).locator('.mname').first()).toHaveText('Gemma 4 E4B');
+		await expect(cards(page).locator('.mname bdi').first()).toHaveText('Gemma 4 E4B');
 		await expect(cards(page)).toHaveCount(4);
-		const names = await cards(page).locator('.mname').allTextContents();
+		const names = await cards(page).locator('.mname bdi').allTextContents();
 		expect(names).not.toContain('LFM3 1.7B');
 		expect(names).not.toContain('Qwen3.5 4B');
 		for (const name of names.slice(2)) expect(['Gemma 4 26B-A4B', 'Gemma 4 E2B', 'Qwen3.5 9B', 'Inkling 2 Mini 26B-A4B']).toContain(name);

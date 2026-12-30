@@ -4,7 +4,9 @@
 
 #include <filesystem>
 #include <map>
+#include <stdexcept>
 #include <string>
+#include <vector>
 #include <nlohmann/json.hpp>
 
 namespace sparkmoe {
@@ -47,5 +49,29 @@ library_json source_of_path(const std::filesystem::path & path);
 // The image of that maker, saved next to the model by the download, or an empty path.
 std::filesystem::path maker_image_of(const std::filesystem::path & path);
 constexpr size_t maker_image_limit = 512 * 1024;
+// When a model came to this computer, in Unix milliseconds: the newest creation or change of its files. 0 when they are not there.
+int64_t files_added_ms(const std::vector<std::filesystem::path> & files);
+// Another program holds a file that has to go.
+struct file_in_use : std::runtime_error {
+    explicit file_in_use(const std::string & file) : std::runtime_error("Another program uses the file " + file + "."), file(file) {}
+    std::string file;
+};
+// Files that are deleted together, or not at all. The constructor opens every one of them for deletion and throws
+// file_in_use when another program uses one. commit() deletes them; without it they all stay.
+class file_removal {
+public:
+    explicit file_removal(const std::vector<std::filesystem::path> & files);
+    ~file_removal();
+    file_removal(const file_removal &) = delete;
+    file_removal & operator=(const file_removal &) = delete;
+    void commit();
+private:
+    void release(bool remove);
+    std::vector<std::filesystem::path> files;
+    std::vector<void *> handles;
+};
+// Removes what a download left next to a model that is deleted now: the note about its source and the image of its maker, and the
+// folder when nothing else is in it. A folder without that note belongs to the user and stays as it is.
+void remove_download_leftovers(const std::filesystem::path & folder);
 void atomic_write(const std::filesystem::path & path, const std::string & content, bool backup = true);
 }

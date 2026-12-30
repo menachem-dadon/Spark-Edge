@@ -99,12 +99,15 @@ public:
         double hits = 0, lookups = 0;
         double wait_ms = 0, busy_ms = 0; // waiting for experts from the drive, out of the time the model worked
     };
-    void add(const std::string & model, int64_t now_ms, const delta & value);
+    // How many times it was cleared. A sample that began before the last time has old numbers in it, so it is not added.
+    uint64_t clears() const;
+    void add(const std::string & model, int64_t now_ms, const delta & value, uint64_t clears_at_start);
     void clear();
     nlohmann::ordered_json to_json(int64_t now_ms) const;
 
 private:
     mutable std::mutex mutex;
     std::map<std::string, std::map<int64_t, delta>> models;
+    uint64_t clear_count = 0;
 };
 }

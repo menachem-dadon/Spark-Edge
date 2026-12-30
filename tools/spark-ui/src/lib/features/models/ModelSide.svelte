@@ -12,7 +12,9 @@
 	import { localeInfo } from '$lib/i18n';
 	import { loadFraction } from '$lib/state/engine';
 	import { useI18n } from '$lib/state/ui-scope';
-	import { failureMessage, isLoaded, isMoe, libraryFit, loadSteps, speedOf, type Fit, type LoadStep } from './model-info';
+	import { isMoe, libraryFit, type Fit } from './fit';
+	import { fitIcon, fitText, memoryWords } from './fit-words';
+	import { failureMessage, isLoaded, loadSteps, speedOf, type LoadStep } from './model-info';
 	import MemoryBar from './MemoryBar.svelte';
 	import { contextLabel } from './profile';
 
@@ -65,11 +67,9 @@
 		return i18n.t('side.eta', { time: seconds >= 60 ? i18n.t('downloads.minutes', { count: Math.ceil(seconds / 60) }) : i18n.t('downloads.seconds', { count: seconds }) });
 	});
 
-	const fit = $derived(libraryFit(model, memoryBytes, settings?.recommendation));
-	const vramBytes = $derived((settings?.profile.gpu_expert_cache_mib ?? 0) * MIB);
-	const verdictTitle: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
-	const verdictText: Record<Fit, 'side.verdictOk' | 'side.verdictTight' | 'side.verdictSsd' | 'side.verdictSlow'> = { ok: 'side.verdictOk', tight: 'side.verdictTight', ssd: 'side.verdictSsd', slow: 'side.verdictSlow' };
-	const verdictIcon = { ok: 'check', tight: 'alert', ssd: 'bolt', slow: 'alert' } as const;
+	const fit = $derived(libraryFit(model, memoryBytes, { metrics, vramBytes: (settings?.profile.gpu_expert_cache_mib ?? 0) * MIB }));
+	const verdictText: Record<Fit, 'side.verdictOk' | 'side.verdictTight' | 'side.verdictSsd' | 'side.verdictNone'> = { ok: 'side.verdictOk', tight: 'side.verdictTight', ssd: 'side.verdictSsd', none: 'side.verdictNone' };
+	const verdict = $derived(fit.why === 'fixed' ? 'side.verdictFixed' : fit.why === 'slow' ? 'side.verdictSlow' : verdictText[fit.fit]);
 
 	const context = $derived(settings?.applied_profile?.ctx_size ?? settings?.recommendation.ctx_size ?? 0);
 	const paging = $derived(metrics?.paging);
@@ -110,10 +110,10 @@
 	{/if}
 
 	<div class="card fit-card">
-		<h3>{i18n.t('side.fit')}</h3>
-		<MemoryBar {fit} sizeBytes={model.size_bytes} {memoryBytes} {vramBytes} large legend="grid" />
-		<div class="verdict"><Icon name={verdictIcon[fit.fit]} /><div><b>{i18n.t(verdictTitle[fit.fit])}.</b> {i18n.t(verdictText[fit.fit])}</div></div>
-		<p class="muted basis">{i18n.t(settings?.recommendation.memory_source === 'measured' ? 'side.measured' : 'side.estimated')}</p>
+		<h3>{i18n.t(loaded ? 'side.fitNow' : 'side.fit')}</h3>
+		<MemoryBar {fit} now={loaded ? 1 : status === 'loading' ? fraction : 0} large />
+		<div class={['verdict', fit.fit]}><Icon name={fitIcon[fit.fit]} /><div><b>{i18n.t(fitText[fit.fit])}{#if fit.why}: {memoryWords(fit, i18n.locale, i18n.t)}{/if}.</b> {i18n.t(verdict)}</div></div>
+		<p class="muted basis">{i18n.t(model.need?.measured ? 'side.measured' : 'side.estimated')}</p>
 	</div>
 
 	<div class="card">
@@ -183,6 +183,12 @@
 	@keyframes spin { to { rotate: 360deg; } }
 	.verdict { display: flex; gap: 10px; padding: 12px; border-radius: var(--r-s); background: var(--brand-soft); margin-top: 14px; font-size: 13px; line-height: 1.65; }
 	.verdict :global(svg.i) { color: var(--brand); margin-top: 2px; flex: none; }
+	.verdict.ok { background: var(--success-soft); }
+	.verdict.ok :global(svg.i) { color: var(--success); }
+	.verdict.tight { background: var(--warning-soft); }
+	.verdict.tight :global(svg.i) { color: var(--warning); }
+	.verdict.none { background: var(--danger-soft); }
+	.verdict.none :global(svg.i) { color: var(--danger); }
 	.basis { font-size: 12px; margin: 10px 0 0; }
 	.kv { display: grid; gap: 8px; font-size: 13px; }
 	.kv div { display: flex; justify-content: space-between; gap: 12px; }

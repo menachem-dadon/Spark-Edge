@@ -8,7 +8,8 @@
 	import Select from '$lib/design-system/components/Select.svelte';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { tip } from '$lib/design-system/tip';
-	import { failureMessage, isMoe } from '$lib/features/models/model-info';
+	import { isMoe } from '$lib/features/models/fit';
+	import { failureMessage } from '$lib/features/models/model-info';
 	import { makerImage, userImage, vendorOf } from '$lib/features/models/vendors';
 	import { formatBytes, formatNumber } from '$lib/format';
 	import { translateParts, type MessageKey, type Params } from '$lib/i18n';

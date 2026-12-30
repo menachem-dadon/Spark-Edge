@@ -192,8 +192,8 @@ interface Indexed extends SettingEntry {
 	all: string;
 }
 
-const textOf = (key: MessageKey | '' | undefined) => (key ? [he, en] : []).map((messages: Messages) => {
-	const message = messages[key as MessageKey];
+const textOf = (key: MessageKey | '' | undefined) => (key ? [he, en] : []).map((messages: Partial<Messages>) => {
+	const message = messages[key as MessageKey]!;
 	return foldSearch((typeof message === 'string' ? message : message.other).replace(/\{\w+\}/g, ' '));
 }).join('\n');
 

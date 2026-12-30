@@ -2,6 +2,7 @@
 # Required Notice: Copyright (c) 2026 SparkMoE contributors.
 
 """Models and storage for the new UI: model folders, drive usage, chat templates, download settings and the account token."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -64,7 +65,7 @@ def test_library_lists_parameters_and_capabilities(storage):
 
 
 def test_library_tells_when_a_model_was_last_used(storage):
-    manager, _, _ = storage
+    manager, root, _ = storage
     models = {model["id"]: model for model in library(manager)}
     for model in models.values():
         assert isinstance(model["draft_only"], bool)
@@ -77,7 +78,28 @@ def test_library_tells_when_a_model_was_last_used(storage):
     used = next(model for model in library(manager) if model["id"] == DENSE)["last_used"]
     assert before <= used <= int(time.time() * 1000)
     # A model nobody asked for keeps 0.
-    assert next(model for model in library(manager) if model["id"] == MOE)["last_used"] == 0
+    moe = next(model for model in library(manager) if model["id"] == MOE)
+    assert moe["last_used"] == 0 and moe["last_loaded"] == 0
+    assert before <= next(model for model in library(manager) if model["id"] == DENSE)["last_loaded"] <= int(time.time() * 1000)
+    # The times are on the drive, so the next start knows them.
+    saved = root / "state" / "model-times.json"
+    wait_until(lambda: saved.exists() and DENSE in json.loads(saved.read_text(encoding="utf-8")).get("loaded", {}), 20, "the saved times")
+    assert json.loads(saved.read_text(encoding="utf-8"))["used"][DENSE] == used
+
+
+def test_library_tells_what_a_model_needs_and_when_it_came(storage):
+    manager, _, _ = storage
+    models = {model["id"]: model for model in library(manager)}
+    now = int(time.time() * 1000)
+    for model_id in (DENSE, MOE):
+        model = models[model_id]
+        assert 0 < now - model["added_ms"] < 60 * 60 * 1000, model["added_ms"]
+        need = model["need"]
+        assert need["resident_bytes"] == model["metadata"]["resident_bytes"]
+        assert need["expert_bytes"] == model["metadata"]["expert_bytes"]
+        assert need["context_bytes"] > 0 and need["work_bytes"] >= 256 * 1048576
+        assert need["cache_bytes"] < need["expert_bytes"] + 1048576
+    assert models[DENSE]["need"]["cache_bytes"] == 0 and models[MOE]["need"]["cache_bytes"] > 0
 
 
 def test_model_folders_add_list_and_remove(storage):

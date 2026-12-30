@@ -9,6 +9,7 @@
 	import { tip } from '$lib/design-system/tip';
 	import { formatGigabytes, formatNumber, formatRate } from '$lib/format';
 	import { translateParts, type MessageKey, type Params } from '$lib/i18n';
+	import { libraryFit } from '$lib/features/models/fit';
 	import { failureMessage } from '$lib/features/models/model-info';
 	import { engineView } from '$lib/state/engine';
 	import { useLive } from '$lib/state/live.svelte';
@@ -72,6 +73,14 @@
 	// so its neighbors do not move.
 	const NONE = '\u2013';
 	const tier = $derived(view.tier && view.tier.ramBytes + view.tier.driveBytes > 0 ? view.tier : undefined);
+	// Only a model that reads from the SSD has a division to show. Until the engine tells it, while the model loads and a moment after,
+	// it is the one that is expected. So the numbers beside it move only once, when the name of the model comes.
+	const active = $derived(view.state === 'loading' || view.state === 'reloading' || view.state === 'loaded' || view.state === 'generating');
+	const waiting = $derived(active && !tier ? live.library?.models.find((model) => model.id === view.modelId) : undefined);
+	const expected = $derived(waiting ? libraryFit(waiting, view.memoryTotalBytes ?? 0) : undefined);
+	const through = $derived(tier?.throughDrive ? tier : expected && expected.driveBytes > 0 ? { ramBytes: expected.share * 100, driveBytes: (1 - expected.share) * 100 } : undefined);
+	const inMemory = $derived(through ? Math.min(99, Math.max(1, Math.round((through.ramBytes / (through.ramBytes + through.driveBytes)) * 100))) : 100);
+	const tierTip = $derived(!tier ? undefined : through ? i18n.t('mem.divided', { memory: inMemory, drive: 100 - inMemory }) : i18n.t('strip.allInMemory'));
 	const memory = $derived(view.memoryTotalBytes ? formatGigabytes(i18n.locale, view.memoryTotalBytes) + 'GB' : '');
 	const longest = (first: string, second: string) => (first.length > second.length ? first : second);
 
@@ -149,9 +158,9 @@
 		<button type="button" class="es-link" onclick={startServer} disabled={starting}><Icon name="power" />{i18n.t('strip.start')}</button>
 	{/if}
 	<span class="slots">
-		<span class={['es-item', !tier && 'none']} {...tip(i18n.t('strip.tierTitle'))} data-strip="tier" aria-hidden={!tier || undefined}>
-			<span class="tier mini" aria-hidden="true">{#if tier}<span class="ram" style:flex={tier.ramBytes}></span>{#if tier.driveBytes > 0}<span class="ssd" style:flex={tier.driveBytes}></span>{/if}{/if}</span>
-			<span class="fit" data-size={longest(i18n.t('strip.throughDrive'), i18n.t('strip.inMemory'))}>{tier ? i18n.t(tier.throughDrive ? 'strip.throughDrive' : 'strip.inMemory') : NONE}</span>
+		<span class={['es-item', !tier && 'none']} {...tip(tierTip)} data-strip="tier" aria-hidden={!tier || undefined}>
+			{#if through}<span class={['tier', 'mini', !tier && 'ahead']} aria-hidden="true"><span class="ram" style:flex={through.ramBytes}></span><span class="ssd" style:flex={through.driveBytes}></span></span>{/if}
+			<span class="fit" data-size={through ? i18n.t('strip.throughDrive') : longest(i18n.t('strip.throughDrive'), i18n.t('strip.inMemory'))}>{tier ? i18n.t(through ? 'strip.throughDrive' : 'strip.inMemory') : NONE}</span>
 		</span>
 		{@render slot('speed', 'bolt', 'strip.speed', hasModel && view.tokensPerSecond !== undefined && { value: formatNumber(i18n.locale, view.tokensPerSecond) }, { value: formatNumber(i18n.locale, 188.8) })}
 		{#if level.atLeast('advanced')}
@@ -176,6 +185,7 @@
 	.slots { display: flex; flex: none; }
 	.slots .es-item { border-inline-start: 1px solid var(--border); transition: opacity var(--m-snappy) var(--spring-snappy); }
 	.none { opacity: .5; }
+	.tier.ahead { opacity: .45; }
 	.fit { display: inline-grid; font-variant-numeric: tabular-nums; }
 	.fit::after { content: attr(data-size); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
 	/* Its room waits for it, so what is beside it hardly moves when it comes. */

@@ -10,11 +10,12 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { formatBytes } from '$lib/format';
-	import type { MessageKey } from '$lib/i18n';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useModelActions } from './actions.svelte';
-	import { forChat, libraryFit, type Fit } from './model-info';
+	import { libraryFit } from './fit';
+	import { fitClass, fitText } from './fit-words';
+	import { forChat } from './model-info';
 	import ModelTags from './ModelTags.svelte';
 	import { problemKey } from './opened-file';
 	import { vendorOf } from './vendors';
@@ -35,8 +36,6 @@
 	const known = $derived(file?.known ? live.library?.models.find((item) => item.id === file.known) : undefined);
 	const chats = $derived(model ? forChat(model) : false);
 	const fit = $derived(model ? libraryFit(model, live.metrics?.memory?.total_bytes ?? 0).fit : 'ok');
-	const fitText: Record<Fit, MessageKey> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
-	const fitClass: Record<Fit, string> = { ok: 'fit-ok', tight: 'fit-tight', ssd: 'fit-ssd', slow: 'fit-tight' };
 
 	function close() {
 		shell.openedFile = undefined;

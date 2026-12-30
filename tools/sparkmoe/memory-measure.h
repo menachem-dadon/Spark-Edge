@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
@@ -50,6 +51,8 @@ public:
     bool known(const memory_measurement_request & request) const;
     // Runs the tool twice (about two seconds) unless known(). Call without holding other locks. True when a new result was cached.
     bool measure(const memory_measurement_request & request);
+    // Grows with every new result, so a caller knows when to ask again.
+    uint64_t revision() const { return changes; }
 
 private:
     void save_locked() const;
@@ -57,6 +60,7 @@ private:
     mutable std::mutex mutex;
     nlohmann::ordered_json entries = nlohmann::ordered_json::object(); // key: result, or {"failed": true}
     std::set<std::string> running;
+    std::atomic<uint64_t> changes{0};
 };
 
 } // namespace sparkmoe

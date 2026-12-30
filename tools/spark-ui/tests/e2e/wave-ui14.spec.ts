@@ -295,14 +295,14 @@ test('the numbers of the engine strip keep their places while a model loads, wai
 		strip.evaluate((element) => [...element.querySelectorAll<HTMLElement>('.slots [data-strip]')].map((slot) => [slot.dataset.strip, Math.round(slot.getBoundingClientRect().x), Math.round(slot.getBoundingClientRect().width)]));
 	const first = await places();
 	expect(first.map(([name]) => name)).toEqual(['tier', 'speed', 'drive', 'memory']);
-	const widths = (rows: typeof first) => rows.map(([, , width]) => width);
+	const widths = (rows: typeof first) => rows.slice(1).map(([, , width]) => width);
 	let beside: typeof first | undefined;
 	const model = (value: string, extra = {}) => ({ models: { data: [{ id: 'qwen3-30b-a3b', status: { value }, ...extra }], stale: false } });
 	const metrics = (speed: number | undefined, drive: number, generating: boolean) => ({
 		metrics: { models: { 'qwen3-30b-a3b': { generating, tokens_per_second: speed, drive_bytes_per_second: drive, engine: true, paging: { enabled: true, process_rss_bytes: 8 * GB } } }, memory: { total_bytes: 16 * GB, available_bytes: 0.8 * GB } }
 	});
 	const states: [string, Record<string, unknown>][] = [
-		['loading', model('loading')],
+		['loading', { metrics: { models: {}, memory: { total_bytes: 16 * GB, available_bytes: 0.8 * GB } }, ...model('loading') }],
 		['loaded', { ...model('loaded'), ...metrics(3, 0, false) }],
 		['generating', { ...model('loaded'), ...metrics(128.4, 812 * 2 ** 20, true) }],
 		['generating', { ...model('loaded'), ...metrics(2.7, 3 * 2 ** 20, true) }],
@@ -313,7 +313,7 @@ test('the numbers of the engine strip keep their places while a model loads, wai
 		await expect(strip).toHaveAttribute('data-state', state);
 		const now = await places();
 		expect(widths(now), state).toEqual(widths(first));
-		// They stand beside the model, so its name moves them once, and nothing else does until it leaves.
+		// They stand beside the model, so its name and its division move them once, and nothing else does until it leaves.
 		if (state === 'idle') expect(now, state).toEqual(first);
 		else expect(now, state).toEqual((beside ??= now));
 	}

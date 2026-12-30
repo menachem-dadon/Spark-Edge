@@ -19,7 +19,8 @@
 	import NumberInput from './NumberInput.svelte';
 	import OptionalNumber from '$lib/features/chat/OptionalNumber.svelte';
 	import { budgetLevels, budgetText, reasoningName, type BudgetLevel } from '$lib/features/chat/reasoning';
-	import { capabilitiesOf, isMoe, partKind, type Fit } from './model-info';
+	import { isMoe, type Fit } from './fit';
+	import { capabilitiesOf, partKind } from './model-info';
 	import { fileNameOf } from './model-names';
 	import { contextLabel, contextOptions, draftMethods, ngramMethods, ngramValue, ngramWrite, specChoiceOf, specChoices, specFiles, specMethodOf, speculativeList, speculativeSave, type NgramField, type SpecChoice } from './profile';
 

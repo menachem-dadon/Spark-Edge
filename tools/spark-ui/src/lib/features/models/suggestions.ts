@@ -1,7 +1,7 @@
 // The models that Discover offers before a search: the four of the first-run wizard, and other models in the places of those
 // that are installed already. All of it is known here, so nothing is asked from Hugging Face before a download.
 import type { LibraryModel } from '$lib/api/types';
-import { pickFit, pickSpeed, picksFor, type OfferedModel } from '$lib/features/onboarding/picks';
+import { allPicks, pickFit, pickSpeed, picksFor, type OfferedModel } from '$lib/features/onboarding/picks';
 
 // The weights of the model, as the library counts them: without the per-layer table (PLE) and without the MTP layers.
 interface Identity {
@@ -24,6 +24,8 @@ const wizard: Record<string, Identity> = {
 	'google/gemma-4-E2B-it-qat-q4_0-gguf': { match: /\bgemma-?4-e2b\b/, params: 2.3e9, ple: 2.35e9 },
 	'unsloth/Qwen4-35B-A3B-GGUF': { match: /\bqwen-?4-35b-a3b\b/, params: 35.04e9, active: 3.83e9, ple: 20.48e9 }
 };
+
+const ofWizard = (pick: OfferedModel): Suggestion => ({ ...pick, ...wizard[pick.repo]! });
 
 // Shown first when a place is free.
 const first: Suggestion[] = [
@@ -111,14 +113,23 @@ export function drawOrder(random?: (below: number) => number): Suggestion[] {
 	return [...shuffled(first, random), ...shuffled(second, random)];
 }
 
-// What to offer: models that are not installed and that this computer runs at a usable speed.
-export function suggestionsFor(order: readonly Suggestion[], library: readonly LibraryModel[], totalMemoryBytes: number, driveBytesPerSecond: number): Suggestion[] {
-	const wizardPicks = picksFor(totalMemoryBytes).map((pick): Suggestion => ({ ...pick, ...wizard[pick.repo]! }));
+const everyModel = (): Suggestion[] => [...allPicks.map(ofWizard), ...first, ...second];
+
+export const knownRepo = (repo: string): Suggestion | undefined => everyModel().find((item) => item.repo === repo);
+
+// A model that is known here, by its name in any repository, so its weights need no guess.
+export function knownModel(name: string, params = 0): Suggestion | undefined {
+	return everyModel().find((item) => item.match.test(simple(name)) && (!params || (params > item.params * 0.7 && params < item.params * 1.4)));
+}
+
+// What to offer: models that are not installed and that this computer runs at a usable speed. The saved ones have a place of their own.
+export function suggestionsFor(order: readonly Suggestion[], library: readonly LibraryModel[], totalMemoryBytes: number, driveBytesPerSecond: number, saved: ReadonlySet<string> = new Set()): Suggestion[] {
+	const wizardPicks = picksFor(totalMemoryBytes).map(ofWizard);
 	const result: Suggestion[] = [];
 	for (const item of [...wizardPicks, ...order]) {
 		if (result.length === PLACES) break;
-		if (result.some((other) => other.repo === item.repo) || installed(item, library)) continue;
-		if (pickFit(item, totalMemoryBytes) === 'slow' || pickSpeed(item, totalMemoryBytes, driveBytesPerSecond) < 1) continue;
+		if (result.some((other) => other.repo === item.repo) || saved.has(item.repo) || installed(item, library)) continue;
+		if (pickFit(item, totalMemoryBytes, driveBytesPerSecond) === 'none' || pickSpeed(item, totalMemoryBytes, driveBytesPerSecond) < 1) continue;
 		result.push(item);
 	}
 	return result;

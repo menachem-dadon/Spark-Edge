@@ -1,4 +1,5 @@
-// The question before the user stops the answers of others: to load a model in the only free slot, or to unload a model.
+// The questions before an action on a model: one that stops the answers of others (to load a model in the only free slot, or to
+// unload a model), and one with its own words, such as before a deletion.
 import { getContext, setContext } from 'svelte';
 import { ApiError } from '$lib/api/client';
 
@@ -12,6 +13,17 @@ export interface SwapQuestion {
 	name: string;
 }
 
+// A question that brings its words.
+export interface PlainQuestion {
+	// For the tests: "delete" or "fit".
+	mark: string;
+	title: string;
+	text: readonly string[];
+	// The files it is about.
+	files?: readonly string[];
+	confirm: string;
+}
+
 // The question that a refused load, or without a chosen model a refused unload, asks, or undefined when the refusal is about something else.
 export function swapQuestion(reason: unknown, model?: string): SwapQuestion | undefined {
 	if (!(reason instanceof ApiError) || reason.code !== (model ? 'SE-BUSY-SWAP' : 'SE-BUSY-UNLOAD')) return undefined;
@@ -20,10 +32,10 @@ export function swapQuestion(reason: unknown, model?: string): SwapQuestion | un
 }
 
 export class SwapAsk {
-	question = $state<SwapQuestion | null>(null);
+	question = $state.raw<SwapQuestion | PlainQuestion | null>(null);
 	#resolve: ((yes: boolean) => void) | undefined;
 
-	ask(question: SwapQuestion): Promise<boolean> {
+	ask(question: SwapQuestion | PlainQuestion): Promise<boolean> {
 		// a new question answers the one before it with "no"
 		this.#resolve?.(false);
 		this.question = question;

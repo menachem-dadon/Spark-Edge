@@ -133,6 +133,21 @@
     "en": "The model '{busy_model}' is answering now. Stop it to unload it.",
     "he": "המודל '{busy_model}' עונה עכשיו. צריך לעצור אותו כדי לפרוק אותו."
   },
+  "SE-BUSY-DELETE": {
+    "http": 409,
+    "openai_type": "invalid_request_error",
+    "openai_code": "model_busy",
+    "anthropic_type": "invalid_request_error",
+    "en": "The model '{model}' is answering now. Delete it when the answer ends.",
+    "he": "המודל '{model}' עונה עכשיו. אפשר למחוק אותו אחרי שהתשובה תסתיים."
+  },
+  "SE-BUSY-FILE": {
+    "http": 409,
+    "openai_type": "invalid_request_error",
+    "anthropic_type": "invalid_request_error",
+    "en": "Another program uses the file '{file}', so nothing was deleted. Close that program and try again.",
+    "he": "תוכנה אחרת משתמשת בקובץ '{file}', ולכן לא נמחק כלום. סגרו את התוכנה הזאת ונסו שוב."
+  },
   "SE-BUSY-UNLOADING": {
     "http": 503,
     "anthropic_http": 529,

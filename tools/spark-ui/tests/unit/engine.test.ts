@@ -92,6 +92,11 @@ describe('engine strip', () => {
 		expect(view.driveBytesPerSecond).toBe(182 * 1024 * 1024);
 		// No speed is shown before the model wrote anything.
 		expect(view.tokensPerSecond).toBeUndefined();
+		// Before the engine tells it, a model with experts is not called whole in memory. Without paging it is.
+		const tier = (state: 'loading' | 'loaded', live: Parameters<typeof metrics>[0]) => engineView({ online: true, status: ready, models: [runtime('moe', state)], library: lib, metrics: metrics(live) }).tier;
+		expect(tier('loading', {})).toBeUndefined();
+		expect(tier('loaded', { moe: { ...idle, engine: false, paging: null } })).toBeUndefined();
+		expect(tier('loaded', { moe: { ...idle, engine: true, paging: null } })).toEqual({ ramBytes: 20 * GB, driveBytes: 0, throughDrive: false });
 	});
 
 	it('keeps a model without paging in memory', () => {

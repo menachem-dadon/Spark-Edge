@@ -1,4 +1,7 @@
 import { he } from './messages/he';
+import type { heActivity } from './messages/he-activity';
+import type { heAgents } from './messages/he-agents';
+import type { heDiscover } from './messages/he-discover';
 
 export type Locale = 'he' | 'en';
 export type Direction = 'rtl' | 'ltr';
@@ -6,7 +9,7 @@ export type Direction = 'rtl' | 'ltr';
 // A plural message picks its form from Intl.PluralRules for the active language. "other" is always required.
 export type PluralMessage = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
 export type Message = string | PluralMessage;
-export type MessageKey = keyof typeof he;
+export type MessageKey = keyof typeof he | keyof typeof heActivity | keyof typeof heAgents | keyof typeof heDiscover;
 export type Messages = { readonly [K in MessageKey]: Message };
 export type Params = Record<string, string | number>;
 
@@ -18,8 +21,15 @@ export const localeInfo: Record<Locale, { dir: Direction; tag: string; selfName:
 	en: { dir: 'ltr', tag: 'en-US', selfName: 'English' }
 };
 
-// Hebrew is a part of the start of the app. English comes only when it is the language of the window, so the start stays small.
-const messages: Partial<Record<Locale, Messages>> = { he };
+// Hebrew is a part of the start of the app, without the texts of a few screens: they come with their screen (addHebrew). English comes
+// only when it is the language of the window. So the start stays small.
+const hebrew: Partial<Messages> = { ...he };
+const messages: Partial<Record<Locale, Partial<Messages>>> = { he: hebrew };
+
+// A file of Hebrew texts that is not in he.ts calls this. Whatever shows one of its texts imports that file (a test checks it).
+export function addHebrew(texts: Partial<Messages>): void {
+	Object.assign(hebrew, texts);
+}
 
 export const hasMessages = (locale: Locale): boolean => messages[locale] !== undefined;
 
@@ -44,7 +54,8 @@ function pluralForm(locale: Locale, count: number): Intl.LDMLPluralRule {
 }
 
 function template(locale: Locale, key: MessageKey, params?: Params): string {
-	const message: Message = (messages[locale] ?? he)[key];
+	const message = (messages[locale] ?? hebrew)[key];
+	if (message === undefined) return key;
 	if (typeof message === 'string') return message;
 	const count = Number(params?.count ?? 0);
 	return message[pluralForm(locale, count)] ?? message.other;

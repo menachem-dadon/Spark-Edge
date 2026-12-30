@@ -45,6 +45,7 @@ interface Stored {
 	inspectorWidth?: unknown;
 	sideShare?: unknown;
 	pinnedOrder?: unknown;
+	favoritesOnly?: unknown;
 }
 
 // The size of a side panel of the chat, once the user dragged its edge: two widths in pixels, and the part of the room that an
@@ -55,7 +56,7 @@ const sizeOf = (value: unknown): number | null => (typeof value === 'number' && 
 const idsOf = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []);
 const same = (one: readonly string[], other: readonly string[]) => one.length === other.length && one.every((item, index) => item === other[index]);
 
-type UiKey = 'theme' | 'level' | 'listOpen' | 'inspectorOpen' | 'pinnedOrder' | PanelSize;
+type UiKey = 'theme' | 'level' | 'listOpen' | 'inspectorOpen' | 'pinnedOrder' | 'favoritesOnly' | 'savedModels' | PanelSize;
 
 // The manager stores the theme, the level, the side panels of the chat and the order of the pinned conversations (/api/ui-preferences), and the language (/api/application).
 // This browser keeps a copy only to paint the first frame right, before the manager answers.
@@ -73,6 +74,10 @@ export class Preferences {
 	sideShare = $state<number | null>(null);
 	// The ids of the pinned conversations as the user put them. A conversation that is not here was pinned later.
 	pinnedOrder = $state.raw<readonly string[]>([]);
+	// The model menu of the chat shows only the models with a star.
+	favoritesOnly = $state(false);
+	// The models of Discover that the user saved for later, as the manager keeps them. Discover reads what is in them.
+	savedModels = $state.raw<readonly unknown[]>([]);
 	systemDark = $state(false);
 	readonly resolvedTheme: Theme = $derived(this.theme === 'system' ? (this.systemDark ? 'dark' : 'light') : this.theme);
 	#appRevision: number | null = null;
@@ -99,6 +104,7 @@ export class Preferences {
 		if (typeof stored.inspectorOpen === 'boolean') this.inspectorOpen = stored.inspectorOpen;
 		for (const key of panelSizes) this[key] = sizeOf(stored[key]);
 		this.pinnedOrder = idsOf(stored.pinnedOrder);
+		this.favoritesOnly = stored.favoritesOnly === true;
 	}
 
 	get connected(): boolean {
@@ -118,8 +124,8 @@ export class Preferences {
 
 	#cache(): void {
 		try {
-			const { theme, level, locale, listOpen, inspectorOpen, listWidth, inspectorWidth, sideShare, pinnedOrder } = this;
-			this.#storage?.setItem(STORAGE_KEY, JSON.stringify({ theme, level, locale, listOpen, inspectorOpen, listWidth, inspectorWidth, sideShare, pinnedOrder }));
+			const { theme, level, locale, listOpen, inspectorOpen, listWidth, inspectorWidth, sideShare, pinnedOrder, favoritesOnly } = this;
+			this.#storage?.setItem(STORAGE_KEY, JSON.stringify({ theme, level, locale, listOpen, inspectorOpen, listWidth, inspectorWidth, sideShare, pinnedOrder, favoritesOnly }));
 		} catch {
 			// Storage can be full or blocked. The choice still applies until the window closes.
 		}
@@ -165,6 +171,16 @@ export class Preferences {
 	setPanelSize(key: PanelSize, value: number | null): Promise<boolean> {
 		this[key] = value;
 		return this.#saveUi(key, value);
+	}
+
+	setFavoritesOnly(value: boolean): Promise<boolean> {
+		this.favoritesOnly = value;
+		return this.#saveUi('favoritesOnly', value);
+	}
+
+	setSavedModels(models: readonly unknown[]): Promise<boolean> {
+		this.savedModels = models;
+		return this.#saveUi('savedModels', models);
 	}
 
 	setPinnedOrder(ids: readonly string[]): Promise<boolean> {
@@ -238,6 +254,12 @@ export class Preferences {
 			this.inspectorOpen = inspectorOpen;
 			changed = true;
 		}
+		const favoritesOnly = ui.values.favoritesOnly === true;
+		if (!this.#mine('favoritesOnly') && favoritesOnly !== this.favoritesOnly) {
+			this.favoritesOnly = favoritesOnly;
+			changed = true;
+		}
+		if (!this.#mine('savedModels')) this.savedModels = Array.isArray(ui.values.savedModels) ? ui.values.savedModels : [];
 		for (const key of panelSizes) {
 			const size = sizeOf(ui.values[key]);
 			if (this.#mine(key) || size === this[key]) continue;

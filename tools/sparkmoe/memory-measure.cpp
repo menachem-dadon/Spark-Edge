@@ -280,6 +280,7 @@ bool memory_measurements::measure(const memory_measurement_request & request) {
     std::lock_guard<std::mutex> lock(mutex);
     running.erase(*key);
     entries[*key] = result;
+    ++changes;
     while (entries.size() > max_entries) { entries.erase(entries.begin()); }
     try {
         save_locked();

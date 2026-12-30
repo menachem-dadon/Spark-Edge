@@ -205,6 +205,8 @@ void save_maker(const std::filesystem::path & folder, const std::string & url, c
         const auto relation = card.value("base_model_relation", json(nullptr));
         if (relation == "quantized" || relation == "finetune" || relation == "adapter" || relation == "merge") source["relation"] = relation;
     }
+    const auto base = quantized_from(model);
+    if (!base.empty()) source["base"] = base;
     atomic_write(folder / ".spark-edge-source.json", source.dump(), false);
     std::string address;
     for (const std::string kind : {"organizations", "users"}) {
@@ -245,6 +247,18 @@ std::string download_maker(const json & model, const std::string & repo) {
         if (!found.empty()) return found;
     }
     return owner(repo);
+}
+
+std::string quantized_from(const json & model) {
+    static const std::regex tag(R"(base_model:quantized:([A-Za-z0-9][A-Za-z0-9_.-]{0,95}/[A-Za-z0-9_.-]{1,96}))");
+    const auto tags = model.is_object() ? model.value("tags", json(nullptr)) : json(nullptr);
+    if (!tags.is_array()) return {};
+    for (const auto & item : tags) {
+        std::smatch match;
+        const auto text = item.is_string() ? item.get<std::string>() : std::string();
+        if (std::regex_match(text, match, tag) && text.find("..") == std::string::npos) return match[1].str();
+    }
+    return {};
 }
 
 std::string file_sha256(const std::filesystem::path & path, const std::function<bool(uint64_t)> & progress) {
@@ -354,6 +368,14 @@ struct downloads::impl {
         return {{"verify", options["verify"]}, {"huggingface", options["huggingface"]}, {"directory", directory().u8string()},
             {"default_directory", default_directory.u8string()}, {"custom_directory", !options.value("directory", "").empty()},
             {"account", {{"connected", !token.empty()}, {"name", options.value("account", "")}}}};
+    }
+    // The list keeps finished downloads out of sight, so the oldest of them make room for a new one.
+    void make_room() {
+        while (jobs.size() >= 256) {
+            const auto oldest = std::find_if(jobs.begin(), jobs.end(), [](const json & job) { return job.value("status", "") == "completed"; });
+            if (oldest == jobs.end()) throw std::runtime_error("Too many downloads are in the list. Remove some of them first.");
+            jobs.erase(oldest);
+        }
     }
     json & find(const std::string & id) {
         for (auto & job : jobs) if (job["id"] == id) return job;
@@ -660,7 +682,7 @@ struct downloads::impl {
         return {{"repo", repo}, {"revision", revision}, {"files", files}, {"projectors", projectors}, {"mtp_files", mtp_files},
             {"model_card_url", "https://huggingface.co/" + repo}, {"gated", needs_approval}, {"access", access},
             {"downloads", model.value("downloads", 0)}, {"likes", model.value("likes", 0)}, {"pipeline_tag", model.value("pipeline_tag", "")},
-            {"architecture", architecture}, {"params", params},
+            {"architecture", architecture}, {"params", params}, {"base_model", quantized_from(model)},
             {"context_length", has_gguf ? gguf.value("context_length", json(nullptr)) : json(nullptr)},
             {"supports_tools", chat_template.empty() ? json(nullptr) : json(chat_template.find("tools") != std::string::npos)},
             {"supports_reasoning", chat_template.empty() ? json(nullptr) : json(chat_template.find("<think>") != std::string::npos ||
@@ -715,7 +737,7 @@ void downloads::add_part(const json & part, const std::filesystem::path & model)
         state->changed.notify_all();
         return;
     }
-    if (state->jobs.size() >= 256) throw std::runtime_error("The download history is full. Remove finished downloads first.");
+    state->make_room();
     const auto file = part.at("file").get<std::string>();
     state->jobs.push_back({{"id", "download-" + std::to_string(++state->sequence)}, {"url", url}, {"filename", file}, {"quant", quant_label(file)},
         {"extra_urls", json::array()}, {"folder", model.parent_path().u8string()}, {"part_of", owner}, {"adds", {{"vision", part.at("vision")}, {"audio", part.at("audio")}}}, {"sha256", part.at("sha256")}, {"status", "queued"},
@@ -781,8 +803,16 @@ json downloads::dispatch(const std::string & action, const json & input) {
             }
             extra.push_back(value);
         }
-        if (state->jobs.size() >= 256) throw std::runtime_error("The download history is full. Remove finished downloads first.");
-        for (const auto & job : state->jobs) if (job["url"] == url) throw std::runtime_error("This download is already in the list.");
+        for (auto job = state->jobs.begin(); job != state->jobs.end();) {
+            if ((*job)["url"] != url) { ++job; continue; }
+            if ((*job)["status"] != "completed") throw std::runtime_error("This download is already in the list.");
+            const auto path = job->value("path", "");
+            std::error_code error;
+            // The window shows the model that is here instead of a second copy of it.
+            if (!path.empty() && std::filesystem::is_regular_file(std::filesystem::u8path(path), error)) return {{"jobs", state->jobs}, {"directory", state->directory().u8string()}, {"here", path}};
+            job = state->jobs.erase(job);
+        }
+        state->make_room();
         const auto id = "download-" + std::to_string(++state->sequence);
         state->jobs.push_back({{"id", id}, {"url", url}, {"filename", urls[0].substr(urls[0].rfind('/') + 1)}, {"quant", quant_label(urls[0])},
             {"extra_urls", extra}, {"folder", (state->directory() / id).u8string()}, {"status", "queued"}, {"downloaded_bytes", 0},

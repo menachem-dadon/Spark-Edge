@@ -404,8 +404,14 @@ std::string request_log::tracker::summary() const {
     return line.str();
 }
 
-void activity_history::add(const std::string & model, int64_t now_ms, const delta & value) {
+uint64_t activity_history::clears() const {
     std::lock_guard<std::mutex> lock(mutex);
+    return clear_count;
+}
+
+void activity_history::add(const std::string & model, int64_t now_ms, const delta & value, uint64_t clears_at_start) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (clears_at_start != clear_count) return;
     const int64_t slot = now_ms / step_ms;
     auto & series = models[model];
     auto & sum = series[slot];
@@ -426,6 +432,7 @@ void activity_history::add(const std::string & model, int64_t now_ms, const delt
 void activity_history::clear() {
     std::lock_guard<std::mutex> lock(mutex);
     models.clear();
+    ++clear_count;
 }
 
 json activity_history::to_json(int64_t now_ms) const {

@@ -57,7 +57,7 @@ test.describe('library', () => {
 		// A model that is not loaded gets no state word (wave UI-8.4).
 		await expect(row(page, 'Qwen3 30B A3B').locator('.pill')).toHaveCount(0);
 		await expect(row(page, 'Qwen3 30B A3B')).not.toContainText('כבוי');
-		await expect(row(page, 'Gemma 3 12B')).toContainText('נכנס בנוחות');
+		await expect(row(page, 'Gemma 3 12B')).toContainText('מתאים לזיכרון');
 		await expect(page.getByText('Qwen3 0.6B')).toHaveCount(0);
 		await expect(page.getByRole('tab', { name: 'הספרייה שלי' })).toHaveAttribute('aria-selected', 'true');
 	});
@@ -225,10 +225,10 @@ test.describe('library', () => {
 		};
 		const models = { data: library.models.map((model) => ({ id: model.id, status: { value: 'unloaded' } })), stale: false };
 		await openApp(page, 'models', { live: { library, models } });
-		const label = row(page, 'Qwen3 4B').locator('.fit-label');
+		const label = row(page, 'Qwen3 4B').locator('.fit .says').last().locator('span').first();
 		await expect(label).toContainText('כ-14.2 טוקנים/שנ׳');
 		await expect(label).toHaveAttribute('data-tip', 'נמדד ב-12 בקשות');
-		await expect(row(page, 'Gemma 3 4B').locator('.fit-label')).not.toContainText('טוקנים');
+		await expect(row(page, 'Gemma 3 4B').locator('.fit')).not.toContainText('טוקנים');
 		await page.goto('/#/models/qwen3-4b');
 		await expect(page.locator('[data-speed]')).toHaveText('כ-14.2 טוקנים/שנ׳ · נמדד ב-12 בקשות');
 	});
@@ -298,25 +298,33 @@ test.describe('library', () => {
 	});
 });
 
-test.describe('the memory bar (wave UI-8.4)', () => {
-	test('is the whole model, the same in the row, model page and agent window, linked from the chat', async ({ page }) => {
+test.describe('the memory bar', () => {
+	const read = async (bar: ReturnType<Page['locator']>) => ({ parts: await bar.getAttribute('data-memory-bar'), label: await bar.locator('.mem').getAttribute('aria-label') });
+
+	test('says how much memory a model takes, the same in the row, on the model page and in the agent window', async ({ page }) => {
 		await openApp(page, 'models');
-		const read = async (bar: ReturnType<Page['locator']>) => ({ parts: await bar.getAttribute('data-parts'), label: await bar.locator('.tier').getAttribute('aria-label') });
-		const inRow = await read(row(page, 'Gemma 3 12B').locator('[data-memory-bar]'));
-		expect(inRow.parts).toBe('ram:100');
-		expect(inRow.label).toMatch(/^המודל כולו, 7\.3GB\. זיכרון 7\.3GB\. יישארו פנויים כ-.+ מתוך .+ זיכרון זמין$/);
-		// In the row the sentence is a tooltip; the bar keeps the model as its whole.
-		await expect(row(page, 'Gemma 3 12B').locator('[data-memory-bar] .tier')).toHaveAttribute('data-tip', /יישארו פנויים/);
-		const big = row(page, 'Qwen3 30B A3B').locator('[data-memory-bar]');
-		await expect(big).toHaveAttribute('data-parts', /^ram:\d+ drive:\d+$/);
-		await expect(big.locator('.tier')).toHaveAttribute('data-tip', /נקראים מהכונן לפי הצורך$/);
+		const gemma = row(page, 'Gemma 3 12B');
+		const inRow = await read(gemma.locator('[data-memory-bar]'));
+		expect(inRow.parts).toMatch(/^memory:\d+$/);
+		expect(inRow.label).toMatch(/^[\d.]+GB מתוך 12GB\. הקו מסמן איפה נגמר הזיכרון שמודלים יכולים לתפוס\.$/);
+		await expect(gemma.locator('.mem .past')).toHaveCount(0);
+		await expect(gemma.locator('.fit')).not.toContainText('%');
+		// A model through the SSD says how much memory it takes, and how it is divided.
+		const big = row(page, 'Qwen3 30B A3B');
+		await expect(big.locator('.fit-tag')).toHaveText('דרך SSD');
+		await expect(big.locator('.fit')).toContainText(/[\d.]+GB מתוך 12GB/);
+		await expect(big.locator('.fit')).toContainText(/\d+% בזיכרון, \d+% ב-SSD/);
+		await expect(big.locator('[data-memory-bar]')).toHaveAttribute('data-memory-bar', /^memory:\d+ ssd:\d+$/);
 
 		await page.goto('/#/models/gemma-3-12b');
 		const side = page.locator('.side [data-memory-bar]');
 		await expect(side).toBeVisible();
 		expect(await read(side)).toEqual(inRow);
-		await expect(side.locator('.legend')).toContainText('זיכרון');
-		await expect(side.locator('.mem-note')).toContainText('יישארו פנויים');
+		await expect(side.locator('.legend')).toContainText('המודל ייקח, עם מקום לשיחה');
+		await expect(side.locator('.legend')).toContainText('נשאר פנוי בזיכרון');
+		await page.goto('/#/models/qwen3-30b-a3b');
+		await expect(side.locator('.zones')).toHaveText(/הזיכרון של המחשב\s*SSD/);
+		await expect(page.locator('.side .verdict')).toContainText('המודל עובד במלואו, רק לאט יותר.');
 
 		await page.goto('/#/chat');
 		await page.locator('.chat-head .model-chip').click();
@@ -326,9 +334,56 @@ test.describe('the memory bar (wave UI-8.4)', () => {
 		await page.goto('/#/agents');
 		await page.locator('[data-agent="claude-code"] .btn-primary').click();
 		await page.locator('.window').getByRole('combobox', { name: 'המודל שהסוכן ישתמש בו' }).selectOption('gemma-3-12b');
-		const sheet = page.locator('.window [data-memory-bar]');
-		await expect(sheet).toHaveAttribute('data-parts', 'ram:100');
-		expect(await read(sheet)).toEqual(inRow);
+		await expect.poll(() => read(page.locator('.window [data-memory-bar]'))).toEqual(inRow);
+	});
+
+	test('keeps its meaning while the model loads: the pale part fills', async ({ page }) => {
+		await openApp(page, 'models');
+		const bar = row(page, 'Gemma 3 12B').locator('[data-memory-bar]');
+		const before = await read(bar);
+		await expect(bar).toHaveAttribute('data-loaded', '0');
+		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'טעינה', exact: true }).click();
+		await expect(bar).toHaveAttribute('data-loaded', '50');
+		await expect(bar).toHaveAttribute('data-loaded', '100');
+		expect(await read(bar)).toEqual(before);
+	});
+
+	test('a small mixture of experts that fits whole is like any other model', async ({ page }) => {
+		const small = { id: 'small-moe', display_name: 'Small MoE', path: 'C:/Models/small-moe.gguf', size_bytes: 4.2 * GB, favorite: false, available: true, missing: false, draft_only: false, metadata: { architecture: 'qwen3moe', expert_count: 64, expert_used_count: 6, resident_bytes: 0.9 * GB, expert_bytes: 3.3 * GB } };
+		await openApp(page, 'models', { live: { library: { models: [small], revision: 3, catalog_revision: 1 }, models: { data: [{ id: 'small-moe', status: { value: 'unloaded' } }], stale: false } } });
+		const it = row(page, 'Small MoE');
+		await expect(it.locator('.fit-tag')).toHaveText('מתאים לזיכרון');
+		await expect(it.locator('.fit')).toContainText('מתוך 12GB');
+		await expect(it.locator('.fit')).not.toContainText('SSD');
+		await expect(it.locator('.mem .past')).toHaveCount(0);
+		// The strip has no bar for it, only the word, and only after the engine told that it reads nothing from the drive.
+		await it.getByRole('button', { name: 'טעינה', exact: true }).click();
+		await expect(it.locator('.pill')).toHaveText('טעון');
+		const tier = page.locator('.engine-strip [data-strip="tier"]');
+		await expect(tier).not.toHaveText('בזיכרון');
+		await pushLive(page, { metrics: { models: { 'small-moe': { generating: false, tokens_per_second: 0, engine: true, paging: { enabled: false } } }, memory: { total_bytes: 16 * GB, available_bytes: 6 * GB } } });
+		await expect(tier).toHaveText('בזיכרון');
+		await expect(tier.locator('.tier')).toHaveCount(0);
+	});
+
+	test('a model that does not fit says what is missing, and loads only after a question', async ({ page }) => {
+		const large = { id: 'large', display_name: 'Large 70B', path: 'C:/Models/large.gguf', size_bytes: 20 * GB, favorite: false, available: true, missing: false, draft_only: false, metadata: {} };
+		await openApp(page, 'models', { live: { library: { models: [large], revision: 3, catalog_revision: 1 }, models: { data: [{ id: 'large', status: { value: 'unloaded' } }], stale: false } } });
+		const it = row(page, 'Large 70B');
+		await expect(it.locator('.fit-tag')).toHaveText('לא מתאים למחשב הזה');
+		await expect(it.locator('.fit')).toContainText('חסרים 10GB זיכרון');
+		await expect(it.locator('[data-memory-bar]')).toHaveAttribute('data-memory-bar', 'memory:100 none');
+		await it.getByRole('button', { name: 'טעינה', exact: true }).click();
+		const ask = page.getByRole('alertdialog');
+		await expect(ask).toContainText('Large 70B לא מתאים למחשב הזה');
+		await expect(ask).toContainText('חסרים 10GB זיכרון.');
+		expect(await axe(page)).toEqual([]);
+		await ask.getByRole('button', { name: 'ביטול' }).click();
+		await expect(ask).toBeHidden();
+		await expect(it.locator('.pill')).toHaveCount(0);
+		await it.getByRole('button', { name: 'טעינה', exact: true }).click();
+		await ask.getByRole('button', { name: 'לטעון בכל זאת' }).click();
+		await expect(it.locator('.pill')).toHaveText('טעון');
 	});
 });
 
@@ -341,32 +396,41 @@ test.describe('discover and downloads', () => {
 		const box = page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ });
 		await box.fill('qwen4');
 		const result = page.locator('.result[data-repo="unsloth/Qwen4-35B-A3B-GGUF"]');
-		const quant = result.getByRole('combobox', { name: 'כימות', exact: true });
-		await expect(quant.locator('option')).toHaveCount(3);
-		await expect(quant.locator('option:checked')).toHaveText(/UD-IQ4_NL · 17\.6GB · דרך SSD · מומלץ/);
-		// A model in two files is one choice.
-		await expect(quant.locator('option').nth(2)).toHaveText(/Q8_0 · 36\.9GB · 2 קבצים/);
-		// How many of them fit each way is not a thing to count, and the downloads are in the language of the screen.
-		await expect(result).not.toContainText('דרך SSD: 3');
+		// Closed, the card says how the recommended version works here, and what comes with it.
+		await expect(result.locator('.works').first()).toContainText('דרך SSD');
+		await expect(result.locator('.works').first()).toContainText('גרסה מומלצת: UD-IQ4_NL');
 		await expect(result.locator('.mtags')).toContainText('הורדות');
 		await expect(result.locator('.mtags')).not.toContainText('downloads');
-		await expect(result.locator('.cap[data-tip="ראייה"]')).toHaveCount(1);
-		await expect(result.locator('.cap[data-tip="חשיבה"]')).toHaveCount(1);
-		await expect(result.locator('.cap[data-tip="MTP"]')).toHaveCount(1);
-		const small = page.locator('.result[data-repo="Qwen/Qwen4-4B-Instruct-GGUF"]').getByRole('combobox', { name: 'כימות', exact: true });
-		await expect(small.locator('option:checked')).toHaveText(/Q4_K_M · 2\.6GB · נכנס בנוחות · מומלץ/);
+		for (const cap of ['ראייה', 'כלים', 'חשיבה']) await expect(result.locator(`.cap[data-tip="${cap}"]`)).toHaveCount(1);
+		await expect(page.locator('.result[data-repo="Qwen/Qwen4-4B-Instruct-GGUF"] .works').first()).toHaveText(/מתאים לזיכרון.*גרסה מומלצת: Q4_K_M/);
 
-		await quant.selectOption({ label: 'Q3_K_M · 15.1GB · דרך SSD' });
-		const vision = result.getByRole('switch', { name: 'רכיב ראייה' });
+		// The switches of the parts are there without opening the card, and the button says the whole size.
+		const start = result.getByRole('button', { name: /^הורדה של/ });
+		await expect(start).toHaveText('הורדה, 18.4GB');
+		const vision = result.getByRole('switch', { name: 'ראייה' });
 		await expect(vision).toBeChecked();
-		await result.getByRole('combobox', { name: 'כימות רכיב הראייה' }).selectOption({ label: 'Q8_0 · 460MB' });
-		const mtp = result.getByRole('switch', { name: 'רכיב MTP' });
+		await result.getByRole('combobox', { name: 'גרסת קובץ הראייה' }).selectOption({ label: 'Q8_0 · 460MB' });
+		await expect(start).toHaveText('הורדה, 18GB');
+		const mtp = result.getByRole('switch', { name: 'האצה' });
 		await expect(mtp).not.toBeChecked();
 		await mtp.check();
-		await expect(result.locator('.total')).toContainText('סך הכול 15.9GB');
-		await result.getByRole('button', { name: 'הורדה' }).click();
+		await expect(start).toHaveText('הורדה, 18.4GB');
+
+		await result.getByRole('button', { name: 'כל הגרסאות של Qwen4 35B-A3B' }).click();
+		const version = (quant: string) => result.locator(`tr[data-version="${quant}"]`);
+		await expect(result.locator('tbody tr')).toHaveCount(3);
+		await expect(version('UD-IQ4_NL')).toContainText('מומלץ');
+		// A model in two files is one choice.
+		await expect(version('Q8_0')).toContainText('2 קבצים');
+		await version('Q3_K_M').getByRole('radio').check();
+		await expect(start).toHaveText('הורדה, 15.9GB');
+		await start.click();
 		await expect(said(page)).toContainText('ההורדה התחילה');
+		// The user goes on in the downloads.
+		await expect(page).toHaveURL(/#\/discover\/downloads$/);
+		await expect(page.getByRole('tab', { name: /הורדות/ })).toHaveAttribute('aria-selected', 'true');
 		await expect(page.getByRole('tab', { name: /הורדות/ })).toContainText('1');
+		await expect(page.locator('.dl-row')).toContainText('Qwen4-35B-A3B');
 		const downloads = await (await page.request.get('/api/downloads')).json();
 		expect(downloads.jobs[0].url).toContain('Qwen4-35B-A3B-Q3_K_M.gguf');
 		expect(downloads.jobs[0].extra_urls).toEqual([
@@ -374,12 +438,18 @@ test.describe('discover and downloads', () => {
 			'https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/Qwen4-35B-A3B-MTP-Q8_0.gguf'
 		]);
 		// Without the vision part, only the model downloads.
+		await go(page, 'discover');
+		await box.fill('qwen4');
 		await vision.uncheck();
-		await mtp.uncheck();
-		await result.getByRole('button', { name: 'הורדה' }).click();
+		await expect(mtp).not.toBeChecked();
+		// The first one is still on its way, so the button waits for it.
+		await expect(start).toHaveCount(0);
+		await expect(result.getByRole('button', { name: 'Qwen4 35B-A3B כבר בהורדה' })).toBeDisabled();
+		await page.request.post('/api/downloads/remove', { data: { id: downloads.jobs[0].id } });
+		await start.click();
+		await expect(page).toHaveURL(/#\/discover\/downloads$/);
 		const again = await (await page.request.get('/api/downloads')).json();
-		expect(again.jobs[1].extra_urls).toEqual([]);
-		await expect(page.locator('.result').first()).toHaveCSS('max-height', '360px');
+		expect(again.jobs[0].extra_urls).toEqual([]);
 	});
 
 	test('one box opens a repository, downloads a file link, and explains a bad one (wave UI-8.4)', async ({ page }) => {
@@ -387,7 +457,7 @@ test.describe('discover and downloads', () => {
 		const box = page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ });
 		await box.fill('https://hf.co/Qwen/Qwen4-4B-Instruct-GGUF');
 		await expect(page.locator('.result[data-repo]')).toHaveCount(1);
-		await expect(page.locator('.result[data-repo="Qwen/Qwen4-4B-Instruct-GGUF"]').getByRole('combobox', { name: 'כימות', exact: true })).toBeVisible();
+		await expect(page.locator('.result[data-repo="Qwen/Qwen4-4B-Instruct-GGUF"]').getByRole('radio')).toHaveCount(2);
 		await box.fill('Qwen/Qwen4-4B-Instruct-GGUF');
 		await expect(page.locator('.result[data-repo]')).toHaveCount(1);
 
@@ -400,7 +470,8 @@ test.describe('discover and downloads', () => {
 		await expect(card).toContainText('Qwen4-4B-Instruct-Q8_0.gguf');
 		await box.press('Enter');
 		await expect(said(page)).toContainText('ההורדה התחילה');
-		await expect(box).toHaveValue('');
+		await expect(page).toHaveURL(/#\/discover\/downloads$/);
+		await expect(page.locator('.dl-row')).toContainText('Qwen4-4B-Instruct');
 		const downloads = await (await page.request.get('/api/downloads')).json();
 		expect(downloads.jobs.at(-1).url).toBe('https://huggingface.co/Qwen/Qwen4-4B-Instruct-GGUF/resolve/main/Qwen4-4B-Instruct-Q8_0.gguf');
 		expect(await axe(page)).toEqual([]);
@@ -424,7 +495,7 @@ test.describe('discover and downloads', () => {
 		const callout = result.locator('[data-access="account"]');
 		await expect(callout).toContainText('המודל הזה דורש אישור באתר Hugging Face.');
 		await expect(callout.getByRole('link', { name: 'פתיחת עמוד המודל' }).or(callout.getByRole('button', { name: 'פתיחת עמוד המודל' }))).toHaveAttribute('href', 'https://huggingface.co/google/gemma-5-1b-it-GGUF');
-		await expect(result.getByRole('button', { name: 'הורדה' })).toBeDisabled();
+		await expect(result.getByRole('button', { name: /^הורדה של/ })).toBeDisabled();
 		expect(await axe(page)).toEqual([]);
 		await callout.getByRole('button', { name: 'חיבור מפתח' }).click();
 		await expect(page).toHaveURL(/#\/settings\/storage$/);
@@ -453,7 +524,8 @@ test.describe('discover and downloads', () => {
 		await expect(running.locator('.prog-meta')).toContainText('9.8GB מתוך 15.7GB · 48MB/s');
 		await expect(running.locator('.prog-meta')).toContainText('נותרו כ-3 דקות');
 		await expect(running.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '62');
-		await expect(page.locator('.dl-row[data-job="b"]')).toContainText('הושלם, נבדק ונוסף לספרייה');
+		// One that ended is a model of the library, and is not here.
+		await expect(page.locator('.dl-row[data-job="b"]')).toHaveCount(0);
 		await expect(page.locator('.dl-row[data-job="c"]')).toContainText('הקובץ לא תאם למקור ולכן נמחק');
 
 		await running.getByRole('button', { name: 'השהיה' }).click();
@@ -461,8 +533,7 @@ test.describe('discover and downloads', () => {
 		await expect(running).toContainText('מושהה');
 		await running.getByRole('button', { name: 'המשך' }).click();
 		await expect(running).toHaveAttribute('data-status', 'downloading');
-		await page.getByRole('button', { name: 'הסרה מהרשימה של Qwen3.5-2B' }).click();
-		await expect(toast(page)).toContainText('המודל נשאר בספרייה');
+		await expect(page.locator('.dl-row[data-job="c"]').getByRole('button', { name: 'ניסיון נוסף' })).toBeVisible();
 		await expect(page.locator('.dl-row')).toHaveCount(2);
 		await running.getByRole('button', { name: 'ביטול ההורדה של gemma-4-27b-it' }).click();
 		await expect(toast(page)).toContainText('ההורדה בוטלה');
@@ -548,7 +619,7 @@ test.describe('model page', () => {
 		await expect(page.locator('.path-chip')).toContainText('C:/Models/Qwen3-30B-A3B-Q4_K_M.gguf');
 		await expect(page.getByText('הקשר וזיכרון')).toBeVisible();
 		await expect(page.getByRole('heading', { name: /הזרמת מומחים/ })).toBeVisible();
-		await expect(page.getByText('איך המודל ייטען')).toBeVisible();
+		await expect(page.getByText('איך המודל נטען')).toBeVisible();
 		// The title bar names the model too.
 		await expect(page.locator('.titlebar')).toContainText('Qwen3 30B A3B');
 	});
@@ -922,10 +993,13 @@ test.describe('accessibility of the models screens (axe, WCAG 2.2 AA)', () => {
 			await page.keyboard.press('Escape');
 			await page.goto('/#/discover');
 			await page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ }).fill('qwen4');
-			await expect(page.locator('.result .pick').first()).toBeVisible();
+			await expect(page.locator('.result .works').first()).toBeVisible();
 			expect(await axe(page), 'discover').toEqual([]);
+			await page.locator('.result .versions').first().click();
+			await expect(page.locator('.result tbody tr')).toHaveCount(3);
+			expect(await axe(page), 'all versions').toEqual([]);
 			await page.goto('/#/discover/downloads');
-			await expect(page.locator('.dl-row')).toHaveCount(2);
+			await expect(page.locator('.dl-row')).toHaveCount(1);
 			expect(await axe(page), 'downloads').toEqual([]);
 			await page.goto('/#/models/qwen3-30b-a3b');
 			await expect(page.getByRole('heading', { name: /הזרמת מומחים/ })).toBeVisible();

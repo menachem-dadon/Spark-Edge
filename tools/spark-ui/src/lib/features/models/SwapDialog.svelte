@@ -5,7 +5,8 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { SwapAsk } from './swap.svelte';
 
-	// Asks before a chosen model, or unloading, stops the answers of a model that others use. Esc and "cancel" answer no.
+	// Asks before a chosen model, or unloading, stops the answers of a model that others use, and before a model is deleted or a model
+	// that does not fit loads or downloads. Esc and "cancel" answer no.
 	let { ask }: { ask: SwapAsk } = $props();
 	const i18n = useI18n();
 	const live = useLive();
@@ -23,7 +24,8 @@
 	});
 
 	const asked = lasting(() => ask.question);
-	const question = $derived(asked.value);
+	const plain = $derived(asked.value && 'title' in asked.value ? asked.value : null);
+	const question = $derived(asked.value && !('title' in asked.value) ? asked.value : null);
 	const nameOf = (id: string) => live.library?.models.find((model) => model.id === id)?.display_name ?? id;
 	const body = $derived.by(() => {
 		if (!question) return '';
@@ -40,16 +42,29 @@
 	});
 </script>
 
-{#if question}
+{#if question || plain}
 	<ConfirmDialog
 		bind:open
-		title={i18n.t(question.model ? 'swap.title' : 'unload.title')}
-		confirm={i18n.t(question.model ? 'swap.confirm' : 'unload.confirm')}
+		title={plain?.title ?? i18n.t(question?.model ? 'swap.title' : 'unload.title')}
+		confirm={plain?.confirm ?? i18n.t(question?.model ? 'swap.confirm' : 'unload.confirm')}
 		onConfirm={() => {
 			confirmed = true;
 			ask.answer(true);
 		}}
 	>
-		<p data-swap={question.kind}>{body}</p>
+		{#if plain}
+			<div data-ask={plain.mark}>
+				{#each plain.text as line, index (index)}<p>{line}</p>{/each}
+				{#if plain.files?.length}<ul class="files" dir="ltr">{#each plain.files as file (file)}<li>{file}</li>{/each}</ul>{/if}
+			</div>
+		{:else if question}
+			<p data-swap={question.kind}>{body}</p>
+		{/if}
 	</ConfirmDialog>
 {/if}
+
+<style>
+	.files { list-style: none; margin: 10px 0 0; padding: 8px 10px; max-height: 120px; overflow: auto; border-radius: var(--r-s); background: var(--inner); color: var(--text); font: 12px/1.6 var(--font-mono); }
+	.files li { overflow-wrap: anywhere; }
+	p + p { margin-top: 8px; }
+</style>

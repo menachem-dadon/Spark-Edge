@@ -35,6 +35,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cctype>
@@ -321,7 +322,7 @@ struct app_state {
     std::string engine_id;
     std::mutex engine_download_mutex;
     std::unordered_set<std::string> removed_paths;
-    // Models whose file was deleted: their settings by file name and size, for 30 days (prune_missing_models_locked).
+    // Models whose file was deleted: their settings by file name and size, until the file comes back (forget_model_locked).
     json forgotten_models = json::array();
     // The last removal of deleted models, for a short notice in the window. Not saved.
     json removed_notice = json::object();
@@ -332,7 +333,17 @@ struct app_state {
     std::mutex operation_mutex;
     std::atomic<int> active_requests{0};
     std::map<std::string, int> model_requests;
+    // When each model got a request and was loaded last, in Unix milliseconds. model-times.json keeps them; times_changed: not saved yet.
     std::map<std::string, int64_t> model_last_used;
+    std::map<std::string, int64_t> model_last_loaded;
+    bool times_changed = false;
+    // The models whose load was asked for. A model that comes back after a restart, or that loads for the work in the background, is not here.
+    std::unordered_set<std::string> loads_asked;
+    // The memory of each model that streams its experts now: {bytes, cache_bytes}, or null for a model that is whole in memory.
+    std::map<std::string, json> streaming_memory;
+    // What library_need found for each model, for the settings and measurements that needs_for names.
+    std::map<std::string, json> needs;
+    std::array<uint64_t, 3> needs_for{};
     std::atomic<int> keepalive_seconds{30};
     std::atomic<bool> power_saving_on_battery{false};
     std::atomic<bool> on_battery{false};
@@ -1369,6 +1380,32 @@ void load_config(app_state & state) {
     }
 }
 
+// When each model was used and loaded last. A file of its own, as it changes with every answer.
+void load_model_times(app_state & state) {
+    std::ifstream input(state.data_directory / "model-times.json", std::ios::binary);
+    if (!input) return;
+    const auto saved = json::parse(input, nullptr, false);
+    if (!saved.is_object()) return;
+    for (const auto & [key, times] : {std::pair{"used", &state.model_last_used}, std::pair{"loaded", &state.model_last_loaded}}) {
+        const auto rows = saved.value(key, json::object());
+        if (!rows.is_object()) continue;
+        for (const auto & [id, time] : rows.items()) if (time.is_number_integer()) (*times)[id] = time.get<int64_t>();
+    }
+}
+
+// Call without state.mutex.
+void save_model_times(app_state & state) {
+    std::string content;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        if (!state.times_changed) return;
+        state.times_changed = false;
+        content = json({{"used", state.model_last_used}, {"loaded", state.model_last_loaded}}).dump();
+    }
+    try { sparkmoe::atomic_write(state.data_directory / "model-times.json", content, false); }
+    catch (const std::exception & error) { append_log(state, std::string("Cannot save when the models were used: ") + error.what()); }
+}
+
 json recommendation_json() {
     uint64_t total_mib = 0;
     uint64_t available_mib = 0;
@@ -1516,6 +1553,58 @@ uint64_t background_reserve_mib(const app_state & state, const std::string & id)
     return plan_memory_mib(plan, profile, plan["expert_mib"].get<uint64_t>()) + static_cast<uint64_t>(std::max(0, profile.cache_ram_mib));
 }
 
+uint64_t metadata_number(const json & metadata, const char * key, uint64_t fallback = 0) {
+    return metadata.contains(key) && metadata[key].is_number_integer() && metadata[key].get<int64_t>() > 0 ? metadata[key].get<uint64_t>() : fallback;
+}
+
+// The context memory of one token, from the shape of the model. For a model that is not measured yet.
+uint64_t estimated_kv_bytes(const json & metadata) {
+    const uint64_t layers = metadata_number(metadata, "block_count", 32);
+    const uint64_t heads = metadata_number(metadata, "attention.head_count", 32);
+    const uint64_t kv_heads = metadata_number(metadata, "attention.head_count_kv", heads);
+    const uint64_t dimension = metadata_number(metadata, "embedding_length", 4096) / std::max<uint64_t>(1, heads);
+    return 2 * layers * kv_heads * (metadata_number(metadata, "attention.key_length", dimension) + metadata_number(metadata, "attention.value_length", dimension));
+}
+
+// The expert cache keeps at least twice the experts that one token reads, so lending memory never makes it thrash.
+// With little memory it still gets this floor: the engine does not load with less, and a slow model is better than one that fails.
+uint64_t expert_floor_mib(const json & metadata, uint64_t experts_mib) {
+    const uint64_t count = metadata_number(metadata, "expert_count");
+    const uint64_t used = metadata_number(metadata, "expert_used_count");
+    return std::min(experts_mib, std::max<uint64_t>(512, count && used ? 2 * experts_mib * used / count : experts_mib / 16));
+}
+
+// What a model needs in memory, for the estimate that every screen shows: its weights, a conversation of 8,000 tokens, the work memory
+// of the engine, and the smallest expert cache when it streams its experts. It does not depend on the memory that is free now, so
+// the answer is the same everywhere. Null for a file that does not load by itself. Call with state.mutex held.
+json library_need(const app_state & state, const json & model) {
+    constexpr uint64_t mib = 1048576;
+    constexpr uint64_t conversation = 8000;
+    const auto metadata = model.value("metadata", json::object());
+    if (model.contains("error") || !metadata.is_object() || !metadata.contains("resident_bytes") || sparkmoe::is_draft_model(model)) return nullptr;
+    const auto profile = profile_from_json(recipe_locked(state, model["id"].get<std::string>()), state.default_profile);
+    const auto path = model["path"].get<std::string>();
+    uint64_t resident = metadata_number(metadata, "resident_bytes");
+    const auto projector = model.value("mmproj", std::string());
+    if (!profile.vision && !projector.empty()) {
+        std::error_code error;
+        const auto size = std::filesystem::file_size(native_path(projector), error);
+        if (!error) resident -= std::min<uint64_t>(resident, size);
+    }
+    if (metadata_number(metadata, "streamed_bytes")) resident += static_cast<uint64_t>(profile.ple_cache_mib) * mib;
+    const uint64_t experts = metadata_number(metadata, "expert_bytes");
+    const auto measured = state.measurements ? state.measurements->find(measurement_request(path, profile)) : std::nullopt;
+    // The shape of a model that mixes other kinds of layers says too much, so the estimate has a limit.
+    const uint64_t context = measured ? conversation * measured->kv_bytes_per_token + measured->state_bytes :
+        std::min(conversation * estimated_kv_bytes(metadata), std::max<uint64_t>(256 * mib, model.value("size_bytes", uint64_t(0)) / 4));
+    json need = {{"resident_bytes", resident}, {"expert_bytes", experts}, {"context_bytes", context},
+        {"work_bytes", (measured ? measured->compute_bytes : 256 * mib) + 256 * mib}, {"cache_bytes", expert_floor_mib(metadata, (experts + mib - 1) / mib) * mib},
+        {"table_bytes", metadata_number(metadata, "table_bytes")}, {"measured", measured.has_value()}};
+    const auto root = native_path(path).root_path().u8string();
+    if (state.drive_speeds.contains(root)) need["drive_bytes_per_second"] = state.drive_speeds[root].value("bytes_per_second", json(nullptr));
+    return need;
+}
+
 // The memory plan of a model: context, expert cache, prompt cache and checkpoints. It uses a measurement of the model when one is cached, and an estimate from metadata otherwise.
 json model_recommendation(const app_state & state, const std::string & id, const model_profile & profile) {
     constexpr uint64_t mib = 1048576;
@@ -1540,9 +1629,7 @@ json model_recommendation(const app_state & state, const std::string & id, const
     }
     const uint64_t projector_mib = profile.vision ? (projector_bytes + mib - 1) / mib : 0;
     const json overrides = state.overrides.count(id) ? state.overrides.at(id) : json::object();
-    auto number = [&](const char * key, uint64_t fallback = 0) -> uint64_t {
-        return metadata.contains(key) && metadata[key].is_number_integer() && metadata[key].get<int64_t>() > 0 ? metadata[key].get<uint64_t>() : fallback;
-    };
+    const auto number = [&](const char * key, uint64_t fallback = 0) { return metadata_number(metadata, key, fallback); };
     const uint64_t total = result["total_ram_mib"].get<uint64_t>();
     const uint64_t available = result["available_ram_mib"].get<uint64_t>();
     const uint64_t reserve = windows_reserve_mib(state.application, total);
@@ -1572,19 +1659,12 @@ json model_recommendation(const app_state & state, const std::string & id, const
         state_mib = (measured->state_bytes + mib - 1) / mib;
         buffers = (measured->compute_bytes + mib - 1) / mib;
     } else {
-        const uint64_t layers = number("block_count", 32);
-        const uint64_t heads = number("attention.head_count", 32);
-        const uint64_t kv_heads = number("attention.head_count_kv", heads);
-        const uint64_t dimension = number("embedding_length", 4096) / std::max<uint64_t>(1, heads);
-        kv_per_token = 2 * layers * kv_heads * (number("attention.key_length", dimension) + number("attention.value_length", dimension));
+        kv_per_token = estimated_kv_bytes(metadata);
     }
     const uint64_t compute = buffers + 256;
-    // The expert cache keeps at least twice the experts that one token reads, so lending memory never makes it thrash.
-    // With little memory it still gets this floor: the engine does not load with less, and a slow model is better than one that fails.
     const uint64_t expert_count = number("expert_count");
     const uint64_t expert_used = number("expert_used_count");
-    const uint64_t expert_floor = std::min(experts, std::max<uint64_t>(512,
-        expert_count && expert_used ? 2 * experts * expert_used / expert_count : experts / 16));
+    const uint64_t expert_floor = expert_floor_mib(metadata, experts);
     // The sizes that the user can choose: from the experts of one token, up to all of them or what this computer holds next to the
     // weights of the model. They do not depend on the free memory, so the scale stays the same.
     const uint64_t cache_min = std::max<uint64_t>(64, expert_count && expert_used ? (experts * expert_used + expert_count - 1) / expert_count : experts / 16);
@@ -1967,6 +2047,11 @@ void keep_model_name(json & entry, const json & old_entry) {
     }
 }
 
+// The numbers that were measured on this computer stay with a model whose file is read again.
+void keep_measured(json & entry, const json & old_entry) {
+    for (const char * key : {"speed", "memory"}) if (old_entry.contains(key) && old_entry[key].is_object()) entry[key] = old_entry[key];
+}
+
 void merge_library_locked(app_state & state, const json & discovered, bool explicit_import = false) {
     const auto previous_library = state.library;
     const auto previous_overrides = state.overrides;
@@ -1982,24 +2067,33 @@ void merge_library_locked(app_state & state, const json & discovered, bool expli
             entry["id"] = (*existing)["id"];
             keep_model_name(entry, *existing);
             entry["favorite"] = (*existing)["favorite"];
-            if (existing->contains("speed")) entry["speed"] = (*existing)["speed"];
+            keep_measured(entry, *existing);
             for (const auto & alias : (*existing)["legacy_ids"]) {
                 if (std::find(entry["legacy_ids"].begin(), entry["legacy_ids"].end(), alias) == entry["legacy_ids"].end()) entry["legacy_ids"].push_back(alias);
             }
             *existing = entry;
         } else {
+            // the folder was read before the file was deleted
+            if (!model_files_present(entry)) continue;
             const auto stem = entry["id"].get<std::string>();
             std::string id = stem;
             for (int suffix = 2; std::any_of(state.library.begin(), state.library.end(), [&](const json & model) { return model["id"] == id; }); ++suffix) id = stem + "-" + std::to_string(suffix);
             entry["id"] = id;
-            // a file that comes back within 30 days gets its name, star and settings again
+            // a file that comes back gets its name, star and settings again
             const auto file = native_path(path).filename().u8string();
             for (auto row = state.forgotten_models.begin(); row != state.forgotten_models.end(); ++row) {
                 if (!row->is_object() || row->value("file", "") != file || row->value("size_bytes", json(nullptr)) != entry.value("size_bytes", json(nullptr))) continue;
                 keep_model_name(entry, *row);
                 entry["favorite"] = row->value("favorite", false);
-                if (row->contains("speed") && (*row)["speed"].is_object()) entry["speed"] = (*row)["speed"];
-                if (row->contains("profile") && (*row)["profile"].is_object()) state.overrides[id] = (*row)["profile"];
+                keep_measured(entry, *row);
+                if (row->contains("profile") && (*row)["profile"].is_object()) {
+                    auto profile = (*row)["profile"];
+                    // The file of the faster writing went with the model. The new one is found next to it.
+                    std::error_code error;
+                    const auto draft = profile.value("mtp_model", std::string());
+                    if (!draft.empty() && !std::filesystem::is_regular_file(native_path(draft), error)) profile.erase("mtp_model");
+                    state.overrides[id] = std::move(profile);
+                }
                 state.forgotten_models.erase(row);
                 break;
             }
@@ -2051,7 +2145,13 @@ bool alone_in_folder(const json & library, const json & model) {
     }) == 1;
 }
 
-json library_response_locked(app_state & state) {
+// details: also what the screens need to tell how a model fits this computer.
+json library_response_locked(app_state & state, bool details = true) {
+    const std::array<uint64_t, 3> now_for = {state.revision, state.catalog_revision, state.measurements ? state.measurements->revision() : 0};
+    if (details && now_for != state.needs_for) {
+        state.needs.clear();
+        state.needs_for = now_for;
+    }
     auto models = state.library;
     for (auto & model : models) {
         const bool present = model_files_present(model);
@@ -2071,9 +2171,18 @@ json library_response_locked(app_state & state) {
         }
         // The sampling values that the maker recommends: {source, repo, values}, or null.
         model["sampling"] = state.parts ? state.parts->values(model) : json(nullptr);
-        // When a request last used the model in this session, in Unix milliseconds; 0 = not yet.
-        const auto used = state.model_last_used.find(model["id"].get<std::string>());
-        model["last_used"] = used == state.model_last_used.end() ? 0 : used->second;
+        // When a request last used the model and when it was loaded last, in Unix milliseconds; 0 = not yet. The speed of a model
+        // that was used before these times were kept has a time too.
+        const auto id = model["id"].get<std::string>();
+        const auto used = state.model_last_used.find(id);
+        const auto speed = model.value("speed", json::object());
+        model["last_used"] = used != state.model_last_used.end() ? used->second : speed.is_object() ? speed.value("updated_ms", int64_t(0)) : int64_t(0);
+        const auto loaded = state.model_last_loaded.find(id);
+        model["last_loaded"] = loaded != state.model_last_loaded.end() ? json(loaded->second) : model["last_used"];
+        if (!details) continue;
+        auto need = state.needs.find(id);
+        if (need == state.needs.end()) need = state.needs.emplace(id, library_need(state, model)).first;
+        if (!need->second.is_null()) model["need"] = need->second;
     }
     return {{"models", models}, {"revision", state.revision}, {"catalog_revision", state.catalog_revision}, {"removed_notice", state.removed_notice}};
 }
@@ -3398,32 +3507,43 @@ sparkmoe::model_files model_folders_snapshot(const std::vector<std::string> & fo
     return files;
 }
 
-// A model whose file was deleted leaves the library. Its settings stay 30 days under its file name and size, so the file gets them
-// again when it comes back. A folder or a drive that is not there removes nothing. Returns true when the library changed; the caller saves.
-bool prune_missing_models_locked(app_state & state) {
-    constexpr int64_t keep_ms = 30LL * 24 * 60 * 60 * 1000;
-    const int64_t now = now_ms();
+// Takes a deleted model out of the library. Its name, star, speed and settings stay under its file name and size, so the file gets
+// them again whenever it comes back. The caller saves.
+void forget_model_locked(app_state & state, const std::string & id, bool & reset_default, bool & reset_helper) {
+    const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == id; });
+    if (model == state.library.end()) return;
+    json row = {{"file", native_path((*model)["path"].get<std::string>()).filename().u8string()},
+        {"size_bytes", model->value("size_bytes", json(nullptr))}, {"display_name", model->value("display_name", id)}, {"name_custom", model->value("name_custom", false)},
+        {"favorite", model->value("favorite", false)}, {"speed", model->value("speed", json(nullptr))}, {"memory", model->value("memory", json(nullptr))},
+        {"profile", state.overrides.count(id) ? state.overrides.at(id) : json(nullptr)}, {"at_ms", now_ms()}};
+    // the newest settings of a file replace the ones from an earlier time
     json kept = json::array();
-    for (const auto & row : state.forgotten_models) if (row.is_object() && now - row.value("at_ms", int64_t(0)) < keep_ms) kept.push_back(row);
-    bool changed = kept.size() != state.forgotten_models.size();
+    for (const auto & other : state.forgotten_models) {
+        if (other.is_object() && (other.value("file", "") != row["file"] || other.value("size_bytes", json(nullptr)) != row["size_bytes"])) kept.push_back(other);
+    }
+    kept.push_back(std::move(row));
     state.forgotten_models = std::move(kept);
+    state.overrides.erase(id);
+    if (state.application.value("default_model", "") == id) { state.application["default_model"] = ""; reset_default = true; }
+    if (state.application.value("last_loaded_model", "") == id) state.application["last_loaded_model"] = "";
+    if (state.router.background_model == id) { state.router.background_model.clear(); reset_helper = true; }
+    state.library.erase(model);
+}
+
+// A model whose file was deleted leaves the library. A folder or a drive that is not there removes nothing. Returns true when the
+// library changed; the caller saves.
+bool prune_missing_models_locked(app_state & state) {
+    const int64_t now = now_ms();
+    bool changed = false;
     json names = json::array();
     bool reset_default = false, reset_helper = false;
-    for (auto model = state.library.begin(); model != state.library.end();) {
-        if (model_files_present(*model) || !model_folder_present(*model)) { ++model; continue; }
-        const auto id = (*model)["id"].get<std::string>();
-        const auto name = model->value("display_name", id);
-        state.forgotten_models.push_back({{"file", native_path((*model)["path"].get<std::string>()).filename().u8string()},
-            {"size_bytes", model->value("size_bytes", json(nullptr))}, {"display_name", name}, {"name_custom", model->value("name_custom", false)},
-            {"favorite", model->value("favorite", false)}, {"speed", model->value("speed", json(nullptr))},
-            {"profile", state.overrides.count(id) ? state.overrides.at(id) : json(nullptr)}, {"at_ms", now}});
-        state.overrides.erase(id);
-        if (state.application.value("default_model", "") == id) { state.application["default_model"] = ""; reset_default = true; }
-        if (state.application.value("last_loaded_model", "") == id) state.application["last_loaded_model"] = "";
-        if (state.router.background_model == id) { state.router.background_model.clear(); reset_helper = true; }
-        log_event(state, log_level::info, "model", "model.removed", "The file of the model " + id + " was deleted, so the model left the library. Its settings are kept for 30 days.", {{"model", id}});
-        names.push_back(name);
-        model = state.library.erase(model);
+    const auto library = state.library;
+    for (const auto & model : library) {
+        if (model_files_present(model) || !model_folder_present(model)) continue;
+        const auto id = model["id"].get<std::string>();
+        forget_model_locked(state, id, reset_default, reset_helper);
+        log_event(state, log_level::info, "model", "model.removed", "The file of the model " + id + " was deleted, so the model left the library. Its settings are kept.", {{"model", id}});
+        names.push_back(model.value("display_name", id));
         changed = true;
     }
     if (!names.empty()) state.removed_notice = {{"at_ms", now}, {"models", names}, {"default", reset_default}, {"helper", reset_helper}};
@@ -3472,6 +3592,41 @@ void refresh_model_directory(app_state & state, const std::vector<std::string> &
     state.applied_router.model_directory = state.router.model_directory;
     state.applied_router.extra_model_directories = state.router.extra_model_directories;
     state.catalog_reload_pending = true;
+}
+
+// The files that go when a model is deleted from the drive: its parts, and its vision file and MTP file when no other model uses them.
+// Call with state.mutex held.
+json files_to_delete_locked(const app_state & state, const json & model) {
+    const auto id = model["id"].get<std::string>();
+    std::set<std::string> used;
+    const auto uses = [&](const std::string & path) { if (!path.empty()) used.insert(path_key(path)); };
+    for (const auto & other : state.library) {
+        // the file of the faster writing is a row of its own too, which nobody chooses
+        if (other["id"] == id || sparkmoe::is_draft_model(other)) continue;
+        uses(other["path"].get<std::string>());
+        for (const auto & file : other.value("files", json::array())) uses(file.get<std::string>());
+        for (const char * part : {"mmproj", "mtp_model"}) uses(other.value(part, std::string()));
+        const auto profile = state.overrides.find(other["id"].get<std::string>());
+        if (profile != state.overrides.end()) uses(profile->second.value("mtp_model", std::string()));
+    }
+    json result = {{"files", json::array()}, {"size_bytes", 0}, {"kept", json::array()}};
+    uint64_t total = 0;
+    const auto add = [&](const std::string & path) {
+        std::error_code error;
+        const auto size = std::filesystem::file_size(native_path(path), error);
+        if (error) return;
+        total += size;
+        result["files"].push_back({{"path", path}, {"size_bytes", size}});
+    };
+    for (const auto & file : model.value("files", json::array({model["path"]}))) add(file.get<std::string>());
+    for (const char * part : {"mmproj", "mtp_model"}) {
+        const auto path = model.value(part, std::string());
+        if (path.empty()) continue;
+        if (used.count(path_key(path))) result["kept"].push_back(path);
+        else add(path);
+    }
+    result["size_bytes"] = total;
+    return result;
 }
 
 void publish_model_directory(app_state & state) {
@@ -3578,6 +3733,7 @@ struct request_lease {
         std::lock_guard<std::mutex> lock(state.mutex);
         ++state.model_requests[this->model];
         state.model_last_used[this->model] = now_ms();
+        state.times_changed = true;
         if (this->model == state.pair.first || this->model == state.pair.second) state.pair.used_ms = now_ms();
     }
     ~request_lease() {
@@ -3974,6 +4130,8 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
             state.stops_asked.erase(id);
             // it loads with all of its threads
             state.cpu_shares.erase(id);
+            if (state.restoring || id == state.applied_router.background_model || id == state.pair.second) state.loads_asked.erase(id);
+            else state.loads_asked.insert(id);
         }
         pending = !state.applied_recipes.count(id) || applied_recipe_locked(state, id) != recipe_locked(state, id);
         // A model that is not running loads with its measured memory plan. Only its own preset section changes, so running models are untouched.
@@ -4374,6 +4532,10 @@ void follow_models_locked(app_state & state, const json & runtime) {
         const bool careful = profile != state.applied_profiles.end() && profile->second.careful;
         if ((status == "loaded" || status == "sleeping") && applied != state.applied_recipes.end() && !careful) state.known_good->loaded(id, applied->second, now_ms());
         else state.known_good->ended(id);
+        if ((status == "loaded" || status == "sleeping") && state.loads_asked.erase(id)) {
+            state.model_last_loaded[id] = now_ms();
+            state.times_changed = true;
+        }
     }
 }
 
@@ -4397,7 +4559,7 @@ json public_models(app_state & state, bool detailed) {
     } else {
         follow_models_locked(state, runtime.is_array() ? runtime : json::array());
     }
-    const auto library = library_response_locked(state).at("models");
+    const auto library = library_response_locked(state, false).at("models");
     // a model that only compares texts is never the one that the chat goes back to
     std::unordered_set<std::string> no_chat;
     for (const auto & entry : library) if (!entry.value("purpose", "").empty()) no_chat.insert(entry["id"].get<std::string>());
@@ -4602,6 +4764,7 @@ void watch_engine(app_state & state, engine_watch & watch) {
 // Totals of one loaded model at one moment, so the event publisher can turn them into rates.
 struct engine_sample {
     int64_t at_ms = 0;
+    uint64_t clears = 0; // of the charts, when it was taken
     double tokens = 0;              // llamacpp:tokens_predicted_total
     double token_seconds = 0;       // llamacpp:tokens_predicted_seconds_total
     double prompt_tokens = 0;       // llamacpp:prompt_tokens_total
@@ -4653,12 +4816,14 @@ json live_metrics(int port, const json & runtime, std::map<std::string, engine_s
     client.set_connection_timeout(0, 250000);
     client.set_read_timeout(1);
     const int64_t now = now_ms();
+    const uint64_t clears = history.clears();
     for (const auto & row : runtime.is_array() ? runtime : json::array()) {
         const auto id = row.value("id", std::string());
         if (id.empty() || model_status(runtime, id) != "loaded") continue;
         const auto query = "?model=" + httplib::encode_query_component(id) + "&autoload=0";
         engine_sample sample;
         sample.at_ms = now;
+        sample.clears = clears;
         double processing = 0;
         bool have_engine = false;
         if (const auto result = client.Get("/metrics" + query); result && result->status == 200) {
@@ -4735,7 +4900,7 @@ json live_metrics(int port, const json & runtime, std::map<std::string, engine_s
                 change.wait_ms = grown(sample.wait_us, last.wait_us) / 1000.0;
                 change.busy_ms = share(sample.busy, last.busy);
             }
-            history.add(id, now, change);
+            history.add(id, now, change, last.clears);
             if (sample.writing) {
                 if (last.writing) sample.recent = last.recent;
                 sample.recent.emplace_back(change.tokens, change.write_ms);
@@ -4802,6 +4967,10 @@ void observe_requests(app_state & state, const json & runtime, const json & metr
         const auto status = model_status(runtime, id);
         const auto live = metrics["models"].value(id, json::object());
         state.requests->observe(id, status == "loaded" || status == "sleeping", live.is_object() && live.value("writing", false));
+        const auto paging = live.is_object() ? live.value("paging", json()) : json();
+        if (!paging.is_object() || paging.value("process_rss_bytes", uint64_t(0)) == 0) continue;
+        std::lock_guard<std::mutex> lock(state.mutex);
+        state.streaming_memory[id] = !paging.value("enabled", false) ? json(nullptr) : json({{"bytes", paging["process_rss_bytes"]}, {"cache_bytes", paging["cache_committed_bytes"]}});
     }
 }
 
@@ -5034,6 +5203,11 @@ void record_model_speed(app_state & state, const json & row) {
     const double weight = std::max(speed_weight, 1.0 / (samples + 1));
     const double next = samples > 0 && average > 0 ? average + weight * (speed - average) : speed;
     (*model)["speed"] = {{"tokens_per_second", std::round(next * 10) / 10}, {"samples", static_cast<uint64_t>(samples) + 1}, {"updated_ms", now_ms()}};
+    // What a model that streams its experts really holds, for the time that it is not loaded.
+    if (const auto memory = state.streaming_memory.find(id); memory != state.streaming_memory.end()) {
+        if (memory->second.is_null()) model->erase("memory");
+        else (*model)["memory"] = memory->second;
+    }
     try { save_config_locked(state); }
     catch (const std::exception &) { *model = previous; }
 }
@@ -5654,6 +5828,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         std::ifstream input(state.data_directory / "known-good.json", std::ios::binary);
         if (input) state.known_good->load(json::parse(input, nullptr, false));
     }
+    load_model_times(state);
     state.access = std::make_unique<sparkmoe::access_keys>(state.data_directory / "access-keys.json");
     configure_initial_recommendation(state);
     try {
@@ -6005,6 +6180,19 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             json_response(response, {{"searching", searching}});
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
+    // Adds a model file, or every model of a folder.
+    auto add_models = [&](const std::filesystem::path & path) {
+        std::lock_guard<std::mutex> operation(state.operation_mutex);
+        const auto discovered = sparkmoe::discover_models(path);
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            merge_library_locked(state, discovered, true);
+            write_preset_locked(state);
+            state.catalog_reload_pending = true;
+        }
+        publish_model_directory(state);
+        return discovered;
+    };
     auto download_action = [&](const std::string & action, const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
@@ -6014,7 +6202,23 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     };
     server.Get("/api/downloads", [&](const auto & request, auto & response) { download_action("list", request, response); });
-    server.Post("/api/downloads", [&](const auto & request, auto & response) { download_action("add", request, response); });
+    server.Post("/api/downloads", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            const json result = downloads.dispatch("add", json::parse(request.body));
+            // The file is here from an earlier download. A model that the user took off the list goes back to it.
+            const auto here = result.value("here", std::string());
+            if (!here.empty()) {
+                bool listed;
+                {
+                    std::lock_guard<std::mutex> lock(state.mutex);
+                    listed = std::any_of(state.library.begin(), state.library.end(), [&](const json & model) { return path_key(model["path"].get<std::string>()) == path_key(here); });
+                }
+                if (!listed) add_models(native_path(here));
+            }
+            json_response(response, result);
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
     for (const std::string action : {"search", "catalog"}) server.Get("/api/downloads/" + action, [&, action](const auto & request, auto & response) { download_action(action, request, response); });
     for (const std::string action : {"pause", "resume", "remove"}) server.Post("/api/downloads/" + action, [&, action](const auto & request, auto & response) { download_action(action, request, response); });
     // The file that lets a model see or hear, for a model that is here without it.
@@ -6882,19 +7086,6 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             json_response(response, library_response_locked(state));
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
-    // Adds a model file, or every model of a folder.
-    auto add_models = [&](const std::filesystem::path & path) {
-        std::lock_guard<std::mutex> operation(state.operation_mutex);
-        const auto discovered = sparkmoe::discover_models(path);
-        {
-            std::lock_guard<std::mutex> lock(state.mutex);
-            merge_library_locked(state, discovered, true);
-            write_preset_locked(state);
-            state.catalog_reload_pending = true;
-        }
-        publish_model_directory(state);
-        return discovered;
-    };
     server.Post("/api/library", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
@@ -6924,7 +7115,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                     replacement["id"] = (*model)["id"];
                     keep_model_name(replacement, *model);
                     replacement["favorite"] = (*model)["favorite"];
-                    if (model->contains("speed")) replacement["speed"] = (*model)["speed"];
+                    keep_measured(replacement, *model);
                     replacement["legacy_ids"] = (*model)["legacy_ids"];
                     *model = replacement;
                 }
@@ -6989,6 +7180,102 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             publish_model_directory(state);
             std::lock_guard<std::mutex> lock(state.mutex);
             json_response(response, library_response_locked(state));
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    // Deletes the files of a model from the drive, with no way back. GET says what goes, POST does it.
+    server.Get("/api/library/delete", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            const auto id = canonical_model(state, request.get_param_value("model"));
+            const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & entry) { return entry["id"] == id; });
+            if (model == state.library.end()) throw sparkmoe::spark_error("SE-REQ-MODEL-NOT-FOUND", {{"model", id}});
+            json_response(response, files_to_delete_locked(state, *model));
+        } catch (const sparkmoe::spark_error & error) {
+            sparkmoe::send_api_error(response, sparkmoe::api_kind::openai, error);
+        } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
+    });
+    server.Post("/api/library/delete", [&](const httplib::Request & request, httplib::Response & response) {
+        if (!authorize(request, response)) return;
+        try {
+            std::string id, name;
+            json removed;
+            std::vector<std::filesystem::path> files;
+            const auto row = [&]() {
+                const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & entry) { return entry["id"] == id; });
+                if (model == state.library.end()) throw sparkmoe::spark_error("SE-REQ-MODEL-NOT-FOUND", {{"model", id}});
+                return *model;
+            };
+            {
+                std::lock_guard<std::mutex> lock(state.mutex);
+                id = canonical_model(state, json::parse(request.body).at("model").get<std::string>());
+                name = row().value("display_name", id);
+            }
+            // An answer that is written now is never cut for this.
+            try { unload_model(state, id, true, false); }
+            catch (const sparkmoe::spark_error & error) {
+                if (error.code == "SE-BUSY-UNLOAD") throw sparkmoe::spark_error("SE-BUSY-DELETE", {{"model", name}});
+                throw;
+            }
+            {
+                std::lock_guard<std::mutex> operation(state.operation_mutex);
+                {
+                    std::lock_guard<std::mutex> lock(state.mutex);
+                    if (state.model_requests.count(id)) throw sparkmoe::spark_error("SE-BUSY-DELETE", {{"model", name}});
+                    removed = files_to_delete_locked(state, row());
+                }
+                for (const auto & file : removed["files"]) files.push_back(native_path(file["path"].get<std::string>()));
+                std::unique_ptr<sparkmoe::file_removal> removal;
+                try { removal = std::make_unique<sparkmoe::file_removal>(files); }
+                catch (const sparkmoe::file_in_use & error) { throw sparkmoe::spark_error("SE-BUSY-FILE", {{"file", error.file}}); }
+                std::lock_guard<std::mutex> lock(state.mutex);
+                const auto library = state.library;
+                const auto overrides = state.overrides;
+                const auto forgotten = state.forgotten_models;
+                const auto application = state.application;
+                const auto router = state.router;
+                const auto paths = state.removed_paths;
+                bool reset_default = false, reset_helper = false;
+                std::set<std::string> gone;
+                for (const auto & file : files) gone.insert(path_key(utf8_path(file)));
+                state.removed_paths.erase(row()["path"].get<std::string>());
+                forget_model_locked(state, id, reset_default, reset_helper);
+                for (const auto & other : library) {
+                    if (other["id"] != id && gone.count(path_key(other["path"].get<std::string>()))) {
+                        const auto left = std::find_if(state.library.begin(), state.library.end(), [&](const json & entry) { return entry["id"] == other["id"]; });
+                        if (left != state.library.end()) state.library.erase(left);
+                    }
+                }
+                ++state.revision;
+                try {
+                    write_preset_locked(state);
+                    save_config_locked(state);
+                } catch (...) {
+                    state.library = library;
+                    state.overrides = overrides;
+                    state.forgotten_models = forgotten;
+                    state.application = application;
+                    state.router = router;
+                    state.removed_paths = paths;
+                    --state.revision;
+                    write_preset_locked(state);
+                    throw;
+                }
+                ++state.catalog_revision;
+                state.catalog_reload_pending = true;
+                removal->commit();
+                std::set<std::filesystem::path> folders;
+                for (const auto & file : files) folders.insert(file.parent_path());
+                for (const auto & folder : folders) sparkmoe::remove_download_leftovers(folder);
+                log_event(state, log_level::info, "model", "model.deleted", "The user deleted the files of the model " + id + ". Its settings are kept.", {{"model", id}, {"bytes", removed["size_bytes"]}});
+            }
+            publish_model_directory(state);
+            std::lock_guard<std::mutex> lock(state.mutex);
+            json result = library_response_locked(state);
+            result["deleted_bytes"] = removed["size_bytes"];
+            json_response(response, result);
+        } catch (const sparkmoe::spark_error & error) {
+            sparkmoe::send_api_error(response, sparkmoe::api_kind::openai, error);
         } catch (const std::exception & error) { json_response(response, {{"error", error.what()}}, 400); }
     });
     server.Get("/api/application", [&](const httplib::Request & request, httplib::Response & response) {
@@ -8521,6 +8808,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                     last_error.clear();
                 }
                 previous = std::move(files);
+                save_model_times(state);
 #if defined(_WIN32)
                 apply_power_policy(state);
 #endif
@@ -8783,6 +9071,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
     if (tray_enabled) tray.stop();
 #endif
     save_conversations_before_stop(state);
+    save_model_times(state);
     {
         std::lock_guard<std::mutex> lock(state.mutex);
         stop_router_locked(state);

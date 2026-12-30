@@ -132,9 +132,13 @@ test.describe('a long list of models', () => {
 test.describe('a model that starts to load', () => {
 	const box = (page: Page) => page.locator('.page-scroll');
 	// Loading it from the row that has the number, far down the list.
-	async function loadFar(page: Page, name: string, at: number): Promise<number> {
-		await box(page).evaluate((node, to) => (node.scrollTop = to), at);
-		const row = page.locator('.mrow', { hasText: name });
+	async function loadFar(page: Page, number: number, count: number): Promise<number> {
+		const row = page.locator('.mrow', { hasText: `Model ${String(number).padStart(3, '0')}` });
+		// The rows are about as tall as each other, and the list learns their height on the way.
+		await expect.poll(async () => {
+			await box(page).evaluate((node, part) => (node.scrollTop = part * node.scrollHeight - node.clientHeight / 2), (number + 0.5) / count);
+			return row.count();
+		}).toBe(1);
 		await expect(row).toBeVisible();
 		await page.waitForTimeout(400);
 		const from = await box(page).evaluate((node) => node.scrollTop);
@@ -157,7 +161,7 @@ test.describe('a model that starts to load', () => {
 			}
 			return seen;
 		});
-		const from = await loadFar(page, 'Model 030', 30 * 75);
+		const from = await loadFar(page, 30, 60);
 		const row = page.locator('.mrow', { hasText: 'Model 030' });
 		await expect(page.locator('[data-group="loaded"]')).toBeInViewport();
 		await expect(row).toBeInViewport({ ratio: 1 });
@@ -184,7 +188,7 @@ test.describe('a model that starts to load', () => {
 			const stopped = page.evaluate(async (kind) => {
 				const view = document.querySelector('.page-scroll')!;
 				const frame = () => new Promise(requestAnimationFrame);
-				while (view.scrollTop < 9000) await frame();
+				while (view.scrollTop < 6000) await frame();
 				while (!document.querySelector('[data-lead]')) await frame();
 				const from = view.scrollTop;
 				while (view.scrollTop > from - 60) await frame();
@@ -193,7 +197,7 @@ test.describe('a model that starts to load', () => {
 				await new Promise((next) => setTimeout(next, 700));
 				return { from, at, later: view.scrollTop, lead: document.querySelectorAll('[data-lead]').length };
 			}, kind);
-			await loadFar(page, 'Model 150', 150 * 75);
+			await loadFar(page, 150, 200);
 			const { at, later, lead } = await stopped;
 			expect(at).toBeGreaterThan(0);
 			expect(Math.abs(later - at)).toBeLessThan(5);
@@ -203,7 +207,7 @@ test.describe('a model that starts to load', () => {
 
 	test('with less motion the screen is there at once', async ({ page }) => {
 		await openModels(page, 60);
-		await loadFar(page, 'Model 030', 30 * 75);
+		await loadFar(page, 30, 60);
 		await expect(page.locator('[data-group="loaded"]')).toBeInViewport();
 		await expect(page.locator('.mrow', { hasText: 'Model 030' })).toBeInViewport({ ratio: 1 });
 		expect(await page.evaluate(() => document.getAnimations().filter((item) => (item.effect as KeyframeEffect).target?.matches('.mrow')).length)).toBe(0);

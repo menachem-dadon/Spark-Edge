@@ -1,26 +1,32 @@
+<script module lang="ts">
+	import { drawOrder } from './suggestions';
+
+	// Drawn once each time the app opens, so the recommended models stay the same between visits to the screen.
+	const order = drawOrder();
+</script>
+
 <script lang="ts">
+	import '$lib/i18n/messages/he-discover';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { api, ApiError } from '$lib/api/client';
-	import type { Catalog, CatalogFile, CatalogPart, DownloadSettings, SearchModel } from '$lib/api/types';
+	import { api } from '$lib/api/client';
 	import { describeError, errorText } from '$lib/api/errors';
+	import type { DownloadSettings, Hardware } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import Select from '$lib/design-system/components/Select.svelte';
-	import Switch from '$lib/design-system/components/Switch.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { formatBytes } from '$lib/format';
+	import { downloadSpace, driveRead } from '$lib/features/onboarding/picks';
 	import { useLive } from '$lib/state/live.svelte';
+	import { usePreferences } from '$lib/state/preferences.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
 	import { readDiscoverInput } from './discover-input';
-	import { formatParams, recommendedFile, sizeFit, type Fit } from './model-info';
-	import Suggestions from './Suggestions.svelte';
-	import { vendorOfRepo } from './vendors';
-	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
-	import { tip } from '$lib/design-system/tip';
-	import { contextLabel } from './profile';
+	import { working } from './downloads';
+	import OfferCardView from './OfferCard.svelte';
+	import { arrived, MOST_SAVED, offerOfSearch, offerOfSuggestion, orderSaved, placeOf, readSaved, type Computer, type Offer, type SavedModel } from './offers';
+	import { CardQueue, OfferCard, unknownRepo } from './offers.svelte';
+	import { suggestionsFor } from './suggestions';
 
 	interface Props {
 		actions: ModelActions;
@@ -31,26 +37,20 @@
 	let { actions, find = '' }: Props = $props();
 	const i18n = useI18n();
 	const live = useLive();
+	const prefs = usePreferences();
 	const toast = useToast();
-	const uid = $props.id();
-
-	type Details = { state: 'loading' } | { state: 'ready'; catalog: Catalog } | { state: 'failed'; error: string };
 
 	let settings = $state<DownloadSettings | null>(null);
 	// One box (wave UI-8.4): words to search, a repository (owner/name or its link), or a link to a GGUF file.
 	let query = $state(untrack(() => find));
-	let results = $state<SearchModel[] | null>(null);
+	let results = $state.raw<OfferCard[] | null>(null);
 	let searching = $state(false);
-	let details = $state<Record<string, Details>>({});
-	let chosen = $state<Record<string, string>>({});
-	// The parts that download next to the model, per repository: the vision part is on by default, MTP is off.
-	let withVision = $state<Record<string, boolean>>({});
-	let projector = $state<Record<string, string>>({});
-	let withMtp = $state<Record<string, boolean>>({});
-	let mtpChoice = $state<Record<string, string>>({});
 	let searchError = $state('');
 	let sequence = 0;
 	let field = $state<HTMLInputElement | null>(null);
+	// The card whose table of versions is open, and the one whose download starts now.
+	let opened = $state('');
+	let starting = $state('');
 
 	// The box is ready for typing when the screen opens. A tab or a button that holds the focus keeps it.
 	function start() {
@@ -59,18 +59,69 @@
 	onMount(start);
 	afterNavigate(start);
 
-	const memory = $derived(live.metrics?.memory.total_bytes ?? 0);
-	const off = $derived(settings?.huggingface === false);
-	const input = $derived(readDiscoverInput(query));
-	const fitText: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
-	const compact = new Intl.NumberFormat('en-US', { notation: 'compact' });
-
 	$effect(() => {
 		api.getDownloadSettings().then(
 			(value) => (settings = value),
 			() => (settings = null)
 		);
 	});
+	const off = $derived(settings?.huggingface === false);
+	const input = $derived(readDiscoverInput(query));
+
+	// The memory and the drive of this computer, from the manager. The room on the drive is asked again when a download starts or
+	// ends and when a model leaves, and what still has to come for the downloads on the way is not free.
+	let hardware = $state.raw<Hardware | null>(null);
+	let checked = $state(false);
+	let free = $state<number>();
+	const jobs = $derived(live.downloads?.jobs ?? []);
+	const moves = $derived(`${jobs.map((job) => `${job.id} ${working(job)}`).join()}|${live.library?.models.length ?? 0}`);
+	$effect(() => {
+		void moves;
+		let gone = false;
+		api.getMachine()
+			.then((value) => {
+				if (gone) return;
+				hardware = value;
+				const room = downloadSpace(value, live.downloads?.directory);
+				const promised = jobs.filter(working).reduce((sum, job) => sum + Math.max(0, job.total_bytes - job.downloaded_bytes), 0);
+				free = room === undefined ? undefined : Math.max(0, room - promised);
+			})
+			.catch(() => undefined)
+			.finally(() => (checked = true));
+		return () => (gone = true);
+	});
+	const memory = $derived(hardware ? hardware.memory.total_mib * 1024 ** 2 : (live.metrics?.memory?.total_bytes ?? 0));
+	const drive = $derived(driveRead(hardware));
+	const computer = $derived<Computer>({ memory, drive, free });
+
+	// A card keeps what the user chose in it while the screen is open, also when the same model comes back in another list.
+	const cards = new Map<string, OfferCard>();
+	function cardOf(offer: Offer, was: SavedModel | null = null): OfferCard {
+		let card = cards.get(offer.repo);
+		if (!card) cards.set(offer.repo, (card = new OfferCard(offer, () => computer, was)));
+		return card;
+	}
+	const queue = new CardQueue();
+
+	// The list of files of a result is asked when its card comes near the part of the list that is in sight.
+	function reach(card: OfferCard, node: HTMLElement): () => void {
+		let leave: (() => void) | undefined;
+		const watch = new IntersectionObserver(
+			([entry]) => {
+				if (entry?.isIntersecting) leave ??= queue.add(card);
+				else {
+					leave?.();
+					leave = undefined;
+				}
+			},
+			{ root: node.closest('.page-scroll'), rootMargin: '400px 0px' }
+		);
+		watch.observe(node);
+		return () => {
+			watch.disconnect();
+			leave?.();
+		};
+	}
 
 	// Searches a moment after the typing stops, and shows only the answer of the last search. A repository opens its
 	// card at once; when Hugging Face does not know it, the text is searched instead.
@@ -88,19 +139,19 @@
 		const timer = setTimeout(async () => {
 			try {
 				if (value.kind === 'repo') {
-					const catalog = await openRepo(value.repo);
+					const card = await openRepo(value.repo);
 					if (id !== sequence) return;
-					if (catalog) {
+					if (card) {
 						searchError = '';
-						results = [{ id: catalog.repo, downloads: catalog.downloads, likes: catalog.likes, pipeline_tag: catalog.pipeline_tag, tags: [] }];
+						results = [card];
+						opened = card.repo;
 						return;
 					}
 				}
 				const found = (await api.searchModels(value.kind === 'repo' ? value.repo : value.text)).models;
 				if (id !== sequence) return;
 				searchError = '';
-				results = found;
-				void loadDetails(found.slice(0, 8));
+				results = found.map((model) => cardOf(offerOfSearch(model)));
 			} catch (reason) {
 				if (id === sequence) searchError = errorText(describeError(reason, i18n.locale));
 			} finally {
@@ -110,112 +161,118 @@
 		return () => clearTimeout(timer);
 	});
 
-	function ready(repo: string, catalog: Catalog) {
-		details[repo] = { state: 'ready', catalog };
-		const best = recommendedFile(catalog.files, catalog.moe, memory);
-		if (best && !chosen[repo]) chosen[repo] = best.name;
-		if (withVision[repo] === undefined) withVision[repo] = true;
-		const preferred = catalog.projectors.find((item) => /f16/i.test(item.name)) ?? catalog.projectors[0];
-		if (preferred && !projector[repo]) projector[repo] = preferred.url;
-		if (catalog.mtp_files?.[0] && !mtpChoice[repo]) mtpChoice[repo] = catalog.mtp_files[0].url;
-	}
-
-	// The card of one repository, or undefined when Hugging Face does not know it.
-	async function openRepo(repo: string): Promise<Catalog | undefined> {
+	// The card of one repository, or undefined when Hugging Face does not know it. It can answer with another spelling of the name.
+	async function openRepo(repo: string): Promise<OfferCard | undefined> {
 		try {
 			const catalog = await api.getCatalog(repo);
-			ready(catalog.repo, catalog);
-			return catalog;
+			const card = cardOf(offerOfSearch({ id: catalog.repo, downloads: catalog.downloads, likes: catalog.likes, pipeline_tag: catalog.pipeline_tag, tags: [] }));
+			if (!card.catalog) card.take(catalog);
+			return card;
 		} catch (reason) {
-			if (reason instanceof ApiError && (reason.status === 400 || reason.status === 404)) return undefined;
+			if (unknownRepo(reason)) return undefined;
 			throw reason;
 		}
 	}
 
-	// The file lists come one by one, so the first results fill in first.
-	async function loadDetails(models: SearchModel[]) {
-		for (const model of models) {
-			if (details[model.id]) continue;
-			details[model.id] = { state: 'loading' };
-			try {
-				ready(model.id, await api.getCatalog(model.id));
-			} catch (reason) {
-				details[model.id] = { state: 'failed', error: errorText(describeError(reason, i18n.locale)) };
-			}
+	// The models that were saved for later. One whose download ended after that is in the library now, so it leaves the list.
+	const saved = $derived(readSaved(prefs.savedModels));
+	const savedAt = $derived(new Map(saved.map((item) => [item.repo, item.at])));
+	$effect(() => {
+		const models = live.library?.models ?? [];
+		const left = saved.filter((item) => !arrived(item, jobs, models));
+		if (left.length < saved.length) void prefs.setSavedModels(left);
+	});
+
+	// The order changes when a model is saved, when the library changes and when there is more or less room. What the user chooses
+	// in a card does not move the card.
+	const savedSet = $derived(saved.map((item) => `${item.repo} ${item.at}`).join());
+	const savedCards = $derived.by(() => {
+		void savedSet;
+		const items = untrack(() => saved);
+		return orderSaved(items, computer, live.library?.models ?? []).map((item) => cardOf(item, item));
+	});
+	const known = $derived(checked && live.library && memory > 0);
+	const suggested = $derived(known ? suggestionsFor(order, live.library!.models, memory, drive, new Set(savedAt.keys())).map((item) => cardOf(offerOfSuggestion(item))) : []);
+
+	const downloading = (repo: string) => starting === repo || jobs.some((job) => working(job) && job.url.startsWith(`https://huggingface.co/${repo}/`));
+
+	async function keep(models: readonly SavedModel[]): Promise<boolean> {
+		const before = prefs.savedModels;
+		if (await prefs.setSavedModels(models)) return true;
+		prefs.savedModels = before;
+		toast.show(i18n.t('saved.failed'), { tone: 'error' });
+		return false;
+	}
+
+	async function toggleSaved(card: OfferCard) {
+		const model = card.offer.name;
+		const had = saved.find((item) => item.repo === card.repo);
+		if (had) {
+			const undo = async () => {
+				if (!saved.some((item) => item.repo === had.repo)) await keep([had, ...saved]);
+			};
+			if (await keep(saved.filter((item) => item.repo !== card.repo))) toast.show(i18n.t('saved.removed', { model }), { undo: () => void undo() });
+			return;
 		}
+		if (saved.length >= MOST_SAVED) return toast.show(i18n.t('saved.full', { count: MOST_SAVED }), { tone: 'error' });
+		if (!(await keep([card.saved(Date.now()), ...saved]))) return;
+		toast.show(i18n.t('saved.added', { model }));
+		// A result that was saved before its list of files came gets its details when they are here.
+		if (!card.version && (await card.load())) keepChoice(card);
 	}
 
-	function selected(repo: string, catalog: Catalog): CatalogFile | undefined {
-		return catalog.files.find((file) => file.name === chosen[repo]) ?? catalog.files[0];
+	// What the user chose in the card of a saved model is saved with it.
+	function keepChoice(card: OfferCard) {
+		const had = saved.find((item) => item.repo === card.repo);
+		if (had) void keep(saved.map((item) => (item === had ? card.saved(had.at) : item)));
 	}
 
-	// The vision part and the MTP part go with the model, when they are on.
-	function extras(repo: string, catalog: Catalog): string[] {
-		const list: string[] = [];
-		if (catalog.projectors.length > 0 && withVision[repo] !== false && projector[repo]) list.push(projector[repo]);
-		if ((catalog.mtp_files?.length ?? 0) > 0 && withMtp[repo] && mtpChoice[repo]) list.push(mtpChoice[repo]);
-		return list;
+	function open(card: OfferCard) {
+		opened = opened === card.repo ? '' : card.repo;
+		if (opened) void card.load();
 	}
 
-	function totalBytes(repo: string, catalog: Catalog): number {
-		const parts: CatalogPart[] = [...catalog.projectors, ...(catalog.mtp_files ?? [])];
-		const extra = extras(repo, catalog).reduce((sum, url) => sum + (parts.find((part) => part.url === url)?.size_bytes ?? 0), 0);
-		return (selected(repo, catalog)?.size_bytes ?? 0) + extra;
-	}
-
-	async function download(url: string, extra: string[] = []) {
+	// The addresses come from Hugging Face now. When the model needs an approval, or the file is gone, the card says so instead.
+	async function download(card: OfferCard) {
+		if (starting) return;
+		starting = card.repo;
+		const shown = card.version?.name;
 		try {
-			live.apply('downloads', await api.addDownload(url, extra));
-			toast.say(i18n.t('discover.started'));
-			return true;
-		} catch (reason) {
-			actions.error(reason);
-			return false;
+			const catalog = await card.load();
+			if (!catalog) return actions.error(card.problem);
+			if (shown && shown !== card.version?.name) card.replaced = true;
+			const files = card.addresses();
+			if (!files || !card.version || card.closed || card.replaced) {
+				opened = card.repo;
+				return;
+			}
+			await actions.download(files.url, files.extra, { name: card.offer.name, bytes: card.bytes, fits: !card.version.view.why });
+		} finally {
+			starting = '';
 		}
 	}
 
 	async function downloadLink() {
-		if (input.kind === 'file' && (await download(input.url))) query = '';
-	}
-
-	function quantOptions(catalog: Catalog) {
-		const best = recommendedFile(catalog.files, catalog.moe, memory);
-		return catalog.files.map((file) => {
-			const fit = sizeFit(file.size_bytes, catalog.moe, memory);
-			const parts = [file.quant || file.name, formatBytes(i18n.locale, file.size_bytes)];
-			if (file.parts > 1) parts.push(i18n.t('discover.parts', { count: file.parts }));
-			parts.push(i18n.t(fitText[fit]));
-			if (best?.name === file.name) parts.push(i18n.t('discover.recommended'));
-			return { value: file.name, label: parts.join(' \u00b7 ') };
-		});
-	}
-
-	function partOptions(parts: readonly CatalogPart[]) {
-		return parts.map((part) => ({ value: part.url, label: `${part.quant || part.name} \u00b7 ${formatBytes(i18n.locale, part.size_bytes)}` }));
-	}
-
-	function tags(catalog: Catalog): string[] {
-		const list: string[] = [];
-		if (catalog.params) {
-			const total = formatParams(catalog.params);
-			list.push(i18n.t(catalog.moe ? 'model.moe' : 'model.dense', { total }));
-			if (catalog.moe && catalog.active_params) list.push(i18n.t('model.moeActive', { active: formatParams(catalog.active_params) }));
-		}
-		if (catalog.context_length) list.push(i18n.t('model.ctxTag', { ctx: contextLabel(catalog.context_length) }));
-		return list;
-	}
-
-	// The same icons as in the library.
-	function caps(catalog: Catalog): { icon: 'eye' | 'tool' | 'brain' | 'mic' | 'bolt'; label: string }[] {
-		const list: { icon: 'eye' | 'tool' | 'brain' | 'mic' | 'bolt'; label: string }[] = [];
-		if (catalog.supports_vision) list.push({ icon: 'eye', label: i18n.t('model.capVision') });
-		if (catalog.supports_audio) list.push({ icon: 'mic', label: i18n.t('model.capAudio') });
-		if (catalog.supports_tools) list.push({ icon: 'tool', label: i18n.t('model.capTools') });
-		if (catalog.supports_reasoning) list.push({ icon: 'brain', label: i18n.t('model.capReasoning') });
-		if ((catalog.mtp_files?.length ?? 0) > 0) list.push({ icon: 'bolt', label: i18n.t('model.capMtp') });
-		return list;
+		if (input.kind === 'file' && (await actions.download(input.url))) query = '';
 	}
 </script>
+
+{#snippet row(card: OfferCard, item: SavedModel | null, reached = false)}
+	<OfferCardView
+		{card}
+		open={opened === card.repo}
+		busy={downloading(card.repo)}
+		savedAt={savedAt.get(card.repo)}
+		place={item ? placeOf(item, computer, live.library?.models ?? []) : undefined}
+		{free}
+		online={!off}
+		onOpen={() => open(card)}
+		onSave={() => void toggleSaved(card)}
+		onDownload={() => void download(card)}
+		onChange={() => keepChoice(card)}
+		onReach={reached ? (node) => reach(card, node) : undefined}
+	/>
+{/snippet}
 
 {#if off}
 	<div class="callout info off">
@@ -224,20 +281,16 @@
 		<Button size="sm" onclick={() => void goto('#/settings/storage')}>{i18n.t('discover.turnOn')}</Button>
 	</div>
 {/if}
-<div class="fld box">
-	<div class="input-row">
-		<TextField
-			search
-			placeholder={i18n.t('discover.search')}
-			aria-label={i18n.t('discover.search')}
-			aria-describedby="{uid}-hint"
-			disabled={off}
-			bind:ref={field}
-			bind:value={query}
-			onkeydown={(event) => event.key === 'Enter' && input.kind === 'file' && void downloadLink()}
-		/>
-	</div>
-	<div class="hint" id="{uid}-hint">{i18n.t('discover.searchHint')} {i18n.t('discover.note', { memory: formatBytes(i18n.locale, memory) })}</div>
+<div class="box">
+	<TextField
+		search
+		placeholder={i18n.t('discover.search')}
+		aria-label={i18n.t('discover.search')}
+		disabled={off}
+		bind:ref={field}
+		bind:value={query}
+		onkeydown={(event) => event.key === 'Enter' && input.kind === 'file' && void downloadLink()}
+	/>
 </div>
 
 {#if input.kind === 'file' && !off}
@@ -258,114 +311,45 @@
 		<p class="muted">{i18n.t('discover.searching')}</p>
 	{:else if results && results.length === 0}
 		<p class="muted">{i18n.t('discover.empty')}</p>
-	{:else if !results && !off && input.kind !== 'file'}
-		<p class="muted">{i18n.t('discover.start')}</p>
 	{/if}
 </div>
 
-<!-- Nothing goes to Hugging Face for these cards, and they are not offered when it is off. -->
-{#if settings && !off && input.kind === 'empty'}<Suggestions {actions} onOpen={(repo) => (query = repo)} />{/if}
-
-{#if results && results.length > 0 && input.kind !== 'file'}
-	<div class="model-list">
-		{#each results as model (model.id)}
-			{@const info = details[model.id]}
-			<div class="result" data-repo={model.id}>
-				<span class="hex-tile" aria-hidden="true"><VendorMark vendor={vendorOfRepo(model.id)} /></span>
-				<div class="body">
-					<div class="mname"><bdi>{model.id}</bdi></div>
-					<div class="mtags">
-						{#if info?.state === 'ready'}{#each tags(info.catalog) as tag, index (index)}<span class="tag">{tag}</span>{/each}{/if}
-						<span class="tag">{i18n.t('discover.downloads', { count: compact.format(model.downloads) })}</span>
-						{#if info?.state === 'ready' && info.catalog.gated}<span class="tag gated" {...tip(i18n.t('discover.gatedHint'))}><Icon name="lock" />{i18n.t('discover.gated')}</span>{/if}
-						{#if info?.state === 'ready'}
-							{#each caps(info.catalog) as cap (cap.icon)}<span class="cap" data-tip={cap.label}><Icon name={cap.icon} /><span class="sr-only">{cap.label}</span></span>{/each}
-						{/if}
-					</div>
-					{#if info?.state === 'ready' && (info.catalog.access === 'account' || info.catalog.access === 'terms')}
-						<div class="callout warn access" data-access={info.catalog.access}>
-							<Icon name="lock" />
-							<div class="grow">{i18n.t(info.catalog.access === 'account' ? 'access.account' : 'access.terms')}</div>
-							<div class="access-actions">
-								<Button size="sm" href={info.catalog.model_card_url}>{i18n.t('access.page')}</Button>
-								{#if info.catalog.access === 'account'}<Button size="sm" onclick={() => void goto('#/settings/storage')}>{i18n.t('access.connect')}</Button>{/if}
-							</div>
-						</div>
-					{/if}
-					{#if !info || info.state === 'loading'}
-						<div class="muted small">{i18n.t('discover.loadingFiles')}</div>
-					{:else if info.state === 'failed'}
-						<div class="muted small">{i18n.t('discover.filesFailed', { error: info.error })}</div>
-					{:else if info.catalog.files.length === 0}
-						<div class="muted small">{i18n.t('discover.noFiles')}</div>
-					{:else}
-						{@const catalog = info.catalog}
-						{@const file = selected(model.id, catalog)}
-						<div class="pick">
-							<label class="pick-field">
-								<span class="lbl">{i18n.t('discover.quant')}</span>
-								<Select options={quantOptions(catalog)} value={file?.name ?? ''} onchange={(value) => (chosen[model.id] = value)} />
-							</label>
-						</div>
-						{#if catalog.projectors.length > 0}
-							<div class="part">
-								<Switch checked={withVision[model.id] !== false} aria-label={i18n.t('discover.vision')} onchange={(event) => (withVision[model.id] = event.currentTarget.checked)} />
-								<span class="part-text"><span class="part-name">{i18n.t('discover.vision')}</span><span class="muted">{i18n.t('discover.visionHint')}</span></span>
-								{#if withVision[model.id] !== false && catalog.projectors.length > 1}
-									<Select options={partOptions(catalog.projectors)} value={projector[model.id] ?? catalog.projectors[0]!.url} aria-label={i18n.t('discover.visionQuant')} onchange={(value) => (projector[model.id] = value)} />
-								{/if}
-							</div>
-						{/if}
-						{#if (catalog.mtp_files?.length ?? 0) > 0}
-							<div class="part">
-								<Switch checked={Boolean(withMtp[model.id])} aria-label={i18n.t('discover.mtp')} onchange={(event) => (withMtp[model.id] = event.currentTarget.checked)} />
-								<span class="part-text"><span class="part-name">{i18n.t('discover.mtp')}</span><span class="muted">{i18n.t('discover.mtpHint')}</span></span>
-								{#if withMtp[model.id] && (catalog.mtp_files?.length ?? 0) > 1}
-									<Select options={partOptions(catalog.mtp_files ?? [])} value={mtpChoice[model.id] ?? ''} aria-label={i18n.t('discover.mtpFile')} onchange={(value) => (mtpChoice[model.id] = value)} />
-								{/if}
-							</div>
-						{/if}
-					{/if}
-				</div>
-				{#if info?.state === 'ready' && info.catalog.files.length > 0}
-					{@const catalog = info.catalog}
-					{@const file = selected(model.id, catalog)}
-					<div class="go">
-						<Button variant="primary" icon="download" disabled={!file || catalog.access === 'account' || catalog.access === 'terms'} onclick={() => file && void download(file.url, extras(model.id, catalog))}>{i18n.t('discover.download')}</Button>
-						<span class="muted small total">{i18n.t('discover.total', { size: formatBytes(i18n.locale, totalBytes(model.id, catalog)) })}</span>
-					</div>
-				{:else}
-					<span></span>
-				{/if}
+{#if input.kind === 'empty'}
+	{#if checked && savedCards.length > 0}
+		<section aria-labelledby="saved-models" data-saved>
+			<h2 class="section-title" id="saved-models">{i18n.t('saved.title')}<span class="aside">{i18n.t('saved.order')}</span></h2>
+			<div class="model-list">
+				{#each savedCards as card (card.repo)}
+					{@const item = saved.find((one) => one.repo === card.repo)}
+					{#if item}{@render row(card, item)}{/if}
+				{/each}
 			</div>
-		{/each}
-	</div>
+		</section>
+	{/if}
+	<!-- Nothing goes to Hugging Face for these cards, and they are not offered when it is off. -->
+	{#if settings && !off && suggested.length > 0}
+		<section aria-labelledby="suggested-models" data-suggestions>
+			<h2 class="section-title" id="suggested-models">{i18n.t('suggest.title')}</h2>
+			<div class="model-list">
+				{#each suggested as card (card.repo)}{@render row(card, null)}{/each}
+			</div>
+		</section>
+	{/if}
+{:else if results && results.length > 0 && input.kind !== 'file'}
+	<section aria-labelledby="found-models" data-results>
+		<h2 class="section-title" id="found-models">{i18n.t('discover.results')}<span class="aside">{i18n.t('discover.count', { count: results.length })}</span></h2>
+		<div class="model-list">
+			{#each results as card (card.repo)}{@render row(card, null, true)}{/each}
+		</div>
+	</section>
 {/if}
 
 <style>
 	.box { margin: 16px 0 14px; max-width: 760px; }
 	.box :global(.search) { width: 100%; }
-	.fld { display: grid; gap: 6px; }
-	.lbl { font-size: 13px; font-weight: 600; }
-	.hint { font-size: 12px; color: var(--text-2); line-height: 1.55; }
 	.small { font-size: 13px; margin-top: 8px; }
 	.off { margin-top: 16px; align-items: center; }
-	.gated { display: inline-flex; align-items: center; gap: 4px; color: var(--warning); }
-	.gated :global(svg.i) { width: 13px; height: 13px; }
-	.access { margin-top: 8px; align-items: center; flex-wrap: wrap; }
-	.access-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-	.body { min-width: 0; display: grid; gap: 8px; align-content: start; }
-	/* A card keeps a limited height: one menu of quantizations instead of a button per file. */
-	.result { max-height: 360px; overflow: auto; }
-	.pick { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; }
-	.pick-field { display: grid; gap: 4px; }
-	.part { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-	.part-text { display: grid; font-size: 13px; line-height: 1.45; min-width: 200px; flex: 1; }
-	.part-name { font-weight: 600; font-size: 13px; }
-	.cap { width: 24px; height: 24px; border-radius: var(--r-s); display: inline-grid; place-items: center; background: var(--inner); color: var(--text-2); border: 1px solid transparent; }
-	.cap :global(svg.i) { width: 14px; height: 14px; }
+	.aside { font-weight: 400; font-size: 13px; color: var(--text-2); }
 	.cap-tile { width: 44px; height: 44px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--inner); color: var(--text-2); }
-	.go { display: grid; gap: 4px; justify-items: end; align-content: start; }
-	.total { margin: 0; }
 	.link-card { margin-bottom: 14px; }
 </style>

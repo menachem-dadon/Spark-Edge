@@ -28,7 +28,7 @@ const states = (memory: number, read: number) => Array.from({ length: 128 }, (_,
 
 export const library = {
 	models: [
-		model('qwen4-35b', 'Qwen4-35B-A3B', 17.6, { favorite: true }, { architecture: 'qwen4moe', expert_count: 128, expert_used_count: 8, resident_bytes: 7.5 * GB, expert_bytes: 10.1 * GB, context_length: 262144, supports_tools: true }),
+		model('qwen4-35b', 'Qwen4-35B-A3B', 17.6, { favorite: true, speed: { tokens_per_second: 3.1, samples: 4, updated_ms: 1 } }, { architecture: 'qwen4moe', expert_count: 128, expert_used_count: 8, resident_bytes: 7.5 * GB, expert_bytes: 10.1 * GB, context_length: 262144, supports_tools: true }),
 		model('qwen3.5-2b', 'Qwen3.5-2B', 1.6, {}, { architecture: 'qwen3', context_length: 32768, supports_tools: true }),
 		model('gemma-4-12b', 'Gemma 4 12B', 7.3, {}, { architecture: 'gemma4', context_length: 8192, supports_tools: false })
 	],

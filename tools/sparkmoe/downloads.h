@@ -25,6 +25,9 @@ std::string quant_label(const std::string & filename);
 // The maker of the model of a Hugging Face repository: the owner of base_model on the model card (model is the answer
 // of /api/models/<repo>), else the owner of the repository. Empty when neither is a valid account name.
 std::string download_maker(const nlohmann::ordered_json & model, const std::string & repo);
+// The model that the files of a repository are another version of, as Hugging Face found it: "Qwen/Qwen3-4B". Empty when the
+// repository has a model of its own, also one that was trained further.
+std::string quantized_from(const nlohmann::ordered_json & model);
 
 // Encrypts a secret for the current Windows user (DPAPI), and decrypts it.
 std::string protect_secret(const std::string & value);

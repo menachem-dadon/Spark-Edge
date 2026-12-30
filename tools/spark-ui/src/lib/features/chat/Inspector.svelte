@@ -4,7 +4,8 @@
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import Popover from '$lib/design-system/components/Popover.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { isMoe, speedOf } from '$lib/features/models/model-info';
+	import { isMoe } from '$lib/features/models/fit';
+	import { speedOf } from '$lib/features/models/model-info';
 	import { usePrompts } from '$lib/features/prompts/prompts.svelte';
 	import type { Prompt } from '$lib/features/prompts/types';
 	import { variablesOf } from '$lib/features/prompts/variables';

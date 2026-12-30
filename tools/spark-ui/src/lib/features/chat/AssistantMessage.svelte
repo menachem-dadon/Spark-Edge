@@ -11,7 +11,7 @@
 	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { tip } from '$lib/design-system/tip';
-	import { isMoe } from '$lib/features/models/model-info';
+	import { isMoe } from '$lib/features/models/fit';
 	import { useTools } from '$lib/features/tools/tools.svelte';
 	import { formatBytes, formatNumber } from '$lib/format';
 	import { translateParts, type MessageKey, type Params } from '$lib/i18n';

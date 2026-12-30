@@ -6,7 +6,9 @@
 	import Popover from '$lib/design-system/components/Popover.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
-	import { forChat, isLoaded, libraryFit, runtimeStatus, speedOf, type Fit } from '$lib/features/models/model-info';
+	import { libraryFit } from '$lib/features/models/fit';
+	import { fitClass, fitText } from '$lib/features/models/fit-words';
+	import { forChat, isLoaded, runtimeStatus, speedOf } from '$lib/features/models/model-info';
 	import { groupByVendor, makerImage, userImage, vendorOf } from '$lib/features/models/vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { tip } from '$lib/design-system/tip';
@@ -15,15 +17,16 @@
 	import { readAppearance } from '$lib/state/appearance';
 	import { formatNumber } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
+	import { usePreferences } from '$lib/state/preferences.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import { menuClosed } from './focus';
 	import { openCompare } from './new-chat';
 
-	// The model that answers now (3.34, 15.1): the button shows only a model that is loaded or loads, never a plan. In the
-	// list the loaded models come first, then favorites, then the rest of the library. Choosing a model that is off starts
-	// loading it; a missing model says so (3.35). A long list scrolls, the arrows move between the models, and more than
-	// SEARCH_FROM models get a search field (8.3.10).
+	// The model that answers now (3.34, 15.1): the button shows only a model that is loaded or loads, never a plan. The
+	// model that was loaded last is always at the top, and a star beside the search leaves only the favorites. Choosing a model
+	// that is off starts loading it; a missing model says so (3.35). A long list scrolls, the arrows move between the models, and
+	// more than SEARCH_FROM models get a search field (8.3.10).
 	const SEARCH_FROM = 10;
 
 	// The part that the list stands under, when it is wider than the button.
@@ -34,6 +37,7 @@
 	const i18n = useI18n();
 	const toast = useToast();
 	const actions = useModelActions();
+	const prefs = usePreferences();
 
 	const memory = $derived(live.metrics?.memory?.total_bytes ?? 0);
 	const active = $derived(chat.active);
@@ -41,9 +45,23 @@
 	const entry = $derived(live.library?.models.find((model) => model.id === current));
 	const choices = $derived.by(() => {
 		const models = (live.library?.models ?? []).filter((model) => forChat(model) && (model.available || model.id === current));
-		const rank = (model: LibraryModel) => (isLoaded(runtimeStatus(live.models, model.id)) ? 0 : runtimeStatus(live.models, model.id) === 'loading' ? 1 : model.favorite ? 2 : 3);
-		return [...models].sort((a, b) => rank(a) - rank(b) || a.display_name.localeCompare(b.display_name));
+		const states = new Map(models.map((model) => [model.id, runtimeStatus(live.models, model.id)]));
+		// The one that loads now is the last one that was asked for. Models that were never loaded stand by the time they came.
+		const loading = (model: LibraryModel) => Number(states.get(model.id) === 'loading');
+		const loaded = (model: LibraryModel) => Number(isLoaded(states.get(model.id) ?? 'unloaded'));
+		return [...models].sort(
+			(a, b) =>
+				loading(b) - loading(a) ||
+				(b.last_loaded ?? 0) - (a.last_loaded ?? 0) ||
+				loaded(b) - loaded(a) ||
+				(b.added_ms ?? 0) - (a.added_ms ?? 0) ||
+				a.display_name.localeCompare(b.display_name)
+		);
 	});
+	const starred = $derived(choices.filter((model) => model.favorite));
+	// Without favorites there is nothing to choose, so the star is not there and hides nothing.
+	const onlyStarred = $derived(prefs.favoritesOnly && starred.length > 0);
+	const offered = $derived(onlyStarred ? starred : choices);
 	const names = $derived(readAppearance(live.ui?.values.appearance).names);
 	const nameOf = (model: LibraryModel) => (names.fullName ? fileNameOf(model.path) : model.display_name);
 	const searchable = $derived(choices.length > SEARCH_FROM);
@@ -53,19 +71,18 @@
 	// The search finds the name on the screen, the file name and the id; every word must match.
 	const found = $derived.by(() => {
 		const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-		if (!searchable || words.length === 0) return choices;
-		return choices.filter((model) => {
+		if (!searchable || words.length === 0) return offered;
+		return offered.filter((model) => {
 			const text = [model.display_name, fileNameOf(model.path), model.id].join(' ').toLocaleLowerCase();
 			return words.every((word) => text.includes(word));
 		});
 	});
 	const groups = $derived(names.vendor ? groupByVendor(found) : [{ vendor: undefined, models: found }]);
-	const fitText: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
-	const fitClass: Record<Fit, string> = { ok: 'fit-ok', tight: 'fit-tight', ssd: 'fit-ssd', slow: 'fit-tight' };
 
 	function fitLabel(model: LibraryModel): { text: string; css: string } {
-		const fit = libraryFit(model, memory);
-		const speed = speedOf(live.metrics?.models[model.id]);
+		const metrics = live.metrics?.models[model.id];
+		const fit = libraryFit(model, memory, { metrics });
+		const speed = speedOf(metrics);
 		return { text: speed ? i18n.t('model.fitSpeed', { fit: i18n.t(fitText[fit.fit]), speed: formatNumber(i18n.locale, speed) }) : i18n.t(fitText[fit.fit]), css: fitClass[fit.fit] };
 	}
 
@@ -142,10 +159,19 @@
 	{#if choices.length === 0}
 		<p class="none">{i18n.t('chat.noModels')}</p>
 	{/if}
-	{#if searchable}
-		<div class="find">
-			<Icon name="search" />
-			<input bind:this={search} bind:value={query} type="search" autocomplete="off" spellcheck="false" placeholder={i18n.t('chat.modelSearch')} aria-label={i18n.t('chat.modelSearch')} onkeydown={searchKey} />
+	{#if searchable || starred.length > 0}
+		<div class="tools">
+			{#if searchable}
+				<div class="find">
+					<Icon name="search" />
+					<input bind:this={search} bind:value={query} type="search" autocomplete="off" spellcheck="false" placeholder={i18n.t('chat.modelSearch')} aria-label={i18n.t('chat.modelSearch')} onkeydown={searchKey} />
+				</div>
+			{/if}
+			{#if starred.length > 0}
+				<button class={['only', 'star-btn', onlyStarred && 'on']} aria-pressed={onlyStarred} aria-label={i18n.t('chat.modelsStarred')} {...tip(i18n.t(onlyStarred ? 'chat.modelsAll' : 'chat.modelsStarred'))} onclick={() => void prefs.setFavoritesOnly(!onlyStarred)}>
+					<Icon name="star" />{#if !searchable}<span>{i18n.t('chat.modelsStarred')}</span>{/if}
+				</button>
+			{/if}
 		</div>
 		<p class="sr-only" role="status">{query ? i18n.t('chat.modelsFound', { count: found.length }) : ''}</p>
 		{#if found.length === 0}<p class="none">{i18n.t('chat.modelsNone')}</p>{/if}
@@ -207,7 +233,12 @@
 	.none { margin: 8px 10px; font-size: 13px; color: var(--text-2); line-height: 1.6; }
 	/* A long library scrolls inside the panel; the search, the compare row and the links stay in place. */
 	.list { max-height: min(420px, max(120px, calc(var(--bits-floating-available-height, 100dvh) - 180px))); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 4px; }
-	.find { display: flex; align-items: center; gap: 8px; height: var(--h-m); margin: 2px 2px 6px; padding-inline: 10px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--inner); }
+	.tools { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 2px 2px 6px; }
+	.only { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: var(--h-m); height: var(--h-m); padding-inline: 8px; border-radius: var(--r-s); font-size: 13px; color: var(--text-2); }
+	.only:hover { background: var(--fill-hover); }
+	.only.on { background: var(--accent-soft); color: var(--text); }
+	.only :global(svg.i) { width: 16px; height: 16px; }
+	.find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--h-m); padding-inline: 10px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--inner); }
 	.find:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 	.find :global(svg.i) { width: 15px; height: 15px; color: var(--text-2); flex: none; }
 	.find input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font-size: 14px; outline: none; }

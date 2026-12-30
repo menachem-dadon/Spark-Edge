@@ -115,7 +115,7 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'strip.generating': 'Generating',
 	'strip.failed': 'Loading failed',
 	'strip.reloading': 'Loading again {percent}%',
-	'strip.tierTitle': 'Memory and drive',
+	'strip.allInMemory': 'The whole model is in memory',
 	'strip.throughDrive': 'Through SSD',
 	'strip.inMemory': 'In memory',
 	'strip.speed': '{value} tokens/s',

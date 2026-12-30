@@ -38,7 +38,7 @@ describe('manager errors', () => {
 		const first = ask.ask({ model: 'b', busyModel: 'a', kind: 'chat', name: '' });
 		const second = ask.ask({ model: 'c', busyModel: 'a', kind: 'chat', name: '' });
 		expect(await first).toBe(false);
-		expect(ask.question?.model).toBe('c');
+		expect(ask.question).toMatchObject({ model: 'c' });
 		ask.answer(true);
 		expect(await second).toBe(true);
 		expect(ask.question).toBeNull();

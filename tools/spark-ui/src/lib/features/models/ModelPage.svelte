@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { api, ApiError } from '$lib/api/client';
 	import type { ModelProfile, ModelProfileState } from '$lib/api/types';
 	import { describeError, errorText } from '$lib/api/errors';
@@ -22,7 +23,8 @@
 	import ModelSettings from './ModelSettings.svelte';
 	import ModelSide from './ModelSide.svelte';
 	import ParamTags from './ParamTags.svelte';
-	import { capabilitiesOf, isLoaded, libraryFit, measuredSpeed, paramsOf, quantOf, runtimeStatus } from './model-info';
+	import { libraryFit } from './fit';
+	import { capabilitiesOf, isLoaded, measuredSpeed, paramsOf, quantOf, runtimeStatus } from './model-info';
 	import { vendorOf } from './vendors';
 	import { contextLabel, profileChanges } from './profile';
 	import { fileNameOf } from './model-names';
@@ -62,7 +64,7 @@
 	const caps = $derived(model ? capabilitiesOf(model) : undefined);
 	const quant = $derived(model ? model.metadata?.quant || quantOf(model.path) : '');
 	const context = $derived(model?.metadata?.context_length ?? 0);
-	const fit = $derived(model ? libraryFit(model, memory, profile?.recommendation).fit : 'ok');
+	const fit = $derived(model ? libraryFit(model, memory, { metrics }).fit : 'ok');
 	const engine = $derived(profile?.applied_profile?.worker_engine || profile?.profile.worker_engine || live.status?.engine || '');
 
 	async function refresh() {
@@ -147,6 +149,13 @@
 			reloadingSince = 0;
 			actions.error(reason);
 		}
+	}
+
+	// Out of the library, or off the drive for good. The page has nothing to show afterwards.
+	async function removeModel(forGood: boolean) {
+		if (!model) return;
+		const href = kindHref(kindOf(model));
+		if (forGood ? await actions.deleteForever(model) : await actions.remove(model)) void goto(href);
 	}
 
 	async function defaults() {
@@ -267,7 +276,13 @@
 							<ModelSettings {model} settings={profile} {loaded} paging={metrics?.paging} {fit} {engines} onSave={save} onApplyCache={(mib) => void applyCache(mib)} onError={actions.error} />
 						{/key}
 						{#if !model.purpose}<ModelSampling {model} />{/if}
-						<div class="inline-actions defaults"><Button variant="ghost" icon="undo" disabled={!profile.is_override} onclick={() => void defaults()}>{i18n.t('page.defaults')}</Button></div>
+						<div class="inline-actions defaults">
+							<Button variant="ghost" icon="undo" disabled={!profile.is_override} onclick={() => void defaults()}>{i18n.t('page.defaults')}</Button>
+							<div class="leave">
+								<Button variant="ghost" icon="x" onclick={() => void removeModel(false)}>{i18n.t('model.menuRemove')}</Button>
+								{#if !model.missing}<Button variant="ghost" class="for-good" icon="trash" onclick={() => void removeModel(true)}>{i18n.t('model.menuDelete')}</Button>{/if}
+							</div>
+						</div>
 					{:else}
 						<Waiting text={i18n.t('library.loading')} shape={wait.stage === 'shape'} kind="rows" count={5} height={64} />
 					{/if}
@@ -307,7 +322,9 @@
 	.file-chip { padding-inline: 8px; }
 	.path-chip :global(.icon-btn svg.i) { width: 13px; height: 13px; }
 	.one { padding-top: 4px; }
-	.defaults { margin-top: 20px; }
+	.defaults { margin-top: 20px; flex-wrap: wrap; }
+	.leave { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+	.leave :global(.for-good) { color: var(--danger); }
 	.missing { margin-bottom: 16px; align-items: center; }
 	.back { color: var(--accent); font-weight: 600; }
 	/* A narrow window (200% zoom): one column, the load card under the settings, and the buttons under the name. The two scroll as one. */

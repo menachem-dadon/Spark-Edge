@@ -1,5 +1,6 @@
 // The categories of the models screen, in their order. A new kind of model gets a row here, and a model belongs to the first
 // category that holds it.
+import { goto } from '$app/navigation';
 import type { LibraryModel } from '$lib/api/types';
 import type { IconName } from '$lib/design-system/icons';
 import type { MessageKey } from '$lib/i18n';
@@ -40,6 +41,14 @@ export const kindInAddress = (hash: string): ModelKind => kinds.find((kind) => k
 
 // The language models keep the plain address of the screen.
 export const kindHref = (id: ModelKind): string => (id === 'language' ? '#/models' : `#/models?kind=${id}`);
+
+export const holdsFile = (model: LibraryModel, path: string): boolean => model.path === path || (model.files ?? []).includes(path);
+
+// Opens the library in the category of this model, which scrolls to it and marks it for a moment.
+export function showInLibrary(shell: { arrived: string }, model: LibraryModel): void {
+	shell.arrived = model.id;
+	void goto(kindHref(kindOf(model)));
+}
 
 export function findHref(id: ModelKind): string {
 	const kind = kindInfo(id);

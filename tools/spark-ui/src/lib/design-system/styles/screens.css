@@ -99,7 +99,33 @@
 .sw.vram { background: var(--tier-vram); }
 .sw.ram { background: var(--tier-ram); }
 .sw.ssd { background: repeating-linear-gradient(-45deg, var(--tier-ssd) 0 2px, color-mix(in srgb, var(--tier-ssd) 40%, transparent) 2px 4px); }
+.sw.free { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border); } .sw.warn { background: var(--warning); } .sw.bad { background: var(--danger); }
 .star-btn.on svg.i { color: var(--star); fill: var(--star); }
+
+/* How much memory a model takes: up to the line it is the memory that models can use, and past it is what does not go in. */
+.mem { display: flex; align-items: center; height: 14px; }
+.mem .room, .mem .past { height: 8px; min-width: 3px; }
+.mem .room { position: relative; background: var(--surface-3); border-start-start-radius: 4px; border-end-start-radius: 4px; overflow: hidden; }
+.mem .line { flex: none; width: 2px; height: 14px; background: var(--text); border-radius: 1px; }
+.mem .ram { --c: var(--tier-ram); } .mem .warn { --c: var(--warning); } .mem .bad { --c: var(--danger); } .mem .vram { --c: var(--tier-vram); } .mem .ssd { --c: var(--tier-ssd); }
+.mem .plan, .mem .now { position: absolute; inset-block: 0; inset-inline-start: 0; }
+.mem .plan, .mem .past { background: color-mix(in srgb, var(--c) 34%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 75%, transparent); }
+.mem .now { inline-size: 100%; }
+.mem .now > *, .mem .past.full { background: var(--c); }
+.mem .past { margin-inline-start: 1px; }
+.mem .past:last-child { border-start-end-radius: 4px; border-end-end-radius: 4px; }
+.mem .past.ssd { box-shadow: none; background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c) 42%, transparent) 0 3px, color-mix(in srgb, var(--c) 14%, transparent) 3px 6px); }
+.mem .past.ssd.full { background: repeating-linear-gradient(-45deg, var(--c) 0 3px, color-mix(in srgb, var(--c) 45%, transparent) 3px 6px); }
+.mem.lg { height: 26px; } .mem.lg .room, .mem.lg .past { height: 18px; } .mem.lg .line { height: 26px; }
+
+/* How a model fits, as a tag with a color of its own, and the signs of what it can do. */
+.fit-tag { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding-inline: 8px; border-radius: var(--r-s); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.fit-tag svg.i { width: 13px; height: 13px; }
+.fit-tag.ok { background: var(--success-soft); color: var(--success); } .fit-tag.tight { background: var(--warning-soft); color: var(--warning); }
+.fit-tag.ssd { background: var(--brand-soft); color: var(--brand); } .fit-tag.none { background: var(--danger-soft); color: var(--danger); }
+.cap { display: inline-grid; place-items: center; border-radius: var(--r-s); border: 1px solid transparent; }
+.cap.reasoning { background: var(--brand-soft); color: var(--brand); } .cap.vision { background: var(--success-soft); color: var(--success); }
+.cap.tools { background: var(--warning-soft); color: var(--warning); } .cap.mtp { background: var(--rose-soft); color: var(--rose); } .cap.audio { background: var(--accent-soft); color: var(--accent); }
 
 /* Model lists: the library, discover results and downloads. */
 .model-list { display: grid; }

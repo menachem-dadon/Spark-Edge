@@ -13,7 +13,9 @@
 	import Steps from '$lib/design-system/components/Steps.svelte';
 	import type { IconName } from '$lib/design-system/icons';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { forChat, type Fit } from '$lib/features/models/model-info';
+	import type { Fit } from '$lib/features/models/fit';
+	import { fitClass, fitIcon, fitText } from '$lib/features/models/fit-words';
+	import { forChat } from '$lib/features/models/model-info';
 	import { bestIsa, driveGrade, driveKind, driveSpeed } from '$lib/features/settings/hardware';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { formatBytes, formatRate } from '$lib/format';
@@ -56,9 +58,6 @@
 	const progress = $derived(job && job.total_bytes > 0 ? Math.min(1, job.downloaded_bytes / job.total_bytes) : 0);
 	const roleLabel: Record<PickId, MessageKey> = { lfm3: 'ob.roleFast', qwen35: 'ob.roleDaily', gemma4: 'ob.roleLanguages', qwen4: 'ob.roleSmart' };
 	const recommendedLabel: Record<Recommendation, MessageKey> = { best: 'ob.recommended', streaming: 'ob.recommendedStreaming', regular: 'ob.recommendedRegular' };
-	const fitText: Record<Fit, MessageKey> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
-	const fitClass: Record<Fit, string> = { ok: 'fit-ok', tight: 'fit-tight', ssd: 'fit-ssd', slow: 'fit-tight' };
-	const fitIcon: Record<Fit, IconName> = { ok: 'check', tight: 'alert', ssd: 'bolt', slow: 'alert' };
 
 	// Each opening starts again from the welcome step.
 	$effect(() => {
@@ -140,8 +139,8 @@
 		if (item.id === 'lfm3') return i18n.t('ob.lfm3Desc');
 		if (item.id === 'qwen35') return i18n.t('ob.qwen35Desc');
 		if (item.id === 'gemma4') return i18n.t('ob.gemma4Desc');
-		const fit = pickFit(item, total);
-		if (item.experts && (fit === 'ssd' || fit === 'slow')) return i18n.t('ob.qwen4Experts', { used: item.experts.used, count: item.experts.count });
+		const fit = pickFit(item, total, driveRead(hardware));
+		if (item.experts && (fit === 'ssd' || fit === 'none')) return i18n.t('ob.qwen4Experts', { used: item.experts.used, count: item.experts.count });
 		return i18n.t('ob.qwen4Desc');
 	}
 
@@ -337,7 +336,7 @@
 									<p class="lead">{i18n.t('ob.pickLead')}</p>
 									<div class="picks" role="group" aria-label={i18n.t('ob.pickTitle')}>
 										{#each picks as item (item.id)}
-											{@const fit = pickFit(item, total)}
+											{@const fit = pickFit(item, total, driveRead(hardware))}
 											<button type="button" class="pick" aria-pressed={item.id === chosen} data-pick={item.id} onclick={() => (chosen = item.id)}>
 												<span class="pk">{i18n.t(roleLabel[item.id])}{#if item.recommended}<span class="rec">{i18n.t(recommendedLabel[item.recommended])}</span>{/if}</span>
 												<span class="pn"><bdi>{item.name}</bdi></span>

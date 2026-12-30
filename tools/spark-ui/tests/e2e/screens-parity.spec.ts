@@ -67,12 +67,14 @@ const libraryCases: FrameCase[] = [
 	{ name: 'tags', theirs: `${M} .mrow .mtags`, ours: '#models-panel .mrow .mtags', props: ['display', 'column-gap', 'row-gap', 'margin-top', 'flex-wrap'] },
 	{ name: 'tag', theirs: `${M} .mrow .tag`, ours: '#models-panel .mrow .tag', props: [...box, ...paint, 'font-size', 'line-height'] },
 	{ name: 'capabilities', theirs: `${M} .mrow .caps`, ours: '#models-panel .mrow .caps', props: ['display', 'column-gap', 'color'] },
-	{ name: 'capability', theirs: `${M} .mrow .cap`, ours: '#models-panel .mrow .cap', props: ['display', 'width', 'height', 'color'] },
+	{ name: 'capability', theirs: `${M} .mrow .cap.tools`, ours: '#models-panel .mrow .cap.tools', props: ['display', 'width', 'height', 'color', 'background-color'] },
 	{ name: 'fit', theirs: `${M} .mrow .fit`, ours: '#models-panel .mrow .fit', props: ['display', 'row-gap', 'flex-direction'] },
-	{ name: 'fit bar', theirs: `${M} .mrow .tier`, ours: '#models-panel .mrow .tier', props: ['display', 'height', 'border-top-left-radius', 'background-color', 'overflow-x'] },
-	{ name: 'fit bar memory', theirs: `${M} .mrow .tier .ram`, ours: '#models-panel .mrow .tier .ram', props: ['background-color'] },
-	{ name: 'fit bar drive', theirs: `${M} .mrow .tier .ssd`, ours: '#models-panel .mrow .tier .ssd', props: ['background-color', 'background-image'] },
-	{ name: 'fit label', theirs: `${M} .mrow .fit-label.fit-ssd`, ours: '#models-panel .mrow .fit-label.fit-ssd', props: ['display', 'align-items', 'column-gap', 'font-size', 'font-weight', 'color'] },
+	{ name: 'fit bar', theirs: `${M} .mrow .mem`, ours: '#models-panel .mrow .mem', props: ['display', 'height', 'align-items'] },
+	{ name: 'fit bar room', theirs: `${M} .mrow .mem .room`, ours: '#models-panel .mrow .mem .room', props: ['height', 'border-start-start-radius', 'background-color', 'overflow-x'] },
+	{ name: 'fit bar line', theirs: `${M} .mrow .mem .line`, ours: '#models-panel .mrow .mem .line', props: ['width', 'height', 'background-color'] },
+	{ name: 'fit bar plan', theirs: `${M} .mrow .mem .plan.ram`, ours: '#models-panel .mrow .mem .plan.ram', props: ['background-color', 'box-shadow'] },
+	{ name: 'fit bar drive', theirs: `${M} .mrow .mem .past.ssd.full`, ours: '#models-panel .mrow .mem .past.ssd.full', props: ['height', 'background-image'] },
+	{ name: 'fit label', theirs: `${M} .mrow .fit-tag.ssd`, ours: '#models-panel .mrow .fit-tag.ssd', props: ['display', 'align-items', 'column-gap', 'height', 'font-size', 'font-weight', 'color', 'background-color'] },
 	{ name: 'live state', theirs: `${M} .mrow .pill-live`, ours: '#models-panel .mrow .pill-live', props: ['display', 'height', ...box, ...paint, 'font-size', 'font-weight', 'column-gap'] },
 	{ name: 'row actions', theirs: `${M} .mrow .mrow-actions`, ours: '#models-panel .mrow .mrow-actions', props: ['display', 'column-gap', 'justify-content'] },
 	{ name: 'favorite', theirs: `${M} .mrow .star-btn.on`, ours: '#models-panel .mrow .star-btn.on', props: ['color'] },
@@ -91,8 +93,7 @@ const downloadsCases: FrameCase[] = [
 	{ name: 'download quant', theirs: `${M} .dl-row .mname .tag`, ours: '#models-panel .dl-row .mname .tag', props: ['font-weight', 'font-size'] },
 	{ name: 'progress', theirs: `${M} .dl-row .progress`, ours: '#models-panel .dl-row .progress', props: ['height', 'border-top-left-radius', 'background-color', 'margin-top', 'overflow-x'] },
 	{ name: 'progress bar', theirs: `${M} .dl-row .progress i`, ours: '#models-panel .dl-row .progress i', props: ['height', 'background-color', 'background-image', 'border-top-left-radius'] },
-	{ name: 'progress text', theirs: `${M} .dl-row .prog-meta`, ours: '#models-panel .dl-row .prog-meta', props: ['display', 'justify-content', 'font-size', 'color', 'margin-top'] },
-	{ name: 'done label', theirs: `${M} .dl-row .fit-label.fit-ok`, ours: '#models-panel .dl-row .fit-label.fit-ok', props: ['display', 'column-gap', 'font-size', 'font-weight', 'color'] }
+	{ name: 'progress text', theirs: `${M} .dl-row .prog-meta`, ours: '#models-panel .dl-row .prog-meta', props: ['display', 'justify-content', 'font-size', 'color', 'margin-top'] }
 ];
 
 const P = '#screen-model';
@@ -111,7 +112,8 @@ const pageCases: FrameCase[] = [
 	{ name: 'side', theirs: `${P} .side`, ours: '.page .side', props: ['display', 'row-gap', 'position', 'top'] },
 	{ name: 'fit card', theirs: `${P} #fitCard`, ours: '.page .side .card.fit-card', props: [...box, 'background-color'] },
 	{ name: 'card title', theirs: `${P} #fitCard h3`, ours: '.page .side .card.fit-card h3', props: [...text, 'margin-top', 'margin-bottom', 'display', 'column-gap'] },
-	{ name: 'large fit bar', theirs: `${P} .tier.lg`, ours: '.page .side .tier.lg', props: ['height', 'border-top-left-radius', 'background-color'] },
+	{ name: 'large fit bar', theirs: `${P} .mem.lg`, ours: '.page .side .mem.lg', props: ['height', 'display'] },
+	{ name: 'large fit bar room', theirs: `${P} .mem.lg .room`, ours: '.page .side .mem.lg .room', props: ['height', 'background-color'] },
 	{ name: 'legend', theirs: `${P} .legend`, ours: '.page .side .legend', props: ['display', 'row-gap', 'margin-top', 'font-size'] },
 	{ name: 'legend swatch', theirs: `${P} .legend .sw.ram`, ours: '.page .side .legend .sw.ram', props: ['width', 'height', 'border-top-left-radius', 'background-color'] },
 	{ name: 'verdict', theirs: `${P} .verdict`, ours: '.page .side .verdict', props: ['display', 'column-gap', 'margin-top', ...box, ...paint, 'font-size', 'line-height'] },
@@ -176,12 +178,12 @@ for (const theme of ['light', 'dark'] as const) {
 		await prototype.locator(`${M} [data-tab="discover"]`).click();
 		await page.goto('/#/discover');
 		await page.getByRole('textbox', { name: /חיפוש ב-Hugging Face/ }).fill('qwen4');
-		await expect(page.locator('.result .pick').first()).toBeVisible();
+		await expect(page.locator('.result .works').first()).toBeVisible();
 		problems.push(...(await compare(prototype, page, discoverCases)));
 
 		await prototype.locator(`${M} [data-tab="downloads"]`).click();
 		await page.goto('/#/discover/downloads');
-		await expect(page.locator('.dl-row')).toHaveCount(2);
+		await expect(page.locator('.dl-row')).toHaveCount(1);
 		problems.push(...(await compare(prototype, page, downloadsCases)));
 		expect(problems).toEqual([]);
 	});

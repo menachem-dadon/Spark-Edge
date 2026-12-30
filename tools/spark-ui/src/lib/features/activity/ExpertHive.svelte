@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import { expertCells } from '$lib/design-system/hive';
-	import { isMoe } from '$lib/features/models/model-info';
+	import { isMoe } from '$lib/features/models/fit';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { expertCounts, limitOf } from './board';

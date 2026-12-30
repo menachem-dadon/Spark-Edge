@@ -147,9 +147,9 @@ describe('a list that draws only the rows in sight', () => {
 describe('the way of a screen to a place', () => {
 	let frames: FrameRequestCallback[] = [];
 	let now = 0;
-	const run = (count: number) => {
+	const run = (count: number, ms = 1000 / 60) => {
 		for (let step = 0; step < count && frames.length; step++) {
-			now += 1000 / 60;
+			now += ms;
 			const next = frames;
 			frames = [];
 			for (const frame of next) frame(now);
@@ -190,6 +190,16 @@ describe('the way of a screen to a place', () => {
 		expect(left.at(-1)).toBe(0);
 	});
 
+	it('shows several pictures of the way also when each of them is slow', () => {
+		const node = view(1500);
+		const places: number[] = [];
+		scrollWay(node, () => 0, () => places.push(node.scrollTop));
+		run(12, 200);
+		expect(places.filter((place) => place > 200 && place < 1300).length).toBeGreaterThan(3);
+		run(300);
+		expect(node.scrollTop).toBe(0);
+	});
+
 	it('follows a place that moves, and stays inside the area', () => {
 		const node = view(1000);
 		let place = 300;
@@ -198,6 +208,24 @@ describe('the way of a screen to a place', () => {
 		place = 9000;
 		run(400);
 		expect(node.scrollTop).toBe(4500);
+	});
+
+	it('stays with a place that moves when the rows there get their heights, until the hand of the user', () => {
+		document.documentElement.className = 'reduce-motion';
+		const node = view(0);
+		let place = 700;
+		const left: number[] = [];
+		scrollWay(node, () => place, (part) => left.push(part));
+		run(3);
+		place = 950;
+		run(2);
+		expect(node.scrollTop).toBe(950);
+		// Whatever goes with the area is there already, and does not leave again.
+		expect(left.map(Math.abs)).toEqual([0]);
+		window.dispatchEvent(new Event('wheel'));
+		place = 100;
+		run(100);
+		expect(node.scrollTop).toBe(950);
 	});
 
 	it.each(['wheel', 'touchstart', 'pointerdown', 'keydown'])('stops at once with a %s of the user', (kind) => {
@@ -229,7 +257,9 @@ describe('the way of a screen to a place', () => {
 		const node = view(3000);
 		scrollWay(node, () => 700);
 		expect(node.scrollTop).toBe(700);
+		run(100);
 		expect(frames.length).toBe(0);
+		expect(node.style.overflowAnchor).toBe('');
 	});
 });
 

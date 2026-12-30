@@ -14,6 +14,8 @@
 	import { RowWindow, type ListRow } from '$lib/design-system/rows.svelte';
 	import { scrollWay } from '$lib/design-system/scroll-way';
 	import { readAppearance } from '$lib/state/appearance';
+	import { loadFraction } from '$lib/state/engine';
+	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { localeInfo } from '$lib/i18n';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -38,6 +40,7 @@
 	let { kind, actions, onAdd, sort = $bindable(), view = $bindable() }: Props = $props();
 	const i18n = useI18n();
 	const live = useLive();
+	const shell = useShell();
 
 	let query = $state('');
 	let filter = $state<LibraryFilter>('all');
@@ -53,6 +56,7 @@
 	const shownFilters = $derived(filters.filter((item) => kind.filters.includes(item.value)));
 	const sortOptions = $derived([
 		{ value: 'recent' as const, label: i18n.t('library.sortRecent') },
+		{ value: 'added' as const, label: i18n.t('library.sortAdded') },
 		{ value: 'name' as const, label: i18n.t('library.sortName') },
 		{ value: 'size' as const, label: i18n.t('library.sortSize') }
 	]);
@@ -96,7 +100,7 @@
 		name: untrack(() => `models-${kind.id}`),
 		rows: () => rows,
 		list: () => list,
-		guess: (kind) => ({ list: 75, grid: 190, title: 46 })[kind] ?? 28,
+		guess: (kind) => ({ list: 68, grid: 212, title: 46 })[kind] ?? 28,
 		columns: (width) => (view === 'grid' ? Math.floor((width + GAP) / (CARD + GAP)) : 1),
 		wide: (kind) => kind.endsWith('title'),
 		gap: () => (view === 'grid' ? GAP : 0)
@@ -185,6 +189,28 @@
 		}
 	});
 
+	// A model that just came, or that the user asked to see: nothing may hide it, the screen goes to it, and it is marked for a moment.
+	const MARKED_MS = 2600;
+	let marked = $state('');
+	let unmark = 0;
+	$effect(() => {
+		const id = shell.arrived;
+		if (!id || !list || !all.some((model) => model.id === id)) return;
+		untrack(() => {
+			if (!shown.some((model) => model.id === id)) {
+				query = '';
+				filter = 'all';
+			}
+			shell.arrived = '';
+			marked = id;
+			clearTimeout(unmark);
+			unmark = window.setTimeout(() => (marked = ''), MARKED_MS);
+			// The rows of the new list are there in the next frame.
+			requestAnimationFrame(() => goTo(id));
+		});
+	});
+	onDestroy(() => clearTimeout(unmark));
+
 	const memory = $derived(live.metrics?.memory.total_bytes ?? 0);
 	const helperId = $derived(live.status?.config?.background_model ?? '');
 	const wait = waits(() => !live.library);
@@ -235,20 +261,22 @@
 					<h3 class="family" data-group={title.group}>{#if title.marked}<span class="head-mark" aria-hidden="true"><VendorMark vendor={title.vendor} /></span>{/if}<bdi>{title.text}</bdi><span class="count">{title.count}</span></h3>
 				</div>
 			{:else if model}
-				{@const runtime = live.models.find((entry) => entry.id === model.id)?.sparkmoe}
+				{@const running = live.models.find((entry) => entry.id === model.id)}
+				{@const runtime = running?.sparkmoe}
 				<ModelRow
 					{model}
 					status={runtimeStatus(live.models, model.id)}
 					failure={runtime?.failure}
 					crashes={runtime?.crashes}
 					metrics={live.metrics?.models[model.id]}
+					loading={loadFraction(running?.status)}
 					memoryBytes={memory}
 					helper={model.id === helperId}
 					{view}
 					{names}
 					actions={rowActions}
 					onRename={(target) => (renaming = target)}
-					row={{ role: 'listitem', 'aria-setsize': shown.length, 'aria-posinset': place, 'data-row': key, 'data-kind': kind }}
+					row={{ role: 'listitem', 'aria-setsize': shown.length, 'aria-posinset': place, 'data-row': key, 'data-kind': kind, 'data-arrived': model.id === marked ? '' : undefined }}
 					space={part.space(key)}
 				/>
 			{/if}
@@ -265,6 +293,8 @@
 	.model-list, .model-grid { position: relative; }
 	/* The model that goes to its new place passes over the others. */
 	.model-list > :global([data-lead]), .model-grid > :global([data-lead]) { z-index: 2; }
+	/* It fades out by the transition of the row. */
+	.model-list > :global([data-arrived]), .model-grid > :global([data-arrived]) { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 	.family-line { grid-column: 1 / -1; padding: 18px 4px 8px; }
 	.family-line:first-child { padding-block-start: 0; }
 	.family { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }

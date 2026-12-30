@@ -18,6 +18,7 @@ import type {
 	LogPart,
 	LogSession,
 	ManagerStatus,
+	ModelDeletion,
 	ModelFolder,
 	ModelProfile,
 	ModelProfileState,
@@ -176,6 +177,9 @@ export const api = {
 	addToLibrary: (path: string) => post<LibraryState>('/api/library', { path }),
 	updateLibrary: (patch: LibraryPatch) => request<LibraryState>('/api/library', { method: 'PATCH', body: JSON.stringify(patch) }),
 	removeFromLibrary: (id: string) => remove<LibraryState>('/api/library?' + query({ id })),
+	// Deletes the files of a model from the drive for good. The first call only says what would be deleted.
+	getDeletion: (model: string) => request<ModelDeletion>('/api/library/delete?' + query({ model })),
+	deleteModel: (model: string) => post<LibraryState & { deleted_bytes: number }>('/api/library/delete', { model }),
 	browseModelFile: (kind: 'model' | 'template' = 'model') => post<BrowseResult>('/api/browse-model-file', { kind }),
 	// The folder dialog of Windows. "backup" titles it for the backups of the conversations and opens in their folder.
 	browseFolder: (purpose?: 'backup') => post<BrowseResult>('/api/browse-model-directory', purpose ? { purpose } : undefined),

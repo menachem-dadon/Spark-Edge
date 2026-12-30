@@ -2,7 +2,9 @@
 import { ApiError } from '$lib/api/client';
 import { describeError, errorText } from '$lib/api/errors';
 import type { LibraryModel, ModelRecommendation } from '$lib/api/types';
-import { capabilitiesOf, forChat, libraryFit, type Fit } from '$lib/features/models/model-info';
+import { libraryFit, type Fit } from '$lib/features/models/fit';
+import '$lib/i18n/messages/he-agents';
+import { capabilitiesOf, forChat } from '$lib/features/models/model-info';
 import { contextLabel } from '$lib/features/models/profile';
 import { formatNumber } from '$lib/format';
 import type { Locale, MessageKey, Params } from '$lib/i18n';
@@ -106,7 +108,7 @@ const tiny = (model: LibraryModel) => (model.metadata?.params ? model.metadata.p
 // The model the window recommends: it can call tools, has a long context and fits this computer. The largest one that stays in memory
 // comes first, after it one that reads from the drive, and a tiny one only when there is no other.
 export function recommendedModel(models: readonly LibraryModel[], memoryBytes: number): LibraryModel | undefined {
-	const rank: Record<Fit, number> = { ok: 0, tight: 0, ssd: 1, slow: 2 };
+	const rank: Record<Fit, number> = { ok: 0, tight: 0, ssd: 1, none: 2 };
 	const good = agentModels(models)
 		.filter((model) => capabilitiesOf(model).tools && (model.metadata?.context_length ?? 0) >= AGENT_CONTEXT)
 		.map((model) => ({ model, small: Number(tiny(model)), fit: rank[libraryFit(model, memoryBytes).fit] }))
@@ -125,8 +127,8 @@ export function modelHint(model: LibraryModel, memoryBytes: number, plan: ModelR
 	else if (tools !== true) parts.push(t('agent.hintToolsUnknown', { model: name }));
 	else if (context > 0 && context < AGENT_CONTEXT) parts.push(t('agent.hintShort', { model: name, context: contextLabel(context) }));
 	else parts.push(t('agent.hintBoth', { model: name }));
-	const { fit } = libraryFit(model, memoryBytes, plan);
-	if (fit === 'slow') parts.push(t('agent.runsSlow'));
+	const { fit } = libraryFit(model, memoryBytes);
+	if (fit === 'none') parts.push(t('agent.runsSlow'));
 	else {
 		const drive = fit === 'ssd';
 		if (tokensPerSecond) parts.push(t(drive ? 'agent.runsDriveSpeed' : 'agent.runsMemorySpeed', { speed: formatNumber(locale, tokensPerSecond) }));

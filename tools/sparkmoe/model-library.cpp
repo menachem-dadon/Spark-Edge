@@ -20,6 +20,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <sys/stat.h>
 #endif
 
 namespace sparkmoe {
@@ -42,6 +44,86 @@ void atomic_write(const std::filesystem::path & path, const std::string & conten
 #else
     std::filesystem::rename(pending, path);
 #endif
+}
+
+int64_t files_added_ms(const std::vector<std::filesystem::path> & files) {
+    int64_t newest = 0;
+    for (const auto & file : files) {
+#if defined(_WIN32)
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        if (!GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &data)) continue;
+        // A copied file keeps the old time of its last change, and a downloaded one is created before it is whole.
+        for (const auto & time : {data.ftCreationTime, data.ftLastWriteTime}) {
+            const int64_t ticks = (static_cast<int64_t>(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+            newest = std::max(newest, ticks / 10000 - 11644473600000LL);
+        }
+#else
+        struct stat data{};
+        if (stat(file.c_str(), &data) == 0) newest = std::max(newest, static_cast<int64_t>(data.st_mtime) * 1000);
+#endif
+    }
+    return newest;
+}
+
+file_removal::file_removal(const std::vector<std::filesystem::path> & list) : files(list) {
+#if defined(_WIN32)
+    for (const auto & file : files) {
+        const auto attributes = GetFileAttributesW(file.c_str());
+        if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY)) SetFileAttributesW(file.c_str(), attributes & ~FILE_ATTRIBUTE_READONLY);
+        HANDLE handle = INVALID_HANDLE_VALUE;
+        // a virus scanner or the search of Windows holds a file only for a moment
+        for (int attempt = 0; attempt < 15; ++attempt) {
+            handle = CreateFileW(file.c_str(), DELETE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (handle != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION) break;
+            Sleep(200);
+        }
+        FILE_DISPOSITION_INFO remove{TRUE};
+        if (handle != INVALID_HANDLE_VALUE) handles.push_back(handle);
+        if (handle == INVALID_HANDLE_VALUE || !SetFileInformationByHandle(handle, FileDispositionInfo, &remove, sizeof(remove))) {
+            release(false);
+            throw file_in_use(file.filename().u8string());
+        }
+    }
+#endif
+}
+
+file_removal::~file_removal() { release(false); }
+
+void file_removal::commit() {
+    release(true);
+#if !defined(_WIN32)
+    std::error_code error;
+    for (const auto & file : files) std::filesystem::remove(file, error);
+#endif
+}
+
+void file_removal::release(bool remove) {
+#if defined(_WIN32)
+    for (auto * handle : handles) {
+        FILE_DISPOSITION_INFO stay{FALSE};
+        if (!remove) SetFileInformationByHandle(handle, FileDispositionInfo, &stay, sizeof(stay));
+        CloseHandle(handle);
+    }
+#else
+    (void) remove;
+#endif
+    handles.clear();
+}
+
+void remove_download_leftovers(const std::filesystem::path & folder) {
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(folder / ".spark-edge-source.json", error)) return;
+    std::vector<std::filesystem::path> own;
+    for (std::filesystem::directory_iterator entry(folder, error), end; !error && entry != end; entry.increment(error)) {
+        const auto name = entry->path().filename().u8string();
+        const auto extension = entry->path().extension().u8string();
+        // the version mark of a finished file, or one of the two hidden files of a download
+        if (name.rfind(".spark-edge-", 0) == 0 || extension == ".etag") own.push_back(entry->path());
+        else return;
+    }
+    if (error) return;
+    for (const auto & file : own) std::filesystem::remove(file, error);
+    std::filesystem::remove(folder, error);
 }
 
 std::string model_slug(const std::string & name) {
@@ -702,7 +784,9 @@ library_json discover_models(const std::filesystem::path & source) {
                 entry["size_bytes"] = bytes;
             }
             // only qwen4exp streams the per-layer embedding table, other models keep it with the resident weights
+            // They read one row of it for each token, so Windows can take back the memory of the rest: table_bytes.
             if (metadata["architecture"] != "qwen4exp") {
+                metadata["table_bytes"] = metadata["streamed_bytes"];
                 metadata["resident_bytes"] = metadata["resident_bytes"].get<uint64_t>() + metadata["streamed_bytes"].get<uint64_t>();
                 metadata["streamed_bytes"] = 0;
             }
@@ -726,9 +810,16 @@ library_json discover_models(const std::filesystem::path & source) {
                 metadata["maker"] = source["maker"];
                 const auto relation = source.value("relation", library_json(nullptr));
                 if (relation == "quantized" || relation == "finetune" || relation == "adapter" || relation == "merge") metadata["source_relation"] = relation;
+                for (const auto & [from, to] : std::initializer_list<std::pair<const char *, const char *>>{{"repo", "source_repo"}, {"base", "source_base"}}) {
+                    const auto text = source.value(from, library_json(nullptr));
+                    if (text.is_string() && text.get<std::string>().size() <= 200) metadata[to] = text;
+                }
             }
         }
         entry["maker_image"] = !maker_image_of(model_path).empty();
+        std::vector<std::filesystem::path> files;
+        for (const auto & file : entry.value("files", library_json::array({model_path.u8string()}))) files.push_back(std::filesystem::u8path(file.get<std::string>()));
+        entry["added_ms"] = files_added_ms(files);
         entry["auto_name"] = clean_model_name(entry["metadata"], model_file_stem(model_path), repo_of_path(model_path));
         entry["display_name"] = entry["auto_name"];
         entry["name_custom"] = false;

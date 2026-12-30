@@ -5,7 +5,8 @@
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import { formatBytes, formatGigabytes, formatNumber } from '$lib/format';
-	import { isLoaded, isMoe, runtimeStatus } from '$lib/features/models/model-info';
+	import { isMoe } from '$lib/features/models/fit';
+	import { isLoaded, runtimeStatus } from '$lib/features/models/model-info';
 	import { driveSpeed } from '$lib/features/settings/hardware';
 	import { day } from '$lib/time';
 	import { useLive } from '$lib/state/live.svelte';

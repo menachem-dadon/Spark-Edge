@@ -7,10 +7,12 @@
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
+	import { libraryFit } from '$lib/features/models/fit';
+	import MemoryBar from '$lib/features/models/MemoryBar.svelte';
 	import { isLoaded } from '$lib/features/models/model-info';
 	import { makerImage, userImage, vendorOf } from '$lib/features/models/vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
-	import { loadFraction, tierOf } from '$lib/state/engine';
+	import { loadFraction } from '$lib/state/engine';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { clients, stateKey } from './server';
@@ -33,9 +35,8 @@
 			.filter((model) => isLoaded(model.status.value) || model.status.value === 'loading')
 			.map((model) => {
 				const row = live.library?.models.find((item) => item.id === model.id);
-				const tier = tierOf(row, live.metrics?.models[model.id]);
 				const name = row?.display_name ?? model.name ?? model.id;
-				return { id: model.id, name, vendor: vendorOf({ display_name: name, path: row?.path ?? '', metadata: row?.metadata }), image: row ? makerImage(row) : undefined, custom: row ? userImage(row) : undefined, loading: model.status.value === 'loading', percent: Math.round(loadFraction(model.status) * 100), ram: tier?.ramBytes ?? 0, drive: tier?.driveBytes ?? 0, helper: model.id === helper };
+				return { id: model.id, name, vendor: vendorOf({ display_name: name, path: row?.path ?? '', metadata: row?.metadata }), image: row ? makerImage(row) : undefined, custom: row ? userImage(row) : undefined, loading: model.status.value === 'loading', percent: Math.round(loadFraction(model.status) * 100), fit: row ? libraryFit(row, memory, { metrics: live.metrics?.models[model.id] }) : undefined, helper: model.id === helper };
 			})
 	);
 	const connected = $derived(clients(live.requests, i18n.t));
@@ -82,7 +83,7 @@
 					{#if model.loading}
 						<div class="muted state" role="status">{i18n.t('strip.loading', { percent: model.percent })}</div>
 					{:else}
-						<div class="tier" aria-hidden="true"><span class="ram" style:flex={model.ram}></span>{#if model.drive > 0}<span class="ssd" style:flex={model.drive}></span>{/if}{#if memory > model.ram + model.drive}<span style:flex={memory - model.ram - model.drive}></span>{/if}</div>
+						{#if model.fit}<div class="bar"><MemoryBar fit={model.fit} now={1} /></div>{/if}
 					{/if}
 				</div>
 				<IconButton size="sm" icon="power" disabled={busy !== ''} label={i18n.t('server.unload', { model: model.name })} onclick={() => void unload([model.id], i18n.t('page.unloaded'))} />
@@ -129,7 +130,7 @@
 	.mini-model { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; }
 	.mini-model + .mini-model { border-top: 1px solid var(--line-soft); }
 	.mini-model .hex-tile { width: 28px; height: 31px; font-size: 12px; }
-	.mini-model .tier { margin-top: 6px; }
+	.bar { margin-top: 6px; }
 	.mname.small { font-size: 14px; }
 	.mname.small bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 	.state { font-size: 12px; margin-top: 2px; }

@@ -13,7 +13,9 @@
 	import type { ModelNameOptions } from '$lib/state/appearance';
 	import { useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
-	import { capabilitiesOf, failureMessage, isLoaded, libraryFit, measuredSpeed, paramsOf, type Fit } from './model-info';
+	import { libraryFit } from './fit';
+	import { divisionWords, fitIcon, fitText, memoryWords } from './fit-words';
+	import { capabilitiesOf, failureMessage, isLoaded, measuredSpeed, paramsOf } from './model-info';
 	import { makerImage, userImage, makerName, vendorOf } from './vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { tip } from '$lib/design-system/tip';
@@ -30,6 +32,8 @@
 		failure?: LoadFailure;
 		crashes?: ModelCrashes;
 		metrics?: ModelMetrics;
+		// How much of a load is done, from 0 to 1.
+		loading?: number;
 		memoryBytes: number;
 		// The background model that writes chat titles.
 		helper: boolean;
@@ -43,7 +47,7 @@
 		space?: string;
 	}
 
-	let { model, status, failure, crashes, metrics, memoryBytes, helper, view, names, actions, onRename, row = {}, space }: Props = $props();
+	let { model, status, failure, crashes, metrics, loading = 0, memoryBytes, helper, view, names, actions, onRename, row = {}, space }: Props = $props();
 	const i18n = useI18n();
 
 	const href = $derived(`#/models/${encodeURIComponent(model.id)}`);
@@ -56,20 +60,17 @@
 	// The full file name on hover, since the shown name is shorter (wave UI-8.4).
 	const fileTitle = $derived(i18n.t('model.fileTitle', { file: fileNameOf(model.path) }));
 	const context = $derived(model.metadata?.context_length ?? 0);
-	const fit = $derived(libraryFit(model, memoryBytes));
+	const fit = $derived(libraryFit(model, memoryBytes, { metrics: loaded ? metrics : undefined }));
+	const divided = $derived(divisionWords(fit, i18n.t));
 	// The average of earlier requests, also when the model is not loaded (wave UI-8.4).
 	const measured = $derived(measuredSpeed(model, loaded ? metrics : undefined));
 	const speed = $derived(measured?.speed);
 	const speedTitle = $derived(measured?.samples ? i18n.t('model.speedSamples', { count: measured.samples }) : undefined);
-	const fitText: Record<Fit, 'model.fitOk' | 'model.fitTight' | 'model.fitSsd' | 'model.fitSlow'> = { ok: 'model.fitOk', tight: 'model.fitTight', ssd: 'model.fitSsd', slow: 'model.fitSlow' };
-	const fitClass: Record<Fit, string> = { ok: 'fit-ok', tight: 'fit-tight', ssd: 'fit-ssd', slow: 'fit-tight' };
-	const fitIcon = { ok: 'check', tight: 'alert', ssd: 'bolt', slow: 'alert' } as const;
 	const failureTitle = $derived.by(() => {
 		if (status !== 'failed') return undefined;
 		const message = failureMessage(failure, crashes);
 		return i18n.t(message.key, message.params);
 	});
-	const label = $derived(speed ? i18n.t('model.fitSpeed', { fit: i18n.t(fitText[fit.fit]), speed: formatNumber(i18n.locale, speed) }) : i18n.t(fitText[fit.fit]));
 </script>
 
 <!-- The actions of the "..." menu, also on a right click on the row (wave UI-8.2). -->
@@ -81,7 +82,8 @@
 	{#if !model.missing}<MenuItem icon="folder" onSelect={() => void actions.reveal(model.path)}>{i18n.t('model.menuReveal')}</MenuItem>{/if}
 	<MenuItem icon="copy" onSelect={() => void actions.copyPath(model.path)}>{i18n.t('model.menuCopyPath')}</MenuItem>
 	<MenuSeparator />
-	<MenuItem icon="trash" danger onSelect={() => void actions.remove(model)}>{i18n.t('model.menuRemove')}</MenuItem>
+	<MenuItem icon="x" onSelect={() => void actions.remove(model)}>{i18n.t('model.menuRemove')}</MenuItem>
+	{#if !model.missing}<MenuItem icon="trash" danger onSelect={() => void actions.deleteForever(model)}>{i18n.t('model.menuDelete')}</MenuItem>{/if}
 {/snippet}
 
 <ContextMenu label={i18n.t('model.moreFor', { model: model.display_name })} focusable={false}>
@@ -104,12 +106,12 @@
 		</div>
 	</div>
 	<div class="caps">
-		{#if names.capabilities && caps.vision}<span class="cap" data-tip={i18n.t('model.capVision')}><Icon name="eye" /><span class="sr-only">{i18n.t('model.capVision')}</span></span>{/if}
-		{#if names.capabilities && caps.audio}<span class="cap" data-tip={i18n.t('model.capAudio')}><Icon name="mic" /><span class="sr-only">{i18n.t('model.capAudio')}</span></span>{/if}
+		{#if names.capabilities && caps.vision}<span class="cap vision" data-tip={i18n.t('model.capVision')}><Icon name="eye" /><span class="sr-only">{i18n.t('model.capVision')}</span></span>{/if}
+		{#if names.capabilities && caps.audio}<span class="cap audio" data-tip={i18n.t('model.capAudio')}><Icon name="mic" /><span class="sr-only">{i18n.t('model.capAudio')}</span></span>{/if}
 		{#if model.part}<PartButton {model} small />{/if}
-		{#if names.capabilities && caps.tools}<span class="cap" data-tip={i18n.t('model.capTools')}><Icon name="tool" /><span class="sr-only">{i18n.t('model.capTools')}</span></span>{/if}
-		{#if names.capabilities && caps.reasoning}<span class="cap" data-tip={i18n.t('model.capReasoning')}><Icon name="brain" /><span class="sr-only">{i18n.t('model.capReasoning')}</span></span>{/if}
-		{#if names.capabilities && caps.mtp}<LevelGate min="advanced"><span class="cap" data-tip={i18n.t('model.capMtp')}><Icon name="bolt" /><span class="sr-only">{i18n.t('model.capMtp')}</span></span></LevelGate>{/if}
+		{#if names.capabilities && caps.tools}<span class="cap tools" data-tip={i18n.t('model.capTools')}><Icon name="tool" /><span class="sr-only">{i18n.t('model.capTools')}</span></span>{/if}
+		{#if names.capabilities && caps.reasoning}<span class="cap reasoning" data-tip={i18n.t('model.capReasoning')}><Icon name="brain" /><span class="sr-only">{i18n.t('model.capReasoning')}</span></span>{/if}
+		{#if names.capabilities && caps.mtp}<LevelGate min="advanced"><span class="cap mtp" data-tip={i18n.t('model.tagMtp')}><Icon name="bolt" /><span class="sr-only">{i18n.t('model.capMtp')}</span></span></LevelGate>{/if}
 	</div>
 	<div class={['fit', model.missing && 'gone']}>
 		{#if model.folder_missing}
@@ -119,8 +121,9 @@
 		{:else if !model.available && model.error}
 			<span class="muted note">{i18n.t('model.fileBroken', { error: model.error })}</span>
 		{:else}
-			<MemoryBar {fit} sizeBytes={model.size_bytes} {memoryBytes} sentence="title" />
-			<span class={['fit-label', fitClass[fit.fit]]} {...tip(speedTitle)}><Icon name={fitIcon[fit.fit]} />{label}</span>
+			<div class="says"><span class={['fit-tag', fit.fit]}><Icon name={fitIcon[fit.fit]} />{i18n.t(fitText[fit.fit])}</span><span>{memoryWords(fit, i18n.locale, i18n.t)}</span></div>
+			<MemoryBar {fit} now={loaded ? 1 : status === 'loading' ? loading : 0} />
+			{#if speed || divided}<div class="says">{#if speed}<span {...tip(speedTitle)}>{i18n.t('model.speedAbout', { speed: formatNumber(i18n.locale, speed) })}</span>{/if}{#if divided}<span class="divided">{divided}</span>{/if}</div>{/if}
 		{/if}
 	</div>
 	<!-- A missing file has one message, in the wide column before this one. -->
@@ -160,9 +163,8 @@
 </ContextMenu>
 
 <style>
-	.mrow { position: relative; display: grid; grid-template-columns: 44px minmax(230px, 1.6fr) 164px minmax(140px, 1fr) 104px auto; align-items: center; gap: 16px; padding-block: 12px; padding-inline: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-block-start: 1px solid var(--line-soft); border-block-end: 0; text-align: start; width: 100%; transition: background var(--m-fast); }
+	.mrow { position: relative; display: grid; grid-template-columns: 44px minmax(200px, 1fr) 164px minmax(170px, 1.25fr) 104px auto; align-items: center; gap: 16px; padding-block: 12px; padding-inline: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-block-start: 1px solid var(--line-soft); border-block-end: 0; text-align: start; width: 100%; transition: background var(--m-fast); }
 	.mrow:hover { background: var(--inner); }
-	.mrow:hover .cap { background: var(--btn); }
 	.mcard:hover { border-color: var(--control-border); }
 	/* The whole row opens the model page through its name link (one interactive target, no nested buttons). */
 	.row-link { font: inherit; color: inherit; text-align: start; text-decoration: none; }
@@ -173,9 +175,11 @@
 	.who { min-width: 0; }
 	/* The column takes five signs, or the button that adds a part next to three. */
 	.caps { display: flex; flex-wrap: wrap; gap: 6px; }
-	.cap { flex: none; width: 28px; height: 28px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--inner); color: var(--text-2); border: 1px solid transparent; }
-	.cap :global(svg.i) { width: 15px; height: 15px; }
+	.caps .cap { flex: none; width: 28px; height: 28px; }
+	.caps .cap :global(svg.i) { width: 15px; height: 15px; }
 	.fit { display: grid; gap: 6px; }
+	.says { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; font-size: 12px; line-height: 1.4; color: var(--text-2); font-variant-numeric: tabular-nums; }
+	.divided { margin-inline-start: auto; }
 	.note { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 	.by-itself { width: 86px; font-size: 12px; line-height: 1.35; text-align: center; color: var(--text-2); }
 	.note :global(svg.i) { width: 15px; height: 15px; flex: none; }

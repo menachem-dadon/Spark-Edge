@@ -1,7 +1,8 @@
 // The four models that the first-run wizard offers, and which of them it recommends for the memory of this computer.
 // Each one names its exact file. The sizes are those of the files on Hugging Face, for the time before the catalog answers.
 import type { Catalog, CatalogFile, Hardware } from '$lib/api/types';
-import { recommendedFile, sizeFit, usableMemory, type Fit } from '$lib/features/models/model-info';
+import { judge, leastExperts, workGuess, writingSpeed, type Fit, type FitView } from '$lib/features/models/fit';
+import { recommendedFile } from '$lib/features/models/model-info';
 
 export type PickId = 'lfm3' | 'qwen35' | 'gemma4' | 'qwen4';
 // "streaming": for running a model larger than memory with expert streaming. "regular": for a model that is whole in memory.
@@ -49,6 +50,9 @@ const qwen4: ModelPick = {
 	projector: { file: 'mmproj-F16.gguf', bytes: 899_283_200 }, shared: 2.48e9, experts: { bytes: 18.81e9, used: 8, count: 256 }, streamed: 11.52e9
 };
 
+// Every model that the wizard can offer, on any computer.
+export const allPicks: readonly ModelPick[] = [lfm3, qwen35, gemma4e4b, gemma4e2b, qwen4];
+
 export type MemoryClass = 4 | 6 | 8 | 16 | 32;
 
 // Windows reports a little less than the memory that is installed (15.7GB of 16GB), so each class starts lower. 6 is everything between 4GB and 8GB.
@@ -86,14 +90,18 @@ export function downloadBytes(pick: OfferedModel, catalog: Catalog | null | unde
 }
 
 // The fit in memory, without the table that stays on the drive.
-export function pickFit(pick: OfferedModel, totalMemoryBytes: number): Fit {
-	return sizeFit(pick.bytes + (pick.projector?.bytes ?? 0) - (pick.streamed ?? 0), Boolean(pick.experts), totalMemoryBytes);
+export function pickView(pick: OfferedModel, totalMemoryBytes: number, driveBytesPerSecond?: number): FitView {
+	const experts = pick.experts?.bytes ?? 0;
+	const size = pick.bytes - (pick.streamed ?? 0);
+	const resident = size - experts + (pick.projector?.bytes ?? 0);
+	// What a dense model reads one row at a time.
+	const table = pick.experts ? 0 : Math.max(0, pick.bytes - pick.shared);
+	const speed = pick.experts && driveBytesPerSecond ? pickSpeed(pick, totalMemoryBytes, driveBytesPerSecond) : undefined;
+	return judge({ size, resident, experts, leastExperts: leastExperts(experts, pick.experts?.used, pick.experts?.count), work: workGuess(resident), table, speed }, totalMemoryBytes);
 }
 
-// Bytes per second that a PC processor goes through while it writes, measured with these models on a laptop with two memory channels.
-// A mixture of experts does more work for each byte. A faster computer writes faster; Activity shows the real speed later.
-const DENSE_READ = 14e9;
-const EXPERTS_READ = 10e9;
+export const pickFit = (pick: OfferedModel, totalMemoryBytes: number, driveBytesPerSecond?: number): Fit => pickView(pick, totalMemoryBytes, driveBytesPerSecond).fit;
+
 const DRIVE_READ: Record<Hardware['drive']['kind'], number> = { nvme: 2000 * 1024 ** 2, ssd: 450 * 1024 ** 2, hdd: 120 * 1024 ** 2, unknown: 400 * 1024 ** 2 };
 
 export function driveRead(hardware: Hardware | null): number {
@@ -101,18 +109,9 @@ export function driveRead(hardware: Hardware | null): number {
 	return hardware.drive.speed?.bytes_per_second || DRIVE_READ[hardware.drive.kind];
 }
 
-// A cautious estimate of the writing speed (tokens per second), before the model is downloaded. Each token reads the shared
-// weights and only the experts that work on it: from memory, and the experts that are not in the cache from the drive.
+// A cautious estimate of the writing speed (tokens per second), before the model is downloaded.
 export function pickSpeed(pick: OfferedModel, totalMemoryBytes: number, driveBytesPerSecond: number): number {
-	const experts = pick.experts;
-	const active = experts ? (experts.bytes * experts.used) / experts.count : 0;
-	let fromDrive = Math.max(0, pick.shared - usableMemory(totalMemoryBytes));
-	if (experts) {
-		// About half of the memory is left for the weights. The same experts work again and again, so a small cache already finds most of them.
-		const cache = Math.min(experts.bytes, Math.max(0, totalMemoryBytes * 0.5 - pick.shared));
-		fromDrive += active * (1 - (cache / experts.bytes) ** 0.2);
-	}
-	return 1 / ((pick.shared + active) / (experts ? EXPERTS_READ : DENSE_READ) + fromDrive / Math.max(1, driveBytesPerSecond));
+	return writingSpeed(pick.shared, pick.experts, totalMemoryBytes, driveBytesPerSecond);
 }
 
 // Free space of the drive that the models download to, or undefined when it is not the drive that was checked.

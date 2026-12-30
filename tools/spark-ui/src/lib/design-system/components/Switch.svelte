@@ -3,13 +3,15 @@
 
 	interface Props extends Omit<HTMLInputAttributes, 'type' | 'checked' | 'role'> {
 		checked?: boolean;
+		// For a line of a card, where the full switch is too tall.
+		small?: boolean;
 		onchange?: (event: Event & { currentTarget: HTMLInputElement }) => void;
 	}
 
-	let { checked = $bindable(false), class: className, ...rest }: Props = $props();
+	let { checked = $bindable(false), small = false, class: className, ...rest }: Props = $props();
 
 	// How far the thumb goes, and how far a pointer goes before a press is a drag.
-	const WAY = 20;
+	const way = $derived(small ? 16 : 20);
 	const SLACK = 3;
 	let input: HTMLInputElement;
 	let start: { x: number; from: number } | null = null;
@@ -31,7 +33,7 @@
 			dragged = true;
 			event.currentTarget.setPointerCapture(event.pointerId);
 		}
-		held = Math.min(1, Math.max(0, start.from + by / WAY));
+		held = Math.min(1, Math.max(0, start.from + by / way));
 	}
 
 	function up(keep: boolean) {
@@ -53,7 +55,7 @@
 
 <!-- The keyboard and screen readers use the input: the label only adds the drag. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-<label class={['switch', held !== null && 'held', className]} onpointerdown={down} onpointermove={move} onpointerup={() => up(true)} onpointercancel={() => up(false)} onclickcapture={click}>
+<label class={['switch', small && 'small', held !== null && 'held', className]} onpointerdown={down} onpointermove={move} onpointerup={() => up(true)} onpointercancel={() => up(false)} onclickcapture={click}>
 	<input bind:this={input} type="checkbox" role="switch" bind:checked {...rest} />
 	<span class="track" aria-hidden="true"><span class="thumb" style:--at={held}></span></span>
 </label>
@@ -68,6 +70,8 @@
 	.switch input:checked + .track { background: var(--strong); border-color: var(--strong); }
 	.switch input:checked + .track .thumb { background: var(--on-strong); --at: 1; }
 	.switch input:enabled:active + .track .thumb, .switch.held .thumb { --long: 4px; }
+	.small, .small .track { width: 36px; height: 20px; }
+	.small .thumb { top: 2px; inset-inline-start: 2px; width: calc(14px + var(--long)); height: 14px; translate: calc(var(--at, 0) * (16px - var(--long)) * var(--dir)) 0; }
 	.held .thumb { transition: width var(--m-fast) var(--ease), background var(--m-fast); }
 	.switch input:focus-visible + .track { outline: 2px solid var(--focus); outline-offset: 2px; }
 	.switch input:disabled { cursor: default; }

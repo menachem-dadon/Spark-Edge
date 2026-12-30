@@ -56,6 +56,8 @@ export function createModels({ live, publish, chat }) {
 	let plan = {};
 	// How long a load takes, and the number of the last load of each model: a load that was stopped does not end later.
 	let loadMs = 700;
+	// A model that writes an answer now cannot be deleted.
+	let busyDelete = false;
 	const loads = new Map();
 	// Removed models by file, so adding the same file again brings back the same id, as in the manager.
 	let removed = new Map();
@@ -65,6 +67,8 @@ export function createModels({ live, publish, chat }) {
 	let compare;
 	// The model that was loaded next to another one.
 	let pair;
+	// The repositories whose lists of files were asked for.
+	let asked;
 
 	function reset() {
 		for (const timer of timers) clearTimeout(timer);
@@ -77,6 +81,8 @@ export function createModels({ live, publish, chat }) {
 		browse = { cancelled: true };
 		plan = {};
 		loadMs = 700;
+		busyDelete = false;
+		asked = [];
 		compare = { fit: 'fits', refuses: '', failing: '', busy: null, asked: [] };
 		pair = null;
 		loads.clear();
@@ -191,6 +197,17 @@ export function createModels({ live, publish, chat }) {
 		}
 	};
 
+	// More results than one screen shows, for the lists of files that come only when their card is near.
+	for (let number = 1; number <= 20; number++) {
+		const name = `Ladder-${String(number).padStart(2, '0')}-8B`;
+		const repo = `lab/${name}-GGUF`;
+		const file = (quant, gb) => ({ name: `${name}-${quant}.gguf`, url: `https://huggingface.co/${repo}/resolve/main/${name}-${quant}.gguf`, size_bytes: gb * GB, parts: 1, quant, sha256: '' });
+		catalogs[repo] = {
+			repo, revision: 'main', gated: false, downloads: 9000 - number, likes: 5, pipeline_tag: 'text-generation', architecture: 'llama', params: 8e9, context_length: 32768, supports_tools: true, supports_vision: false,
+			moe: false, active_params: null, base_model: `lab/${name}`, model_card_url: `https://huggingface.co/${repo}`, files: [file('Q4_K_M', 4.9), file('Q8_0', 8.5), file('F16', 16)], projectors: []
+		};
+	}
+
 	// The repositories the first-run wizard offers (src/lib/features/onboarding/picks.ts). Only the catalog route knows them,
 	// so the search results of the other tests stay the same.
 	function wizardCatalog(repo, sizes, { moe = false, projector = '' } = {}) {
@@ -236,6 +253,19 @@ export function createModels({ live, publish, chat }) {
 				if (body.path !== undefined) Object.assign(next, { path: body.path, missing: false, available: true });
 				return [200, publishLibrary((models) => models.map((item) => (item.id === next.id ? next : item)))];
 			}
+			case 'GET /api/library/delete':
+			case 'POST /api/library/delete': {
+				const model = libraryModel(method === 'GET' ? param('model') : body?.model);
+				if (!model) return [404, { error: { message: 'Model not found.', spark_edge_code: 'SE-REQ-MODEL-NOT-FOUND' } }];
+				const files = [{ path: model.path, size_bytes: model.size_bytes }];
+				if (method === 'GET') return [200, { files, size_bytes: model.size_bytes, kept: model.shared_part ? [model.shared_part] : [] }];
+				if (busyDelete) return [409, { error: { message: `The model '${model.display_name}' is answering now.`, spark_edge_code: 'SE-BUSY-DELETE', model: model.display_name } }];
+				if (live().models.data.some((item) => item.id === model.id && item.status.value !== 'unloaded')) setRuntime(model.id, { value: 'unloaded' });
+				return [200, { ...publishLibrary((models) => models.filter((item) => item.id !== model.id)), deleted_bytes: model.size_bytes }];
+			}
+			case 'POST /api/test/busy-delete':
+				busyDelete = Boolean(body?.busy);
+				return [200, { ok: true }];
 			case 'DELETE /api/library': {
 				const model = libraryModel(param('id'));
 				if (!model) return [400, { error: 'Model not found.' }];
@@ -340,6 +370,8 @@ export function createModels({ live, publish, chat }) {
 				const url = String(body?.url ?? '');
 				if (!/^https:\/\/huggingface\.co\/.+\.gguf$/i.test(url)) return [400, { error: 'Paste a Hugging Face link to a GGUF file.' }];
 				const filename = url.split('/').pop();
+				const here = live().library.models.find((model) => model.path.endsWith(`/${filename}`));
+				if (here) return [200, { ...jobs(), here: here.path }];
 				const job = { id: `job-${nextJob++}`, url, extra_urls: Array.isArray(body?.extra_urls) ? body.extra_urls : [], filename, quant: '', status: 'downloading', downloaded_bytes: 9.8 * GB, total_bytes: 15.7 * GB, verified_bytes: 0, bytes_per_second: 48 * MB, verify: '', error: '', path: '', created_at: Math.floor(Date.now() / 1000), completed_at: null };
 				return [200, publishDownloads((list) => [...list, job])];
 			}
@@ -365,8 +397,11 @@ export function createModels({ live, publish, chat }) {
 					.map((item) => ({ id: item.repo, downloads: item.downloads, likes: item.likes, pipeline_tag: item.pipeline_tag, tags: ['gguf'] }));
 				return [200, { models }];
 			}
+			case 'GET /api/test/catalogs-asked':
+				return [200, asked];
 			case 'GET /api/downloads/catalog':
 				if (!downloadSettings.huggingface) return [400, off()];
+				asked.push(param('repo'));
 				return catalogs[param('repo')] || wizardCatalogs[param('repo')] ? [200, catalogs[param('repo')] ?? wizardCatalogs[param('repo')]] : [400, { error: 'The repository was not found.' }];
 			case 'GET /api/downloads/settings':
 				return [200, downloadSettings];

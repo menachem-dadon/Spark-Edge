@@ -25,6 +25,8 @@ export class ShellState {
 	exporting = $state.raw<ExportTarget | null>(null);
 	// A setting that a search found, until the settings screen shows it.
 	setting = $state.raw<SettingEntry | null>(null);
+	// The id of a model that just came, until the library shows it.
+	arrived = $state('');
 	// A model file that the user opened from Windows, until its window closes.
 	openedFile = $state.raw<OpenedFile | undefined>(undefined);
 

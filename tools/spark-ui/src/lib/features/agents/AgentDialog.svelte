@@ -11,7 +11,8 @@
 	import Steps from '$lib/design-system/components/Steps.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { isLoaded, libraryFit, runtimeStatus, speedOf } from '$lib/features/models/model-info';
+	import { libraryFit } from '$lib/features/models/fit';
+	import { isLoaded, runtimeStatus, speedOf } from '$lib/features/models/model-info';
 	import MemoryBar from '$lib/features/models/MemoryBar.svelte';
 	import { copyText, saveFile } from '$lib/files';
 	import { formatNumber } from '$lib/format';
@@ -69,12 +70,13 @@
 	);
 	const chosen = $derived(models.find((item) => item.id === model));
 	const hint = $derived(chosen ? modelHint(chosen, memory, plan, speedOf(live.metrics?.models[model]), i18n.locale, i18n.t) : i18n.t('agent.noModels'));
-	const fit = $derived(chosen ? libraryFit(chosen, memory, plan) : null);
+	const fit = $derived(chosen ? libraryFit(chosen, memory, { metrics: live.metrics?.models[model] }) : null);
 	const experimental = $derived(agent?.id === 'claude-code');
 	const blocked = $derived(preview ? blockingNote(preview.notes) : null);
 	const ready = $derived(now === 'model' ? Boolean(chosen) && (!experimental || accepted) : now === 'folder' ? folder.trim() !== '' : !blocked);
 	const shownFile = $derived(preview?.files[file] ?? preview?.files[0]);
 	const loading = $derived(live.models.find((item) => item.id === model && item.status.value === 'loading'));
+	const filled = $derived(isLoaded(runtimeStatus(live.models, model)) ? 1 : loading ? loadFraction(loading.status) : 0);
 	const testText = $derived(loading ? i18n.t('agent.testLoading', { percent: Math.round(loadFraction(loading.status) * 100) }) : i18n.t('agent.testing'));
 
 	// The form starts from the saved connection, or empty. Later changes of the live state do not touch what was chosen.
@@ -223,7 +225,7 @@
 				</FormField>
 				{#if fit}
 					<div>
-						<MemoryBar {fit} sizeBytes={chosen?.size_bytes ?? 0} memoryBytes={memory} legend="row" />
+						<MemoryBar {fit} now={filled} large />
 					</div>
 				{/if}
 				{#if listsModels(agent)}

@@ -44,7 +44,7 @@
   --focus: #0369A1; --overlay: rgba(15, 23, 42, .32); --code-bg: #FAFBFC;
   --shadow: 0 16px 48px rgba(32, 41, 67, .16); --shadow-sm: 0 1px 3px rgba(32, 41, 67, .08);
   --mica: rgba(238, 242, 247, .74);
-  --tier-vram: #7C3AED; --tier-ram: #0284C7; --tier-ssd: #94A3B8;
+  --tier-vram: #0D9488; --tier-ram: #0284C7; --tier-ssd: #7C3AED;
   --hive-off: #E7EBF1; --hive-stroke: #D5DBE4; --scroll: #C9CFD8;
   --wall: radial-gradient(70% 60% at 100% 0%, #C9E7F7 0%, transparent 62%), radial-gradient(60% 70% at 0% 100%, #E2D8FB 0%, transparent 60%), #EDF1F6;
 }
@@ -62,7 +62,7 @@
   --focus: #67E8F9; --overlay: rgba(0, 0, 0, .55); --code-bg: #1F242E;
   --shadow: 0 16px 48px rgba(0, 0, 0, .5); --shadow-sm: 0 1px 3px rgba(0, 0, 0, .4);
   --mica: rgba(14, 17, 24, .72);
-  --tier-vram: #8B5CF6; --tier-ram: #0EA5E9; --tier-ssd: #64748B;
+  --tier-vram: #2DD4BF; --tier-ram: #0EA5E9; --tier-ssd: #A78BFA;
   --hive-off: #222A36; --hive-stroke: #313A49; --scroll: #485264;
   --wall: radial-gradient(70% 60% at 100% 0%, #0D3446 0%, transparent 62%), radial-gradient(60% 70% at 0% 100%, #2A1A4E 0%, transparent 60%), #0B0E14;
 }
@@ -168,11 +168,38 @@ kbd { font: 12px/1.4 var(--font); padding: 2px 7px; border-radius: var(--r-s); b
 .tier .vram { background: var(--tier-vram); }
 .tier .ram { background: var(--tier-ram); }
 .tier .ssd { background: repeating-linear-gradient(-45deg, var(--tier-ssd) 0 3px, color-mix(in srgb, var(--tier-ssd) 40%, transparent) 3px 6px); }
-.tier.lg { height: 14px; border-radius: var(--r-s); }
 .tier.mini { width: 56px; height: 6px; }
 .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
 .sw.vram { background: var(--tier-vram); } .sw.ram { background: var(--tier-ram); }
 .sw.ssd { background: repeating-linear-gradient(-45deg, var(--tier-ssd) 0 2px, color-mix(in srgb, var(--tier-ssd) 40%, transparent) 2px 4px); }
+.sw.free { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--border); } .sw.warn { background: var(--warning); } .sw.bad { background: var(--danger); }
+/* How much memory a model takes: up to the line it is the memory that models can use, and past it is what does not go in. */
+.mem { display: flex; align-items: center; height: 14px; }
+.mem .room, .mem .past { height: 8px; min-width: 3px; }
+.mem .room { position: relative; background: var(--surface-3); border-start-start-radius: 4px; border-end-start-radius: 4px; overflow: hidden; }
+.mem .line { flex: none; width: 2px; height: 14px; background: var(--text); border-radius: 1px; }
+.mem .ram { --c: var(--tier-ram); } .mem .warn { --c: var(--warning); } .mem .bad { --c: var(--danger); } .mem .vram { --c: var(--tier-vram); } .mem .ssd { --c: var(--tier-ssd); }
+.mem .plan, .mem .now { position: absolute; inset-block: 0; inset-inline-start: 0; }
+.mem .plan, .mem .past { background: color-mix(in srgb, var(--c) 34%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 75%, transparent); }
+.mem .now { inline-size: 100%; }
+.mem .now > *, .mem .past.full { background: var(--c); }
+.mem .past { margin-inline-start: 1px; }
+.mem .past:last-child { border-start-end-radius: 4px; border-end-end-radius: 4px; }
+.mem .past.ssd { box-shadow: none; background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c) 42%, transparent) 0 3px, color-mix(in srgb, var(--c) 14%, transparent) 3px 6px); }
+.mem .past.ssd.full { background: repeating-linear-gradient(-45deg, var(--c) 0 3px, color-mix(in srgb, var(--c) 45%, transparent) 3px 6px); }
+.mem.lg { height: 26px; } .mem.lg .room, .mem.lg .past { height: 18px; } .mem.lg .line { height: 26px; }
+
+/* How a model fits, as a tag with a color of its own, and the signs of what it can do. */
+.fit-tag { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding-inline: 8px; border-radius: var(--r-s); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.fit-tag svg.i { width: 13px; height: 13px; }
+.fit-tag.ok { background: var(--success-soft); color: var(--success); } .fit-tag.tight { background: var(--warning-soft); color: var(--warning); }
+.fit-tag.ssd { background: var(--brand-soft); color: var(--brand); } .fit-tag.none { background: var(--danger-soft); color: var(--danger); }
+.cap { display: inline-grid; place-items: center; border-radius: var(--r-s); border: 1px solid transparent; }
+.cap.reasoning { background: var(--brand-soft); color: var(--brand); } .cap.vision { background: var(--success-soft); color: var(--success); }
+.cap.tools { background: var(--warning-soft); color: var(--warning); } .cap.mtp { background: var(--rose-soft); color: var(--rose); } .cap.audio { background: var(--accent-soft); color: var(--accent); }
+.zones { display: flex; gap: 8px; margin-bottom: 4px; font-size: 12px; color: var(--text-2); }
+.zones span:last-child:not(:first-child) { text-align: end; }
+.says { display: flex; align-items: center; justify-content: space-between; gap: 2px 8px; font-size: 12px; line-height: 1.4; color: var(--text-2); }
 
 /* ---------- components ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--h-m); padding-inline: 14px; border-radius: var(--r-control); font-size: 14px; font-weight: 500; border: 1px solid transparent; background: var(--btn); color: var(--text); white-space: nowrap; transition: background var(--m-fast) var(--ease), border-color var(--m-fast) var(--ease); }
@@ -238,7 +265,7 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .pill-helper { background: var(--brand-soft); color: var(--brand); }
 .fit-label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
 .fit-label svg.i { width: 14px; height: 14px; }
-.fit-ok { color: var(--success); } .fit-tight { color: var(--warning); } .fit-ssd { color: var(--brand); }
+.fit-ok { color: var(--success); } .fit-tight { color: var(--warning); } .fit-ssd { color: var(--brand); } .fit-bad { color: var(--danger); }
 .badge-lvl { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; --corner: round; background: var(--surface-2); color: var(--text-2); }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 18px; }
@@ -468,13 +495,12 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 :is(.toolbar, .input-row, .srow-ctrl, .cmp-head, .pc-fill) :is(input, select).field { height: var(--h-m); }
 
 .model-list { display: grid; }
-.mrow { position: relative; display: grid; grid-template-columns: 44px minmax(230px, 1.6fr) 164px minmax(140px, 1fr) 104px auto; align-items: center; gap: 16px; padding: 12px 14px 12px 16px; background: var(--surface); border: 1px solid var(--border); border-block-start: 1px solid var(--line-soft); border-block-end: 0; text-align: start; width: 100%; transition: background var(--m-fast); }
+.mrow { position: relative; display: grid; grid-template-columns: 44px minmax(200px, 1fr) 164px minmax(170px, 1.25fr) 104px auto; align-items: center; gap: 16px; padding: 12px 14px 12px 16px; background: var(--surface); border: 1px solid var(--border); border-block-start: 1px solid var(--line-soft); border-block-end: 0; text-align: start; width: 100%; transition: background var(--m-fast); }
 /* The rows of a list stand in one frame, with a hair line between them. The name of a group is over the frame of its rows. */
 .model-list > :is(.mrow, .result, .dl-row) { border-block-start: 1px solid var(--line-soft); border-block-end: 0; border-radius: 0; }
 .model-list > :is(.mrow, .result, .dl-row):is(:first-child, :not(.mrow, .result, .dl-row) + *) { border-block-start-color: var(--border); border-start-start-radius: var(--r-card); border-start-end-radius: var(--r-card); }
 .model-list > :is(.mrow, .result, .dl-row):is(:last-child, :has(+ :not(.mrow, .result, .dl-row))) { border-block-end: 1px solid var(--border); border-end-start-radius: var(--r-card); border-end-end-radius: var(--r-card); }
 .mrow:hover { background: var(--inner); }
-.mrow:hover .cap { background: var(--btn); }
 /* The whole row opens the model page through its name button (one interactive target, no nested buttons). */
 .row-link { font: inherit; color: inherit; text-align: start; }
 .row-link::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
@@ -488,7 +514,7 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .mtags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; font-size: 12px; color: var(--text-2); }
 .tag { padding: 1px 8px; border-radius: var(--r-s); background: var(--surface-2); }
 .caps { display: flex; gap: 6px; }
-.cap { width: 28px; height: 28px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--inner); color: var(--text-2); border: 1px solid transparent; }
+.mrow .cap { width: 28px; height: 28px; }
 .cap svg.i { width: 15px; height: 15px; }
 .fit { display: grid; gap: 6px; }
 .mrow-actions { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
@@ -562,9 +588,20 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .dl-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-m); }
 .dl-row .progress { margin: 8px 0 4px; }
 .result { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-m); }
-.files { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.file-opt { display: inline-flex; align-items: center; gap: 8px; height: var(--h-s); padding-inline: 10px; border: 1px solid transparent; border-radius: var(--r-s); font-size: 13px; background: var(--inner); }
-.file-opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.offer { min-width: 0; display: grid; gap: 7px; }
+.offer .mname { flex-wrap: wrap; column-gap: 8px; } .offer .mtags { margin-top: 0; align-items: center; } .offer .cap { width: 24px; height: 22px; } .offer .cap svg.i { width: 14px; height: 14px; }
+.owner, .aside { font-weight: 400; font-size: 13px; color: var(--text-2); }
+.works { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--text-2); } .works .link { color: var(--accent); }
+.parts { display: flex; flex-wrap: wrap; gap: 8px; }
+.part { display: inline-flex; align-items: center; height: 34px; border-radius: var(--r-s); background: var(--inner); font-size: 13px; color: var(--text-2); } .part.on { color: var(--text); }
+.turn, .turn-name { display: inline-flex; align-items: center; gap: 6px; } .turn { padding-inline: 8px 10px; } .part svg.i { width: 15px; height: 15px; } .part.vision.on .turn-name svg { color: var(--success); } .part.mtp.on .turn-name svg { color: var(--rose); }
+.only { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding-inline: 10px; border-inline-start: 1px solid var(--border); }
+.switch.small, .switch.small .track { width: 36px; height: 20px; } .switch.small .thumb { top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; } .switch.small input:checked + .track .thumb { translate: 16px 0; } [dir="rtl"] .switch.small input:checked + .track .thumb { translate: -16px 0; }
+.go { display: flex; align-items: center; gap: 8px; } .go-col { display: grid; gap: 4px; justify-items: center; min-width: 150px; } .go-col .btn-primary { min-width: 150px; } .go-col .btn-ghost svg.i { width: 14px; height: 14px; } .opened .go-col .btn-ghost svg.i { rotate: 180deg; }
+.save-btn.on { color: var(--accent); } .save-btn.on svg.i { fill: currentColor; }
+.more { grid-column: 2 / -1; min-width: 0; } .versions-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.versions-table th { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); font-size: 12px; font-weight: 500; color: var(--text-2); text-align: start; } .versions-table td { height: 38px; padding: 2px 10px; border-bottom: 1px solid var(--line-soft); } .versions-table tr.on { background: var(--accent-soft); }
+.sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; margin-top: 14px; font-size: 13px; }
 
 /* ---------- settings ---------- */
 .settings { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100%; }
@@ -1223,6 +1260,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-clip" viewBox="0 0 24 24"><path d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3L18 10a3 3 0 0 0-6-6l-6.5 6.5a4.5 4.5 0 0 0 9 9L21 13"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 17.75l-6.17 3.24 1.18-6.88-5-4.87 6.9-1L12 2l3.09 6.26 6.9 1-5 4.87 1.18 6.88z"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M18 7v14l-6-4-6 4V7a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4z"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
   <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
@@ -1340,7 +1378,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <button class="menu-item" dir="ltr" aria-pressed="true" data-model="Qwen4-35B-A3B" data-loaded="1"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="line"><span class="nm"><bdi>Qwen4-35B-A3B</bdi></span><span class="mtag quant">UD-IQ4_NL</span><span class="mtag pic reasoning" role="img" aria-label="חשיבה" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="mtag mtp">MTP</span></span><span class="line under"><span class="fit-label fit-ssd">דרך SSD · כ-3 טוקנים/שנ׳</span><span class="pill pill-live">טעון</span></span></span></button>
               <button class="menu-item" dir="ltr" aria-pressed="false" data-model="Qwen3.6-35B-A3B"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><span><span class="line"><span class="nm"><bdi>Qwen3.6-35B-A3B</bdi></span><span class="mtag quant">Q4_K_M</span><span class="mtag pic reasoning" role="img" aria-label="חשיבה" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></span><span class="line under"><span class="fit-label fit-ssd">דרך SSD · כ-2.5 טוקנים/שנ׳</span></span></span></button>
               <button class="menu-item" dir="ltr" aria-pressed="false" data-model="Gemma 4 12B"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span><span><span class="line"><span class="nm"><bdi>Gemma 4 12B</bdi></span><span class="mtag quant">Q4_K_M</span><span class="mtag pic vision" role="img" aria-label="ראייה" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></span><span class="line under"><span class="fit-label fit-tight">צפוף · כ-6 טוקנים/שנ׳</span></span></span></button>
-              <button class="menu-item" dir="ltr" aria-pressed="false" data-model="Phi-5-mini"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/microsoft-color.svg" alt=""></span><span><span class="line"><span class="nm"><bdi>Phi-5-mini</bdi></span><span class="mtag quant">Q8_0</span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></span><span class="line under"><span class="fit-label fit-ok">נכנס בנוחות · כ-14 טוקנים/שנ׳</span></span></span></button>
+              <button class="menu-item" dir="ltr" aria-pressed="false" data-model="Phi-5-mini"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/microsoft-color.svg" alt=""></span><span><span class="line"><span class="nm"><bdi>Phi-5-mini</bdi></span><span class="mtag quant">Q8_0</span><span class="mtag pic tools" role="img" aria-label="כלים" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></span><span class="line under"><span class="fit-label fit-ok">מתאים לזיכרון · כ-14 טוקנים/שנ׳</span></span></span></button>
               <button class="menu-act" id="cmpFromMenu"><svg class="i"><use href="#i-columns"/></svg>השוואה בין שני מודלים על אותה שאלה</button>
               <div class="menu-sep"></div>
               <div class="menu-foot"><button class="link-btn" data-go="models">ניהול מודלים<svg class="i flip-rtl"><use href="#i-next"/></svg></button><button class="link-btn" data-go="model">הגדרות המודל הזה</button></div>
@@ -1661,7 +1699,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <button class="filter" aria-pressed="false"><svg class="i"><use href="#i-eye"/></svg>ראייה</button>
             <button class="filter" aria-pressed="false"><svg class="i"><use href="#i-tool"/></svg>כלים</button>
             <div class="end">
-              <select class="field" aria-label="מיון" style="min-width:160px;font-size:13px"><option>לפי שימוש אחרון</option><option>לפי שם</option><option>לפי גודל</option></select>
+              <select class="field" aria-label="מיון" style="min-width:160px;font-size:13px"><option>לפי שימוש אחרון</option><option>לפי הורדה אחרונה</option><option>לפי שם</option><option>לפי גודל</option></select>
               <div class="seg" aria-label="תצוגה"><button aria-pressed="true" aria-label="רשימה"><svg class="i"><use href="#i-list"/></svg></button><button aria-pressed="false" aria-label="רשת"><svg class="i"><use href="#i-grid"/></svg></button></div>
             </div>
           </div>
@@ -1670,40 +1708,40 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
             <div class="mrow">
               <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
               <div><div class="mname"><button class="row-link" data-go="model"><bdi>Qwen4-35B-A3B</bdi></button></div><div class="mtags"><span class="tag ltr">MoE · 35B</span><span class="tag">3.8B פעילים</span><span class="tag ltr" title="טבלאות PLE: מילון נלווה של המודל. הן לא נספרות בגודל של המודל, וכמעט לא מאטות את הכתיבה.">PLE · 20B</span><span class="tag ltr">UD-IQ4_NL</span><span class="tag ltr">17.6GB</span></div></div>
-              <div class="caps"><span class="cap" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="cap" title="MTP" data-min="advanced"><svg class="i"><use href="#i-bolt"/></svg></span></div>
-              <div class="fit"><div class="tier"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></div><span class="fit-label fit-ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD · כ-3 טוקנים/שנ׳</span></div>
+              <div class="caps"><span class="cap vision" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span><span class="cap tools" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap reasoning" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="cap mtp" title="MTP" data-min="advanced"><svg class="i"><use href="#i-bolt"/></svg></span></div>
+              <div class="fit"><div class="says"><span class="fit-tag ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD</span><span>9.8GB מתוך 11.8GB</span></div><div class="mem"><div class="room" style="flex:11.8"><i class="plan ram" style="width:83.05%"></i><i class="now ram" style="width:83.05%"></i></div><i class="line"></i><i class="past ssd full" style="flex:7.8"></i></div><div class="says"><span>כ-3 טוקנים/שנ׳</span><span>56% בזיכרון, 44% ב-SSD</span></div></div>
               <span><span class="pill pill-live"><span class="d"></span>טעון</span></span>
               <div class="mrow-actions"><button class="icon-btn sm" data-go="chat" aria-label="שיחה חדשה עם המודל"><svg class="i"><use href="#i-chat"/></svg></button><button class="icon-btn sm star-btn on" aria-label="מועדף" aria-pressed="true"><svg class="i"><use href="#i-star"/></svg></button><button class="btn btn-sm"><svg class="i"><use href="#i-power"/></svg>פריקה</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
             <div class="mrow">
               <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
               <div><div class="mname"><button class="row-link" data-go="model"><bdi>Qwen3.6-35B-A3B</bdi></button></div><div class="mtags"><span class="tag ltr">MoE · 35B</span><span class="tag">3B פעילים</span><span class="tag ltr">Q4_K_M</span><span class="tag ltr">21.2GB</span></div></div>
-              <div class="caps"><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="cap" title="MTP" data-min="advanced"><svg class="i"><use href="#i-bolt"/></svg></span></div>
-              <div class="fit"><div class="tier"><span class="ram" style="flex:9.6"></span><span class="ssd" style="flex:11.6"></span></div><span class="fit-label fit-ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD · כ-2.5 טוקנים/שנ׳</span></div>
+              <div class="caps"><span class="cap tools" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap reasoning" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="cap mtp" title="MTP" data-min="advanced"><svg class="i"><use href="#i-bolt"/></svg></span></div>
+              <div class="fit"><div class="says"><span class="fit-tag ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD</span><span>9.6GB מתוך 11.8GB</span></div><div class="mem"><div class="room" style="flex:11.8"><i class="plan ram" style="width:81.36%"></i></div><i class="line"></i><i class="past ssd" style="flex:11.6"></i></div><div class="says"><span>כ-2.5 טוקנים/שנ׳</span><span>45% בזיכרון, 55% ב-SSD</span></div></div>
               <span><span class="pill pill-off">כבוי</span></span>
               <div class="mrow-actions"><button class="icon-btn sm star-btn on" aria-label="מועדף" aria-pressed="true"><svg class="i"><use href="#i-star"/></svg></button><button class="btn btn-sm"><svg class="i"><use href="#i-power"/></svg>טעינה</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
             <div class="mrow">
               <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span>
               <div><div class="mname"><button class="row-link" data-go="model"><bdi>Gemma 4 12B</bdi></button></div><div class="mtags"><span class="tag">צפוף · 12B</span><span class="tag ltr">Q5_K_M</span><span class="tag ltr">8.9GB</span></div></div>
-              <div class="caps"><span class="cap" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></div>
-              <div class="fit"><div class="tier"><span class="ram" style="flex:10.6"></span><span style="flex:1.4"></span></div><span class="fit-label fit-tight"><svg class="i"><use href="#i-alert"/></svg>צפוף · כ-6 טוקנים/שנ׳</span></div>
+              <div class="caps"><span class="cap vision" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span><span class="cap tools" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></div>
+              <div class="fit"><div class="says"><span class="fit-tag tight"><svg class="i"><use href="#i-alert"/></svg>קרוב לגבול הזיכרון</span><span>10.6GB מתוך 11.8GB</span></div><div class="mem"><div class="room" style="flex:11.8"><i class="plan warn" style="width:89.83%"></i></div><i class="line"></i></div><div class="says"><span>כ-6 טוקנים/שנ׳</span></div></div>
               <span><span class="pill pill-off">כבוי</span></span>
               <div class="mrow-actions"><button class="icon-btn sm star-btn" aria-label="מועדף" aria-pressed="false"><svg class="i"><use href="#i-star"/></svg></button><button class="btn btn-sm"><svg class="i"><use href="#i-power"/></svg>טעינה</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
             <div class="mrow">
               <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
               <div><div class="mname"><button class="row-link" data-go="model"><bdi>Qwen3.5-2B</bdi></button><span class="pill pill-helper" data-min="advanced">מודל עזר</span></div><div class="mtags"><span class="tag">צפוף · 2B</span><span class="tag ltr">Q4_K_M</span><span class="tag ltr">1.3GB</span></div></div>
-              <div class="caps"><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span></div>
-              <div class="fit"><div class="tier"><span class="ram" style="flex:1.6"></span><span style="flex:10"></span></div><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות · כ-28 טוקנים/שנ׳</span></div>
+              <div class="caps"><span class="cap tools" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap reasoning" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span></div>
+              <div class="fit"><div class="says"><span class="fit-tag ok"><svg class="i"><use href="#i-check"/></svg>מתאים לזיכרון</span><span>1.6GB מתוך 11.8GB</span></div><div class="mem"><div class="room" style="flex:11.8"><i class="plan ram" style="width:13.56%"></i><i class="now ram" style="width:13.56%"></i></div><i class="line"></i></div><div class="says"><span>כ-28 טוקנים/שנ׳</span></div></div>
               <span><span class="pill pill-live"><span class="d"></span>טעון</span></span>
               <div class="mrow-actions"><button class="icon-btn sm" data-go="chat" aria-label="שיחה חדשה עם המודל"><svg class="i"><use href="#i-chat"/></svg></button><button class="icon-btn sm star-btn" aria-label="מועדף" aria-pressed="false"><svg class="i"><use href="#i-star"/></svg></button><button class="btn btn-sm"><svg class="i"><use href="#i-power"/></svg>פריקה</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
             <div class="mrow">
               <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/microsoft-color.svg" alt=""></span>
               <div><div class="mname"><button class="row-link" data-go="model"><bdi>Phi-5-mini</bdi></button></div><div class="mtags"><span class="tag">צפוף · 4B</span><span class="tag ltr">Q8_0</span><span class="tag ltr">4.1GB</span></div></div>
-              <div class="caps"><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></div>
-              <div class="fit"><div class="tier"><span class="ram" style="flex:4.6"></span><span style="flex:7"></span></div><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות · כ-14 טוקנים/שנ׳</span></div>
+              <div class="caps"><span class="cap tools" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></div>
+              <div class="fit"><div class="says"><span class="fit-tag ok"><svg class="i"><use href="#i-check"/></svg>מתאים לזיכרון</span><span>4.6GB מתוך 11.8GB</span></div><div class="mem"><div class="room" style="flex:11.8"><i class="plan ram" style="width:38.98%"></i></div><i class="line"></i></div><div class="says"><span>כ-14 טוקנים/שנ׳</span></div></div>
               <span><span class="pill pill-off">כבוי</span></span>
               <div class="mrow-actions"><button class="icon-btn sm star-btn" aria-label="מועדף" aria-pressed="false"><svg class="i"><use href="#i-star"/></svg></button><button class="btn btn-sm"><svg class="i"><use href="#i-power"/></svg>טעינה</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
@@ -1711,14 +1749,14 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span>
               <div><div class="mname"><button class="row-link" data-go="model"><bdi>EmbeddingGemma 2</bdi></button></div><div class="mtags"><span class="tag" title="מודל הטמעה (embedding): משווה טקסטים לפי המשמעות, למשל לחיפוש במסמכים. אי אפשר לשוחח איתו." style="background:var(--accent-soft);color:var(--accent)">הטמעה</span><span class="tag">צפוף · 270M</span><span class="tag ltr">Q8_0</span><span class="tag ltr">290MB</span></div></div>
               <div class="caps"></div>
-              <div class="fit"><div class="tier"><span class="ram" style="flex:0.3"></span><span style="flex:11"></span></div><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות</span></div>
+              <div class="fit"><div class="says"><span class="fit-tag ok"><svg class="i"><use href="#i-check"/></svg>מתאים לזיכרון</span><span>0.3GB מתוך 11.8GB</span></div><div class="mem"><div class="room" style="flex:11.8"><i class="plan ram" style="width:2.542%"></i></div><i class="line"></i></div></div>
               <span><span class="pill pill-off">כבוי</span></span>
               <div class="mrow-actions"><button class="icon-btn sm star-btn" aria-label="מועדף" aria-pressed="false"><svg class="i"><use href="#i-star"/></svg></button><button class="btn btn-sm"><svg class="i"><use href="#i-power"/></svg>טעינה</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
             <div class="mrow">
               <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span>
               <div><div class="mname"><bdi>GLM-5-Air 106B-A12B</bdi></div><div class="mtags"><span class="tag ltr">MoE · 106B</span><span class="tag">12B פעילים</span><span class="tag ltr">IQ3_XXS</span><span class="tag ltr">44.8GB</span></div></div>
-              <div class="caps"><span class="cap" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span></div>
+              <div class="caps"><span class="cap tools" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap reasoning" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span></div>
               <div class="fit" style="grid-column:span 2"><span class="muted" style="display:flex;align-items:center;gap:6px;font-size:13px" title="הקובץ נמחק או הועבר. אפשר לאתר אותו במקום החדש, או להסיר את המודל מהרשימה."><svg class="i" style="width:15px;height:15px"><use href="#i-alert"/></svg>הקובץ לא נמצא בכונן</span></div>
               <div class="mrow-actions"><button class="btn btn-sm"><svg class="i"><use href="#i-folder"/></svg>איתור הקובץ</button><button class="icon-btn sm" aria-label="עוד"><svg class="i"><use href="#i-dots"/></svg></button></div>
             </div>
@@ -1726,49 +1764,53 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
         </div>
 
         <div role="tabpanel" data-tabpanel="discover" hidden>
-          <div class="toolbar">
-            <label class="search" style="width:420px"><svg class="i"><use href="#i-search"/></svg><input class="field" value="qwen4" aria-label="חיפוש ב-Hugging Face"></label>
-            <span class="muted" style="font-size:13px">מחפש ב-Hugging Face. ההתאמה מחושבת לפי המחשב שלך: 16GB זיכרון, כונן NVMe.</span>
+          <label class="search" style="width:760px;max-width:100%;margin:16px 0 0"><svg class="i"><use href="#i-search"/></svg><input class="field" placeholder="חיפוש ב-Hugging Face, שם מאגר או קישור" aria-label="חיפוש ב-Hugging Face, שם מאגר או קישור"></label>
+          <h2 class="section-title">שמורים להורדה<span class="aside">קודם מה שאפשר להוריד עכשיו ומתאים למחשב הזה.</span></h2>
+          <div class="model-list" id="saved">
+            <div class="result">
+              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span>
+              <div class="offer"><div class="mname"><bdi>Gemma 4 E4B</bdi><span class="owner">מאת google</span></div><div class="mtags"><span class="tag">צפוף · 4.6B</span><span class="tag ltr">PLE · 2.8B</span><span class="cap vision" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span></div>
+                <div class="works"><span class="fit-tag ok"><svg class="i"><use href="#i-check"/></svg>מתאים לזיכרון</span><span>כ-5 טוקנים/שנ׳</span></div><div class="works"><span class="pill pill-live">אפשר להוריד עכשיו</span><span>נשמר אתמול</span></div><div class="parts"><span class="part vision on"><span class="turn"><label class="switch small"><input type="checkbox" role="switch" checked aria-label="ראייה"><span class="track"><span class="thumb"></span></span></label><span class="turn-name"><svg class="i"><use href="#i-eye"/></svg>ראייה</span></span><span class="only ltr">946MB</span></span></div></div>
+              <div class="go"><button class="icon-btn save-btn on" aria-pressed="true" aria-label="שמירה להורדה בהמשך"><svg class="i"><use href="#i-bookmark"/></svg></button><div class="go-col"><button class="btn btn-primary" data-tab-go="downloads"><svg class="i"><use href="#i-download"/></svg>הורדה, 5.7GB</button><button class="btn btn-ghost btn-sm">כל הגרסאות<svg class="i"><use href="#i-down"/></svg></button></div></div>
+            </div>
+            <div class="result">
+              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
+              <div class="offer"><div class="mname"><bdi>Qwen3.5 9B</bdi><span class="owner">מאת unsloth</span></div><div class="mtags"><span class="tag">צפוף · 9B</span><span class="cap vision" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span><span class="cap reasoning" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span></div>
+                <div class="works"><span class="fit-tag ok"><svg class="i"><use href="#i-check"/></svg>מתאים לזיכרון</span><span>כ-2.3 טוקנים/שנ׳</span></div><div class="works"><span class="pill pill-warn">חסרים 2GB בכונן</span><a class="link" href="#">פינוי מקום</a><span>נשמר לפני 9 ימים</span></div><div class="parts"><span class="part vision on"><span class="turn"><label class="switch small"><input type="checkbox" role="switch" checked aria-label="ראייה"><span class="track"><span class="thumb"></span></span></label><span class="turn-name"><svg class="i"><use href="#i-eye"/></svg>ראייה</span></span><span class="only ltr">F16 · 876MB</span></span></div></div>
+              <div class="go"><button class="icon-btn save-btn on" aria-pressed="true" aria-label="שמירה להורדה בהמשך"><svg class="i"><use href="#i-bookmark"/></svg></button><div class="go-col"><button class="btn btn-primary" data-tab-go="downloads"><svg class="i"><use href="#i-download"/></svg>הורדה, 6.1GB</button><button class="btn btn-ghost btn-sm">כל הגרסאות<svg class="i"><use href="#i-down"/></svg></button></div></div>
+            </div>
           </div>
-          <div class="fld" style="margin:0 0 14px;max-width:720px"><label class="lbl" for="dlUrl">או הורדה מקישור ישיר</label><div class="input-row"><input class="field mono" id="dlUrl" placeholder="https://huggingface.co/.../model.gguf"><button class="btn" data-toast="ההורדה התחילה. אפשר לעקוב בלשונית &quot;הורדות&quot;."><svg class="i"><use href="#i-download"/></svg>הורדה</button></div><div class="hint">קישור לקובץ GGUF. מודל שמחולק לכמה קבצים יורד כולו.</div></div>
           <h2 class="section-title">מומלצים למחשב הזה</h2>
           <div class="model-list" id="suggested">
             <div class="result">
               <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
-              <div style="display:grid;gap:6px"><div class="mname"><bdi>Qwen3.5 4B</bdi></div><div class="mtags"><span class="tag">צפוף · 4.2B</span><span class="tag ltr">3.2GB</span><span class="tag">ראייה</span></div><div><span class="fit-label fit-ok">נכנס בנוחות · כ-5 טוקנים/שנ׳</span></div></div>
-              <div style="display:grid;gap:4px;justify-items:center"><button class="btn btn-primary" data-toast="ההורדה התחילה. אפשר לעקוב בלשונית &quot;הורדות&quot;."><svg class="i"><use href="#i-download"/></svg>הורדה</button><button class="btn btn-ghost btn-sm">כל הגרסאות</button></div>
+              <div class="offer"><div class="mname"><bdi>Qwen3.5 4B</bdi><span class="owner">מאת unsloth</span></div><div class="mtags"><span class="tag">צפוף · 4.2B</span><span class="cap vision" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span></div>
+                <div class="works"><span class="fit-tag ok"><svg class="i"><use href="#i-check"/></svg>מתאים לזיכרון</span><span>כ-5 טוקנים/שנ׳ · גרסה מומלצת: Q4_K_M</span></div><div class="parts"><span class="part vision on"><span class="turn"><label class="switch small"><input type="checkbox" role="switch" checked aria-label="ראייה"><span class="track"><span class="thumb"></span></span></label><span class="turn-name"><svg class="i"><use href="#i-eye"/></svg>ראייה</span></span><span class="only ltr">F16 · 641MB</span></span></div></div>
+              <div class="go"><button class="icon-btn save-btn" aria-pressed="false" aria-label="שמירה להורדה בהמשך"><svg class="i"><use href="#i-bookmark"/></svg></button><div class="go-col"><button class="btn btn-primary" data-tab-go="downloads"><svg class="i"><use href="#i-download"/></svg>הורדה, 3.2GB</button><button class="btn btn-ghost btn-sm">כל הגרסאות<svg class="i"><use href="#i-down"/></svg></button></div></div>
             </div>
             <div class="result">
               <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span>
-              <div style="display:grid;gap:6px"><div class="mname"><bdi>Gemma 4 E4B</bdi></div><div class="mtags"><span class="tag">צפוף · 4.6B</span><span class="tag ltr">PLE · 2.8B</span><span class="tag ltr">5.7GB</span><span class="tag">ראייה</span></div><div><span class="fit-label fit-ok">נכנס בנוחות · כ-5 טוקנים/שנ׳</span></div></div>
-              <div style="display:grid;gap:4px;justify-items:center"><button class="btn btn-primary" data-toast="ההורדה התחילה. אפשר לעקוב בלשונית &quot;הורדות&quot;."><svg class="i"><use href="#i-download"/></svg>הורדה</button><button class="btn btn-ghost btn-sm">כל הגרסאות</button></div>
-            </div>
-            <div class="result">
-              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/google-color.svg" alt=""></span>
-              <div style="display:grid;gap:6px"><div class="mname"><bdi>Gemma 4 26B-A4B</bdi></div><div class="mtags"><span class="tag ltr">MoE · 25B</span><span class="tag">3.8B פעילים</span><span class="tag ltr">14.6GB</span><span class="tag">ראייה</span></div><div><span class="fit-label fit-ssd">דרך SSD · כ-2 טוקנים/שנ׳</span></div></div>
-              <div style="display:grid;gap:4px;justify-items:center"><button class="btn btn-primary" data-toast="ההורדה התחילה. אפשר לעקוב בלשונית &quot;הורדות&quot;."><svg class="i"><use href="#i-download"/></svg>הורדה</button><button class="btn btn-ghost btn-sm">כל הגרסאות</button></div>
+              <div class="offer"><div class="mname"><bdi>Gemma 4 26B-A4B</bdi><span class="owner">מאת google</span></div><div class="mtags"><span class="tag ltr">MoE · 25B</span><span class="tag">3.8B פעילים</span><span class="cap vision" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span></div>
+                <div class="works"><span class="fit-tag ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD</span><span>כ-2 טוקנים/שנ׳ · גרסה מומלצת: Q4_0</span></div><div class="parts"><span class="part vision on"><span class="turn"><label class="switch small"><input type="checkbox" role="switch" checked aria-label="ראייה"><span class="track"><span class="thumb"></span></span></label><span class="turn-name"><svg class="i"><use href="#i-eye"/></svg>ראייה</span></span><span class="only ltr">1.1GB</span></span></div></div>
+              <div class="go"><button class="icon-btn save-btn" aria-pressed="false" aria-label="שמירה להורדה בהמשך"><svg class="i"><use href="#i-bookmark"/></svg></button><div class="go-col"><button class="btn btn-primary" data-tab-go="downloads"><svg class="i"><use href="#i-download"/></svg>הורדה, 14.6GB</button><button class="btn btn-ghost btn-sm">כל הגרסאות<svg class="i"><use href="#i-down"/></svg></button></div></div>
             </div>
           </div>
-          <h2 class="section-title">תוצאות חיפוש</h2>
+          <h2 class="section-title">תוצאות מ-Hugging Face<span class="aside">2 מודלים</span></h2>
           <div class="model-list">
-            <div class="result">
+            <div class="result opened">
               <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
-              <div><div class="mname"><bdi>unsloth/Qwen4-35B-A3B-GGUF</bdi></div><div class="mtags"><span class="tag ltr">MoE · 35B</span><span class="tag">3B פעילים</span><span class="tag">ראייה</span><span class="tag">כלים</span><span class="tag ltr">412K downloads</span></div>
-                <div class="files">
-                  <button class="file-opt" aria-pressed="false"><bdi>Q3_K_M · 15.1GB</bdi><span class="fit-label fit-ssd">דרך SSD</span></button>
-                  <button class="file-opt" aria-pressed="true"><bdi>UD-IQ4_NL · 17.6GB</bdi><span class="fit-label fit-ssd">דרך SSD</span><span class="muted">מומלץ</span></button>
-                  <button class="file-opt" aria-pressed="false"><bdi>Q8_0 · 36.9GB</bdi><span class="fit-label fit-tight">איטי מאוד</span></button>
-                </div></div>
-              <button class="btn btn-primary"><svg class="i"><use href="#i-download"/></svg>הורדה</button>
+              <div class="offer"><div class="mname"><bdi>Qwen4 35B-A3B</bdi><span class="owner">מאת unsloth</span></div><div class="mtags"><span class="tag ltr">MoE · 35B</span><span class="tag">3.8B פעילים</span><span class="tag ltr">PLE · 20B</span><span class="tag">הקשר 256K</span><span class="tag">412K הורדות</span><span class="cap vision" title="ראייה"><svg class="i"><use href="#i-eye"/></svg></span><span class="cap tools" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span><span class="cap reasoning" title="חשיבה"><svg class="i"><use href="#i-brain"/></svg></span><span class="cap mtp" title="MTP"><svg class="i"><use href="#i-bolt"/></svg></span></div>
+                <div class="works"><span class="fit-tag ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD</span><span>כ-5.3 טוקנים/שנ׳ · גרסה מומלצת: UD-IQ4_NL</span></div><div class="parts"><span class="part vision on"><span class="turn"><label class="switch small"><input type="checkbox" role="switch" checked aria-label="ראייה"><span class="track"><span class="thumb"></span></span></label><span class="turn-name"><svg class="i"><use href="#i-eye"/></svg>ראייה</span></span><span class="only ltr">F16 · 861MB<svg class="i"><use href="#i-down"/></svg></span></span><span class="part mtp"><span class="turn"><label class="switch small"><input type="checkbox" role="switch" aria-label="האצה"><span class="track"><span class="thumb"></span></span></label><span class="turn-name"><svg class="i"><use href="#i-bolt"/></svg>האצה</span></span></span></div></div>
+              <div class="go"><button class="icon-btn save-btn" aria-pressed="false" aria-label="שמירה להורדה בהמשך"><svg class="i"><use href="#i-bookmark"/></svg></button><div class="go-col"><button class="btn btn-ghost btn-sm">סגירה<svg class="i"><use href="#i-down"/></svg></button></div></div>
+              <div class="more"><table class="versions-table"><thead><tr><th></th><th>איכות</th><th>גרסה</th><th>גודל</th><th>במחשב הזה</th><th>מהירות משוערת</th></tr></thead><tbody><tr><td><input type="radio" name="ver" aria-label="איכות נמוכה יותר, Q3_K_M"></td><td><b>איכות נמוכה יותר</b></td><td><bdi class="mono">Q3_K_M</bdi></td><td><bdi>15.1GB</bdi></td><td><span class="fit-tag ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD</span></td><td class="muted">כ-6.4 טוקנים/שנ׳</td></tr><tr class="on"><td><input type="radio" name="ver" checked aria-label="איזון טוב בין איכות לגודל, UD-IQ4_NL"></td><td><b>איזון טוב בין איכות לגודל</b> <span class="pill pill-live">מומלץ</span></td><td><bdi class="mono">UD-IQ4_NL</bdi></td><td><bdi>17.6GB</bdi></td><td><span class="fit-tag ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD</span></td><td class="muted">כ-5.3 טוקנים/שנ׳</td></tr><tr><td><input type="radio" name="ver" aria-label="כמעט זהה למקור, Q8_0"></td><td><b>כמעט זהה למקור</b></td><td><bdi class="mono">Q8_0</bdi></td><td><bdi>36.9GB</bdi></td><td><span class="fit-tag ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD</span></td><td class="muted">כ-2.2 טוקנים/שנ׳</td></tr></tbody></table>
+                <button class="btn btn-ghost btn-sm"><svg class="i"><use href="#i-down"/></svg>עוד גרסה אחת שלא מתאימה למחשב הזה</button>
+                <div class="sum"><span class="muted">סך הכול 18.4GB, פנויים בכונן 212GB</span><button class="btn btn-primary" data-tab-go="downloads"><svg class="i"><use href="#i-download"/></svg>הורדה, 18.4GB</button></div></div>
             </div>
             <div class="result">
               <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
-              <div><div class="mname"><bdi>Qwen/Qwen4-4B-Instruct-GGUF</bdi></div><div class="mtags"><span class="tag">צפוף · 4B</span><span class="tag">כלים</span><span class="tag ltr">96K downloads</span></div>
-                <div class="files">
-                  <button class="file-opt" aria-pressed="true"><bdi>Q4_K_M · 2.6GB</bdi><span class="fit-label fit-ok">נכנס בנוחות</span><span class="muted">מומלץ</span></button>
-                  <button class="file-opt" aria-pressed="false"><bdi>Q8_0 · 4.3GB</bdi><span class="fit-label fit-ok">נכנס בנוחות</span></button>
-                </div></div>
-              <button class="btn btn-primary"><svg class="i"><use href="#i-download"/></svg>הורדה</button>
+              <div class="offer"><div class="mname"><bdi>Qwen4-4B-Instruct</bdi><span class="owner">מאת Qwen</span></div><div class="mtags"><span class="tag">צפוף · 4B</span><span class="tag">הקשר 32K</span><span class="tag">96K הורדות</span><span class="cap tools" title="כלים"><svg class="i"><use href="#i-tool"/></svg></span></div>
+                <div class="works"><span class="fit-tag ok"><svg class="i"><use href="#i-check"/></svg>מתאים לזיכרון</span><span>כ-5 טוקנים/שנ׳ · גרסה מומלצת: Q4_K_M</span></div></div>
+              <div class="go"><button class="icon-btn save-btn" aria-pressed="false" aria-label="שמירה להורדה בהמשך"><svg class="i"><use href="#i-bookmark"/></svg></button><div class="go-col"><button class="btn btn-primary" data-tab-go="downloads"><svg class="i"><use href="#i-download"/></svg>הורדה, 2.6GB</button><button class="btn btn-ghost btn-sm">כל הגרסאות<svg class="i"><use href="#i-down"/></svg></button></div></div>
             </div>
           </div>
         </div>
@@ -1781,11 +1823,6 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
                 <div class="progress"><i style="width:62%"></i></div>
                 <div class="prog-meta"><span><bdi>9.8GB</bdi> מתוך <bdi>15.7GB</bdi> · <bdi>48MB/s</bdi></span><span>נותרו כ-2 דקות</span></div></div>
               <div class="mrow-actions"><button class="btn btn-sm" id="dlPause"><svg class="i"><use href="#i-pause"/></svg>השהיה</button><button class="icon-btn sm" aria-label="ביטול"><svg class="i"><use href="#i-x"/></svg></button></div>
-            </div>
-            <div class="dl-row">
-              <span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
-              <div><div class="mname"><bdi>Qwen3.5-2B</bdi></div><div class="prog-meta" style="margin-top:6px"><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>הושלם, נבדק ונוסף לספרייה</span><span>היום 08:12</span></div></div>
-              <div class="mrow-actions"><button class="btn btn-sm" data-go="chat"><svg class="i"><use href="#i-chat"/></svg>שיחה</button></div>
             </div>
           </div>
         </div>
@@ -1916,14 +1953,15 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <button class="btn btn-block" style="margin-top:14px" id="cancelLoad">ביטול</button>
             </div>
             <div class="card" id="fitCard">
-              <h3>איך המודל ייטען</h3>
-              <div class="tier lg"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></div>
+              <h3>איך המודל נטען</h3>
+              <div class="zones"><span style="flex:11.8">הזיכרון של המחשב</span><span style="flex:7.8">SSD</span></div>
+              <div class="mem lg"><div class="room" style="flex:11.8"><i class="plan ram" style="width:83.05%"></i><i class="now ram" style="width:83.05%"></i></div><i class="line"></i><i class="past ssd full" style="flex:7.8"></i></div>
               <div class="legend">
-                <div><span class="sw vram"></span>כרטיס מסך<span class="v">0GB</span></div>
-                <div><span class="sw ram"></span>זיכרון<span class="v">9.8GB</span></div>
-                <div><span class="sw ssd"></span>נקרא מהכונן לפי הצורך<span class="v">7.8GB</span></div>
+                <div><span class="sw ram"></span>תופס בזיכרון, 56% מהמודל ומקום לשיחה<span class="v">9.8GB</span></div>
+                <div><span class="sw ssd"></span>ב-SSD, 44% מהמודל<span class="v">7.8GB</span></div>
+                <div><span class="sw free"></span>נשאר פנוי בזיכרון<span class="v">2GB</span></div>
               </div>
-              <div class="verdict"><svg class="i"><use href="#i-bolt"/></svg><div><b>דרך SSD.</b> החלקים הקבועים בזיכרון, והמומחים נקראים מהכונן בזמן אמת, בלי לוותר על משקלים. צפי: כ-3 טוקנים לשנייה בכתיבה, כ-15 בקריאה.</div></div>
+              <div class="verdict"><svg class="i"><use href="#i-bolt"/></svg><div><b>דרך SSD.</b> החלק שתמיד צריך נמצא בזיכרון, והשאר נקרא מה-SSD בזמן הכתיבה. המודל עובד במלואו, רק לאט יותר.</div></div>
             </div>
 
             <div class="card" id="stateCard">
@@ -2514,8 +2552,8 @@ reply = client.chat.completions.create(
           <div class="side-col"><div class="side">
             <div class="card">
               <h3>טעונים עכשיו</h3>
-              <div class="mini-model"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><div><div class="mname" style="font-size:14px"><bdi>Qwen4-35B-A3B</bdi></div><div class="tier" style="margin-top:6px"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></div></div><button class="icon-btn sm" aria-label="פריקת Qwen4-35B-A3B"><svg class="i"><use href="#i-power"/></svg></button></div>
-              <div class="mini-model"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><div><div class="mname" style="font-size:14px"><bdi>Qwen3.5-2B</bdi><span class="pill pill-helper">מודל עזר</span></div><div class="tier" style="margin-top:6px"><span class="ram" style="flex:1.6"></span><span style="flex:16"></span></div></div><button class="icon-btn sm" aria-label="פריקת Qwen3.5-2B"><svg class="i"><use href="#i-power"/></svg></button></div>
+              <div class="mini-model"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><div><div class="mname" style="font-size:14px"><bdi>Qwen4-35B-A3B</bdi></div><div class="mem" style="margin-top:6px"><div class="room" style="flex:11.8"><i class="plan ram" style="width:83.05%"></i><i class="now ram" style="width:83.05%"></i></div><i class="line"></i><i class="past ssd full" style="flex:7.8"></i></div></div><button class="icon-btn sm" aria-label="פריקת Qwen4-35B-A3B"><svg class="i"><use href="#i-power"/></svg></button></div>
+              <div class="mini-model"><span class="hex-tile"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span><div><div class="mname" style="font-size:14px"><bdi>Qwen3.5-2B</bdi><span class="pill pill-helper">מודל עזר</span></div><div class="mem" style="margin-top:6px"><div class="room" style="flex:11.8"><i class="plan ram" style="width:13.56%"></i><i class="now ram" style="width:13.56%"></i></div><i class="line"></i></div></div><button class="icon-btn sm" aria-label="פריקת Qwen3.5-2B"><svg class="i"><use href="#i-power"/></svg></button></div>
               <button class="btn btn-sm btn-block" style="margin-top:10px">פריקת כל המודלים</button>
             </div>
             <div class="card">
@@ -2672,7 +2710,7 @@ reply = client.chat.completions.create(
   <footer class="engine-strip" id="strip" aria-label="פס המנוע">
     <span class="es-item"><span class="live-dot" id="stripDot"></span><b><bdi>Qwen4-35B-A3B</bdi></b><span id="stripState">טעון</span></span>
     <span class="es-slots">
-    <span class="es-item" title="זיכרון וכונן"><span class="tier mini"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></span>דרך SSD</span>
+    <span class="es-item" title="56% בזיכרון, 44% ב-SSD"><span class="tier mini"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></span>דרך SSD</span>
     <span class="es-item"><svg class="i"><use href="#i-bolt"/></svg><span><b id="stripSpeed">3.1</b> טוקנים/שנ׳</span></span>
     <span class="es-item" data-min="advanced"><svg class="i"><use href="#i-drive"/></svg><span><b id="stripSsd">182MB/s</b> מהכונן</span></span>
     <span class="es-item" data-min="advanced"><svg class="i"><use href="#i-cpu"/></svg><span>זיכרון <b>11.2</b> מתוך 16GB</span></span>
@@ -2698,7 +2736,7 @@ reply = client.chat.completions.create(
       <ol class="wsteps" id="agentSteps"><li class="now">מודל</li><li>תיקיית פרויקט</li><li>בדיקה והפעלה</li></ol>
       <div data-step="1" class="stack">
         <div class="fld"><label class="lbl" for="agModel">המודל שהסוכן ישתמש בו</label><select class="field" id="agModel" style="width:100%"><option>Qwen4-35B-A3B · מומלץ לסוכנים</option><option>Qwen3.6-35B-A3B</option><option>Gemma 4 12B</option><option>Phi-5-mini</option></select><div class="hint">לסוכן מומלץ מודל עם כלים והקשר ארוך. ל-Qwen4-35B-A3B יש את שניהם. במחשב הזה הוא רץ דרך SSD, בכ-3 טוקנים לשנייה.</div></div>
-        <div><div class="tier"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></div><div class="legend-row muted"><span><span class="sw ram"></span>זיכרון 9.8GB</span><span><span class="sw ssd"></span>נקרא מהכונן 7.8GB</span></div></div>
+        <div><div class="zones"><span style="flex:11.8">הזיכרון של המחשב</span><span style="flex:7.8">SSD</span></div><div class="mem lg"><div class="room" style="flex:11.8"><i class="plan ram" style="width:83.05%"></i><i class="now ram" style="width:83.05%"></i></div><i class="line"></i><i class="past ssd full" style="flex:7.8"></i></div><div class="legend"><div><span class="sw ram"></span>תופס בזיכרון, 56% מהמודל ומקום לשיחה<span class="v">9.8GB</span></div><div><span class="sw ssd"></span>ב-SSD, 44% מהמודל<span class="v">7.8GB</span></div><div><span class="sw free"></span>נשאר פנוי בזיכרון<span class="v">2GB</span></div></div></div>
         <label class="check"><input type="checkbox" checked>לכלול גם את המודלים המועדפים, כדי שאפשר יהיה להחליף מודל מתוך הסוכן</label>
         <div class="callout" id="agExp"><svg class="i"><use href="#i-alert"/></svg><div><b>חיבור ניסיוני.</b> Anthropic לא תומכת רשמית במודלים שאינם Claude. קריאות כלים, דחיסת שיחה ארוכה והתנהגויות מסוימות עלולות לא לעבוד.<label class="check" style="margin-top:8px"><input type="checkbox" id="agExpOk">הבנתי, להמשיך בכל זאת</label></div></div>
       </div>
@@ -2732,7 +2770,7 @@ reply = client.chat.completions.create(
     <div class="window-head"><span class="app-tile"><svg class="i"><use href="#i-file"/></svg></span><h2 id="fileTitle">פתיחת קובץ מודל</h2><button class="icon-btn sm" data-close aria-label="סגירה"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="window-body">
       <div class="ofile"><b dir="ltr">Qwen4-14B-Instruct</b></div>
-      <div class="ofacts"><div><span>גודל</span><b>8.9GB</b></div><div><span>התאמה למחשב הזה</span><b>נכנס בנוחות</b></div></div>
+      <div class="ofacts"><div><span>גודל</span><b>8.9GB</b></div><div><span>התאמה למחשב הזה</span><b>מתאים לזיכרון</b></div></div>
       <div class="callout info"><svg class="i"><use href="#i-info"/></svg><div>המודל עוד לא נמצא בספרייה. ההוספה לא מעתיקה את הקובץ: Spark Edge קורא אותו מהמקום שבו הוא נמצא.</div></div>
       <div class="oplace"><span>מיקום הקובץ</span><bdi dir="ltr">D:\Models\Qwen4-14B-Instruct-Q4_K_M.gguf</bdi></div>
     </div>
@@ -2824,7 +2862,8 @@ api-server/   local API experiments</pre>
   <button role="menuitem" data-mm="folder"><svg class="i"><use href="#i-folder"/></svg>הצגה בתיקייה</button>
   <button role="menuitem" data-mm="copy"><svg class="i"><use href="#i-copy"/></svg>העתקת הנתיב</button>
   <div class="menu-sep" role="separator"></div>
-  <button role="menuitem" class="danger" data-mm="remove"><svg class="i"><use href="#i-trash"/></svg>הסרה מהספרייה</button>
+  <button role="menuitem" data-mm="remove"><svg class="i"><use href="#i-x"/></svg>הסרה מהספרייה</button>
+  <button role="menuitem" class="danger" data-mm="delete"><svg class="i"><use href="#i-trash"/></svg>מחיקה לצמיתות מהמחשב</button>
 </div>
 
 <!-- attach menu -->
@@ -2917,9 +2956,9 @@ api-server/   local API experiments</pre>
         <h2>איזה מודל להוריד?</h2>
         <p class="lead">ההמלצות לפי הזיכרון של המחשב הזה. תמיד אפשר להוסיף עוד מודלים אחר כך.</p>
         <div class="picks">
-          <button class="pick" aria-pressed="false"><span class="pk">הכי מהיר</span><span class="pn"><bdi>LFM3 1.7B</bdi></span><span class="pd">1GB · כ-13 טוקנים לשנייה. לשאלות קצרות ולסיכומים. עברית לא ברשימת השפות שלו, והרישיון מגביל חברות גדולות.</span><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות</span></button>
-          <button class="pick" aria-pressed="false"><span class="pk">ליומיום</span><span class="pn"><bdi>Qwen3.5 4B</bdi></span><span class="pd">3.2GB · כ-5 טוקנים לשנייה. לשיחה, לכתיבה ולעזרה בקוד. רואה תמונות.</span><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות</span></button>
-          <button class="pick" aria-pressed="false"><span class="pk">תמונות ושפות<span class="rec">מומלץ להרצה רגילה</span></span><span class="pn"><bdi>Gemma 4 E4B</bdi></span><span class="pd">5.7GB · כ-5 טוקנים לשנייה. רואה תמונות ומכיר יותר מ-140 שפות.</span><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>נכנס בנוחות</span></button>
+          <button class="pick" aria-pressed="false"><span class="pk">הכי מהיר</span><span class="pn"><bdi>LFM3 1.7B</bdi></span><span class="pd">1GB · כ-13 טוקנים לשנייה. לשאלות קצרות ולסיכומים. עברית לא ברשימת השפות שלו, והרישיון מגביל חברות גדולות.</span><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>מתאים לזיכרון</span></button>
+          <button class="pick" aria-pressed="false"><span class="pk">ליומיום</span><span class="pn"><bdi>Qwen3.5 4B</bdi></span><span class="pd">3.2GB · כ-5 טוקנים לשנייה. לשיחה, לכתיבה ולעזרה בקוד. רואה תמונות.</span><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>מתאים לזיכרון</span></button>
+          <button class="pick" aria-pressed="false"><span class="pk">תמונות ושפות<span class="rec">מומלץ להרצה רגילה</span></span><span class="pn"><bdi>Gemma 4 E4B</bdi></span><span class="pd">5.7GB · כ-5 טוקנים לשנייה. רואה תמונות ומכיר יותר מ-140 שפות.</span><span class="fit-label fit-ok"><svg class="i"><use href="#i-check"/></svg>מתאים לזיכרון</span></button>
           <button class="pick" aria-pressed="true"><span class="pk">הכי חכם<span class="rec">מומלץ להזרמת מומחים</span></span><span class="pn"><bdi>Qwen4 35B-A3B</bdi></span><span class="pd">31.7GB · כ-3 טוקנים לשנייה. למשימות מורכבות ולקוד. רואה תמונות. בכל מילה עובדים רק 8 מתוך 256 המומחים שלו, והשאר מחכים בכונן.</span><span class="fit-label fit-ssd"><svg class="i"><use href="#i-bolt"/></svg>דרך SSD</span></button>
         </div>
         <button class="btn btn-ghost btn-sm" style="margin-top:14px"><svg class="i"><use href="#i-folder"/></svg>יש לי כבר מודלים: הוספת תיקייה</button>
@@ -3036,7 +3075,6 @@ api-server/   local API experiments</pre>
     $$('button', b.parentElement).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     if (b.parentElement.hasAttribute('data-dirty')) markDirty(b);
   });
-  $$('.file-opt').forEach((b) => b.addEventListener('click', () => $$('.file-opt', b.parentElement).forEach((x) => x.setAttribute('aria-pressed', String(x === b)))));
 
   /* ---------- tabs ---------- */
   const scopeOf = (el) => el.closest('[data-tabscope], .screen') || document.body;
@@ -4870,6 +4908,9 @@ api-server/   local API experiments</pre>
       const next = $$('#screen-models [data-tabpanel="library"] .mrow').find((r) => !r.hidden);
       if (next) ($('.row-link', next) || $('button', next)).focus();
       toastUndo(name + ' הוסר מהספרייה. הקובץ נשאר בכונן.', () => { row.hidden = false; });
+    } else if (act === 'delete') {
+      row.hidden = true;
+      toast(name + ' נמחק מהמחשב.');
     }
   });
 

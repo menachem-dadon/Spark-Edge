@@ -1032,7 +1032,7 @@ test.describe('the model picker with a long library (8.3.10)', () => {
 		const models = Array.from({ length: 40 }, (_, index) => {
 			const family = families[index % families.length] ?? 'Qwen3';
 			const size = 1 + index;
-			return { id: `m${index}`, display_name: `${family} ${size}B`, path: `C:/Models/${family.replace(/ /g, '-')}-${size}B-Q4_K_M.gguf`, size_bytes: size * 0.6 * GB, favorite: index % 7 === 0, available: true, missing: false, draft_only: false, metadata: {} };
+			return { id: `m${index}`, display_name: `${family} ${size}B`, path: `C:/Models/${family.replace(/ /g, '-')}-${size}B-Q4_K_M.gguf`, size_bytes: size * 0.2 * GB, favorite: index % 7 === 0, available: true, missing: false, draft_only: false, metadata: {} };
 		});
 		models.push({ id: 'qwen3-30b-a3b', display_name: 'Qwen3 30B A3B', path: 'C:/Models/Qwen3-30B-A3B-Q4_K_M.gguf', size_bytes: 18.6 * GB, favorite: true, available: true, missing: false, draft_only: false, metadata: {} });
 		return { models, revision: 1, catalog_revision: 1 };

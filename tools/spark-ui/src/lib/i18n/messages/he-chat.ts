@@ -136,6 +136,8 @@ export const heChat = {
 	'chat.modelSearch': 'חיפוש מודל',
 	'chat.modelsFound': { one: 'נמצא מודל אחד', two: 'נמצאו שני מודלים', other: 'נמצאו {count} מודלים' },
 	'chat.modelsNone': 'אין מודל בשם הזה.',
+	'chat.modelsStarred': 'רק מועדפים',
+	'chat.modelsAll': 'הצגת כל המודלים',
 	'chat.compare': 'השוואת מודלים',
 	'chat.compareFromMenu': 'השוואה בין שני מודלים על אותה שאלה',
 	'compare.turns': 'שני מודלים עונים על אותה שאלה. הם רצים בתורות, אחד אחרי השני, כדי לא לחרוג מ-{memory} של זיכרון. בהשוואה הם לא משתמשים בכלים.',

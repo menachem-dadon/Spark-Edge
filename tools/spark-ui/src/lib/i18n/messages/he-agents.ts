@@ -1,4 +1,6 @@
 // The Agents screen and the window that connects an agent.
+import { addHebrew } from '../index';
+
 export const heAgents = {
 	'agents.recheck': 'בדיקה מחדש',
 	'agents.rechecked': { one: 'נבדק מחדש: סוכן אחד מותקן במחשב.', other: 'נבדק מחדש: {count} סוכנים מותקנים במחשב.' },
@@ -155,3 +157,5 @@ export const heAgents = {
 	'agent.bad.no-launch': 'אי אפשר להפעיל את {agent} מכאן. ההגדרות נשמרו, ואפשר להפעיל אותו לבד.',
 	'agent.bad.launch-failed': 'ההגדרות נשמרו, אבל Windows לא הצליח לפתוח את {agent}.'
 } as const;
+
+addHebrew(heAgents);

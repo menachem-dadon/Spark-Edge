@@ -273,11 +273,13 @@ def test_the_maker_of_a_download_and_its_image(own):
     folder = own.models / "maker"
     folder.mkdir()
     write_gguf(folder / "Lab-Model-3B-Q4_K_M.gguf", model_keys(**{"general.name": "Lab Model 3B"}))
-    (folder / ".spark-edge-source.json").write_text(json.dumps({"repo": "quantizer/Lab-Model-3B-GGUF", "maker": "SomeLab"}), encoding="utf-8")
+    (folder / ".spark-edge-source.json").write_text(json.dumps({"repo": "quantizer/Lab-Model-3B-GGUF", "maker": "SomeLab", "base": "SomeLab/Lab-Model-3B"}), encoding="utf-8")
     (folder / ".spark-edge-maker.png").write_bytes(PNG)
     own.api("GET", "/api/library?rescan=1")
     model = entry(own, "Lab-Model-3B-Q4_K_M.gguf")
     assert model["metadata"]["maker"] == "SomeLab" and model["metadata"]["repo_owner"] == "quantizer"
+    # Where the file came from, to know the same model from another repository.
+    assert model["metadata"]["source_repo"] == "quantizer/Lab-Model-3B-GGUF" and model["metadata"]["source_base"] == "SomeLab/Lab-Model-3B"
     assert model["maker_image"] is True
     response = own.call("GET", "/api/model-maker-image?model=" + model["id"])
     assert response.status_code == 200 and response.headers["Content-Type"] == "image/png" and response.content == PNG

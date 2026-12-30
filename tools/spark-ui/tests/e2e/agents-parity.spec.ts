@@ -84,10 +84,10 @@ const modelStep: FrameCase[] = [
 	{ name: 'fields', theirs: `${SH} [data-step="1"]`, ours: '.window [data-step="model"]', props: ['display', 'row-gap', 'margin-top'] },
 	{ name: 'label', theirs: `${SH} .lbl`, ours: '.window .lbl', props: [...text, 'color'] },
 	{ name: 'model hint', theirs: `${SH} .hint`, ours: '.window .hint', props: ['font-size', 'color', 'line-height'] },
-	{ name: 'memory bar', theirs: `${SH} .tier`, ours: '.window .tier', props: ['display', 'height', 'border-top-left-radius', 'background-color', 'column-gap'] },
-	{ name: 'in memory', theirs: `${SH} .tier .ram`, ours: '.window .tier .ram', props: ['background-color'] },
-	{ name: 'from the drive', theirs: `${SH} .tier .ssd`, ours: '.window .tier .ssd', props: ['background-image'] },
-	{ name: 'legend', theirs: `${SH} .legend-row`, ours: '.window .legend-row', props: ['display', 'column-gap', 'margin-top', 'font-size', 'color'] },
+	{ name: 'memory bar', theirs: `${SH} .mem`, ours: '.window .mem', props: ['display', 'height', 'align-items'] },
+	{ name: 'in memory', theirs: `${SH} .mem .plan.ram`, ours: '.window .mem .plan.ram', props: ['background-color'] },
+	{ name: 'from the drive', theirs: `${SH} .mem .past.ssd`, ours: '.window .mem .past.ssd', props: ['background-image', 'height'] },
+	{ name: 'legend', theirs: `${SH} .legend`, ours: '.window .legend', props: ['display', 'row-gap', 'margin-top', 'font-size'] },
 	{ name: 'favorites', theirs: `${SH} .check`, ours: '.window .check', props: [...flex, 'font-size', 'line-height'] },
 	{ name: 'experimental', theirs: `${SH} #agExp`, ours: '.window .callout', props: [...flex, ...box, ...paint, 'font-size', 'line-height'] }
 ];
@@ -148,7 +148,7 @@ const serverCases: FrameCase[] = [
 	{ name: 'loaded model', theirs: `${SV} .side .mini-model`, ours: '.page .side .mini-model', props: [...flex, 'padding-top', 'padding-bottom', 'grid-template-columns', 'height'] },
 	{ name: 'loaded tile', theirs: `${SV} .side .hex-tile`, ours: '.page .side .hex-tile', props: ['width', 'height', 'font-size', 'color', 'background-image'] },
 	{ name: 'loaded name', theirs: `${SV} .side .mname`, ours: '.page .side .mname', props: [...flex, 'font-size', 'font-weight'] },
-	{ name: 'loaded bar', theirs: `${SV} .side .tier`, ours: '.page .side .tier', props: ['height', 'margin-top', 'background-color'] },
+	{ name: 'loaded bar', theirs: `${SV} .side .mem`, ours: '.page .side .mem', props: ['height', 'display'] },
 	{ name: 'helper', theirs: `${SV} .side .pill-helper`, ours: '.page .side .pill-helper', props: ['height', ...box, ...paint, 'font-size'] },
 	{ name: 'unload all', theirs: `${SV} .side .btn-block`, ours: '.page .side .btn-block', props: ['height', 'width', 'margin-top', ...box, ...paint, ...text] },
 	{ name: 'client', theirs: `${SV} .client`, ours: '.page .client', props: [...flex, 'padding-top', 'padding-bottom', 'font-size'] },
@@ -259,7 +259,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await page.locator('[data-agent="claude-code"] .btn-primary').click();
 		await prototype.locator(`${AG} button[data-agent="Claude Code"]`).first().click();
 		await expect(prototype.locator(`${SH} .window`)).toBeVisible();
-		await expect(page.locator('.window [data-step="model"] .tier')).toBeVisible();
+		await expect(page.locator('.window [data-step="model"] .mem')).toBeVisible();
 		problems.push(...(await compare(prototype, page, [...windowCases, ...modelStep])));
 		await prototype.locator('#agExpOk').check();
 		await prototype.locator('#agNext').click();

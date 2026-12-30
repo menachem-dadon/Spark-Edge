@@ -11,6 +11,7 @@
 	import AreaTabs from '$lib/features/shell/AreaTabs.svelte';
 	import Page from '$lib/design-system/components/Page.svelte';
 	import { saveLink } from '$lib/files';
+	import '$lib/i18n/messages/he-activity';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import EngineBoard from './EngineBoard.svelte';

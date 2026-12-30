@@ -8,6 +8,7 @@ import { enTools } from './en-tools';
 import { enAgents } from './en-agents';
 import { enServer } from './en-server';
 import { enActivity } from './en-activity';
+import { enDiscover } from './en-discover';
 
 export const en: Messages = {
 	...enShell,
@@ -19,6 +20,7 @@ export const en: Messages = {
 	...enAgents,
 	...enServer,
 	...enActivity,
+	...enDiscover,
 	'select.search': 'Search the list',
 	'select.options': 'Options',
 	'select.none': 'No match.',

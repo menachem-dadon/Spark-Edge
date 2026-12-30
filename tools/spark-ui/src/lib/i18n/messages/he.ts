@@ -1,14 +1,13 @@
 // Hebrew is the source language. Every key here must exist in en.ts too (the type check enforces it).
-// Each area of the app keeps its messages in a file of its own (he-<area>.ts), spread in here.
+// Each area of the app keeps its messages in a file of its own (he-<area>.ts), spread in here. he-agents.ts, he-activity.ts
+// and he-discover.ts are not here: they load with their screens.
 import { heShell } from './he-shell';
 import { heModels } from './he-models';
 import { heSettings } from './he-settings';
 import { heChat } from './he-chat';
 import { heSampling } from './he-sampling';
 import { heTools } from './he-tools';
-import { heAgents } from './he-agents';
 import { heServer } from './he-server';
-import { heActivity } from './he-activity';
 
 export const he = {
 	...heShell,
@@ -17,9 +16,7 @@ export const he = {
 	...heChat,
 	...heSampling,
 	...heTools,
-	...heAgents,
 	...heServer,
-	...heActivity,
 	'select.search': 'חיפוש ברשימה',
 	'select.options': 'אפשרויות',
 	'select.none': 'אין התאמה.',

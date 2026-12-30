@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import type { Messages } from '$lib/i18n';
 import { en } from '$lib/i18n/messages/en';
 import { he } from '$lib/i18n/messages/he';
 import { settingCommand } from '$lib/features/shell/commands';
@@ -23,7 +24,7 @@ describe('settings topics', () => {
 	it('every name and search word has a text in both languages', () => {
 		for (const item of settingPanels) {
 			for (const key of [item.label, ...item.keywords]) {
-				expect(he[key], key).toBeTruthy();
+				expect((he as Partial<Messages>)[key], key).toBeTruthy();
 				expect(en[key], key).toBeTruthy();
 			}
 		}

@@ -2,6 +2,7 @@
 import type { LibraryModel, ManagerStatus, RequestRow, RequestSource, RequestState } from '$lib/api/types';
 import { forChat } from '$lib/features/models/model-info';
 import type { MessageKey, Params } from '$lib/i18n';
+import '$lib/i18n/messages/he-activity';
 
 type Translate = (key: MessageKey, params?: Params) => string;
 

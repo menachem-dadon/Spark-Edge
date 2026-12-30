@@ -188,8 +188,8 @@ static void test_history() {
     sample.lookups = 10;
     sample.wait_ms = 300;
     sample.busy_ms = 200;
-    history.add("model-a", now - step, sample);
-    history.add("model-a", now - step + 1000, sample);
+    history.add("model-a", now - step, sample, history.clears());
+    history.add("model-a", now - step + 1000, sample, history.clears());
     const auto value = history.to_json(now);
     CHECK(value["points"] == 60);
     const auto & series = value["models"]["model-a"];
@@ -203,8 +203,14 @@ static void test_history() {
     CHECK(series["wait_ms"][59] == 400);
     CHECK(series["busy_ms"][59] == 400);
     CHECK(history.to_json(now + 61 * step)["models"].empty());
+    const auto before = history.clears();
     history.clear();
     CHECK(history.to_json(now)["models"].empty());
+    // a sample that began before the clear does not bring the old numbers back
+    history.add("model-a", now - step, sample, before);
+    CHECK(history.to_json(now)["models"].empty());
+    history.add("model-a", now - step, sample, history.clears());
+    CHECK(!history.to_json(now)["models"].empty());
 }
 
 int main() {

@@ -49,6 +49,8 @@ export function tierOf(library: LibraryModel | undefined, metrics: ModelMetrics 
 	const meta = library.metadata ?? {};
 	const size = library.size_bytes || 0;
 	const paging = metrics?.paging;
+	// Until the engine reports, nobody knows if a model with experts reads them from the drive.
+	if (!paging && !metrics?.engine && (meta.expert_bytes ?? 0) > 0) return undefined;
 	if (!paging?.enabled) return { ramBytes: size, driveBytes: 0, throughDrive: false };
 	// With expert paging, the always-needed weights and the expert cache are in memory, the other experts are read from the drive.
 	const resident = meta.resident_bytes ?? Math.max(0, size - (meta.expert_bytes ?? 0));

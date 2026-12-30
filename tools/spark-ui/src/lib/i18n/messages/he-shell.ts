@@ -113,7 +113,7 @@ export const heShell = {
 	'strip.generating': 'מייצר',
 	'strip.failed': 'הטעינה נכשלה',
 	'strip.reloading': 'נטען מחדש {percent}%',
-	'strip.tierTitle': 'זיכרון וכונן',
+	'strip.allInMemory': 'כל המודל בזיכרון',
 	'strip.throughDrive': 'דרך SSD',
 	'strip.inMemory': 'בזיכרון',
 	'strip.speed': '{value} טוקנים/שנ׳',
