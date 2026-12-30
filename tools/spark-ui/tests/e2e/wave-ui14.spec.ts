@@ -95,6 +95,9 @@ test.describe('with motion', () => {
 			await page.keyboard.press('Tab');
 			expect(await page.evaluate(() => document.activeElement?.closest('.conv-list, .inspector') === null)).toBe(true);
 		}
+		// The tip of the button that has the focus now would fade in while the colors are checked.
+		await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+		await expect(page.locator('.tip:popover-open')).toHaveCount(0);
 		expect(await axe(page)).toEqual([]);
 	});
 
