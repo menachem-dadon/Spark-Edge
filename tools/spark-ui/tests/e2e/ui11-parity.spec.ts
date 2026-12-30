@@ -221,7 +221,8 @@ for (const theme of ['light', 'dark'] as const) {
 		// The search opens a conversation at the words, and then an answer of it becomes a branch.
 		await page.keyboard.press('Control+k');
 		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('זיכרון');
-		await page.getByRole('option', { name: /תכנון זיכרון/ }).click();
+		// Until the search of the messages answers, the row is of the name only and opens the conversation without the words.
+		await page.locator('.pal-item.found', { hasText: 'תכנון זיכרון' }).click();
 		await expect(page.locator('.find-bar')).toBeVisible();
 		await prototype.keyboard.press('Control+k');
 		await prototype.locator('#palInput').fill('זיכרון');

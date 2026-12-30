@@ -254,6 +254,8 @@ test.describe('the frame', () => {
 			const side = page.locator('.side-col');
 			const place = (await card.boundingBox())!;
 			const main = page.locator('.mcol');
+			// A page that is still being drawn has nothing to scroll.
+			await expect.poll(() => main.evaluate((column) => column.scrollHeight - column.clientHeight)).toBeGreaterThan(700);
 			await main.hover();
 			await page.mouse.wheel(0, 700);
 			await expect.poll(() => main.evaluate((column) => column.scrollTop)).toBeGreaterThan(200);

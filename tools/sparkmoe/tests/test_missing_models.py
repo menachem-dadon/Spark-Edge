@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from harness import Manager, generate_fixtures, wait_until
+from test_load_fixes import Reading
 
 DENSE = "test-dense-regression"
 
@@ -140,9 +141,14 @@ def test_a_model_that_answers_is_not_deleted(own):
     body = {"model": model, "stream": True, "ignore_eos": True, "max_tokens": 100000, "messages": [{"role": "user", "content": "ABC"}]}
     stream = own.call("POST", "/v1/chat/completions", body, stream=True, headers={"User-Agent": "test-program"})
     try:
-        next(stream.iter_lines())
+        # Read all the time, as the manager closes an answer that nobody reads for 5 seconds, and then the model is free.
+        reading = Reading(stream.iter_lines())
+        reading.goes_on()
+        asked = time.monotonic()
         refused = own.call("POST", "/api/library/delete", {"model": model})
-        assert refused.status_code == 409 and refused.json()["error"]["spark_edge_code"] == "SE-BUSY-DELETE", refused.text
+        took = f"{refused.status_code} after {time.monotonic() - asked:.1f} s, {reading.count} lines"
+        assert refused.status_code == 409 and refused.json()["error"]["spark_edge_code"] == "SE-BUSY-DELETE", took
+        reading.goes_on()
         assert target.exists() and row(own, target) is not None
     finally:
         stream.close()
