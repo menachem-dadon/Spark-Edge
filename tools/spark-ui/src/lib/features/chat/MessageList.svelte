@@ -122,6 +122,10 @@
 	// The place of the last scroll, to tell a reader who went up from text that grew below them.
 	let lastTop = 0;
 	const fromEnd = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight;
+	// The end in the last picture that the reader saw. On a slow computer more text comes before the browser reports a scroll down
+	// to it, and the reader is at the end all the same.
+	let shownEnd = Infinity;
+	const reachedEnd = (element: HTMLElement) => fromEnd(element) <= 2 || (busy && element.scrollTop >= shownEnd - 2);
 	// The reader scrolls up by hand: the time of the last wheel or key that scrolls up, and a scroll bar or a finger that is held.
 	// Any move up by hand leaves the end, even of one pixel (8.3.1). Text that grows or shrinks never does.
 	let handAt = 0;
@@ -164,7 +168,7 @@
 		const by = box.scrollTop - lastTop;
 		// A move up without a hand that is far from the end (a search in the page) also leaves it.
 		if (by < -0.5 && (byHand() || fromEnd(box) >= 48)) leave();
-		else if (by > 0.5 && fromEnd(box) <= 2) atEnd = true;
+		else if (by > 0.5 && reachedEnd(box)) atEnd = true;
 		lastTop = box.scrollTop;
 		look();
 		measure();
@@ -449,6 +453,7 @@
 			meetEnd();
 			follow(smooth());
 			look();
+			shownEnd = element.scrollHeight - element.clientHeight;
 		};
 		const observer = new ResizeObserver((entries) => {
 			if (view.measured(entries)) measure();
@@ -470,6 +475,7 @@
 			was = now;
 			measure();
 			follow(way.moving || line);
+			shownEnd = element.scrollHeight - element.clientHeight;
 		});
 		size.observe(element);
 		return () => {

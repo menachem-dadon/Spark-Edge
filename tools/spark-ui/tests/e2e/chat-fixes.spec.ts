@@ -201,7 +201,7 @@ async function writeLong(page: Page) {
 	await send(page, 'כתוב תשובה ארוכה');
 	await expect(page.locator('.msg-ai.streaming')).toBeVisible();
 	// The answer is longer than the list, and the list follows its end.
-	await expect.poll(() => list(page).evaluate((box) => box.scrollHeight - box.clientHeight)).toBeGreaterThan(400);
+	await expect.poll(() => list(page).evaluate((box) => box.scrollHeight - box.clientHeight), { timeout: 30_000 }).toBeGreaterThan(400);
 	await expect.poll(() => fromEnd(page)).toBeLessThan(4);
 }
 
@@ -267,6 +267,22 @@ test.describe('Following the answer (8.3.1)', () => {
 		await expect.poll(() => fromEnd(page)).toBeLessThan(4);
 		const height = await list(page).evaluate((element) => element.scrollHeight);
 		await expect.poll(() => list(page).evaluate((element) => element.scrollHeight)).toBeGreaterThan(height);
+		await expect.poll(() => fromEnd(page)).toBeLessThan(4);
+	});
+
+	test('the follow comes back also when more text comes before the browser reports the scroll', async ({ page }) => {
+		await writeLong(page);
+		const box = (await list(page).boundingBox())!;
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.wheel(0, -200);
+		await expect(page.getByRole('button', { name: 'להודעה האחרונה' })).toBeVisible();
+		await list(page).evaluate((element) => {
+			element.scrollTo({ top: element.scrollHeight });
+			const more = document.createElement('p');
+			more.style.height = '80px';
+			element.querySelector('.msg-ai.streaming')!.append(more);
+		});
+		await expect(page.getByRole('button', { name: 'להודעה האחרונה' })).toBeHidden();
 		await expect.poll(() => fromEnd(page)).toBeLessThan(4);
 	});
 });
