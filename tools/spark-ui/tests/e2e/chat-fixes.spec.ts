@@ -239,7 +239,7 @@ test.describe('Following the answer (8.3.1)', () => {
 		await writeLong(page);
 		// The focus is on a button of the question, so the keys scroll the list. The focus itself does not move the list.
 		await page.locator('.msg-user button').first().evaluate((button: HTMLElement) => button.focus({ preventScroll: true }));
-		expect(await fromEnd(page)).toBeLessThan(4);
+		await expect.poll(() => fromEnd(page)).toBeLessThan(4);
 		await page.keyboard.press('ArrowUp');
 		await staysUp(page);
 	});

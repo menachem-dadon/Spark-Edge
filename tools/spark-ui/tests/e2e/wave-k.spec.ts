@@ -326,7 +326,7 @@ test.describe('recommended models in Discover', () => {
 		await go(page, 'chat');
 		await go(page, 'discover');
 		await expect(cards(page)).toHaveCount(4);
-		expect(await cards(page).evaluateAll((list) => list.map((card) => card.getAttribute('data-repo')))).toEqual(order);
+		await expect.poll(() => cards(page).evaluateAll((list) => list.map((card) => card.getAttribute('data-repo')))).toEqual(order);
 
 		await page.getByRole('button', { name: 'הורדה של Qwen3.5 4B, 3.2GB' }).click();
 		await expect(said(page)).not.toBeEmpty();
