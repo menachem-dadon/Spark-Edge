@@ -2,7 +2,7 @@
 // of Appearance, against the test manager in server.mjs and the chat stand-in in chat-server.mjs.
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { axe, openApp, said, type OpenOptions, wholeThinking } from './helpers';
+import { axe, openApp, pushLive, said, type OpenOptions, wholeThinking } from './helpers';
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -752,6 +752,28 @@ test.describe('settings of the conversation and of the chat', () => {
 		const body = (await state(page)).requests[0]?.body;
 		expect(body?.seed).toBe(42);
 		expect(body?.messages[0]).toEqual({ role: 'system', content: expect.stringMatching(/^תמיד בעברית\.\n\nYou are /) });
+	});
+
+	test('what is typed in a field stays when another setting is saved', async ({ page }) => {
+		// Saved in another window, or by an earlier press whose answer comes only now.
+		const saved = async () => {
+			const { revision, values } = (await (await page.request.get('/api/ui-preferences')).json()) as { revision: number; values: Record<string, unknown> };
+			await pushLive(page, { ui: { revision: revision + 1, values: { ...values, chat: { ...(values.chat as object), sendKey: 'ctrl-enter' }, appearance: { readingWidth: 920 } } } });
+		};
+		await openApp(page, 'settings/chat', { level: 'developer', live: loaded() });
+		const width = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--read-w'));
+		const system = page.getByRole('textbox', { name: 'הנחיית מערכת כברירת מחדל' });
+		await system.fill('תמיד בעברית');
+		await saved();
+		await expect(page.getByRole('button', { name: 'Ctrl+Enter' })).toHaveAttribute('aria-pressed', 'true');
+		await expect(system).toHaveValue('תמיד בעברית');
+		// So do the settings of one conversation.
+		await openApp(page, 'chat', { level: 'developer', live: loaded() });
+		const own = page.locator('.inspector textarea[id$="-system"]');
+		await own.fill('רק עכשיו');
+		await saved();
+		await expect.poll(width).toBe('920px');
+		await expect(own).toHaveValue('רק עכשיו');
 	});
 
 	for (const [level, shown] of [['basic', 0], ['advanced', 1]] as const) {

@@ -22,16 +22,12 @@
 	const toast = useToast();
 
 	const appearance = $derived(readAppearance(live.ui?.values.appearance));
-	// The slider and the text box keep their own value while the user works on them.
-	let scale = $state(100);
-	let css = $state('');
+	// The slider and the text box keep their own value while the user works on them, also when another setting is saved.
+	const keptScale = $derived(appearance.textScale);
+	const keptCss = $derived(appearance.customCss);
+	let scale = $derived(keptScale);
+	let css = $derived(keptCss);
 	let switchKey = $state(0);
-	$effect(() => {
-		scale = appearance.textScale;
-	});
-	$effect(() => {
-		css = appearance.customCss;
-	});
 
 	const themeLabel: Record<ThemeChoice, 'theme.light' | 'theme.dark' | 'theme.system'> = { light: 'theme.light', dark: 'theme.dark', system: 'theme.system' };
 	const widthLabel: Record<ReadingWidth, 'ap.narrow' | 'ap.normal' | 'ap.wide'> = { 640: 'ap.narrow', 760: 'ap.normal', 920: 'ap.wide' };

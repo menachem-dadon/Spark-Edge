@@ -29,20 +29,19 @@
 	const s = $derived(chat.defaults);
 	let saved = $state(false);
 	let savedTimer: ReturnType<typeof setTimeout> | undefined;
-	let system = $state('');
-	let custom = $state('');
 	let customBad = $state(false);
-	let template = $state('');
-	let summary = $state('');
-	let stop = $state('');
 
-	$effect.pre(() => {
-		system = s.systemPrompt;
-		stop = s.stop;
-		custom = s.customJson;
-		template = s.titleTemplate;
-		summary = s.compactPrompt;
-	});
+	// What the user types in a field stays until the saved value of that field changes, and not when another setting is saved.
+	const keptSystem = $derived(s.systemPrompt);
+	const keptStop = $derived(s.stop);
+	const keptCustom = $derived(s.customJson);
+	const keptTemplate = $derived(s.titleTemplate);
+	const keptSummary = $derived(s.compactPrompt);
+	let system = $derived(keptSystem);
+	let stop = $derived(keptStop);
+	let custom = $derived(keptCustom);
+	let template = $derived(keptTemplate);
+	let summary = $derived(keptSummary);
 
 	async function save(patch: Partial<ChatSettings>) {
 		try {

@@ -50,9 +50,6 @@
 	const uid = $props.id();
 	const MAX_TOKENS = 8192;
 
-	let system = $state('');
-	let stop = $state('');
-	let schema = $state('');
 	let schemaBad = $state(false);
 	let promptsOpen = $state(false);
 	let filling = $state<Prompt | null>(null);
@@ -60,14 +57,18 @@
 	let taken = false;
 	let systemField = $state<HTMLTextAreaElement | null>(null);
 
-	// The fields follow the conversation, and changes from the defaults or another window.
-	$effect.pre(() => {
-		system = settings.systemPrompt;
-		stop = settings.stop;
-		schema = settings.json_schema;
-	});
+	// The fields follow the conversation, and changes from the defaults or another window. What the user types in a field stays
+	// when another setting changes.
+	const talk = $derived(chat.current?.id);
+	const keptSystem = $derived(settings.systemPrompt);
+	const keptStop = $derived(settings.stop);
+	const keptSchema = $derived(settings.json_schema);
+	const fieldOf = (value: string) => (void talk, value);
+	let system = $derived(fieldOf(keptSystem));
+	let stop = $derived(fieldOf(keptStop));
+	let schema = $derived(fieldOf(keptSchema));
 	$effect(() => {
-		void chat.current?.id;
+		void talk;
 		schemaBad = false;
 		filling = null;
 	});
