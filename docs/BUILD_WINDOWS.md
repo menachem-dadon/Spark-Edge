@@ -17,4 +17,4 @@ Unicode source and model paths are supported by the paging reader and launcher. 
 
 The Spark Edge page is compiled into the llama.cpp Web UI and embedded in `llama-server.exe`. `SparkMoE.exe` is linked as a Windows GUI application and does not require a separate dashboard file.
 
-OpenSSL is optional. Without it, the local HTTP server works but built-in HTTPS is disabled; use a trusted reverse proxy for remote TLS.
+The script builds without OpenSSL, also when it is installed: the programs would need its DLLs, and would not start on a computer without them. The manager uses the HTTPS of Windows for its downloads. The local HTTP server works, but built-in HTTPS is disabled; use a trusted reverse proxy for remote TLS.

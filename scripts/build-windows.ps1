@@ -94,6 +94,9 @@ $cmakeArgs = @(
     '-DGGML_NATIVE=OFF',
     '-DLLAMA_BUILD_UI=OFF', '-DLLAMA_USE_PREBUILT_UI=OFF',
     '-DLLAMA_BUILD_SERVER=ON',
+    # With OpenSSL on the computer that builds, the programs would need its DLLs and not start on a computer without them.
+    # The manager uses the HTTPS of Windows.
+    '-DLLAMA_OPENSSL=OFF',
     '-DLLAMA_BUILD_TESTS=ON',
     # CMake keeps this folder in its cache, so a build folder once pointed elsewhere would embed an old UI forever.
     "-DSPARK_UI_DIST_DIR=$(($cmakeRepo -replace '\\', '/') + '/tools/spark-ui/dist')"

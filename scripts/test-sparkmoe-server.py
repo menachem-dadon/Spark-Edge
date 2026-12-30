@@ -3,6 +3,7 @@
 
 """Exercise the real HTTP server with tiny local GGUF fixtures, without downloads."""
 import argparse
+import ctypes
 import faulthandler
 import gzip
 import hashlib
@@ -191,6 +192,14 @@ def run_qwen(binary, root, log_dir, width, controlled=False):
                 proc.wait()
 
 
+def why_not_started(proc, logs):
+    code = proc.poll()
+    # Windows has codes such as 0xc0000135: a DLL is missing
+    reason = "no answer in time" if code is None else f"exit code {code & 0xFFFFFFFF:#x}"
+    lines = [line for log in logs if log.is_file() for line in log.read_text(encoding="utf-8", errors="replace").splitlines()]
+    return "\n".join([f"manager did not start: {reason}", *lines[-10:]])
+
+
 def run_manager(binary_dir, root, log_dir):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -230,7 +239,7 @@ def run_manager(binary_dir, root, log_dir):
                     break
                 except (OSError, RuntimeError):
                     if proc.poll() is not None or time.monotonic() > deadline:
-                        raise RuntimeError("manager did not start")
+                        raise RuntimeError(why_not_started(proc, [log_dir / "manager.log", *sorted((root / "manager-state" / "logs").glob("*"))]))
                     time.sleep(.1)
             assert config["models_max"] == 1 and config["models_autoload"] and config["port"] == port
             config.update(model_directory=str(root), models_max=2)
@@ -567,6 +576,9 @@ def main():
     args = parser.parse_args()
     # A run that hangs ends after 15 minutes and prints the line where it waits.
     faulthandler.dump_traceback_later(900, exit=True)
+    if os.name == "nt":
+        # A program with a missing DLL ends with a code. Without this, Windows shows a message box that waits for a click.
+        ctypes.windll.kernel32.SetErrorMode(0x8003)
     binary_dir = args.bin_dir.resolve()
     args.log_dir.mkdir(parents=True, exist_ok=True)
     suffix = ".exe" if os.name == "nt" else ""
