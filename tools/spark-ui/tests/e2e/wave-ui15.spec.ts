@@ -354,13 +354,17 @@ test.describe('the thinking, the end button and the edges (UI-15.6)', () => {
 	test('thinking that folds by itself brings the end to a reader who left it, and the button goes', async ({ page }) => {
 		await open(page);
 		await wholeThinking(page);
-		await script(page, { reasoning: Array.from({ length: 40 }, (_, index) => `Step ${index} of the thinking.`).join('\n\n'), reply: 'Short.', chunk: 30, delayMs: 40 });
+		await script(page, { reasoning: Array.from({ length: 40 }, (_, index) => `Step ${index} of the thinking.`).join('\n\n'), reply: 'Short.', chunk: 30, delayMs: 40, holdAt: 24 });
 		await send(page, 'Think');
 		await expect.poll(() => page.evaluate(() => { const box = document.querySelector('.msgs'); return box ? box.scrollHeight - box.clientHeight : 0; })).toBeGreaterThan(200);
 		const box = (await list(page).boundingBox())!;
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 		await page.mouse.wheel(0, -200);
+		await expect(endButton(page)).toBeVisible();
+		// The thinking goes on only after the reader left its end, and it stops again before it folds.
+		await script(page, { holdAt: 32 });
 		await expect(page.locator('.to-end.unread')).toBeVisible();
+		await script(page, { holdAt: null });
 		await expect(page.locator('.think')).toHaveAttribute('aria-expanded', 'false', { timeout: 15_000 });
 		await expect(page.locator('.msg-ai .body')).toHaveText('Short.');
 		await expect(endButton(page)).toHaveCount(0);
