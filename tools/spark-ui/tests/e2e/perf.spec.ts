@@ -12,7 +12,7 @@ const DRAWN_MESSAGES = 80;
 // blocks the window for more than 200 ms.
 const FRAME_P95_MS = 50;
 // The computers of GitHub are shared, have no graphics card and draw about 15 frames a second, so there only a much slower answer fails.
-const STREAM_P95_MS = process.env.CI ? 100 : 25;
+const STREAM_P95_MS = process.env.CI ? 250 : 25;
 const LONG_TASK_MS = process.env.CI ? 1000 : 200;
 
 const GB = 1024 ** 3;

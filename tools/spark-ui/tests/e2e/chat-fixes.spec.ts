@@ -457,11 +457,14 @@ test.describe('The focus of the message box (8.3.7)', () => {
 
 	test('a page inside an answer keeps the focus until a press out of it', async ({ page }) => {
 		await openChat(page);
-		await script(page, { reply: 'הנה:\n\n```html\n<!doctype html><html><body><p>page</p></body></html>\n```\n\nסוף התשובה עם עוד כמה מילים.', chunk: 3, delayMs: 60 });
+		await script(page, { reply: 'הנה:\n\n```html\n<!doctype html><html><body><p>page</p></body></html>\n```\n\nסוף התשובה עם עוד כמה מילים.', chunk: 3, delayMs: 60, holdAt: 30 });
 		await send(page, 'דף');
 		const frame = page.locator('.msg-ai iframe').first();
 		await expect(frame).toBeVisible();
+		// The answer ends only after the press, also on a slow computer.
 		await frame.click({ position: { x: 40, y: 30 } });
+		await expect(frame).toBeFocused();
+		await script(page, { holdAt: null });
 		await answerEnds(page);
 		await expect(frame).toBeFocused();
 		await answers(page).locator('p').first().click();
@@ -861,7 +864,8 @@ test.describe('Wave E rendering', () => {
 		await expect(body).toBeHidden();
 		await disclosure.click();
 		await expect(body).toBeVisible();
-		await expect(answers(page).locator('.body').getByText(answerLiteral, { exact: true })).toBeVisible();
+		// The rest of the thinking and the answer are still to come.
+		await expect(answers(page).locator('.body').getByText(answerLiteral, { exact: true })).toBeVisible({ timeout: 30_000 });
 		await expect(answers(page).locator('.body svg, .body iframe')).toHaveCount(0);
 		await expect(answers(page).locator('.body')).toContainText('תשובה');
 		await expect(strong).toHaveAttribute('data-first-paint', 'yes');

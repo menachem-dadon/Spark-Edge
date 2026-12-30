@@ -364,4 +364,7 @@ createServer(async (req, res) => {
 	} catch {
 		return send(res, 200, await readFile(join(root, 'index.html')), types['.html']);
 	}
-}).listen(port, '127.0.0.1', () => console.log(`spark-ui test server on http://127.0.0.1:${port}/`));
+})
+	.listen(port, '127.0.0.1', () => console.log(`spark-ui test server on http://127.0.0.1:${port}/`))
+	// Node closes a quiet connection after 5 seconds, and a request of a test that starts at that moment would fail.
+	.keepAliveTimeout = 600_000;
