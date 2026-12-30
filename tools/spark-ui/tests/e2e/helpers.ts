@@ -92,6 +92,8 @@ export async function rest(page: Page): Promise<void> {
 export async function axe(page: Page): Promise<string[]> {
 	// What still fades in or out has pale words for a moment.
 	await expect(page.locator('[data-moving]')).toHaveCount(0);
+	// The tip of a button comes half a second after the pointer or the focus, so it is waited for here.
+	if (await page.evaluate(() => document.querySelector('[data-tip]:hover, [data-tip]:focus-visible') !== null)) await page.waitForTimeout(700);
 	await rest(page);
 	await page.evaluate(axeSource);
 	const violations = await page.evaluate(async () => {

@@ -5,7 +5,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { axe, openApp } from './helpers';
 import { seedConversation } from './screens';
 
-const menu = (page: Page) => page.getByRole('menu');
+// The menu that is open now. The one before it may still be on its way out.
+const menu = (page: Page) => page.getByRole('menu').and(page.locator('[data-state="open"]'));
 const items = (page: Page) => menu(page).getByRole('menuitem');
 
 // True when the page took the right click, so Edge would show no menu of its own.

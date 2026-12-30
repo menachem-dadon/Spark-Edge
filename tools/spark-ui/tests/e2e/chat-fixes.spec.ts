@@ -751,8 +751,9 @@ test.describe('Code blocks and the thinking (8.3.5)', () => {
 
 	test('a block follows its end while streaming and keeps the place chosen by wheel or keyboard', async ({ page }) => {
 		await openChat(page);
-		const quotedCode = CODE.split('\n').map((line) => `> ${line}`).join('\n');
-		await script(page, { reply: quotedCode, chunk: 8, delayMs: 30 });
+		// The first lines come fast, the ones that the test looks at slowly, so they last also on a slow computer, and the rest at once.
+		const quotedCode = '> ```python\n' + Array.from({ length: 200 }, (_, index) => `> print("line ${index + 1}")`).join('\n') + '\n> ```';
+		await script(page, { reply: quotedCode, chunk: 8, delayMs: 20 });
 		await send(page, 'כתוב קוד ארוך');
 		const block = page.locator('.msg-ai .codeblock').first();
 		await expect(block).toHaveAttribute('data-folded', 'true');
@@ -764,7 +765,8 @@ test.describe('Code blocks and the thinking (8.3.5)', () => {
 				return { top: pre?.scrollTop ?? -1, room: pre ? pre.scrollHeight - pre.clientHeight : 0, fromEnd: pre ? pre.scrollHeight - pre.scrollTop - pre.clientHeight : -1, x: (box?.left ?? 0) + (box?.width ?? 0) / 2, y: (box?.top ?? 0) + (box?.height ?? 0) / 2 };
 			});
 		// The block follows its end while it grows.
-		await expect.poll(async () => (await look()).room).toBeGreaterThan(200);
+		await expect.poll(async () => (await look()).room, { timeout: 20_000 }).toBeGreaterThan(200);
+		await script(page, { delayMs: 80 });
 		await expect.poll(async () => (await look()).fromEnd).toBeLessThan(4);
 		// A wheel up stops the follow, and the block keeps the place the reader chose while it is drawn again.
 		const start = await look();
@@ -789,13 +791,15 @@ test.describe('Code blocks and the thinking (8.3.5)', () => {
 		const resumed = (await look()).room;
 		await expect.poll(async () => (await look()).room).toBeGreaterThan(resumed + 40);
 		expect((await look()).fromEnd).toBeLessThan(4);
-		const beforeKey = await look();
 		await pre.press('ArrowUp');
-		await expect.poll(async () => (await look()).top).toBeLessThan(beforeKey.top - 10);
-		await expect.poll(async () => (await look()).room).toBeGreaterThan(beforeKey.room + 80);
+		// The block goes on growing until the key comes, so the place is measured from its end.
+		await expect.poll(async () => (await look()).fromEnd).toBeGreaterThan(10);
+		const left = await look();
+		await expect.poll(async () => (await look()).room).toBeGreaterThan(left.room + 80);
 		const paused = await look();
 		expect(paused.top).toBeGreaterThan(0);
-		expect(paused.top).toBeLessThan(beforeKey.top - 10);
+		expect(paused.top).toBeLessThanOrEqual(left.top);
+		await script(page, { delayMs: 0 });
 		await expect(page.locator('.msg-ai.streaming')).toHaveCount(0, { timeout: 20_000 });
 		expect((await look()).top).toBeCloseTo(paused.top, 0);
 	});
