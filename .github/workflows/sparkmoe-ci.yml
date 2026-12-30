@@ -13,6 +13,8 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 170
     strategy:
+      # a failure of one variant does not hide the result of the other
+      fail-fast: false
       matrix:
         variant: [avx2, generic]
     steps:
