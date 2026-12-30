@@ -262,6 +262,8 @@ test.describe('Following the answer (8.3.1)', () => {
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 		await page.mouse.wheel(0, -200);
 		await expect(page.getByRole('button', { name: 'להודעה האחרונה' })).toBeVisible();
+		// The button comes with the press of the wheel, and the list moves a moment later.
+		await expect.poll(() => fromEnd(page)).toBeGreaterThan(100);
 		await list(page).evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
 		await expect(page.getByRole('button', { name: 'להודעה האחרונה' })).toBeHidden();
 		await expect.poll(() => fromEnd(page)).toBeLessThan(4);
@@ -276,6 +278,8 @@ test.describe('Following the answer (8.3.1)', () => {
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 		await page.mouse.wheel(0, -200);
 		await expect(page.getByRole('button', { name: 'להודעה האחרונה' })).toBeVisible();
+		// The button comes with the press of the wheel, and the list moves a moment later.
+		await expect.poll(() => fromEnd(page)).toBeGreaterThan(100);
 		await list(page).evaluate((element) => {
 			element.scrollTo({ top: element.scrollHeight });
 			const more = document.createElement('p');
