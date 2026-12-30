@@ -401,8 +401,11 @@ test.describe('connection to Spark Edge', () => {
 		await expect(alert).toContainText('Spark Edge לא עונה', { timeout: 10_000 });
 		await expect(strip(page)).toHaveAttribute('data-state', 'offline');
 		expect(await axe(page)).toEqual([]);
-		await page.request.post('/api/test/refuse', { data: { refuse: false } });
-		await alert.getByRole('button', { name: 'ניסיון עכשיו' }).click();
+		// The window also tries by itself, so the press comes at once after Spark Edge answers again.
+		await alert.getByRole('button', { name: 'ניסיון עכשיו' }).evaluate(async (button: HTMLElement) => {
+			await fetch('/api/test/refuse', { method: 'POST', body: JSON.stringify({ refuse: false }) });
+			button.click();
+		});
 		await expect(alert).toHaveCount(0);
 		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
 	});

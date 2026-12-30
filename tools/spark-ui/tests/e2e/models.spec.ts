@@ -851,6 +851,9 @@ test.describe('model page', () => {
 		await expect(side.locator('[data-careful]')).toContainText('המודל נטען בזהירות');
 		await side.getByRole('button', { name: 'לטעון כרגיל' }).click();
 		await expect(side.locator('[data-careful]')).toHaveCount(0);
+		// It is loaded before it crashes again, else the load would come after the crash.
+		await expect(side.locator('[data-failure]')).toHaveCount(0);
+		await expect.poll(async () => (await (await page.request.get('/api/test/state')).json()).models.data.find((model: { id: string }) => model.id === 'gemma-3-12b')?.status.value).toBe('loaded');
 		await pushLive(page, crashed(3, true));
 		const back = page.waitForRequest((request) => request.url().endsWith('/api/models/recover'));
 		await side.getByRole('button', { name: 'חזרה להגדרות שעבדו' }).click();

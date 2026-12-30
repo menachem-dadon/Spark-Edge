@@ -236,6 +236,8 @@ def test_files_for_mentions(manager, tools, tmp_path):
     default = manager.api("GET", "/api/tools")["folder"]
     assert default["default"] is True and default["exists"] is True, default
     (Path(default["path"]) / "plan for tomorrow.md").write_text("x", encoding="utf-8")
+    # An earlier test can have asked for the files of this folder, and a list stays for 5 seconds.
+    wait_until(lambda: manager.api("GET", "/api/workspace/files?q=plan")["files"], 10, "the new file in the list")
     found = manager.api("GET", "/api/workspace/files?q=plan")
     assert found["default"] is True and [item["path"] for item in found["files"]] == ["plan for tomorrow.md"]
     assert "read_file" in names(manager) and names(manager)["read_file"]["permission"] == "always"

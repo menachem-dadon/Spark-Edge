@@ -30,7 +30,8 @@ export const screens: readonly Screen[] = [
 	{ name: 'mcp servers', route: 'tools/servers', min: 'advanced', ready: (page) => page.locator('#tools-panel[data-tab="servers"]') },
 	{ name: 'built-in tools', route: 'tools/builtin', min: 'advanced', ready: (page) => page.locator('#tools-panel[data-tab="builtin"]') },
 	{ name: 'tool behavior', route: 'tools/behavior', min: 'advanced', ready: (page) => page.locator('#tools-panel[data-tab="behavior"]') },
-	{ name: 'server', route: 'server', min: 'advanced', ready: (page) => page.locator('.page-title:visible') },
+	// The title is not enough: the screen before it has one too, and the server screen would still be on its way in.
+	{ name: 'server', route: 'server', min: 'advanced', ready: (page) => page.locator('.hero-status') },
 	{ name: 'engine activity', route: 'activity', min: 'advanced', ready: (page) => page.locator('#activity-tab-engine[aria-selected="true"]') },
 	{ name: 'requests', route: 'activity/requests', min: 'advanced', ready: (page) => page.locator('#activity-tab-requests[aria-selected="true"]') },
 	{ name: 'logs', route: 'activity/logs', min: 'advanced', ready: (page) => page.locator('#activity-tab-logs[aria-selected="true"]') },

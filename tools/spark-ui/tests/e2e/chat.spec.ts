@@ -332,8 +332,11 @@ test.describe('writing and answers', () => {
 		await send(page, 'שאלה');
 		// The place of the answer shows before the engine has the question, and only its first words mean that it is written there.
 		await expect(page.locator('.msg-ai.streaming')).toContainText('תשובה');
+		// The window closes first. An answer that breaks in an open window ends in another way.
+		const address = page.url();
+		await page.goto('about:blank');
 		await script(page, { forget: true });
-		await page.reload();
+		await page.goto(address);
 		await expect(answers(page)).toContainText('נעצר');
 		await script(page, { reply: 'עכשיו עד הסוף.', delayMs: 5 });
 		await answers(page).getByRole('button', { name: 'יצירה מחדש' }).click();

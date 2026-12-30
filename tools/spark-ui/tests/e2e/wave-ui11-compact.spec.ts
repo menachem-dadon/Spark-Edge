@@ -184,10 +184,12 @@ test.describe('by itself', () => {
 	});
 
 	test('after an answer that filled the context, so the next message does not wait', async ({ page }) => {
-		await openWith(page, [long(2200), long(2200)], { ...full, reply: long(1000), delayMs: 1, chunk: 200 });
+		await openWith(page, [long(2200), long(2200)], { ...full, reply: long(1000), delayMs: 1, chunk: 200, holdAt: 3 });
 		await ask(page, 'new question');
-		// The reader pressed something in the meantime, so nothing has the focus.
+		await expect(answers(page).last()).toContainText('word');
+		// The reader pressed something while the answer was written, so nothing has the focus.
 		await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+		await script(page, { delayMs: 1, holdAt: null });
 		await expect(note(page)).toBeVisible();
 		await ready(page);
 		await expect(composer(page)).toBeFocused();
