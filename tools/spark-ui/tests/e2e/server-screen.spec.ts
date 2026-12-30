@@ -66,6 +66,8 @@ test.describe('the state of the server', () => {
 		expect(await axe(page)).toEqual([]);
 		await card.getByRole('button', { name: 'הפעלה', exact: true }).click();
 		await expect(said(page)).toContainText('מתחיל');
+		// It is up before it stops again, else the start would end after the push.
+		await expect(page.locator('.card[data-state="ready"]')).toBeVisible();
 		await pushLive(page, { status: { ...status, phase: 'safe_mode', running: false, server_ready: false, crash_count: 3 } });
 		await card.getByRole('link', { name: 'לפתוח את היומן' }).click();
 		await expect(page).toHaveURL(/#\/activity\/logs$/);

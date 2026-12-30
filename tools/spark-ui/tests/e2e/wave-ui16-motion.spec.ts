@@ -12,7 +12,8 @@ const OUT_MS = 200;
 // A busy computer runs the timer and the last step a little later.
 const LATE_MS = 80;
 // The part of the pictures that the screen can show, which a menu or a window has to draw.
-const DRAWN_PART = 0.8;
+// The computers of GitHub draw without a graphics card, and the search has a large see-through window.
+const DRAWN_PART = process.env.CI ? 0.5 : 0.8;
 
 const names = (page: Page) => page.locator('.conv-row .t').allTextContents();
 const middle = async (part: Locator) => {

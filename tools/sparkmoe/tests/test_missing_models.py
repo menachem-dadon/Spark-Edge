@@ -134,6 +134,8 @@ def test_a_model_that_answers_is_not_deleted(own):
     shutil.copyfile(own.models / f"{DENSE}.gguf", target)
     wait_until(lambda: row(own, target), 30, "the model in the library")
     model = row(own, target)["id"]
+    # Without the shift the answer ends when the context is full, and on a quick computer that is before the request to delete.
+    own.configure(model, context_mode="manual", ctx_size=256, parallel=1, context_shift=True)
     own.load(model)
     body = {"model": model, "stream": True, "ignore_eos": True, "max_tokens": 100000, "messages": [{"role": "user", "content": "ABC"}]}
     stream = own.call("POST", "/v1/chat/completions", body, stream=True, headers={"User-Agent": "test-program"})
