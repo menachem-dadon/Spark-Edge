@@ -259,8 +259,8 @@ test.describe('the message box', () => {
 		await expect(list.getByRole('option').first()).toContainText('README.md');
 		await composer(page).press('Enter');
 		await expect(composer(page)).toHaveValue(/README\.md/);
-		await expect(sendButton(page)).toBeEnabled();
-		await expect(page.locator('.composer')).toContainText('README.md');
+		// Not the name in the text: the message is sent only after the file itself is here.
+		await expect(page.locator('.composer .attach')).toContainText('README.md');
 		await turns(page, { reply: 'זה אתר.' });
 		await composer(page).press('Enter');
 		await expect(answers(page)).toContainText('זה אתר.');
