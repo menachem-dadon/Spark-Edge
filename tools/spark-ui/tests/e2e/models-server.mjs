@@ -206,6 +206,9 @@ export function createModels({ live, publish, chat }) {
 			repo, revision: 'main', gated: false, downloads: 9000 - number, likes: 5, pipeline_tag: 'text-generation', architecture: 'llama', params: 8e9, context_length: 32768, supports_tools: true, supports_vision: false,
 			moe: false, active_params: null, base_model: `lab/${name}`, model_card_url: `https://huggingface.co/${repo}`, files: [file('Q4_K_M', 4.9), file('Q8_0', 8.5), file('F16', 16)], projectors: []
 		};
+		// Many versions, by name, like the large repositories have.
+		const many = { BF16: 16, IQ4_XS: 4.5, Q2_K: 3.2, Q2_K_L: 3.3, Q3_K_L: 4.3, Q3_K_M: 4, Q3_K_S: 3.7, Q4_0: 4.7, Q4_1: 5.1, Q4_K_M: 4.9, Q4_K_S: 4.6, Q5_K_M: 5.7, Q5_K_S: 5.6, Q6_K: 6.6, Q8_0: 8.5, 'UD-IQ1_M': 2.4, 'UD-IQ1_S': 2.2, 'UD-IQ2_M': 3, 'UD-Q2_K_XL': 3.5, 'UD-Q3_K_XL': 4.2, 'UD-Q4_K_XL': 5 };
+		if (number === 3) catalogs[repo].files = Object.entries(many).map(([quant, gb]) => file(quant, gb));
 	}
 
 	// The repositories the first-run wizard offers (src/lib/features/onboarding/picks.ts). Only the catalog route knows them,

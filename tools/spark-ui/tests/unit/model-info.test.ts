@@ -110,6 +110,13 @@ describe('the file of a repository', () => {
 		expect(recommendedFile([file('Q8_0', 90 * GB), file('Q6_K', 70 * GB)], false, memory)?.quant).toBe('Q6_K');
 		expect(recommendedFile([], false, memory)).toBeUndefined();
 	});
+
+	it('prefers Q4_K_M to the other 4-bit files, and takes the old ones only when there is nothing else', () => {
+		const old = [file('Q4_0', 16 * GB), file('Q4_1', 18 * GB)];
+		expect(recommendedFile([...old, file('Q4_K_M', 17 * GB), file('UD-Q4_K_XL', 17.5 * GB)], false, memory)?.quant).toBe('Q4_K_M');
+		expect(recommendedFile([...old, file('IQ4_XS', 15 * GB), file('UD-IQ4_NL', 15.5 * GB)], false, memory)?.quant).toBe('UD-IQ4_NL');
+		expect(recommendedFile([...old, file('Q2_K', 9 * GB)], false, memory)?.quant).toBe('Q4_1');
+	});
 });
 
 describe('library list', () => {

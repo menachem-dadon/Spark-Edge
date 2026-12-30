@@ -69,7 +69,8 @@ export function capabilitiesOf(model: LibraryModel): Capabilities {
 	};
 }
 
-// The file the discover list marks as recommended: a 4-bit file that fits, else the largest that fits, else the smallest.
+// The file the discover list marks as recommended: a 4-bit file that fits, else the largest that fits, else the smallest. Of the
+// 4-bit files Q4_K_M is first, and the old Q4_0 and Q4_1 are last: they are larger or as large, and their answers are less exact.
 export function recommendedFile(files: readonly CatalogFile[], moe: boolean, totalMemoryBytes: number): CatalogFile | undefined {
 	return bestOf(files, (file) => sizeFit(file.size_bytes, moe, totalMemoryBytes) !== 'none');
 }
@@ -79,7 +80,8 @@ export function bestOf<T extends { quant: string; size_bytes: number }>(files: r
 	const fitting = files.filter(fits);
 	const largest = (list: readonly T[]) => list.reduce<T | undefined>((best, file) => (!best || file.size_bytes > best.size_bytes ? file : best), undefined);
 	const fourBit = fitting.filter((file) => /(^|-)I?Q4/.test(file.quant));
-	return largest(fourBit) ?? largest(fitting) ?? files.reduce((best, file) => (file.size_bytes < best.size_bytes ? file : best));
+	const of = (code: RegExp) => largest(fourBit.filter((file) => code.test(file.quant)));
+	return of(/(^|-)Q4_K_M$/) ?? of(/(^|-)I?Q4(?!_[01]$)/) ?? largest(fourBit) ?? largest(fitting) ?? files.reduce((best, file) => (file.size_bytes < best.size_bytes ? file : best));
 }
 
 export type ModelsTab = 'library' | 'discover' | 'downloads';

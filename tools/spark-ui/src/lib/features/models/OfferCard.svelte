@@ -145,7 +145,7 @@
 							{#if on}
 								{#if offer[item.kind].length > 1}
 									<Select aria-label={i18n.t(item.file)} value={file.name} options={offer[item.kind].map((one) => ({ value: one.name, label: `${codeOf(one)} \u00b7 ${size(one.size_bytes)}` }))} onchange={(name) => change(() => card.chooseFile(item.kind, name))} />
-								{:else}<span class="only">{#if file.quant}<bdi>{file.quant}</bdi>{'\u00a0\u00b7\u00a0'}{/if}<bdi>{size(file.size_bytes)}</bdi></span>{/if}
+								{:else}<span class="only"><bdi>{[file.quant, size(file.size_bytes)].filter(Boolean).join(' \u00b7 ')}</bdi></span>{/if}
 							{/if}
 						</div>
 					{/if}
@@ -252,13 +252,14 @@
 	tbody tr { cursor: pointer; }
 	tbody tr:hover { background: var(--fill); }
 	tbody tr.on { background: var(--accent-soft); }
-	td input { display: block; width: 16px; height: 16px; margin: 0; accent-color: var(--strong); cursor: pointer; }
+	td input { display: block; width: 16px; height: 16px; margin: 0; scroll-margin-block: 64px; accent-color: var(--strong); cursor: pointer; }
 	.quality { font-weight: 600; }
 	.quality + .pill { margin-inline-start: 8px; }
 	.code { font: 12px var(--font-mono); color: var(--text-2); }
 	.more :global(.heavy) { margin-top: 6px; }
 	.more :global(.heavy svg.i) { width: 14px; height: 14px; }
-	.sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; margin-top: 14px; font-size: 13px; }
+	/* The button stays in sight along a table of many versions. */
+	.sum { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; margin-top: 6px; padding-block: 10px 4px; background: var(--surface); font-size: 13px; }
 
 	/* A narrow window (200% zoom): the buttons go under the text, and the table keeps what is needed to choose. */
 	@media (max-width: 899px) {

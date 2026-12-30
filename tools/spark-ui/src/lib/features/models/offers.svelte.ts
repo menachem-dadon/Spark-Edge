@@ -29,9 +29,11 @@ export class OfferCard {
 	readonly #computer: () => Computer;
 	#asking: Promise<Catalog> | undefined;
 
+	// From the smallest to the largest, so the quality goes up along the table. Hugging Face gives them by name.
 	readonly versions: VersionView[] = $derived.by(() => {
 		const vision = this.uses('vision') ? this.part('vision')?.size_bytes : 0;
-		return this.offer.files.map((file) => ({ ...file, ...judged(this.offer, file, this.#computer(), vision), best: file.name === this.offer.best }));
+		const files = [...this.offer.files].sort((a, b) => a.size_bytes - b.size_bytes);
+		return files.map((file) => ({ ...file, ...judged(this.offer, file, this.#computer(), vision), best: file.name === this.offer.best }));
 	});
 	readonly version: VersionView | undefined = $derived(this.versions.find((file) => file.name === this.#version) ?? this.versions.find((file) => file.best) ?? this.versions[0]);
 	// Everything that downloads.

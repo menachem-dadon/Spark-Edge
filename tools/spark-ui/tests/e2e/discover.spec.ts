@@ -74,6 +74,32 @@ test.describe('the card of a model', () => {
 		await expect(card(page, LADDER(2)).locator('table')).toBeVisible();
 	});
 
+	test('with many versions goes from the smallest to the largest, and the button stays in sight', async ({ page }) => {
+		await openApp(page, 'discover');
+		await box(page).fill('ladder');
+		const it = card(page, LADDER(3));
+		await expect(it.locator('.works')).toContainText('גרסה מומלצת: Q4_K_M');
+		await it.locator('.versions').click();
+		await expect(it.locator('tbody tr')).toHaveCount(20);
+		const codes = await it.locator('tbody tr').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-version')));
+		expect([codes[0], codes.at(-1)]).toEqual(['UD-IQ1_S', 'Q8_0']);
+		expect(codes.indexOf('Q3_K_M')).toBeLessThan(codes.indexOf('Q4_K_M'));
+		// The table is longer than the window, and the button is over its end.
+		const button = it.getByRole('button', { name: /^הורדה של/ });
+		await it.locator('thead').scrollIntoViewIfNeeded();
+		await expect(it.locator('tbody tr').last()).not.toBeInViewport();
+		await expect(button).toBeInViewport({ ratio: 1 });
+		await button.click({ trial: true });
+		// A version that the keyboard comes to is not under the button.
+		const radio = it.getByRole('radio');
+		await radio.nth(9).focus();
+		for (let step = 0; step < 9; step++) await page.keyboard.press('ArrowDown');
+		await expect(radio.nth(18)).toBeFocused();
+		await expect.poll(async () => (await radio.nth(18).boundingBox())!.y + 16 < (await it.locator('.sum').boundingBox())!.y).toBe(true);
+		await it.locator('.sum').scrollIntoViewIfNeeded();
+		expect(await axe(page)).toEqual([]);
+	});
+
 	test('says that its details did not come, and asks again', async ({ page }) => {
 		await openApp(page, 'discover');
 		await page.route('**/api/downloads/catalog?*', (route) => route.abort());
