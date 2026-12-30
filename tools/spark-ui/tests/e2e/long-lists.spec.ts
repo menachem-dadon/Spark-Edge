@@ -153,9 +153,13 @@ test.describe('a model that starts to load', () => {
 		const watch = page.evaluate(async () => {
 			const seen: { scroll: number; top: number | null }[] = [];
 			const view = document.querySelector('.page-scroll')!;
-			const from = performance.now();
-			while (performance.now() - from < 5000) {
+			// Until a moment after the way, which starts late on a slow computer.
+			let far = false;
+			let end = performance.now() + 20_000;
+			while (performance.now() < end) {
 				await new Promise(requestAnimationFrame);
+				if (!far) far = view.scrollTop > 1000;
+				else if (view.scrollTop < 1) end = Math.min(end, performance.now() + 500);
 				const top = [...document.querySelectorAll('.mrow')].find((row) => row.textContent?.includes('Model 030'))?.getBoundingClientRect().top;
 				seen.push({ scroll: view.scrollTop, top: top === undefined ? null : top - view.getBoundingClientRect().top });
 			}

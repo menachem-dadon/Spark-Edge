@@ -204,8 +204,12 @@ test.describe('side by side', () => {
 		await script(page, { holds: {} });
 		await finish(page);
 		// An answer that is written again does not send the other model out of the memory.
-		await script(page, { holds: { [SECOND]: 3 } });
+		// Both write first: the answers before this question are done too, and look the same.
+		await script(page, { holds: { [FIRST]: 3, [SECOND]: 3 } });
 		await ask(page, 'and again');
+		await expect(pill(page, 1)).toHaveText('כותב');
+		await expect(pill(page, 2)).toHaveText('כותב');
+		await script(page, { holds: { [SECOND]: 3 } });
 		await expect(pill(page, 1)).toHaveText('הושלם');
 		await composer(page).press('Escape');
 		await expect(pill(page, 2)).toHaveText('נעצר');

@@ -224,6 +224,8 @@ test.describe('command palette', () => {
 		}
 		await expect(page.locator('.palette')).toHaveCount(0);
 		await expect(page.getByRole('combobox', { name: 'חיפוש ופקודות' })).toHaveValue('שלום');
+		// The page can still load parts of the app ahead, and they must not fail when it closes.
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
 	});
 
 	test('search finds commands by name and by hint, and says when nothing matches', async ({ page }) => {

@@ -263,11 +263,24 @@ test.describe('the movement of the button', () => {
 	test('a new line rolls in with one light, and nothing moves between two lines', async ({ page }) => {
 		await open(page, { live: loaded });
 		await script(page, { reasoning: `**Check the memory**\n\n${about}\n\n**Compare the available options**\n\n${about.repeat(3)}`, reply: 'Done.', chunk: 6, delayMs: 45 });
-		await send(page, 'Think');
 		const moving = () => think(page).evaluate((button) => button.getAnimations({ subtree: true }).filter((animation) => !(animation instanceof CSSTransition) && animation.playState === 'running').length);
+		// The page looks in every frame. The movement takes half a second, and a look from outside can come after it.
+		const most = page.evaluate(async (words) => {
+			let most = 0;
+			let end = performance.now() + 30_000;
+			for (let seen = false; performance.now() < end; ) {
+				await new Promise(requestAnimationFrame);
+				const button = [...document.querySelectorAll('.msg-ai .think')].at(-1);
+				if (button?.querySelector('.step')?.textContent !== words) continue;
+				if (!seen) end = performance.now() + 1200;
+				seen = true;
+				most = Math.max(most, button.getAnimations({ subtree: true }).filter((animation) => !(animation instanceof CSSTransition) && animation.playState === 'running').length);
+			}
+			return most;
+		}, 'השוואה בין האפשרויות הזמינות');
+		await send(page, 'Think');
 		await expect(line(page)).toHaveText('השוואה בין האפשרויות הזמינות', { timeout: 15_000 });
-		expect(await moving()).toBeGreaterThan(2);
-		await page.waitForTimeout(1200);
+		expect(await most).toBeGreaterThan(2);
 		expect(await moving()).toBe(0);
 		await expect(think(page).locator('.old')).toHaveCount(0);
 		await expect(page.locator('.msg-ai .body')).toContainText('Done.', { timeout: 25_000 });

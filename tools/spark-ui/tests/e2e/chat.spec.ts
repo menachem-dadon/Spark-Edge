@@ -313,11 +313,14 @@ test.describe('writing and answers', () => {
 
 	test('the answer that was writing comes back after the page reloads', async ({ page }) => {
 		await openChat(page);
-		await script(page, { delayMs: 90, reply: 'תשובה שממשיכה להיכתב גם כשהחלון נטען מחדש, עד הסוף.' });
+		// The engine waits in the middle, so a slow computer reloads before the answer ends too.
+		await script(page, { delayMs: 90, holdAt: 4, reply: 'תשובה שממשיכה להיכתב גם כשהחלון נטען מחדש, עד הסוף.' });
 		await send(page, 'שאלה');
 		// The place of the answer shows before the engine has the question, and only its first words mean that it is written there.
 		await expect(page.locator('.msg-ai.streaming')).toContainText('תשובה');
 		await page.reload();
+		await expect(answers(page)).toContainText('תשובה');
+		await script(page, { holdAt: null });
 		await expect(answers(page)).toContainText('תשובה שממשיכה להיכתב גם כשהחלון נטען מחדש, עד הסוף.', { timeout: 20_000 });
 		await expect(page.locator('.msg-ai.streaming')).toHaveCount(0);
 		await expect(answers(page).locator('.engine-card')).toContainText('12.5 טוקנים/שנ׳');
