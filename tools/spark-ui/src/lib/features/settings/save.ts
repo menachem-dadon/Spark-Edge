@@ -3,6 +3,7 @@
 import { api, ApiError, type ApplicationPatch, type ApplicationSettings } from '$lib/api/client';
 import { readAppearance, storedAppearance, type Appearance, type ModelNameOptions } from '$lib/state/appearance';
 import type { LiveState } from '$lib/state/live.svelte';
+import { saveUi } from '$lib/state/save-ui';
 
 // Another window may have saved first (409). Then the change is tried once more on top of the new revision.
 export async function saveApplication(live: LiveState, patch: Omit<ApplicationPatch, 'revision'>): Promise<ApplicationSettings> {
@@ -20,7 +21,8 @@ export async function saveApplication(live: LiveState, patch: Omit<ApplicationPa
 }
 
 export async function saveAppearance(live: LiveState, patch: Partial<Omit<Appearance, 'names'>> & { names?: Partial<ModelNameOptions> }): Promise<void> {
-	const current = readAppearance(live.ui?.values.appearance);
-	const next = storedAppearance(current, patch);
-	live.apply('ui', await api.setUiPreferences({ appearance: Object.keys(next).length ? next : null }));
+	await saveUi(live, (values) => {
+		const next = storedAppearance(readAppearance(values.appearance), patch);
+		return { appearance: Object.keys(next).length ? next : null };
+	});
 }

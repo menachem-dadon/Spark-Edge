@@ -4,6 +4,7 @@ import { api, ApiError } from '$lib/api/client';
 import type { VoiceModel } from '$lib/api/types';
 import type { Locale, MessageKey } from '$lib/i18n';
 import type { LiveState } from '$lib/state/live.svelte';
+import { saveUi } from '$lib/state/save-ui';
 import { MicrophoneError, Recorder, type MicrophoneProblem } from './recorder';
 import { HEBREW_MODEL, OTHER_MODEL, readVoice, speechModel, storedVoice, type VoiceSettings } from './settings';
 import { boosted, isSilent, VOICE_RATE, wavOf } from './sound';
@@ -68,7 +69,7 @@ export class VoiceStore {
 	) {}
 
 	async save(patch: Partial<VoiceSettings>): Promise<void> {
-		this.live.apply('ui', await api.setUiPreferences({ voice: storedVoice(this.settings, patch, this.locale()) }));
+		await saveUi(this.live, ({ voice }) => ({ voice: storedVoice(readVoice(voice, this.locale()), patch, this.locale()) }));
 	}
 
 	async change(action: 'download' | 'cancel' | 'remove', model: string): Promise<void> {

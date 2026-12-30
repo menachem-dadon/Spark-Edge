@@ -14,6 +14,7 @@ import { spoken } from '$lib/features/voice/message';
 import type { ToolsStore } from '$lib/features/tools/tools.svelte';
 import type { LiveState } from '$lib/state/live.svelte';
 import { firstOr } from '$lib/state/first-answers';
+import { saveUi } from '$lib/state/save-ui';
 import * as engine from './engine';
 import type { ProjectStore } from '$lib/features/projects/projects.svelte';
 import { endsAtContext } from './compaction';
@@ -197,6 +198,9 @@ export class ChatStore {
 	#started = false;
 	#leaving = false;
 	#resumed = false;
+	// The conversations whose answer is taken up again now, and those that are read from the manager now.
+	#resuming = new Set<string>();
+	#loading = new Map<string, Promise<Conversation>>();
 	#reasoningTimers = new Map<string, ReasoningTimer>();
 
 	constructor(
@@ -236,11 +240,12 @@ export class ChatStore {
 	}
 
 	async saveDefaults(patch: Partial<ChatSettings>): Promise<void> {
-		const stored = this.live.ui?.values.chat;
-		const base = stored && typeof stored === 'object' ? (stored as Record<string, unknown>) : {};
-		const next: Record<string, unknown> = { ...base, ...patch };
-		for (const [key, value] of Object.entries(next)) if (value === chatDefaults[key as keyof ChatSettings]) delete next[key];
-		this.live.apply('ui', await api.setUiPreferences({ chat: next }));
+		await saveUi(this.live, ({ chat: stored }) => {
+			const base = stored && typeof stored === 'object' ? (stored as Record<string, unknown>) : {};
+			const next: Record<string, unknown> = { ...base, ...patch };
+			for (const [key, value] of Object.entries(next)) if (value === chatDefaults[key as keyof ChatSettings]) delete next[key];
+			return { chat: next };
+		});
 	}
 
 	// A model that only compares texts, for the API. It never answers in a chat.
@@ -440,6 +445,15 @@ export class ChatStore {
 		return fresh;
 	}
 
+	// One object for a conversation, also when two parts ask for it at the same moment: an answer writes into the one that shows.
+	#loaded(id: string): Promise<Conversation> {
+		const kept = this.#cache.get(id);
+		if (kept) return Promise.resolve(kept);
+		const reading = this.#loading.get(id) ?? this.#reload(id).finally(() => this.#loading.delete(id));
+		this.#loading.set(id, reading);
+		return reading;
+	}
+
 	async open(id: string): Promise<boolean> {
 		if (this.find.conversation !== id) this.find.close();
 		this.#opening = id;
@@ -448,7 +462,7 @@ export class ChatStore {
 			// The messages show with their text in the first picture, so what draws them loads together with them.
 			const drawing = loadMarkdown().catch(() => undefined);
 			try {
-				conversation ??= await this.#reload(id);
+				conversation ??= await this.#loaded(id);
 			} catch (reason) {
 				if (reason instanceof ApiError && reason.status === 404) return false;
 				throw reason;
@@ -1429,7 +1443,7 @@ export class ChatStore {
 		const target = this.#target('compact');
 		if (!target) return { kind: 'model' };
 		const { model } = target;
-		const conversation = this.#cache.get(id) ?? (await this.#reload(id));
+		const conversation = await this.#loaded(id);
 		const known = early?.(conversation, this.#settingsOf(conversation, model));
 		if (known && known.kind !== 'summary') return known;
 		const release = await this.lock(id);
@@ -1785,13 +1799,25 @@ export class ChatStore {
 		}
 	}
 
-	async #resumeOne(answer: engine.PendingAnswer, stream: string | null): Promise<void> {
-		const release = await this.lock(answer.conversation);
-		if (!release) {
+	// The start of the window and the conversation that opens can both ask for it. One of them reads the answer, else its text
+	// comes twice.
+	async #resumeOne(answer: engine.PendingAnswer, stream: string | null, watches = true): Promise<void> {
+		const id = answer.conversation;
+		if (this.#busy(id) || this.#resuming.has(id)) return;
+		this.#resuming.add(id);
+		let watched = false;
+		try {
+			const release = await this.lock(id);
+			if (release) await this.#takeUp(answer, stream, release);
 			// Another window writes this answer. Its text shows here too, and that window saves it.
-			if (stream) await this.#watch(answer, stream);
-			return;
+			else if (stream && watches) watched = await this.#watch(answer, stream);
+		} finally {
+			this.#resuming.delete(id);
 		}
+		if (watched) await this.#afterWatch(answer);
+	}
+
+	async #takeUp(answer: engine.PendingAnswer, stream: string | null, release: () => void): Promise<void> {
 		if (!engine.pendingAnswers(this.storage).some((item) => item.conversation === answer.conversation && item.message === answer.message)) {
 			// The other window ended it in the meantime.
 			release();
@@ -1799,7 +1825,7 @@ export class ChatStore {
 		}
 		let conversation: Conversation;
 		try {
-			conversation = this.#cache.get(answer.conversation) ?? (await this.#reload(answer.conversation));
+			conversation = await this.#loaded(answer.conversation);
 		} catch {
 			// The conversation is gone.
 			engine.forgetAnswer(answer.conversation, this.storage);
@@ -1830,21 +1856,34 @@ export class ChatStore {
 		return path.at(-1)?.id === (results.at(-1)?.id ?? asked);
 	}
 
-	async #watch(answer: engine.PendingAnswer, stream: string): Promise<void> {
+	// true: the answer was read to its end.
+	async #watch(answer: engine.PendingAnswer, stream: string): Promise<boolean> {
 		try {
-			const conversation = this.#cache.get(answer.conversation) ?? (await this.#reload(answer.conversation));
-			if (this.isRunning(conversation.id) || !conversation.messages.some((item) => item.id === answer.message)) return;
+			const conversation = await this.#loaded(answer.conversation);
+			if (this.isRunning(conversation.id) || !conversation.messages.some((item) => item.id === answer.message)) return false;
 			const running = this.#begin(conversation.id, { message: answer.message, model: answer.model, started: answer.started, resumed: true, watching: true });
 			await this.#replay(conversation, running, { kind: 'replay', message: answer.message, stream, kept: answer.kept ?? 0, started: answer.started });
 			this.#end(conversation.id);
-			// The other window saved the answer, perhaps with more after it.
-			await new Promise((resolve) => setTimeout(resolve, 1000));
-			await this.refresh();
-			const next = engine.pendingAnswers(this.storage).find((item) => item.conversation === conversation.id);
-			if (next && next.message !== answer.message && this.current?.id === conversation.id) await this.#follow(conversation.id);
+			return true;
 		} catch {
 			// The list reads the conversation again when the other window saves it.
+			return false;
 		}
+	}
+
+	// The other window saved the answer, perhaps with more after it.
+	async #afterWatch({ conversation, message }: engine.PendingAnswer): Promise<void> {
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		await this.refresh().catch(() => undefined);
+		const next = engine.pendingAnswers(this.storage).find((item) => item.conversation === conversation);
+		if (!next) return;
+		if (next.message !== message) {
+			if (this.current?.id === conversation) await this.#follow(conversation);
+			return;
+		}
+		// Nobody saved it: the other window closed, such as this window before it loaded again. If it is still open, it keeps its lock.
+		const sessions = next.tools ? [] : await engine.lookupStreams([conversation]).catch(() => []);
+		await this.#resumeOne(next, sessions[0]?.conversation_id ?? null, false);
 	}
 
 	// The one-time import of the conversations of the old UI (3.2). The old database is only read.
