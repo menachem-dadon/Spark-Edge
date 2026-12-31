@@ -416,7 +416,7 @@ test.describe('first-run wizard', () => {
 		await expect(page.locator('[data-pick="gemma4"]')).toHaveAttribute('aria-pressed', 'true');
 		await page.getByRole('button', { name: 'הורדה', exact: true }).click();
 		await expect(wizard(page)).toHaveAttribute('data-step', '4');
-		await expect(wizard(page)).toContainText('מורידים את Gemma 4 E4B');
+		await expect(wizard(page)).toContainText('מוריד את Gemma 4 E4B');
 		const downloads = await (await page.request.get('/api/downloads')).json();
 		const job = downloads.jobs.at(-1);
 		expect(job.url).toMatch(/google\/gemma-4-E4B-it-qat-q4_0-gguf\/.*\/gemma-4-E4B_q4_0-it\.gguf$/);
