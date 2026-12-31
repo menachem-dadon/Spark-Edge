@@ -451,6 +451,24 @@ test.describe('the page of a model', () => {
 		expect(await button.boundingBox()).toEqual(box);
 	});
 
+	test('two fast presses unload once, and the button turns with the answer and not with the next event', async ({ page }) => {
+		await openApp(page, `models/${ID}`, { level: 'advanced', live: { ...able, ...at({ value: 'loaded' }) } });
+		const asked: string[] = [];
+		await page.route('**/models/unload', async (route) => {
+			asked.push(route.request().url());
+			await new Promise((next) => setTimeout(next, 300));
+			// No live event comes after it.
+			await route.fulfill({ json: { success: true } });
+		});
+		const button = page.locator('.state-card .load-btn');
+		await expect(button).toHaveAccessibleName('פריקה');
+		await button.dblclick();
+		await expect(button).toHaveAccessibleName('טעינה');
+		// And no error.
+		await expect(page.locator('.toast')).toHaveCount(0);
+		expect(asked).toHaveLength(1);
+	});
+
 	test('the advanced settings are folded, open down, stay in sight by name, and keep what was written', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
 		await openApp(page, `models/${ID}`, { level: 'advanced', live: { ...able, ...at({ value: 'unloaded' }) } });
@@ -485,6 +503,36 @@ test.describe('the page of a model', () => {
 		await go(page, `models/${ID}`);
 		await expect(button).toHaveAttribute('aria-expanded', 'true');
 	});
+
+	for (const locale of ['he', 'en'] as const) {
+		test(`the memory beside the advanced settings reads as a sentence, ${locale}`, async ({ page }) => {
+			await page.setViewportSize({ width: 1280, height: 800 });
+			await openApp(page, `models/${ID}`, { locale, level: 'advanced', live: { ...able, ...at({ value: 'unloaded' }) } });
+			const words = page.locator('[data-folded="model-page"] .mini > span');
+			await expect(words).toHaveText(/GB (מתוך|of) .*GB$/);
+			// Where each word is drawn, in the order that it is read.
+			const places = await words.evaluate((node) => {
+				const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+				const found: number[] = [];
+				for (let part = walk.nextNode(); part; part = walk.nextNode()) {
+					for (const word of (part.textContent ?? '').matchAll(/[\d.]+(?=GB)|GB|מתוך|\bof\b/g)) {
+						const range = document.createRange();
+						range.setStart(part, word.index);
+						range.setEnd(part, word.index + word[0].length);
+						found.push(range.getBoundingClientRect().left);
+					}
+				}
+				return found;
+			});
+			expect(places).toHaveLength(5);
+			const [used, unit, middle, all, last] = places as [number, number, number, number, number];
+			// A number and its unit go from left to right in both languages.
+			expect(used).toBeLessThan(unit);
+			expect(all).toBeLessThan(last);
+			if (locale === 'he') expect(last < middle && middle < used).toBe(true);
+			else expect(unit < middle && middle < all).toBe(true);
+		});
+	}
 
 	test('a changed setting inside the folded part shows on its line', async ({ page }) => {
 		await openApp(page, `models/${ID}`, { level: 'advanced', live: { ...able, ...at({ value: 'unloaded' }) } });

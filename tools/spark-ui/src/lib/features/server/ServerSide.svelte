@@ -57,7 +57,10 @@
 		if (busy) return;
 		busy = ids.length > 1 ? 'all' : (ids[0] ?? '');
 		try {
-			for (const id of ids) await api.unloadModel(id);
+			for (const id of ids) {
+				await api.unloadModel(id);
+				live.markModel(id, 'unloaded');
+			}
 			toast.say(text);
 		} catch (reason) {
 			actions.error(reason);

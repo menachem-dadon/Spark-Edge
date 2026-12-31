@@ -53,6 +53,7 @@ export function useModelActions(): ModelActions {
 	const swap = useSwapAsk();
 	const shell = useShell();
 	const memory = () => live.metrics?.memory.total_bytes ?? 0;
+	const leaving = new Set<string>();
 
 	const error = (reason: unknown) => toast.show(errorText(describeError(reason, i18n.locale)), { tone: 'error' });
 	// A library answer applies at once, so the screen does not wait for the next live event.
@@ -134,11 +135,21 @@ export function useModelActions(): ModelActions {
 	return {
 		error,
 		load,
-		unload: (model) =>
-			attempt(async () => {
-				await api.unloadModel(model.id);
-				toast.say(i18n.t('page.unloaded'));
-			}),
+		unload: async (model) => {
+			// A second press while the model leaves asks for nothing more.
+			if (leaving.has(model.id)) return false;
+			leaving.add(model.id);
+			try {
+				return await attempt(async () => {
+					await api.unloadModel(model.id);
+					// The model is gone when the answer comes. The next live event can be most of a second later.
+					live.markModel(model.id, 'unloaded');
+					toast.say(i18n.t('page.unloaded'));
+				});
+			} finally {
+				leaving.delete(model.id);
+			}
+		},
 		stopAndUnload: async (id) => {
 			const loading = chats.asked === id || runtimeStatus(live.models, id) === 'loading';
 			try {

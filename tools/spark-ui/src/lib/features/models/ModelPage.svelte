@@ -228,7 +228,7 @@
 {/snippet}
 
 {#snippet memoryNow()}
-	{#if fit}<div class="mini"><span><bdi>{i18n.t(fitText[fit.fit])}</bdi> · <bdi>{memoryWords(fit, i18n.locale, i18n.t)}</bdi></span><MemoryBar {fit} now={loaded ? 1 : 0} /></div>{/if}
+	{#if fit}<div class="mini"><span>{i18n.t(fitText[fit.fit])} · {memoryWords(fit, i18n.locale, i18n.t)}</span><MemoryBar {fit} now={loaded ? 1 : 0} /></div>{/if}
 {/snippet}
 
 <!-- Three floors. The head stays in place: the way back, the name, the state and the buttons. Under it is what the model can do, how
