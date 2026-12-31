@@ -124,8 +124,8 @@
 		{:else}
 			<div class="says"><span class={['fit-tag', fit.fit]}><Icon name={fitIcon[fit.fit]} />{i18n.t(fitText[fit.fit])}</span><span>{memoryWords(fit, i18n.locale, i18n.t)}</span></div>
 			<MemoryBar {fit} now={loaded ? 1 : status === 'loading' ? loading : 0} />
-			<!-- A model that works gets its speed here for the first time, so the line waits for it. -->
-			{#if speed || divided || loaded || status === 'loading'}<div class="says line">{#if speed}<span {...tip(speedTitle)}>{i18n.t('model.speedAbout', { speed: formatNumber(i18n.locale, speed) })}</span>{/if}{#if divided}<span class="divided">{divided}</span>{/if}</div>{/if}
+			<!-- The line is always here, because a model that works gets its speed in it, and the row must not grow then. -->
+			<div class="says line">{#if speed}<span {...tip(speedTitle)}>{i18n.t('model.speedAbout', { speed: formatNumber(i18n.locale, speed) })}</span>{/if}{#if divided}<span class="divided">{divided}</span>{/if}</div>
 		{/if}
 	</div>
 	<!-- A missing file has one message, in the wide column before this one. -->

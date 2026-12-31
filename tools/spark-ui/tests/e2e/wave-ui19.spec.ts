@@ -219,6 +219,8 @@ test.describe('a change says "saved" in its own place, and can go back', () => {
 			await pushLive(page, { status: { ...status, pending: true } });
 			for (const route of ['server', 'settings/storage']) {
 				await go(page, route);
+				// The page before it can still show for a moment.
+				await expect(page.locator(route === 'server' ? 'main .sgroup' : '[data-panel="storage"] .sgroup').last()).toBeVisible();
 				const bar = page.locator('.float-bar .banner');
 				await expect(bar).toBeVisible();
 				// How far the bar is under the last group when the page is at its end.
@@ -347,6 +349,58 @@ test.describe('a model that loads and an answer do not move the screen', () => {
 			expect(await shifts(page)).toEqual([]);
 		});
 	}
+
+	for (const width of [1400, 820]) {
+		test(`a load in the library: inside its row nothing moves, ${width} pixels`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await openApp(page, 'models', { level: 'advanced', live: engine(GEMMA, { value: 'unloaded' }) });
+			const one = page.locator(`[data-model="${GEMMA}"]`);
+			await expect(one).toBeVisible();
+			// The row goes up to "loaded now", so the places are measured from its own corner.
+			const places = () =>
+				one.evaluate((node) => {
+					const corner = node.getBoundingClientRect();
+					const of = (find: string) => [...node.querySelectorAll(find)].map((part) => part.getBoundingClientRect()).map((box) => [box.left - corner.left, box.top - corner.top, box.width, box.height].map((value) => Math.round(value)));
+					return { row: [corner.width, corner.height].map(Math.round), parts: of('.hex-tile, .mname, .mtags, .caps, .fit, .fit-tag, .memory, .mrow-actions, .mrow-actions button') };
+				});
+			const before = await places();
+			await pushLive(page, engine(GEMMA, { value: 'loading', load: 0.4, elapsed_s: 3, left_s: 4 }));
+			await expect(one.locator('.pill-info')).toBeVisible();
+			expect(await places()).toEqual(before);
+			await pushLive(page, engine(GEMMA, { value: 'loaded' }));
+			await expect(one.locator('.pill-live')).toBeVisible();
+			const after = await places();
+			// A loaded model also has a button that opens a chat, in a kept place.
+			expect(after.row).toEqual(before.row);
+			expect(after.parts.length).toBe(before.parts.length + 1);
+			for (const part of before.parts) expect(after.parts).toContainEqual(part);
+		});
+	}
+
+	test('a load on the page of the model, at the end of the page: nothing else moves', async ({ page }) => {
+		await page.setViewportSize({ width: 820, height: 700 });
+		await openApp(page, `models/${QWEN}`, { level: 'basic', live: engine(QWEN, { value: 'unloaded' }) });
+		await expect(page.locator('.side .card').last()).toBeVisible();
+		await page.waitForTimeout(300);
+		const card = '.side > .card:last-child, .side > .card:last-child *, .page-inner, .side-col, .side, .engine-strip *';
+		await pushLive(page, engine(QWEN, { value: 'loading', load: 0.4, elapsed_s: 3, left_s: 4 }));
+		await expect(page.locator('.side .card.loading')).toBeVisible();
+		await page.locator('.side .card.loading button').scrollIntoViewIfNeeded();
+		await page.locator('main').evaluate(() => { for (const node of document.querySelectorAll('main, main *')) if (node.scrollHeight > node.clientHeight + 1 && getComputedStyle(node).overflowY !== 'visible') node.scrollTop = node.scrollHeight; });
+		await page.waitForTimeout(200);
+		await remember(page);
+		for (const status of [{ value: 'loaded' }, { value: 'unloaded' }]) {
+			await pushLive(page, engine(QWEN, status));
+			await expect(page.locator('.side .card.loading')).toHaveCount(0);
+			await page.waitForTimeout(200);
+			await expectStill(page, card);
+		}
+		// The first answer of the model brings its speed to the head of the page.
+		await pushLive(page, engine(QWEN, { value: 'loaded' }, { speed: 14.2 }));
+		await expect(page.locator('[data-speed]')).toBeVisible();
+		await page.waitForTimeout(200);
+		await expectStill(page, card);
+	});
 });
 
 test.describe('the right words at the right level', () => {

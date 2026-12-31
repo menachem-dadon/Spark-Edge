@@ -203,7 +203,8 @@
 						<h1 class="page-title title-row">
 							<bdi>{model.display_name}</bdi>
 							<IconButton icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
-							{#if loaded}<span class="pill pill-live"><span class="d"></span>{i18n.t('artwork.loaded')}</span>{/if}
+							<!-- Its place is kept, because a long name in a narrow window would take one more line when it comes. -->
+							<span class={['pill pill-live', !loaded && 'off']} aria-hidden={!loaded}><span class="d"></span>{i18n.t('artwork.loaded')}</span>
 						</h1>
 						{#if maker || publisher}
 							<div class="model-attribution">
@@ -223,8 +224,8 @@
 							{#if caps?.audio}<span class="tag">{i18n.t('model.capAudio')}</span>{/if}
 							{#if caps?.tools}<span class="tag">{i18n.t('model.capTools')}</span>{/if}
 							{#if caps?.reasoning}<span class="tag">{i18n.t('model.capReasoning')}</span>{/if}
-							<!-- These come and go with the work of the model, so they stand last. -->
-							{#if measured}<span class="tag speed-tag" data-speed>{i18n.t(measured.samples ? 'model.speedMeasured' : 'model.speedNow', { speed: formatNumber(i18n.locale, measured.speed), count: measured.samples })}</span>{/if}
+							<!-- The speed comes with the first answer of the model. It stands last, in a place that fits it from the start. -->
+							<span class="speed-place" data-room={i18n.t('model.speedMeasured', { speed: formatNumber(i18n.locale, 88.8), count: 88 })}>{#if measured}<span class="tag speed-tag" data-speed>{i18n.t(measured.samples ? 'model.speedMeasured' : 'model.speedNow', { speed: formatNumber(i18n.locale, measured.speed), count: measured.samples })}</span>{/if}</span>
 						</div>
 						<!-- The full file name stays in view, since the shown name is shorter; the advanced level shows the whole path. -->
 						{#if level.atLeast('advanced')}
@@ -322,6 +323,10 @@
 	.grow { flex: 1; min-width: 0; }
 	.title-row { display: flex; align-items: center; gap: 10px; }
 	.title-row .pill { flex: none; }
+	.off { visibility: hidden; }
+	.speed-place { display: inline-grid; justify-items: start; }
+	.speed-place > .tag, .speed-place::before { grid-area: 1 / 1; }
+	.speed-place::before { content: attr(data-room); visibility: hidden; padding: 1px 8px; white-space: nowrap; }
 	.head-actions > :global(.no-load) { visibility: hidden; }
 	.path-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding-block: 3px; padding-inline: 8px 4px; border-radius: var(--r-s); direction: ltr; margin-top: 8px; }
 	.path-chip :global(.icon-btn) { width: 24px; height: 24px; }

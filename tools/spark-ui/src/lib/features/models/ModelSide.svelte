@@ -66,6 +66,14 @@
 	const paging = $derived(metrics?.paging);
 	let whyOpen = $state(false);
 	let logOpen = $state(false);
+	// The card of a load is the tallest one. Its height stays after the load, because a page that gets shorter would jump under a user
+	// who is at its end.
+	let height = $state(0);
+	let kept = $state({ model: '', height: 0 });
+	$effect(() => {
+		const tallest = kept.model === model.id ? kept.height : 0;
+		if (status === 'loading' && height > tallest) kept = { model: model.id, height };
+	});
 	const failure = $derived(status === 'failed' ? runtime?.sparkmoe?.failure : undefined);
 	const crashes = $derived(runtime?.sparkmoe?.crashes);
 	const crashed = $derived(status === 'failed' && (failure?.crashed || !!crashes));
@@ -83,7 +91,7 @@
 	});
 </script>
 
-<div class="side">
+<div class="side" bind:offsetHeight={height} style:min-height={kept.model === model.id && kept.height ? `${kept.height}px` : undefined}>
 	<div class="card fit-card">
 		<h3><OneOf texts={[i18n.t('side.fit'), i18n.t('side.fitNow')]} shown={loaded ? 1 : 0} /> <Help name={i18n.t(loaded ? 'side.fitNow' : 'side.fit')} text={i18n.t(model.need?.measured ? 'side.measured' : 'side.estimated')} /></h3>
 		<MemoryBar {fit} now={loaded ? 1 : status === 'loading' ? fraction : 0} large />
@@ -152,7 +160,7 @@
 </div>
 
 <style>
-	.side { display: grid; gap: 16px; }
+	.side { display: grid; align-content: start; gap: 16px; }
 	.loading :global(.hive) { display: block; margin: 16px auto 14px; }
 	.loading :global(.cancel) { margin-top: 14px; }
 	.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; font-size: 13px; }
