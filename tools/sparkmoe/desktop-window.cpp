@@ -26,6 +26,7 @@
 #include <mutex>
 #include <optional>
 #include <sstream>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -50,6 +51,7 @@ struct desktop_window::implementation {
     // The title bar and its three buttons, as the page draws them (Titlebar.svelte), in points.
     static constexpr int title_height = 44;
     static constexpr int button_width = 46;
+    static constexpr std::wstring_view maximize_at = L"window:maximize-at:";
     // The square that the mark is drawn in, in points. The mark itself is 4/5 of its height.
     static constexpr int mark_width = 112;
     // The page comes through the picture of the start in this time, in milliseconds. With less motion it only fades, shortly.
@@ -59,6 +61,7 @@ struct desktop_window::implementation {
     static constexpr const wchar_t * quick_class_name = L"SparkMoE.QuickAsk";
     static constexpr const wchar_t * edge_class_name = L"SparkMoE.DesktopEdge";
     static constexpr const wchar_t * picture_class_name = L"SparkMoE.DesktopPicture";
+    static constexpr const wchar_t * maximize_class_name = L"SparkMoE.DesktopMaximize";
     using create_environment_fn = HRESULT (STDAPICALLTYPE *)(PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions *, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler *);
     using runtime_version_fn = HRESULT (STDAPICALLTYPE *)(PCWSTR, LPWSTR *);
 
@@ -76,6 +79,12 @@ struct desktop_window::implementation {
     bool custom_frame = false;
     // An invisible strip over the top of the page. It lets the top edge resize the window while the page reaches that edge.
     HWND top_edge = nullptr;
+    // An invisible strip over the maximize button that the page draws. Windows 11 opens its window layouts (Snap Layouts) over a part of
+    // the window that answers as the maximize button, and a page cannot answer that.
+    HWND maximize_strip = nullptr;
+    RECT maximize_place{};        // in pixels of the page. Empty: the page draws no such button.
+    bool maximize_hover = false;
+    bool maximize_pressed = false;
     bool reveal_pending = false;
     // The Windows 11 Mica material is behind the page. Only the UI asks for it, not the old UI.
     bool mica = false;
@@ -184,7 +193,7 @@ struct desktop_window::implementation {
             controller->put_Bounds(bounds);
             controller->NotifyParentWindowPositionChanged();
         }
-        place_top_edge();
+        place_strips();
     }
 
     // The height of the top resize border, as Windows gives it to a normal window.
@@ -195,6 +204,50 @@ struct desktop_window::implementation {
 
     // True when the page reaches the top edge of the window, as in a window that is not maximized.
     bool page_at_top(HWND hwnd) const { return custom_frame && (top_edge || config.quick) && !IsZoomed(hwnd); }
+
+    // The top edge comes last, so it lies over the button too and goes on resizing the window there.
+    void place_strips() {
+        place_maximize();
+        place_top_edge();
+    }
+
+    void place_maximize() {
+        const HWND hwnd = window.load();
+        if (!maximize_strip) return;
+        if (IsRectEmpty(&maximize_place) || waits_for_page() || IsIconic(hwnd)) {
+            ShowWindow(maximize_strip, SW_HIDE);
+            hover_maximize(false);
+            return;
+        }
+        SetWindowPos(maximize_strip, HWND_TOP, maximize_place.left, maximize_place.top, maximize_place.right - maximize_place.left,
+            maximize_place.bottom - maximize_place.top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        // The button moves away from the mouse when the window changes its size, and Windows says so only when the mouse moves.
+        POINT mouse{};
+        RECT area{};
+        if (maximize_hover && GetCursorPos(&mouse) && GetWindowRect(maximize_strip, &area) && !PtInRect(&area, mouse)) hover_maximize(false);
+    }
+
+    // The page paints the button, so it hears when the mouse is over it.
+    void hover_maximize(bool on) {
+        if (!on) maximize_pressed = false;
+        if (on == maximize_hover) return;
+        maximize_hover = on;
+        if (on) {
+            TRACKMOUSEEVENT leave{sizeof(leave), TME_LEAVE | TME_NONCLIENT, maximize_strip, 0};
+            TrackMouseEvent(&leave);
+        }
+        if (webview) {
+            webview->ExecuteScript(on ? L"document.documentElement.dataset.maximizeHover = 'true'" : L"delete document.documentElement.dataset.maximizeHover", nullptr);
+        }
+    }
+
+    // The place of the button, as "left,top,right,bottom", or anything else when the page draws none.
+    void read_maximize_place(const std::wstring & text) {
+        RECT place{};
+        if (swscanf_s(text.c_str(), L"%ld,%ld,%ld,%ld", &place.left, &place.top, &place.right, &place.bottom) != 4) place = {};
+        maximize_place = place;
+        place_strips();
+    }
 
     void place_top_edge() {
         const HWND hwnd = window.load();
@@ -209,20 +262,27 @@ struct desktop_window::implementation {
         SetWindowPos(top_edge, HWND_TOP, 0, 0, client.right, resize_border(hwnd), SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
 
-    void create_top_edge(HWND hwnd, HINSTANCE instance) {
+    static HWND create_strip(HWND hwnd, HINSTANCE instance, const wchar_t * name, WNDPROC procedure) {
         WNDCLASSEXW definition{sizeof(definition)};
-        definition.lpfnWndProc = edge_proc;
+        definition.lpfnWndProc = procedure;
         definition.hInstance = instance;
-        definition.lpszClassName = edge_class_name;
+        definition.lpszClassName = name;
         RegisterClassExW(&definition);
         // Layered with no bitmap: nothing is drawn, yet the strip still gets the mouse. Windows 8 and later allow it for a child window.
-        top_edge = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP, edge_class_name, L"", WS_CHILD,
+        const HWND strip = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP, name, L"", WS_CHILD,
             0, 0, 0, 0, hwnd, nullptr, instance, nullptr);
-        if (top_edge && !SetLayeredWindowAttributes(top_edge, 0, 255, LWA_ALPHA)) {
-            DestroyWindow(top_edge);
-            top_edge = nullptr;
+        if (strip && !SetLayeredWindowAttributes(strip, 0, 255, LWA_ALPHA)) {
+            DestroyWindow(strip);
+            return nullptr;
         }
+        return strip;
+    }
+
+    void create_strips(HWND hwnd, HINSTANCE instance) {
+        top_edge = create_strip(hwnd, instance, edge_class_name, edge_proc);
         if (!top_edge) log("top edge strip unavailable; the window keeps a border on top");
+        maximize_strip = create_strip(hwnd, instance, maximize_class_name, maximize_proc);
+        if (!maximize_strip) log("maximize strip unavailable; the button works without window layouts");
     }
 
     // Pixels for a layer: 32 bits, the top row first.
@@ -479,6 +539,33 @@ struct desktop_window::implementation {
             default:
                 return DefWindowProcW(edge, message, wparam, lparam);
         }
+    }
+
+    static LRESULT CALLBACK maximize_proc(HWND strip, UINT message, WPARAM wparam, LPARAM lparam) {
+        const HWND hwnd = GetParent(strip);
+        auto * self = reinterpret_cast<implementation *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        switch (message) {
+            case WM_NCHITTEST:
+                return HTMAXBUTTON;
+            case WM_NCMOUSEMOVE:
+                if (self) self->hover_maximize(true);
+                break;
+            case WM_NCMOUSELEAVE:
+                if (self) self->hover_maximize(false);
+                break;
+            // Windows would draw an old button of its own here until the mouse is up.
+            case WM_NCLBUTTONDOWN:
+            case WM_NCLBUTTONDBLCLK:
+                if (self) self->maximize_pressed = true;
+                return 0;
+            case WM_NCLBUTTONUP:
+                if (self && std::exchange(self->maximize_pressed, false)) SendMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
+                return 0;
+            case WM_NCRBUTTONDOWN:
+            case WM_NCRBUTTONUP:
+                return 0;
+        }
+        return DefWindowProcW(strip, message, wparam, lparam);
     }
 
     void reveal_when_visible() {
@@ -781,6 +868,7 @@ struct desktop_window::implementation {
                         if (command == L"window:minimize") PostMessageW(hwnd, WM_SYSCOMMAND, SC_MINIMIZE, 0);
                         if (command == L"window:toggle-maximize") PostMessageW(hwnd, WM_SYSCOMMAND, IsZoomed(hwnd) ? SC_RESTORE : SC_MAXIMIZE, 0);
                         if (command == L"window:close") PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                        if (command.rfind(maximize_at, 0) == 0) read_maximize_place(command.substr(maximize_at.size()));
                         if (command == L"window:drawn") {
                             if (waits_for_page()) {
                                 page_took_over();
@@ -823,6 +911,13 @@ struct desktop_window::implementation {
                 if (user_initiated) { open_external(candidate); }
                 log("blocked navigation outside manager origin");
             }
+            return S_OK;
+        }).Get(), &token);
+        if (FAILED(result)) { return result; }
+        // A new page says again where its button is.
+        result = webview->add_ContentLoading(Callback<ICoreWebView2ContentLoadingEventHandler>([this, lifetime](ICoreWebView2 *, ICoreWebView2ContentLoadingEventArgs *) -> HRESULT {
+            if (lifetime.expired()) { return S_OK; }
+            read_maximize_place({});
             return S_OK;
         }).Get(), &token);
         if (FAILED(result)) { return result; }
@@ -1276,7 +1371,7 @@ struct desktop_window::implementation {
                 if (config.quick) {
                     const DWORD round = 2;
                     set_window_attribute(33, &round, sizeof(round));   // DWMWA_WINDOW_CORNER_PREFERENCE
-                } else create_top_edge(hwnd, definition.hInstance);
+                } else create_strips(hwnd, definition.hInstance);
                 page_theme = config.theme;
                 theme();
                 if (page_draws_frame && !config.quick && !stop_requested) show_early();
@@ -1294,6 +1389,7 @@ struct desktop_window::implementation {
             }
             UnregisterClassW(class_name, definition.hInstance);
             UnregisterClassW(edge_class_name, definition.hInstance);
+            UnregisterClassW(maximize_class_name, definition.hInstance);
             UnregisterClassW(picture_class_name, definition.hInstance);
         } else {
             fail("Runtime detection", FAILED(runtime_result) ? runtime_result : E_FAIL);

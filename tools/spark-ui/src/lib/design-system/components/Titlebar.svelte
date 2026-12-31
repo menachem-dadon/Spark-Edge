@@ -24,6 +24,27 @@
 		observer.observe(root, { attributes: true, attributeFilter: ['data-maximized'] });
 		return () => observer.disconnect();
 	});
+
+	// The window has to know where the button is, and it marks the page with data-maximize-hover while the mouse is over it.
+	let button = $state<HTMLButtonElement | null>(null);
+	$effect(() => {
+		if (!button) return;
+		// The buttons change sides with the language.
+		void i18n.locale;
+		const node = button;
+		const tell = () => {
+			const { left, top, right, bottom } = node.getBoundingClientRect();
+			desktop.send(`window:maximize-at:${[left, top, right, bottom].map((edge) => Math.round(edge * devicePixelRatio)).join(',')}`);
+		};
+		tell();
+		const drawn = requestAnimationFrame(tell);
+		addEventListener('resize', tell);
+		return () => {
+			cancelAnimationFrame(drawn);
+			removeEventListener('resize', tell);
+			desktop.send('window:maximize-at:none');
+		};
+	});
 </script>
 
 <header class="titlebar">
@@ -36,7 +57,7 @@
 			<button type="button" class="cap-btn" aria-label={i18n.t('window.minimize')} onclick={() => desktop.send('window:minimize')}>
 				<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10" /></svg>
 			</button>
-			<button type="button" class="cap-btn" aria-label={i18n.t(maximized ? 'window.restore' : 'window.maximize')} onclick={() => desktop.send('window:toggle-maximize')}>
+			<button type="button" class="cap-btn maximize" bind:this={button} aria-label={i18n.t(maximized ? 'window.restore' : 'window.maximize')} onclick={() => desktop.send('window:toggle-maximize')}>
 				{#if maximized}
 					<svg viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y="2.5" width="7" height="7" rx="1.5" /><path d="M2.5 2.5V2a1.5 1.5 0 0 1 1.5-1.5H8A1.5 1.5 0 0 1 9.5 2v4A1.5 1.5 0 0 1 8 7.5h-.5" /></svg>
 				{:else}
@@ -59,6 +80,6 @@
 	.caption { grid-column: 3; justify-self: end; display: flex; height: 100%; -webkit-app-region: no-drag; }
 	.cap-btn { width: 46px; height: 100%; display: grid; place-items: center; color: var(--text); }
 	.cap-btn svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1; fill: none; }
-	.cap-btn:hover { background: var(--fill); }
+	.cap-btn:hover, :global([data-maximize-hover]) .cap-btn.maximize { background: var(--fill); }
 	.cap-btn.close:hover { background: var(--caption-close); color: var(--on-caption-close); }
 </style>

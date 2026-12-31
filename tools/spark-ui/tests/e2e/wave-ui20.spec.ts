@@ -517,3 +517,53 @@ test('a model that compares texts has no depth of thinking', async ({ page }) =>
 	await moreSettings(page);
 	await expect(page.locator('main')).not.toContainText('עומק חשיבה');
 });
+
+test.describe('the maximize button', () => {
+	test.beforeEach(async ({ page }) => {
+		await page.addInitScript(() => {
+			const own = window as unknown as { sparkEdgeNative: boolean; sparkEdgeFrame: boolean; sent: string[]; chrome: { webview: { postMessage: (text: string) => void } } };
+			own.sparkEdgeNative = own.sparkEdgeFrame = true;
+			own.sent = [];
+			own.chrome = { webview: { postMessage: (text) => void own.sent.push(text) } };
+		});
+	});
+	const told = (page: Page) => page.evaluate(() => (window as unknown as { sent: string[] }).sent.filter((text) => text.startsWith('window:maximize-at:')).at(-1));
+	const place = (page: Page) =>
+		page.locator('.cap-btn.maximize').evaluate((node) => {
+			const { left, top, right, bottom } = node.getBoundingClientRect();
+			return `window:maximize-at:${[left, top, right, bottom].map((edge) => Math.round(edge * devicePixelRatio)).join(',')}`;
+		});
+
+	for (const locale of ['he', 'en'] as const) {
+		test(`the window always knows where it is, ${locale}`, async ({ page }) => {
+			await openApp(page, 'chat', { locale });
+			const at: string[] = [];
+			for (const width of [1280, 760, 1500]) {
+				await page.setViewportSize({ width, height: 700 });
+				await expect.poll(() => told(page)).toBe(await place(page));
+				at.push((await told(page))!);
+			}
+			// In Hebrew the buttons stand on the left, so a wider window does not move them.
+			expect(new Set(at).size).toBe(locale === 'he' ? 1 : 3);
+		});
+	}
+
+	test('it looks as any button under the mouse when the window says that the mouse is there', async ({ page }) => {
+		await openApp(page, 'chat');
+		const buttons = page.locator('.cap-btn');
+		const color = (index: number) => buttons.nth(index).evaluate((node) => getComputedStyle(node).backgroundColor);
+		const quiet = await color(1);
+		await buttons.first().hover();
+		const lit = await color(0);
+		await page.mouse.move(600, 400);
+		expect(lit).not.toBe(quiet);
+		await page.evaluate(() => (document.documentElement.dataset.maximizeHover = 'true'));
+		expect([await color(0), await color(1), await color(2)]).toEqual([quiet, lit, quiet]);
+		await page.evaluate(() => delete document.documentElement.dataset.maximizeHover);
+		expect(await color(1)).toBe(quiet);
+		// The keyboard and a screen reader reach the button of the page.
+		await buttons.nth(1).focus();
+		await page.keyboard.press('Enter');
+		expect(await page.evaluate(() => (window as unknown as { sent: string[] }).sent.at(-1))).toBe('window:toggle-maximize');
+	});
+});
