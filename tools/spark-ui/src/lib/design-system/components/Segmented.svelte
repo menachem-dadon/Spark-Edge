@@ -11,11 +11,13 @@
 		labelledby?: string;
 		describedby?: string;
 		size?: 'md' | 'sm';
+		// "line" has only a line under the chosen name. It is for a choice right under the tabs of a screen, so the two do not look alike.
+		look?: 'box' | 'line';
 		disabled?: boolean;
 		onchange?: (value: T) => void;
 	}
 
-	let { options, value = $bindable(), label, labelledby, describedby, size = 'md', disabled = false, onchange }: Props = $props();
+	let { options, value = $bindable(), label, labelledby, describedby, size = 'md', look = 'box', disabled = false, onchange }: Props = $props();
 	let box = $state<HTMLElement | null>(null);
 	slidingMark(() => box, () => value, '[aria-pressed="true"]');
 
@@ -26,7 +28,7 @@
 	}
 </script>
 
-<div class={['seg', size === 'sm' && 'sm']} role="group" aria-label={label} aria-labelledby={labelledby} aria-describedby={describedby} bind:this={box}>
+<div class={['seg', size === 'sm' && 'sm', look === 'line' && 'line']} role="group" aria-label={label} aria-labelledby={labelledby} aria-describedby={describedby} bind:this={box}>
 	{#each options as option (option.value)}
 		<button type="button" aria-pressed={option.value === value} aria-label={option.bare ? option.label : undefined} {disabled} onclick={() => choose(option.value)}>
 			{#if option.icon}<Icon name={option.icon} />{/if}{#if !option.bare}{option.label}{/if}{#if option.count !== undefined}<span class="count">{option.count}</span>{/if}
@@ -42,6 +44,11 @@
 	.seg button .count { font-size: 12px; min-width: 18px; height: 18px; border-radius: 999px; --corner: round; background: var(--accent-soft); color: var(--accent); display: inline-grid; place-items: center; padding-inline: 5px; }
 	.seg button:disabled { opacity: .55; cursor: not-allowed; }
 	.seg button:disabled:hover { color: var(--text-2); }
+	.seg.line { gap: 20px; padding: 0; border: 0; border-radius: 0; background: none; }
+	.seg.line button { height: 40px; padding-inline: 2px; border-radius: 0; font-size: 14px; }
+	.seg.line button[aria-pressed="true"] { background: none; box-shadow: inset 0 -2px var(--accent); }
+	.seg.line button :global(svg.i) { width: 16px; height: 16px; }
+	.seg.line button .count { background: var(--surface-2); color: var(--text-2); }
 	.seg.sm { padding: 1px; }
 	.seg.sm button { height: 24px; padding-inline: 10px; font-size: 12px; border-radius: calc(var(--r-s) - 2px); }
 </style>

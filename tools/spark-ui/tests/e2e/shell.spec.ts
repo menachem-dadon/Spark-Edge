@@ -50,8 +50,10 @@ test.describe('navigation rail', () => {
 		await expect(page.locator('h1:visible')).toHaveText('מודלים');
 		await expect(rail(page).getByRole('link', { name: 'מודלים' })).toHaveAttribute('aria-current', 'page');
 		await expect(rail(page).getByRole('link', { name: 'שיחות' })).not.toHaveAttribute('aria-current', 'page');
-		// The title bar names the screen.
-		await expect(page.locator('.titlebar .crumb')).toHaveText('מודלים');
+		// The page title names the screen. The bar of the window has only the mark of the app and the search.
+		await expect(page).toHaveTitle('מודלים - Spark Edge');
+		await expect(page.locator('.titlebar .brand-mark')).toBeVisible();
+		await expect(page.locator('.titlebar')).toHaveText('חיפוש ופקודות');
 	});
 
 	test('adds tools, server and activity from the advanced level, live from another window', async ({ page }) => {

@@ -648,7 +648,8 @@ test.describe('The list and the settings over the conversation (8.3.4)', () => {
 			const dim2 = (await page.locator('.cover-dim').boundingBox())!;
 			const panel = (await page.locator('.inspector').boundingBox())!;
 			const beside2 = panel.x > dim2.x + dim2.width / 2 ? dim2.x + 20 : dim2.x + dim2.width - 20;
-			await page.mouse.click(beside2, dim2.y + dim2.height / 2);
+			// On the conversation: the message box stays in use beside the settings.
+			await page.mouse.click(beside2, dim2.y + 20);
 			await expect(chat).toHaveClass(/insp-closed/);
 			await page.locator(settingsToggle).click();
 			await page.locator(settingsToggle).click();

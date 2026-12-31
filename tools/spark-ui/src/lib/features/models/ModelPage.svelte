@@ -1,36 +1,43 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { api, ApiError } from '$lib/api/client';
-	import type { ModelProfile, ModelProfileState } from '$lib/api/types';
+	import type { LibraryModel, ModelProfile, ModelProfileState } from '$lib/api/types';
 	import { describeError, errorText } from '$lib/api/errors';
+	import { arrive, landAll, leave } from '$lib/design-system/carry';
 	import BackLink from '$lib/design-system/components/BackLink.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import FloatBar from '$lib/design-system/components/FloatBar.svelte';
+	import Folded from '$lib/design-system/components/Folded.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
-	import OneOf from '$lib/design-system/components/OneOf.svelte';
+	import Menu from '$lib/design-system/components/Menu.svelte';
+	import MenuItem from '$lib/design-system/components/MenuItem.svelte';
+	import MenuSeparator from '$lib/design-system/components/MenuSeparator.svelte';
 	import Waiting from '$lib/design-system/components/Waiting.svelte';
 	import { waits } from '$lib/design-system/waiting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { pop } from '$lib/design-system/motion';
+	import { FADE_MS, pop, rise, springs } from '$lib/design-system/motion';
 	import { tip } from '$lib/design-system/tip';
 	import { useShell } from '$lib/features/shell/shell.svelte';
-	import { formatBytes, formatNumber } from '$lib/format';
+	import { formatNumber } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n, useLevel } from '$lib/state/ui-scope';
+	import { useI18n } from '$lib/state/ui-scope';
 	import { useModelActions } from './actions.svelte';
 	import { kindHref, kindOf } from './kinds';
+	import MemoryBar from './MemoryBar.svelte';
+	import ModelAbilities from './ModelAbilities.svelte';
 	import ModelImage from './ModelImage.svelte';
 	import ModelSampling from './ModelSampling.svelte';
 	import ModelSettings from './ModelSettings.svelte';
 	import ModelSide from './ModelSide.svelte';
-	import ParamTags from './ParamTags.svelte';
+	import RenameModel from './RenameModel.svelte';
 	import { libraryFit } from './fit';
-	import { capabilitiesOf, isLoaded, measuredSpeed, paramsOf, quantOf, runtimeStatus } from './model-info';
+	import { fitText, memoryWords } from './fit-words';
+	import { isLoaded, measuredSpeed, runtimeStatus } from './model-info';
+	import { partsOfHead } from './model-way';
 	import { vendorOf } from './vendors';
-	import { contextLabel, profileChanges } from './profile';
-	import { fileNameOf } from './model-names';
+	import { profileChanges } from './profile';
 
 	interface Props {
 		id: string;
@@ -38,7 +45,6 @@
 
 	let { id }: Props = $props();
 	const i18n = useI18n();
-	const level = useLevel();
 	const live = useLive();
 	const toast = useToast();
 	const shell = useShell();
@@ -63,12 +69,35 @@
 	const measured = $derived(model ? measuredSpeed(model, loaded ? live.metrics?.models[id] : undefined) : undefined);
 	const metrics = $derived(live.metrics?.models[id]);
 	const memory = $derived(live.metrics?.memory.total_bytes ?? 0);
-	const params = $derived(model ? paramsOf(model) : undefined);
-	const caps = $derived(model ? capabilitiesOf(model) : undefined);
-	const quant = $derived(model ? model.metadata?.quant || quantOf(model.path) : '');
-	const context = $derived(model?.metadata?.context_length ?? 0);
-	const fit = $derived(model ? libraryFit(model, memory, { metrics }).fit : 'ok');
+	const MIB = 1024 * 1024;
+	const fit = $derived(model ? libraryFit(model, memory, { metrics, vramBytes: (profile?.profile.gpu_expert_cache_mib ?? 0) * MIB }) : undefined);
+	let renaming = $state<LibraryModel | null>(null);
+
+	// The state beside the name, in a place that fits all of them.
+	const states = $derived([i18n.t('side.notLoaded'), i18n.t('model.statusLoading'), i18n.t('model.statusLoaded'), i18n.t('model.statusFailed'), i18n.t('model.statusMissing')]);
+	const stateAt = $derived(model?.missing ? 4 : loaded ? 2 : status === 'loading' ? 1 : status === 'failed' ? 3 : 0);
+	const stateLook = ['pill-off', 'pill-info', 'pill-live', 'pill-miss', 'pill-miss'] as const;
+
+	// These stand over the folded settings, so a change in them is in sight.
+	const MAIN = ['context_mode', 'ctx_size', 'reasoning'];
+	const changedInside = $derived.by(() => {
+		const [now, usual] = [profile?.profile, profile?.defaults];
+		return Boolean(now && usual && (Object.keys(now) as (keyof ModelProfile)[]).some((key) => !MAIN.includes(key) && JSON.stringify(now[key]) !== JSON.stringify(usual[key])));
+	});
 	const engine = $derived(profile?.applied_profile?.worker_engine || profile?.profile.worker_engine || live.status?.engine || '');
+
+	// Its mark and its name come here from its row in the library, and go back to it. What comes with them clears in its place.
+	let head = $state<HTMLElement | null>(null);
+	let floors = $state<HTMLElement | null>(null);
+	beforeNavigate(({ to }) => {
+		if (to?.route.id === '/models/[[id]]' && !to.params?.id) leave(id, partsOfHead(head));
+		else landAll();
+	});
+	afterNavigate(() => {
+		if (!arrive(id, partsOfHead(head))) return;
+		if (floors) rise(floors, 8, springs.snappy);
+		for (const part of head?.querySelectorAll('[data-late]') ?? []) part.animate([{ opacity: 0 }, { opacity: 1 }], FADE_MS);
+	});
 
 	async function refresh() {
 		try {
@@ -190,56 +219,60 @@
 	}
 </script>
 
-<!-- The head stays in place: the way back, the name, the tags, the path and the buttons. The settings scroll, and the
-	 column of how the model loads stays next to them (wave UI-8.2). -->
+{#snippet settingsOf(part: 'main' | 'more')}
+	{#if model && profile && fit}
+		{#key settingsKey}
+			<ModelSettings {model} {part} settings={profile} {loaded} paging={metrics?.paging} fit={fit.fit} {engines} {lost} onSave={(changes) => save(changes, true)} onApplyCache={(mib) => void applyCache(mib)} onError={actions.error} />
+		{/key}
+	{/if}
+{/snippet}
+
+{#snippet memoryNow()}
+	{#if fit}<div class="mini"><span><bdi>{i18n.t(fitText[fit.fit])}</bdi> · <bdi>{memoryWords(fit, i18n.locale, i18n.t)}</bdi></span><MemoryBar {fit} now={loaded ? 1 : 0} /></div>{/if}
+{/snippet}
+
+<!-- Three floors. The head stays in place: the way back, the name, the state and the buttons. Under it is what the model can do, how
+	 it runs here, its state and the settings that people change often. The other settings fold at the end. -->
 <section class="page model-page">
 	<div class="page-top">
 		<div class="page-inner">
-			<div class="mhead">
+			<div class="mhead" bind:this={head}>
 				<BackLink href={model ? kindHref(kindOf(model)) : '#/models'} label={i18n.t('page.back')} />
 				{#if model}
 					{#key model.id}<ModelImage {model} {vendor} />{/key}
 					<div class="grow">
 						<h1 class="page-title title-row">
 							<bdi>{model.display_name}</bdi>
-							<IconButton icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
-							<!-- Its place is kept, because a long name in a narrow window would take one more line when it comes. -->
-							<span class={['pill pill-live', !loaded && 'off']} aria-hidden={!loaded}><span class="d"></span>{i18n.t('artwork.loaded')}</span>
+							<span data-late><IconButton icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} /></span>
 						</h1>
 						{#if maker || publisher}
-							<div class="model-attribution">
+							<div class="model-attribution" data-late>
 								{#if maker}<span>{i18n.t(relation ? 'artwork.baseBy' : 'artwork.modelBy')} <bdi>{maker}</bdi></span>{/if}
 								{#if publisher && (!maker || maker.toLowerCase() !== publisher.toLowerCase() || relation)}
 									<span>{i18n.t(relation === 'quantized' ? 'artwork.quantizedBy' : relation ? 'artwork.adaptedBy' : 'artwork.repoBy')} <bdi>{publisher}</bdi></span>
 								{/if}
 							</div>
 						{/if}
-						<div class="mtags">
+						<div class="mtags" data-late>
+							<span class="room state-room" data-room={states.join('\n')}><span class={['pill', stateLook[stateAt]]} data-state={status}><span class="d"></span>{states[stateAt]}</span></span>
 							{#if model.purpose}<span class="tag purpose" {...tip(i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint'))}>{i18n.t(model.purpose === 'rerank' ? 'model.rerank' : 'model.embedding')}</span>{/if}
-							{#if params}<ParamTags {params} />{/if}
-							{#if quant}<span class="tag ltr">{quant}</span>{/if}
-							{#if context}<span class="tag">{i18n.t('model.ctxTag', { ctx: contextLabel(context) })}</span>{/if}
-							<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
-							{#if caps?.vision}<span class="tag">{i18n.t('model.capVision')}</span>{/if}
-							{#if caps?.audio}<span class="tag">{i18n.t('model.capAudio')}</span>{/if}
-							{#if caps?.tools}<span class="tag">{i18n.t('model.capTools')}</span>{/if}
-							{#if caps?.reasoning}<span class="tag">{i18n.t('model.capReasoning')}</span>{/if}
 							<!-- The speed comes with the first answer of the model. It stands last, in a place that fits it from the start. -->
-							<span class="speed-place" data-room={i18n.t('model.speedMeasured', { speed: formatNumber(i18n.locale, 88.8), count: 88 })}>{#if measured}<span class="tag speed-tag" data-speed>{i18n.t(measured.samples ? 'model.speedMeasured' : 'model.speedNow', { speed: formatNumber(i18n.locale, measured.speed), count: measured.samples })}</span>{/if}</span>
+							<span class="room" data-room={i18n.t('model.speedMeasured', { speed: formatNumber(i18n.locale, 88.8), count: 88 })}>{#if measured}<span class="tag speed-tag" data-speed>{i18n.t(measured.samples ? 'model.speedMeasured' : 'model.speedNow', { speed: formatNumber(i18n.locale, measured.speed), count: measured.samples })}</span>{/if}</span>
 						</div>
-						<!-- The full file name stays in view, since the shown name is shorter; the advanced level shows the whole path. -->
-						{#if level.atLeast('advanced')}
-							<div class="path-chip"><span>{model.path}</span><IconButton icon="copy" label={i18n.t('page.copyPath')} onclick={() => void actions.copyPath(model.path)} /></div>
-						{:else}
-							<div class="path-chip file-chip"><span>{fileNameOf(model.path)}</span></div>
-						{/if}
 					</div>
-					<div class="head-actions">
-						<!-- Load, stop and load again share one place and one width. A model that loads by itself when a program asks for it has only "stop". -->
-						<Button class={[model.purpose && status !== 'loading' && 'no-load']} disabled={status !== 'loading' && !model.available} onclick={() => void (status === 'loading' ? actions.stopAndUnload(model.id) : loaded ? actions.reload(model) : actions.load(model))}>
-							<OneOf icons={['power', 'x', 'refresh']} texts={[i18n.t('model.load'), i18n.t('model.stopLoad'), i18n.t('page.reload')]} shown={status === 'loading' ? 1 : loaded ? 2 : 0} />
-						</Button>
+					<div class="head-actions" data-late>
 						{#if !model.purpose}<Button variant="primary" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('page.newChat')}</Button>{/if}
+						<Menu label={i18n.t('model.moreFor', { model: model.display_name })}>
+							{#snippet trigger({ props })}<IconButton {...props} icon="dots" label={i18n.t('model.more')} />{/snippet}
+							{#if loaded}<MenuItem icon="refresh" disabled={!model.available} onSelect={() => void actions.reload(model)}>{i18n.t('page.reload')}</MenuItem>{/if}
+							<MenuItem icon="undo" disabled={!profile?.is_override} onSelect={() => void defaults()}>{i18n.t('page.defaults')}</MenuItem>
+							<MenuItem icon="edit" onSelect={() => setTimeout(() => (renaming = model))}>{i18n.t('model.menuRename')}</MenuItem>
+							{#if model.available && !model.missing && !model.purpose}<MenuItem icon="refresh" onSelect={() => void actions.findParts(model)}>{i18n.t('model.menuFindParts')}</MenuItem>{/if}
+							{#if !model.missing}<MenuItem icon="folder" onSelect={() => void actions.reveal(model.path)}>{i18n.t('model.menuReveal')}</MenuItem>{/if}
+							<MenuSeparator />
+							<MenuItem icon="x" onSelect={() => void removeModel(false)}>{i18n.t('model.menuRemove')}</MenuItem>
+							{#if !model.missing}<MenuItem icon="trash" danger onSelect={() => void removeModel(true)}>{i18n.t('model.menuDelete')}</MenuItem>{/if}
+						</Menu>
 					</div>
 				{:else}
 					<h1 class="page-title grow">{i18n.t('screen.models')}</h1>
@@ -247,73 +280,65 @@
 			</div>
 		</div>
 	</div>
-	<div class="page-split">
-		{#if !model}
-			<div class="page-inner one">
+	<div class="page-scroll">
+		<div class="page-inner" bind:this={floors}>
+			{#if !model}
 				{#if live.library}
 					<div class="callout info"><Icon name="info" /><div class="grow">{i18n.t('page.notFound')}</div><a class="back" href="#/models">{i18n.t('page.backToLibrary')}</a></div>
 				{:else}
 					<Waiting text={i18n.t('library.loading')} shape={wait.stage === 'shape'} kind="tiles" count={2} height={150} />
 				{/if}
-			</div>
-		{:else}
-			<div class="page-inner mgrid">
-				<div class="mcol">
-					{#if model.missing}
-						<div class="callout err missing">
-							<Icon name="alert" />
-							<div class="grow"><b>{i18n.t('missing.title', { model: model.display_name })}</b><br />{i18n.t('missing.body')}</div>
-							<Button size="sm" icon="folder" onclick={() => void actions.locate(model)}>{i18n.t('model.locate')}</Button>
-						</div>
-					{/if}
-					{#if failed && !profile}
-						<div class="callout err"><Icon name="alert" /><div>{failed}</div></div>
-					{:else if profile && wait.stage !== 'shape'}
-						{#key settingsKey}
-							<ModelSettings {model} settings={profile} {loaded} paging={metrics?.paging} {fit} {engines} {lost} onSave={(changes) => save(changes, true)} onApplyCache={(mib) => void applyCache(mib)} onError={actions.error} />
-						{/key}
-						{#if !model.purpose}<ModelSampling {model} {bars} />{/if}
-						<div class="inline-actions defaults">
-							<Button variant="ghost" icon="undo" disabled={!profile.is_override} onclick={() => void defaults()}>{i18n.t('page.defaults')}</Button>
-							<div class="leave">
-								<Button variant="ghost" icon="x" onclick={() => void removeModel(false)}>{i18n.t('model.menuRemove')}</Button>
-								{#if !model.missing}<Button variant="ghost" class="for-good" icon="trash" onclick={() => void removeModel(true)}>{i18n.t('model.menuDelete')}</Button>{/if}
-							</div>
-						</div>
-					{:else}
-						<Waiting text={i18n.t('library.loading')} shape={wait.stage === 'shape'} kind="rows" count={5} height={64} />
-					{/if}
-					<FloatBar bind:host={bars}>
-						{#if profile?.pending && loaded}
-							<div class="banner" role="status" in:pop out:pop>
-								<Icon name="info" /><span class="grow">{i18n.t('page.dirty')}</span>
-								<Button size="sm" variant="ghost" onclick={() => void discard()}>{i18n.t('page.discard')}</Button>
-								<Button size="sm" variant="primary" onclick={() => void reloadNow()}>{i18n.t('page.reloadNow')}</Button>
-							</div>
-						{/if}
-					</FloatBar>
-				</div>
-				<div class="side-col">
+			{:else}
+				{#if model.missing}
+					<div class="callout err missing">
+						<Icon name="alert" />
+						<div class="grow"><b>{i18n.t('missing.title', { model: model.display_name })}</b><br />{i18n.t('missing.body')}</div>
+						<Button size="sm" icon="folder" onclick={() => void actions.locate(model)}>{i18n.t('model.locate')}</Button>
+					</div>
+				{/if}
+				<div class="floor">
+					<ModelAbilities {model} {actions} />
 					<ModelSide
 						{model}
 						{runtime}
 						{status}
 						{metrics}
 						settings={profile}
-						memoryBytes={memory}
+						fit={fit!}
 						{engine}
 						{loadedAt}
 						{loadSeconds}
-						onCancel={() => void actions.unload(model).then((ok) => ok && toast.say(i18n.t('page.cancelled')))}
 						onLoad={() => void actions.load(model)}
-						onUnload={() => void actions.unload(model)}
+						onUnload={() => void (status === 'loading' ? actions.stopAndUnload(model.id) : actions.unload(model))}
 						onRecover={(how) => void actions.recover(model, how)}
 					/>
 				</div>
-			</div>
-		{/if}
+				{#if failed && !profile}
+					<div class="callout err failed"><Icon name="alert" /><div>{failed}</div></div>
+				{:else if profile && wait.stage !== 'shape'}
+					{@render settingsOf('main')}
+					<Folded id="model-page" title={i18n.t('page.more')} note={i18n.t('page.moreNote')} mark={changedInside ? i18n.t('page.moreChanged') : undefined} aside={memoryNow}>
+						{@render settingsOf('more')}
+						{#if !model.purpose}<ModelSampling {model} {bars} />{/if}
+					</Folded>
+				{:else}
+					<div class="failed"><Waiting text={i18n.t('library.loading')} shape={wait.stage === 'shape'} kind="rows" count={2} height={64} /></div>
+				{/if}
+				<FloatBar bind:host={bars}>
+					{#if profile?.pending && loaded}
+						<div class="banner" role="status" in:pop out:pop>
+							<Icon name="info" /><span class="grow">{i18n.t('page.dirty')}</span>
+							<Button size="sm" variant="ghost" onclick={() => void discard()}>{i18n.t('page.discard')}</Button>
+							<Button size="sm" variant="primary" onclick={() => void reloadNow()}>{i18n.t('page.reloadNow')}</Button>
+						</div>
+					{/if}
+				</FloatBar>
+			{/if}
+		</div>
 	</div>
 </section>
+
+<RenameModel bind:model={renaming} {actions} />
 
 <style>
 	.model-attribution { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
@@ -322,28 +347,28 @@
 	.mhead :global(.back-link) { margin-top: -1px; margin-inline-end: -8px; }
 	.grow { flex: 1; min-width: 0; }
 	.title-row { display: flex; align-items: center; gap: 10px; }
-	.title-row .pill { flex: none; }
-	.off { visibility: hidden; }
-	.speed-place { display: inline-grid; justify-items: start; }
-	.speed-place > .tag, .speed-place::before { grid-area: 1 / 1; }
-	.speed-place::before { content: attr(data-room); visibility: hidden; padding: 1px 8px; white-space: nowrap; }
-	.head-actions > :global(.no-load) { visibility: hidden; }
-	.path-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding-block: 3px; padding-inline: 8px 4px; border-radius: var(--r-s); direction: ltr; margin-top: 8px; }
-	.path-chip :global(.icon-btn) { width: 24px; height: 24px; }
-	.file-chip { padding-inline: 8px; }
-	.path-chip :global(.icon-btn svg.i) { width: 13px; height: 13px; }
-	.one { padding-top: 4px; }
-	.defaults { margin-top: 20px; flex-wrap: wrap; }
-	.leave { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
-	.leave :global(.for-good) { color: var(--danger); }
+	.mtags { align-items: center; min-height: 24px; }
+	/* A place as wide as the longest of its texts, so what stands after it never moves. */
+	.room { display: inline-grid; justify-items: start; align-items: center; min-height: 24px; }
+	.room::before { content: attr(data-room) / ""; visibility: hidden; height: 0; overflow: hidden; padding-inline: 8px; white-space: pre; font-size: 12px; font-weight: 600; }
+	.state-room::before { padding-inline: 10px 23px; }
+	.purpose { background: var(--accent-soft); color: var(--accent); }
 	.missing { margin-bottom: 16px; align-items: center; }
+	.failed { margin-top: 16px; }
 	.back { color: var(--accent); font-weight: 600; }
-	/* A narrow window (200% zoom): one column, the load card under the settings, and the buttons under the name. The two scroll as one. */
-	@media (max-width: 999px) {
-		.mhead { flex-wrap: wrap; }
-		.page-split { overflow: auto; scrollbar-gutter: stable; }
-		.page-split > .page-inner { height: auto; padding-bottom: 40px; }
-		.mgrid { grid-template-columns: minmax(0, 1fr); }
-		.mcol, .side-col { overflow: visible; scrollbar-gutter: auto; --end: 0px; }
+	/* The cards are as tall as the tallest one, and at least as tall as a load needs, so a load moves nothing under them. */
+	.floor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(340px, auto); gap: 16px; }
+	.mini { display: grid; gap: 5px; width: 300px; font-size: 12px; color: var(--text-2); }
+	/* A narrow window: the state stands under the two others, with its parts side by side. */
+	@media (max-width: 1099px) {
+		.floor { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(300px, auto) minmax(218px, auto); }
+		.floor :global(.state-card) { grid-column: 1 / -1; }
+	}
+	@media (max-width: 999px) { .mhead { flex-wrap: wrap; } }
+	@media (max-width: 719px) {
+		.floor { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: auto; }
+		.floor :global(.state-card) { min-height: 340px; }
+		.mini { display: none; }
+		.room:not(.state-room)::before { display: none; }
 	}
 </style>

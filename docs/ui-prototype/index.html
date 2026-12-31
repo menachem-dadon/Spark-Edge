@@ -117,10 +117,6 @@ html:not([data-level="basic"]) [data-only="basic"] { display: none; }
 .brand-mark.boot { background-image: var(--mark-boot); }
 .brand-mark.mono { background-image: var(--mark-mono); }
 @media (prefers-reduced-motion: reduce) { .brand-mark.ambient, .brand-mark.boot { background-image: var(--mark); } }
-.brand-name { font-weight: 600; font-size: 13px; white-space: nowrap; flex: none; }
-.crumb { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; min-width: 0; }
-.crumb svg { width: 14px; height: 14px; flex: none; }
-.crumb span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cmd-trigger { width: 420px; height: var(--h-s); display: flex; align-items: center; gap: 8px; padding-inline: 10px 6px; border-radius: var(--r-s); background: color-mix(in srgb, var(--surface) 72%, transparent); border: 1px solid transparent; color: var(--text-2); font-size: 13px; -webkit-app-region: no-drag; transition: background var(--m-fast) var(--ease); }
 .cmd-trigger:hover { background: var(--surface); }
 [data-theme="dark"] .cmd-trigger { background: var(--fill); }
@@ -245,6 +241,12 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .seg button:hover { color: var(--text); }
 .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--seg-on); color: var(--accent); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
 .seg button .count { font-size: 12px; min-width: 18px; height: 18px; border-radius: 999px; --corner: round; background: var(--accent-soft); color: var(--accent); display: inline-grid; place-items: center; padding-inline: 5px; }
+/* A choice right under the tabs of a screen: only a line under the chosen name. */
+.seg.line { gap: 20px; padding: 0; border: 0; border-radius: 0; background: none; }
+.seg.line button { height: 40px; padding-inline: 2px; border-radius: 0; font-size: 14px; }
+.seg.line button[aria-pressed="true"] { background: none; box-shadow: inset 0 -2px var(--accent); }
+.seg.line button svg.i { width: 16px; height: 16px; }
+.seg.line button .count { background: var(--surface-2); color: var(--text-2); }
 
 .range-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; margin-bottom: 8px; }
 .range-row output { font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 13px; }
@@ -309,6 +311,7 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 
 .chat-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
 .chat-head { height: 52px; flex: none; display: flex; align-items: center; gap: 6px; padding-inline: 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.chat-head > [hidden] { display: none; }
 .chat-title { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; padding-inline-start: 6px; }
 /* The two side columns are equal, so the name is in the middle of the button. */
 .model-chip { display: inline-grid; grid-template-columns: minmax(20px, 1fr) minmax(0, auto) minmax(20px, 1fr); align-items: center; gap: 8px; height: var(--h-m); padding-inline: 10px; border-radius: 999px; --corner: round; border: 1px solid transparent; background: var(--btn); font-size: 13px; transition: background var(--m-fast); }
@@ -494,6 +497,10 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .tabs-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; }
 .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 16px 0 14px; }
 .toolbar .search { width: 280px; }
+.kinds { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 24px; min-height: 45px; margin-top: 8px; border-bottom: 1px solid var(--border); }
+.kinds > .seg { align-self: flex-end; margin-bottom: -1px; }
+.kinds > .search { flex: 0 1 280px; margin-bottom: 4px; }
+.kinds > .search .field { height: var(--h-m); }
 .filter { height: var(--h-m); padding-inline: 12px; border-radius: 999px; --corner: round; border: 1px solid transparent; font-size: 13px; color: var(--text-2); background: var(--btn); display: inline-flex; align-items: center; gap: 6px; transition: background var(--m-fast), color var(--m-fast); }
 .filter svg.i { width: 15px; height: 15px; }
 .filter:hover { color: var(--text); }
@@ -540,7 +547,8 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .page-split > .page-inner { height: 100%; padding-block: 0; }
 .mcol, .side-col { min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 4px 4px 56px; margin-inline: -4px; }
 .side-col { padding-bottom: 12px; }
-.path-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding: 3px 4px 3px 8px; border-radius: var(--r-s); direction: ltr; margin-top: 8px; }
+.path-chip { align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; margin-top: auto; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding-block: 3px; padding-inline: 8px 4px; border-radius: var(--r-s); direction: ltr; }
+.path-chip span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .path-chip .icon-btn { width: 24px; height: 24px; } .path-chip .icon-btn svg.i { width: 13px; height: 13px; }
 .mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
 /* On the model page the two columns fill the height, and each one scrolls by itself (wave UI-8.2). */
@@ -555,6 +563,43 @@ select.field { appearance: none; padding-inline-end: 34px; background-image: url
 .kv > div { display: flex; justify-content: space-between; gap: 12px; }
 .kv .k { color: var(--text-2); }
 .why { margin-top: 12px; padding: 12px; border-radius: var(--r-s); background: var(--inner); border: 1px solid transparent; font-size: 13px; line-height: 1.7; }
+/* The page of a model in three floors: the name and the state, three cards of one height, and the settings. */
+.floor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(340px, auto); gap: 16px; }
+.floor > .side { display: contents; }
+.abilities { display: flex; flex-direction: column; }
+.abilities .short { margin: -6px 0 0; font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.abilities ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.abilities li { display: flex; align-items: center; gap: 10px; line-height: 1.45; }
+.abilities li b { font-weight: 600; }
+.abilities .about { color: var(--text-2); }
+.abilities .about::before { content: "\00b7\00a0"; }
+.abilities .cap { flex: none; width: 26px; height: 26px; }
+.abilities .cap svg.i { width: 14px; height: 14px; }
+.abilities .kv { margin-block: 16px 14px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.abilities .kv > div { align-items: center; min-height: 22px; }
+.abilities .kv .mtags { justify-content: flex-end; gap: 4px; margin: 0; }
+.state-card { display: flex; flex-direction: column; }
+.state-card[hidden] { display: none; }
+.load-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.load-head > div { flex: 1; min-width: 0; }
+.load-head h3 { margin-bottom: 4px; }
+.load-head .hive { flex: none; display: block; margin-block: -8px; }
+.load-head + .progress { margin-top: 14px; }
+.state-card .stages { margin-top: 16px; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 14px; }
+.why-line { margin: 12px -6px 0; }
+.folded { margin-top: 24px; }
+.folded > .line { display: flex; align-items: center; gap: 16px; }
+.folded.open > .line { position: sticky; top: 0; z-index: 2; background: var(--layer); }
+.folded h3 { flex: 1; min-width: 0; margin: 0; }
+.folded h3 button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 48px; padding-inline: 12px; border-radius: var(--r-s); font: inherit; font-size: 14px; text-align: start; transition: background var(--m-fast); }
+.folded h3 button:hover { background: var(--fill-hover); }
+.folded h3 button > svg.i { flex: none; width: 16px; height: 16px; color: var(--text-2); rotate: 90deg; transition: rotate var(--m-fast); }
+[dir='ltr'] .folded h3 button > svg.i { rotate: -90deg; }
+.folded.open h3 button > svg.i { rotate: 0deg; }
+.folded .name { flex: none; font-weight: 600; }
+.folded .note { min-width: 0; font-weight: 400; font-size: 13px; color: var(--text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mini { display: grid; gap: 5px; width: 300px; font-size: 12px; color: var(--text-2); }
 .banner { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: var(--r-s); background: var(--accent-soft); border: 1px solid transparent; font-size: 14px; margin-bottom: 4px; }
 .banner > svg.i { color: var(--accent); }
 .banner .grow { flex: 1; }
@@ -1157,14 +1202,20 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 .chat.art-open .inspector { border: 0; visibility: hidden; }
 
 /* prompt library and slash menu */
-.pr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 18px 14px; }
+.pr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block-end: 14px; }
 .pr-tools > :first-child { flex: 1 1 260px; max-width: 420px; }
 .pr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 12px; }
 #prNew { margin-block-end: 12px; }
-.chat-main > .page .page-head { align-items: flex-start; gap: 12px; }
-.chat-main > .page .page-head .grow { flex: 1; min-width: 0; }
-#binView .page-head { margin-block-end: 18px; }
+.chat-title.of-place { flex: none; max-width: 60%; padding-inline-start: 0; }
+.place-end { flex: 1; min-width: 0; display: flex; align-items: center; }
+.place-end .act { margin-inline-start: auto; }
+.chat-main > .page .page-sub { margin: 0 0 14px; }
 #binView .callout { margin-block-end: 14px; }
+.bin-none { padding-block: 12vh 40px; text-align: center; }
+.bin-none .sign { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--fill); color: var(--text-2); }
+.bin-none .sign svg { width: 24px; height: 24px; }
+.bin-none h2 { font: 600 20px/1.3 var(--font-display); margin: 18px 0 6px; }
+.bin-none p { margin: 0; color: var(--text-2); }
 #binList { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
 #binList:empty { display: none; }
 .pcard { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-m); background: var(--surface); }
@@ -1346,8 +1397,6 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
   <header class="titlebar">
     <div class="tb-start">
       <span class="brand-mark" style="width:24px;height:24px" aria-hidden="true"></span>
-      <span class="brand-name">Spark Edge</span>
-      <span class="crumb" aria-live="polite"><svg class="i flip-rtl"><use href="#i-next"/></svg><span id="crumb">שיחות</span></span>
     </div>
     <button class="cmd-trigger" id="cmdOpen" aria-label="חיפוש ופקודות (Ctrl+K)">
       <svg class="i"><use href="#i-search"/></svg>
@@ -1380,7 +1429,10 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
         <div class="chat-head">
           <button class="icon-btn" id="listToggle" data-toggle-side="list" aria-label="רשימת השיחות" title="סגירת רשימת השיחות" aria-pressed="true"><svg class="i flip-rtl"><use href="#i-list-open"/></svg></button>
           <button class="icon-btn" id="headNewChat" aria-label="שיחה חדשה" title="שיחה חדשה (Ctrl+N)" hidden><svg class="i"><use href="#i-compose"/></svg></button>
+          <button class="back-link" id="placeBack" data-back-chat aria-label="חזרה" title="חזרה" hidden><svg class="i flip-rtl"><use href="#i-back"/></svg></button>
           <h1 class="chat-title">תכנון זיכרון ל-Qwen4</h1>
+          <div class="place-end" data-head-of="promptView" hidden><button type="button" class="ask" aria-label="הסבר: ספריית הנחיות" data-help="הנחיה היא טקסט מוכן לבקשה שחוזרת על עצמה. הקלד / בתיבת הכתיבה ובחר מהרשימה. מילה בסוגריים כפולים, כמו {{שפה}}, היא מקום שתמלא מחדש בכל פעם."><svg class="i"><use href="#i-help"/></svg></button><div class="act"><button class="btn btn-primary" id="prNewBtn"><svg class="i"><use href="#i-plus"/></svg>הנחיה חדשה</button></div></div>
+          <div class="place-end" data-head-of="binView" hidden><button type="button" class="ask" aria-label="הסבר: סל המחזור" data-help="שיחה שנמחקת נשמרת כאן 30 ימים, ואז נמחקת לצמיתות. אפשר לשנות את משך הזמן בהגדרות, תחת &quot;פרטיות ונתונים&quot;."><svg class="i"><use href="#i-help"/></svg></button><div class="act"><button class="btn btn-danger" id="binEmptyBtn"><svg class="i"><use href="#i-trash"/></svg>ריקון הסל</button></div></div>
           <div class="model-actions" dir="ltr"><div class="menu-anchor">
             <button class="model-chip" id="modelChip" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelMenu" title="המודל שעונה עכשיו"><span class="face known" id="chipFace"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""><span class="live-dot" id="chipDot"></span></span><span class="chip-label" id="chipLabel"><bdi id="chipName">Qwen4-35B-A3B</bdi></span><svg class="i"><use href="#i-down"/></svg></button>
             <div class="menu" id="modelMenu" role="dialog" aria-label="בחירת מודל לשיחה" hidden>
@@ -1527,7 +1579,7 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 
           <section class="page" id="promptView" hidden>
             <div class="page-top"><div class="page-inner">
-              <div class="page-head"><button class="back-link" data-back-chat aria-label="חזרה" title="חזרה"><svg class="i flip-rtl"><use href="#i-back"/></svg></button><div class="grow"><div class="titled"><h2 class="page-title" id="prTitle">ספריית הנחיות</h2><button type="button" class="ask" aria-label="הסבר: ספריית הנחיות" data-help="הנחיה היא טקסט מוכן לבקשה שחוזרת על עצמה. הקלד / בתיבת הכתיבה ובחר מהרשימה. מילה בסוגריים כפולים, כמו {{שפה}}, היא מקום שתמלא מחדש בכל פעם."><svg class="i"><use href="#i-help"/></svg></button></div><div class="page-sub" data-only="basic">טקסט מוכן לבקשה שחוזרת. הקלד / בתיבת הכתיבה ובחר.</div></div><button class="btn btn-primary" id="prNewBtn"><svg class="i"><use href="#i-plus"/></svg>הנחיה חדשה</button></div>
+              <div class="page-sub" data-only="basic">טקסט מוכן לבקשה שחוזרת. הקלד / בתיבת הכתיבה ובחר.</div>
               <div class="pr-tools">
       <label class="search"><svg class="i"><use href="#i-search"/></svg><input class="field" id="prSearch" placeholder="חיפוש הנחיה" aria-label="חיפוש הנחיה"></label>
       <div class="seg sm" id="prCats" role="group" aria-label="סינון לפי סוג"><button aria-pressed="true" data-cat="all">הכול</button><button aria-pressed="false" data-cat="mine">שלי</button><button aria-pressed="false" data-cat="writing">כתיבה</button><button aria-pressed="false" data-cat="code">קוד</button><button aria-pressed="false" data-cat="translate">תרגום</button></div>
@@ -1548,12 +1600,12 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
 
           <section class="page" id="binView" hidden>
             <div class="page-top"><div class="page-inner">
-              <div class="page-head"><button class="back-link" data-back-chat aria-label="חזרה" title="חזרה"><svg class="i flip-rtl"><use href="#i-back"/></svg></button><div class="grow"><div class="titled"><h2 class="page-title" id="binTitle">סל המחזור</h2><button type="button" class="ask" aria-label="הסבר: סל המחזור" data-help="שיחה שנמחקת נשמרת כאן 30 ימים, ואז נמחקת לצמיתות. אפשר לשנות את משך הזמן בהגדרות, תחת &quot;פרטיות ונתונים&quot;."><svg class="i"><use href="#i-help"/></svg></button></div><div class="page-sub">שיחה שנמחקת נשארת כאן 30 ימים, ואז נמחקת לצמיתות.</div></div><button class="btn btn-danger" id="binEmptyBtn"><svg class="i"><use href="#i-trash"/></svg>ריקון הסל</button></div>
+              <div class="page-sub">שיחה שנמחקת נשארת כאן 30 ימים, ואז נמחקת לצמיתות.</div>
             </div></div>
             <div class="page-scroll"><div class="page-inner">
       <div class="callout err" id="binConfirm" hidden><svg class="i"><use href="#i-alert"/></svg><div><span id="binConfirmT">למחוק לצמיתות את כל השיחות שבסל? אי אפשר לבטל את זה.</span><div class="callout-acts"><button class="btn btn-sm btn-danger" id="binConfirmYes">מחיקה לצמיתות</button><button class="btn btn-sm btn-ghost" id="binConfirmNo">ביטול</button></div></div></div>
       <div id="binList"></div>
-      <div class="sres-empty" id="binEmpty" hidden>הסל ריק.</div>
+      <div class="bin-none" id="binEmpty" hidden><span class="sign"><svg class="i"><use href="#i-trash"/></svg></span><h2>הסל ריק</h2><p>שיחה שנמחקת נשארת כאן 30 ימים, ואז נמחקת לצמיתות.</p></div>
             </div></div>
           </section>
 
@@ -1700,8 +1752,11 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
       <div class="page-scroll"><div class="page-inner">
 
         <div role="tabpanel" data-tabpanel="library">
-          <div class="toolbar">
+          <div class="kinds">
+            <div class="seg line" aria-label="סוג המודלים"><button aria-pressed="true"><svg class="i"><use href="#i-chat"/></svg>שפה<span class="count">6</span></button><button aria-pressed="false"><svg class="i"><use href="#i-search"/></svg>הטמעה ודירוג</button><button aria-pressed="false"><svg class="i"><use href="#i-mic"/></svg>הכתבה</button></div>
             <label class="search"><svg class="i"><use href="#i-search"/></svg><input class="field" placeholder="חיפוש מודל" aria-label="חיפוש מודל"></label>
+          </div>
+          <div class="toolbar">
             <button class="filter" aria-pressed="true">הכול</button>
             <button class="filter" aria-pressed="false"><svg class="i"><use href="#i-star"/></svg>מועדפים</button>
             <button class="filter" aria-pressed="false">טעונים</button>
@@ -1846,22 +1901,88 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
           <span class="hex-tile lg"><img src="../../tools/spark-ui/src/lib/assets/vendors/qwen-color.svg" alt=""></span>
           <div class="grow">
             <h1 class="page-title" style="display:flex;align-items:center;gap:10px"><bdi>Qwen4-35B-A3B</bdi><button class="icon-btn star-btn on" aria-label="מועדף" aria-pressed="true"><svg class="i"><use href="#i-star"/></svg></button></h1>
-            <div class="mtags"><span class="tag ltr">MoE · 35B</span><span class="tag">3B פעילים</span><span class="tag ltr">UD-IQ4_NL</span><span class="tag ltr">17.6GB</span><span class="tag">ראייה</span><span class="tag">כלים</span><span class="tag">חשיבה</span></div>
-            <div class="path-chip" data-min="advanced"><span>D:\Models\Qwen4\Qwen4-35B-A3B-UD-IQ4_NL.gguf</span><button class="icon-btn" aria-label="העתקת הנתיב"><svg class="i"><use href="#i-copy"/></svg></button></div>
+            <div class="mtags"><span class="pill pill-live"><span class="d"></span>טעון</span><span class="tag">3.1 טוקנים/שנ׳</span></div>
           </div>
           <div class="head-actions">
-            <button class="btn" id="reloadBtn"><svg class="i"><use href="#i-refresh"/></svg>טעינה מחדש</button>
             <button class="btn btn-primary" data-go="chat"><svg class="i"><use href="#i-chat"/></svg>שיחה חדשה</button>
+            <button class="icon-btn" id="reloadBtn" aria-label="עוד" title="כאן בדוגמה: טעינה מחדש"><svg class="i"><use href="#i-dots"/></svg></button>
           </div>
         </div>
       </div></div>
-      <div class="page-split"><div class="page-inner mgrid">
-          <div class="mcol">
-            <div class="banner" id="dirtyBanner" data-dirty-banner hidden><svg class="i"><use href="#i-info"/></svg><span class="grow">השינויים נשמרו. הם ייכנסו לתוקף בטעינה הבאה של המודל.</span><button class="btn btn-sm btn-ghost" data-action="discard">ביטול השינויים</button><button class="btn btn-sm btn-primary" data-action="reload">לטעון מחדש עכשיו</button></div>
+      <div class="page-scroll"><div class="page-inner">
+        <div class="floor">
+            <div class="card abilities">
+              <h3>יכולות המודל<button type="button" class="ask" aria-label="הסבר: יכולות המודל" data-help="היכולות כתובות בקובץ המודל, והן לא תלויות במה שטעון עכשיו. יכולת שכיבית בהגדרות המודל לא תפעל בשיחה. לראייה ולשמיעה צריך גם קובץ נלווה, ואם הוא חסר אפשר להוריד אותו מכאן."><svg class="i"><use href="#i-help"/></svg></button></h3>
+              <p class="short">מה המודל תומך בו, גם כשהוא לא טעון.</p>
+              <ul>
+                <li><span class="cap "><svg class="i"><use href="#i-chat"/></svg></span><span><b>טקסט</b> <span class="about">הבנה וכתיבה</span></span></li>
+                <li><span class="cap vision"><svg class="i"><use href="#i-eye"/></svg></span><span><b>ראייה</b> <span class="about">הבנת תמונות</span></span></li>
+                <li><span class="cap tools"><svg class="i"><use href="#i-tool"/></svg></span><span><b>כלים</b> <span class="about">הפעלת כלים, כמו חיפוש באינטרנט</span></span></li>
+                <li><span class="cap reasoning"><svg class="i"><use href="#i-brain"/></svg></span><span><b>חשיבה</b> <span class="about">שלב חשיבה לפני התשובה</span></span></li>
+                <li data-min="advanced"><span class="cap mtp"><svg class="i"><use href="#i-bolt"/></svg></span><span><b>MTP</b> <span class="about">ניבוי כמה טוקנים מראש, לכתיבה מהירה יותר</span></span></li>
+              </ul>
+              <div class="kv">
+                <div><span class="k">פרמטרים</span><span class="mtags"><span class="tag ltr">MoE · 35B</span><span class="tag">3B פעילים</span></span></div>
+                <div><span class="k">אורך הקשר מרבי</span><span><bdi>256K</bdi></span></div>
+                <div><span class="k">כימות</span><span><bdi>UD-IQ4_NL</bdi></span></div>
+                <div><span class="k">גודל הקובץ</span><span><bdi>17.6GB</bdi></span></div>
+              </div>
+              <div class="path-chip" data-min="advanced"><span>D:\Models\Qwen4\Qwen4-35B-A3B-UD-IQ4_NL.gguf</span><button class="icon-btn" aria-label="העתקת הנתיב"><svg class="i"><use href="#i-copy"/></svg></button></div>
+            </div>
+          <div class="side">
+            <div class="card" id="fitCard">
+              <h3>איך המודל נטען</h3>
+              <div class="zones"><span style="flex:11.8">הזיכרון של המחשב</span><span style="flex:7.8">SSD</span></div>
+              <div class="mem lg"><div class="room" style="flex:11.8"><i class="plan ram" style="width:83.05%"></i><i class="now ram" style="width:83.05%"></i></div><i class="line"></i><i class="past ssd full" style="flex:7.8"></i></div>
+              <div class="legend">
+                <div><span class="sw ram"></span>תופס בזיכרון, 56% מהמודל ומקום לשיחה<span class="v">9.8GB</span></div>
+                <div><span class="sw ssd"></span>ב-SSD, 44% מהמודל<span class="v">7.8GB</span></div>
+                <div><span class="sw free"></span>נשאר פנוי בזיכרון<span class="v">2GB</span></div>
+              </div>
+              <div class="verdict"><svg class="i"><use href="#i-bolt"/></svg><div><b>דרך SSD.</b> החלק שתמיד צריך נמצא בזיכרון, והשאר נקרא מה-SSD בזמן הכתיבה. המודל עובד במלואו, רק לאט יותר.</div></div>
+            </div>
 
-            <div class="sgroup-title">הקשר וזיכרון</div>
+            <div class="card state-card loading" id="loadCard" hidden>
+              <div class="load-head"><div><h3>טוען את המודל</h3><div class="prog-meta"><span id="loadPct">0%</span><span id="loadEta">כ-13 שניות</span></div></div>
+              <svg class="hive" id="loadHive" data-rings="2" data-size="5.5" data-gap="1" width="68" height="60" aria-hidden="true"></svg></div>
+              <div class="progress"><i id="loadBar"></i></div>
+              <ol class="stages" id="stages">
+                <li><span class="st"><svg class="i"><use href="#i-check"/></svg></span>קריאת מידע מהקובץ<span class="pct"></span></li>
+                <li><span class="st"><svg class="i"><use href="#i-check"/></svg></span>הקצאת זיכרון<span class="pct"></span></li>
+                <li><span class="st"><svg class="i"><use href="#i-check"/></svg></span>טעינת החלקים הקבועים<span class="pct"></span></li>
+                <li><span class="st"><svg class="i"><use href="#i-check"/></svg></span>מיפוי המומחים בכונן<span class="pct"></span></li>
+                <li><span class="st"><svg class="i"><use href="#i-check"/></svg></span>חימום<span class="pct"></span></li>
+              </ol>
+              <div class="acts"><button class="btn" id="cancelLoad"><svg class="i"><use href="#i-x"/></svg>עצירה</button></div>
+            </div>
+            <div class="card state-card" id="stateCard">
+              <h3><span class="live-dot"></span>טעון</h3>
+              <div class="kv">
+                <div><span class="k">נטען</span><span>היום 14:02, תוך 12.7 שנ׳</span></div>
+                <div><span class="k">אורך הקשר</span><span><bdi>32K</bdi></span></div>
+                <div data-min="advanced"><span class="k">מטמון מומחים</span><span><bdi>2.3GB</bdi> · 58% פגיעות</span></div>
+                <div data-min="advanced"><span class="k">מנוע</span><span>CPU · AVX2</span></div>
+              </div>
+              <div class="why-line"><button type="button" class="ask words" data-help="בכל מילה המודל צריך רק חלק מהמומחים. כ-42% מהם לא בזיכרון ונקראים מהכונן. זה מה שמגביל את המהירות במחשב הזה."><svg class="i"><use href="#i-help"/></svg>למה זה איטי?</button></div>
+              <div class="acts"><button class="btn"><svg class="i"><use href="#i-power"/></svg>פריקה</button></div>
+            </div>
+          </div>
+        </div>
+          <div class="msettings">
+            <div class="sgroup-title">הגדרות עיקריות</div>
             <div class="sgroup">
-              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-lines"/></svg></span><div><div class="srow-title">אורך הקשר<button type="button" class="ask" aria-label="הסבר: אורך הקשר" data-help="כמה טקסט המודל זוכר בשיחה אחת. הקשר ארוך יותר תופס יותר זיכרון."><svg class="i"><use href="#i-help"/></svg></button></div><div class="srow-desc" data-only="basic">כמה טקסט המודל זוכר בשיחה. ארוך יותר תופס יותר זיכרון.</div></div><div class="srow-ctrl"><select class="field" aria-label="אורך הקשר" data-dirty><option>אוטומטי (32K)</option><option>8K</option><option>16K</option><option>64K</option><option>128K</option></select></div></div>
+              <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-lines"/></svg></span><div><div class="srow-title">אורך הקשר<button type="button" class="ask" aria-label="הסבר: אורך הקשר" data-help="כמה טקסט המודל מביא בחשבון בבת אחת: ההנחיות, השיחה, הקבצים והתשובה. נמדד בטוקנים. הקשר ארוך יותר תופס יותר זיכרון."><svg class="i"><use href="#i-help"/></svg></button></div><div class="srow-desc" data-only="basic">כמה טקסט המודל זוכר בשיחה. ארוך יותר תופס יותר זיכרון.</div></div><div class="srow-ctrl"><select class="field" aria-label="אורך הקשר" data-dirty><option>אוטומטי (32K)</option><option>8K</option><option>16K</option><option>64K</option><option>128K</option></select></div></div>
+              <div class="srow stack-row"><span class="srow-icon"><svg class="i"><use href="#i-brain"/></svg></span><div><div class="srow-title">עומק חשיבה כברירת מחדל<button type="button" class="ask" aria-label="הסבר: עומק חשיבה כברירת מחדל" data-help="כמה המודל חושב לפני שהוא עונה. אפשר לשנות בכל שיחה."><svg class="i"><use href="#i-help"/></svg></button></div><div class="srow-desc" data-only="basic">כמה המודל חושב לפני שהוא עונה</div></div><div class="srow-ctrl"><div class="level" data-level><div class="name">בינוני</div><div class="hint">עד 2,048 טוקנים</div><div class="slide" style="--place:.5"><div class="track"></div><div class="fill"></div><i class="dot" style="--at:0.0"></i><i class="dot" style="--at:0.25"></i><i class="dot" style="--at:0.5"></i><i class="dot" style="--at:0.75"></i><i class="dot" style="--at:1.0"></i><div class="thumb"></div><input type="range" min="0" max="4" step="1" value="2" aria-label="עומק חשיבה כברירת מחדל" aria-valuetext="בינוני"></div></div></div></div>
+            </div>
+          </div>
+          <div class="folded" id="modelMoreSettings">
+            <div class="line">
+              <h3><button type="button" aria-expanded="false" id="modelFold"><svg class="i"><use href="#i-down"/></svg><span class="name">הגדרות מתקדמות</span><span class="note">זיכרון, מהירות, דגימה ועוד</span></button></h3>
+              <div class="mini"><span><bdi>דרך SSD</bdi> · <bdi>9.8GB מתוך 11.8GB</bdi></span><div class="mem"><div class="room" style="flex:11.8"><i class="plan ram" style="width:83.05%"></i><i class="now ram" style="width:83.05%"></i></div><i class="line"></i><i class="past ssd full" style="flex:7.8"></i></div></div>
+            </div>
+            <div id="modelFoldBody" hidden>
+            <div class="sgroup-title">זיכרון</div>
+            <div class="sgroup">
               <div class="srow"><span class="srow-icon"><svg class="i"><use href="#i-gauge"/></svg></span><div><div class="srow-title">חלוקת הזיכרון<button type="button" class="ask" aria-label="הסבר: חלוקת הזיכרון" data-help="באוטומטי, Spark Edge מחלק לבד את הזיכרון בין ההקשר למטמון המומחים, לפי מה שפנוי במחשב."><svg class="i"><use href="#i-help"/></svg></button></div><div class="srow-desc" data-only="basic">באוטומטי, Spark Edge מחלק לבד.</div></div><div class="srow-ctrl"><div class="seg" data-dirty><button aria-pressed="true">אוטומטי</button><button aria-pressed="false">ידני</button></div></div></div>
             </div>
 
@@ -1912,9 +2033,8 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-photo"/></svg></span><div><div class="srow-title">מקסימום טוקנים לתמונה<button type="button" class="ask" aria-label="הסבר: מקסימום טוקנים לתמונה" data-help="תמונה גדולה מוקטנת עד הגבול הזה. פחות טוקנים, קידוד מהיר יותר. 0 = ברירת המחדל של המודל."><svg class="i"><use href="#i-help"/></svg></button></div></div><div class="srow-ctrl"><input class="field num" value="1024" aria-label="מקסימום טוקנים לתמונה" data-dirty></div></div>
             </div>
 
-            <div class="sgroup-title">חשיבה</div>
-            <div class="sgroup">
-              <div class="srow stack-row"><span class="srow-icon"><svg class="i"><use href="#i-brain"/></svg></span><div><div class="srow-title">עומק חשיבה כברירת מחדל<button type="button" class="ask" aria-label="הסבר: עומק חשיבה כברירת מחדל" data-help="כמה המודל חושב לפני שהוא עונה. אפשר לשנות בכל שיחה."><svg class="i"><use href="#i-help"/></svg></button></div><div class="srow-desc" data-only="basic">כמה המודל חושב לפני שהוא עונה</div></div><div class="srow-ctrl"><div class="level" data-level><div class="name">בינוני</div><div class="hint">עד 2,048 טוקנים</div><div class="slide" style="--place:.5"><div class="track"></div><div class="fill"></div><i class="dot" style="--at:0.0"></i><i class="dot" style="--at:0.25"></i><i class="dot" style="--at:0.5"></i><i class="dot" style="--at:0.75"></i><i class="dot" style="--at:1.0"></i><div class="thumb"></div><input type="range" min="0" max="4" step="1" value="2" aria-label="עומק חשיבה כברירת מחדל" aria-valuetext="בינוני"></div></div></div></div>
+            <div class="sgroup-title" data-min="advanced">חשיבה<span class="badge-lvl">מתקדם</span></div>
+            <div class="sgroup" data-min="advanced">
               <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-edit"/></svg></span><div><div class="srow-title">תאריך סף הידע</div></div><div class="srow-ctrl"><input class="field" aria-label="תאריך סף הידע"></div></div>
               <div class="srow" data-min="advanced"><span class="srow-icon"><svg class="i"><use href="#i-clock"/></svg></span><div><div class="srow-title">השעה והנחיות קצרות בשיחה<button type="button" class="ask" aria-label="הסבר: השעה והנחיות קצרות בשיחה" data-help="לכל הודעה מצורפת השעה, ולשיחה כמה הנחיות קצרות. המודל רואה אותן, ובמסך הן לא מופיעות. &quot;אוטומטי&quot; לא מוסיף אותן למודלים זעירים (פחות מ-0.5B פרמטרים), כי הן מבלבלות אותם."><svg class="i"><use href="#i-help"/></svg></button></div></div><div class="srow-ctrl"><select class="field" aria-label="השעה והנחיות קצרות בשיחה"><option selected>אוטומטי</option><option>תמיד</option><option>אף פעם</option></select></div></div>
               <div class="srow" data-min="developer"><span class="srow-icon"><svg class="i"><use href="#i-brain"/></svg></span><div><div class="srow-title">דרגות חשיבה מובנות<button type="button" class="ask" aria-label="הסבר: דרגות חשיבה מובנות" data-help="ערכים מופרדים בפסיקים, מהנמוכה לגבוהה. שדה ריק מפעיל זיהוי אוטומטי."><svg class="i"><use href="#i-help"/></svg></button></div></div><div class="srow-ctrl"><input class="field" aria-label="דרגות חשיבה מובנות"></div></div>
@@ -1944,49 +2064,9 @@ mark, .hit { background: var(--accent-soft); color: var(--text); border-radius: 
               <div class="prow" data-min="advanced"><div class="head"><label>הסתברות מינימלית</label><button type="button" class="ask" aria-label="הסבר על הסתברות מינימלית"><svg class="i"><use href="#i-help"/></svg></button><input class="field num" value="0.05" aria-label="הסתברות מינימלית"></div><div class="under"><bdi>Min P</bdi><span>ברירת מחדל</span></div><input class="range" type="range" min="0" max="1" step="0.01" value="0.05" aria-label="הסתברות מינימלית"></div>
               </div></div>
             </div>
-            <div class="inline-actions" style="margin-top:20px"><button class="btn btn-ghost" id="modelDefaults"><svg class="i"><use href="#i-undo"/></svg>חזרה לברירות המחדל</button></div>
+            </div>
           </div>
-          <div class="side-col"><div class="side">
-            <div class="card" id="fitCard">
-              <h3>איך המודל נטען</h3>
-              <div class="zones"><span style="flex:11.8">הזיכרון של המחשב</span><span style="flex:7.8">SSD</span></div>
-              <div class="mem lg"><div class="room" style="flex:11.8"><i class="plan ram" style="width:83.05%"></i><i class="now ram" style="width:83.05%"></i></div><i class="line"></i><i class="past ssd full" style="flex:7.8"></i></div>
-              <div class="legend">
-                <div><span class="sw ram"></span>תופס בזיכרון, 56% מהמודל ומקום לשיחה<span class="v">9.8GB</span></div>
-                <div><span class="sw ssd"></span>ב-SSD, 44% מהמודל<span class="v">7.8GB</span></div>
-                <div><span class="sw free"></span>נשאר פנוי בזיכרון<span class="v">2GB</span></div>
-              </div>
-              <div class="verdict"><svg class="i"><use href="#i-bolt"/></svg><div><b>דרך SSD.</b> החלק שתמיד צריך נמצא בזיכרון, והשאר נקרא מה-SSD בזמן הכתיבה. המודל עובד במלואו, רק לאט יותר.</div></div>
-            </div>
-
-            <div class="card loading" id="loadCard" hidden>
-              <h3>טוען את המודל</h3>
-              <div class="progress"><i id="loadBar"></i></div>
-              <div class="prog-meta"><span id="loadPct">0%</span><span id="loadEta">כ-13 שניות</span></div>
-              <svg class="hive" id="loadHive" data-rings="2" data-size="12" data-gap="2.2" width="150" height="132" aria-hidden="true"></svg>
-              <ol class="stages" id="stages">
-                <li><span class="st"><svg class="i"><use href="#i-check"/></svg></span>קריאת מידע מהקובץ<span class="pct"></span></li>
-                <li><span class="st"><svg class="i"><use href="#i-check"/></svg></span>הקצאת זיכרון<span class="pct"></span></li>
-                <li><span class="st"><svg class="i"><use href="#i-check"/></svg></span>טעינת החלקים הקבועים<span class="pct"></span></li>
-                <li><span class="st"><svg class="i"><use href="#i-check"/></svg></span>מיפוי המומחים בכונן<span class="pct"></span></li>
-                <li><span class="st"><svg class="i"><use href="#i-check"/></svg></span>חימום<span class="pct"></span></li>
-              </ol>
-              <button class="btn btn-block" style="margin-top:14px" id="cancelLoad">ביטול</button>
-            </div>
-            <div class="card" id="stateCard">
-              <h3><span class="live-dot"></span>טעון</h3>
-              <div class="kv">
-                <div><span class="k">נטען</span><span>היום 14:02, תוך 12.7 שנ׳</span></div>
-                <div><span class="k">הקשר בשימוש</span><span><bdi>6.2K / 32K</bdi></span></div>
-                <div data-min="advanced"><span class="k">מטמון מומחים</span><span><bdi>2.3GB</bdi> · 58% פגיעות</span></div>
-                <div data-min="advanced"><span class="k">מנוע</span><span>CPU · AVX2</span></div>
-              </div>
-              <button class="link-btn" style="margin-top:12px" id="whyBtn" aria-expanded="false">למה זה איטי?<svg class="i"><use href="#i-down"/></svg></button>
-              <div class="why" id="whyBox" hidden>בכל מילה המודל צריך 8 מומחים בכל שכבה. כ-42% מהם לא בזיכרון ונקראים מהכונן, בערך 235MB לכל מילה. זה מה שמגביל את המהירות במחשב הזה. מטמון מומחים גדול יותר (למשל בלי רכיב הראייה) יעלה את המהירות בכ-15%.</div>
-              <div class="mrow-actions" style="justify-content:flex-start;margin-top:14px"><button class="btn btn-sm"><svg class="i"><use href="#i-power"/></svg>פריקה</button></div>
-            </div>
-
-          </div></div>
+            <div class="banner" id="dirtyBanner" data-dirty-banner hidden><svg class="i"><use href="#i-info"/></svg><span class="grow">השינויים נשמרו. הם ייכנסו לתוקף בטעינה הבאה של המודל.</span><button class="btn btn-sm btn-ghost" data-action="discard">ביטול השינויים</button><button class="btn btn-sm btn-primary" data-action="reload">לטעון מחדש עכשיו</button></div>
       </div></div>
     </section>
 
@@ -3048,9 +3128,6 @@ api-server/   local API experiments</pre>
     $$('.screen').forEach((s) => (s.hidden = s.id !== 'screen-' + name));
     const navName = name === 'model' ? 'models' : name;
     $$('.nav-item').forEach((n) => (n.dataset.go === navName ? n.setAttribute('aria-current', 'page') : n.removeAttribute('aria-current')));
-    let title = $('#screen-' + name).dataset.title;
-    if (name === 'chat') title = 'שיחות · ' + $('.chat-title').textContent;
-    $('#crumb').textContent = title;
     if (name === 'activity') requestAnimationFrame(drawActivity);
   }
   document.addEventListener('click', (e) => {
@@ -3371,7 +3448,7 @@ api-server/   local API experiments</pre>
   $('#demoLoad').addEventListener('click', startLoad);
   document.addEventListener('click', (e) => { if (e.target.closest('[data-action="reload"]')) startLoad(); });
   $('#cancelLoad').addEventListener('click', () => endLoad(false));
-  $('#whyBtn').addEventListener('click', (e) => { const box = $('#whyBox'); box.hidden = !box.hidden; e.currentTarget.setAttribute('aria-expanded', String(!box.hidden)); });
+  $('#modelFold').addEventListener('click', (e) => { const body = $('#modelFoldBody'); body.hidden = !body.hidden; e.currentTarget.setAttribute('aria-expanded', String(!body.hidden)); $('#modelMoreSettings').classList.toggle('open', !body.hidden); });
 
   function toast(text) {
     $$('.toast').forEach((t) => t.remove());
@@ -3664,7 +3741,6 @@ api-server/   local API experiments</pre>
     go('chat');
     showView('newChatView'); $('#ncProj').hidden = true; pendingProj = null;
     $('.chat-title').textContent = 'שיחה חדשה';
-    $('#crumb').textContent = 'שיחות · שיחה חדשה';
     $$('.conv').forEach((c) => c.removeAttribute('aria-current'));
     $('#composerInput').focus();
   }
@@ -3688,7 +3764,6 @@ api-server/   local API experiments</pre>
     showView('msgs');
     const title = text.length > 34 ? text.slice(0, 32) + '…' : text;
     $('.chat-title').textContent = title;
-    $('#crumb').textContent = 'שיחות · ' + title;
     const row = document.createElement('button');
     row.className = 'conv'; row.setAttribute('aria-current', 'true');
     row.innerHTML = '<span class="t"></span><span class="when">עכשיו</span>';
@@ -4045,7 +4120,9 @@ api-server/   local API experiments</pre>
     /* The settings belong to a conversation, so they wait until it is back. */
     if (place && settingsWere === null) { settingsWere = !$('#chat').classList.contains('insp-closed'); setInspector(false); }
     else if (!place && settingsWere !== null) { setInspector(settingsWere); settingsWere = null; }
-    $('#inspToggle').disabled = place;
+    $('.chat-title').classList.toggle('of-place', place); $('#placeBack').hidden = !place;
+    $$('.chat-head > :is(.model-actions, #cmpBtn, #convMore, #inspToggle)').forEach((part) => (part.hidden = place));
+    $$('[data-head-of]').forEach((part) => (part.hidden = part.dataset.headOf !== id));
     $$('.conv-foot [data-place]').forEach((b) => (b.dataset.place === id ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     if (id !== 'projectView') $$('.conv-proj').forEach((p) => p.removeAttribute('aria-current'));
   }
@@ -4054,15 +4131,15 @@ api-server/   local API experiments</pre>
   function openPlace(id) {
     go('chat');
     const now = VIEWS.find((v) => !$('#' + v).hidden);
-    if (now !== 'promptView' && now !== 'binView') placeFrom = { view: now, title: $('.chat-title').textContent, crumb: $('#crumb').textContent, row: $('.conv[aria-current="true"]') };
+    if (now !== 'promptView' && now !== 'binView') placeFrom = { view: now, title: $('.chat-title').textContent, row: $('.conv[aria-current="true"]') };
     showView(id); markRow(null);
-    setTitle($('#' + id + ' .page-title').textContent);
+    setTitle({ promptView: 'ספריית הנחיות', binView: 'סל המחזור' }[id]);
     if (id === 'promptView') { renderPrompts(); $('#prSearch').focus(); }
   }
   function leavePlace() {
     if (!placeFrom) return;
     showView(placeFrom.view); markRow(placeFrom.row);
-    $('.chat-title').textContent = placeFrom.title; $('#crumb').textContent = placeFrom.crumb;
+    $('.chat-title').textContent = placeFrom.title;
     placeFrom = null;
   }
   document.addEventListener('click', (e) => {
@@ -4070,7 +4147,7 @@ api-server/   local API experiments</pre>
     if (to) openPlace(to.dataset.place);
     else if (e.target.closest('[data-back-chat]')) { leavePlace(); $('#composerInput').focus(); }
   });
-  function setTitle(t, crumbHead) { $('.chat-title').textContent = t; $('#crumb').textContent = (crumbHead || 'שיחות') + ' · ' + t; }
+  function setTitle(t) { $('.chat-title').textContent = t; }
   function markRow(row) { $$('.conv').forEach((r) => (r === row ? r.setAttribute('aria-current', 'true') : r.removeAttribute('aria-current'))); }
   function ensureMore(row) { if (!row.querySelector('.more')) row.insertAdjacentHTML('beforeend', '<span class="icon-btn sm more" aria-hidden="true"><svg class="i"><use href="#i-dots"/></svg></span>'); }
   $$('.conv').forEach(ensureMore);
@@ -4323,7 +4400,7 @@ api-server/   local API experiments</pre>
       list.appendChild(r);
     });
     $('#binEmpty').hidden = BIN.length > 0;
-    $('#binEmptyBtn').disabled = !BIN.length;
+    $('#binEmptyBtn').hidden = !BIN.length; $('#binView .page-sub').hidden = !BIN.length;
     $('#binCount').textContent = BIN.length; $('#binCount').hidden = !BIN.length;
     $('#binConfirm').hidden = true;
   }
@@ -4346,15 +4423,15 @@ api-server/   local API experiments</pre>
   $('#binList').addEventListener('click', (e) => {
     const r = e.target.closest('.bin-row');
     const rs = e.target.closest('[data-bin-restore]');
-    if (rs) { const item = BIN.splice(+rs.dataset.binRestore, 1)[0]; restoreRow(item); renderBin(); toast('השיחה שוחזרה ומופיעה שוב ברשימה.'); const f = $('#binList button') || $('#binView [data-back-chat]'); f.focus(); return; }
+    if (rs) { const item = BIN.splice(+rs.dataset.binRestore, 1)[0]; restoreRow(item); renderBin(); toast('השיחה שוחזרה ומופיעה שוב ברשימה.'); const f = $('#binList button') || $('#placeBack'); f.focus(); return; }
     if (e.target.closest('[data-bin-ask]')) { r.classList.add('asking'); $('[data-bin-no]', r).focus(); return; }
     if (e.target.closest('[data-bin-no]')) { r.classList.remove('asking'); $('[data-bin-ask]', r).focus(); return; }
     const d = e.target.closest('[data-bin-del]');
-    if (d) { const item = BIN.splice(+d.dataset.binDel, 1)[0]; renderBin(); toast('"' + item.t + '" נמחקה לצמיתות.'); const f = $('#binList button') || $('#binView [data-back-chat]'); f.focus(); }
+    if (d) { const item = BIN.splice(+d.dataset.binDel, 1)[0]; renderBin(); toast('"' + item.t + '" נמחקה לצמיתות.'); const f = $('#binList button') || $('#placeBack'); f.focus(); }
   });
   $('#binEmptyBtn').addEventListener('click', () => { $('#binConfirmT').textContent = 'למחוק לצמיתות את ' + (BIN.length === 1 ? 'השיחה שבסל' : 'כל ' + BIN.length + ' השיחות שבסל') + '? אי אפשר לבטל את זה.'; $('#binConfirm').hidden = false; $('#binConfirmNo').focus(); });
   $('#binConfirmNo').addEventListener('click', () => { $('#binConfirm').hidden = true; $('#binEmptyBtn').focus(); });
-  $('#binConfirmYes').addEventListener('click', () => { const n = BIN.length; BIN.length = 0; renderBin(); toast(n === 1 ? 'הסל רוקן. שיחה אחת נמחקה לצמיתות.' : 'הסל רוקן. ' + n + ' שיחות נמחקו לצמיתות.'); $('#binView [data-back-chat]').focus(); });
+  $('#binConfirmYes').addEventListener('click', () => { const n = BIN.length; BIN.length = 0; renderBin(); toast(n === 1 ? 'הסל רוקן. שיחה אחת נמחקה לצמיתות.' : 'הסל רוקן. ' + n + ' שיחות נמחקו לצמיתות.'); $('#placeBack').focus(); });
   renderBin();
 
   /* ---------- full search over all conversations: the search window, on the conversations ---------- */
@@ -4403,7 +4480,7 @@ api-server/   local API experiments</pre>
     curProj = id;
     $$('.conv-proj').forEach((b) => (b.dataset.project === id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')));
     markRow(null);
-    setTitle(PROJECTS[id].name, 'פרויקטים');
+    setTitle(PROJECTS[id].name);
     $('#composerInput').placeholder = 'ההודעה הראשונה תפתח שיחה חדשה בפרויקט ' + PROJECTS[id].name;
     renderProject(id);
     $('#projectView').scrollTop = 0;
@@ -4955,7 +5032,6 @@ api-server/   local API experiments</pre>
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-action="discard"]')) { $('#dirtyBanner').hidden = true; toast('השינויים בוטלו. המודל נשאר עם ההגדרות שבשימוש.'); }
   });
-  $('#modelDefaults').addEventListener('click', () => { $('#dirtyBanner').hidden = false; toast('ההגדרות של המודל חזרו לברירת המחדל. הן ייכנסו לתוקף בטעינה הבאה.'); });
 
   /* conversation tabs */
   const TABS = ['mem'];

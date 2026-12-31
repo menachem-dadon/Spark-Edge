@@ -2,7 +2,7 @@
 // at the basic, advanced and developer levels, in the prototype and in the app, with the same kind of model.
 import { expect, test, type Page } from '@playwright/test';
 import { openPrototype } from './compare';
-import { openApp, type Level } from './helpers';
+import { moreSettings, openApp, type Level } from './helpers';
 
 const GB = 1024 ** 3;
 
@@ -45,12 +45,14 @@ for (const level of ['basic', 'advanced', 'developer'] as Level[]) {
 	test(`the model page shows the same settings as the prototype at the ${level} level`, async ({ page }) => {
 		await openApp(page, 'models/qwen3-30b-a3b', { level, live });
 		await expect(page.getByRole('combobox', { name: 'אורך הקשר' })).toBeVisible();
-		const ours = await visibleRows(page, '.mgrid');
+		await moreSettings(page);
+		const ours = await visibleRows(page, '.page-scroll');
 		const prototype = await prototypeAt(page, level, async (proto) => {
 			await proto.locator('.nav-item[data-go="models"]').click();
 			await proto.locator('#screen-models .row-link[data-go="model"]').first().click();
+			await proto.locator('#modelFold').click();
 		});
-		const theirs = await visibleRows(prototype, '#screen-model .mgrid');
+		const theirs = await visibleRows(prototype, '#screen-model .page-scroll');
 		expect(ours.length).toBeGreaterThan(3);
 		expect(ours).toEqual(theirs);
 	});

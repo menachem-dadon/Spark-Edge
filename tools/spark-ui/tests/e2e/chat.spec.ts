@@ -113,7 +113,7 @@ test.describe('writing and answers', () => {
 		await expect(answers(page)).toContainText('שלום! זו תשובה לדוגמה.');
 		await expect(answers(page).locator('.engine-card')).toContainText('12.5 טוקנים/שנ׳');
 		await expect(page.locator('.conv[aria-current="true"]')).toContainText('מה שלומך היום?');
-		await expect(page.locator('.titlebar')).toContainText('מה שלומך היום?');
+		await expect(page).toHaveTitle(/מה שלומך היום\?/);
 		// The ring in the message box says how full the context is.
 		await expect(page.locator('.context-ring')).toHaveAttribute('data-tip', /מתוך 32\.8K/);
 		const sent = await state(page);

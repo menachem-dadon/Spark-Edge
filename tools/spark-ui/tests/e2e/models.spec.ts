@@ -2,7 +2,7 @@
 // against the test manager in server.mjs and models-server.mjs.
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { axe, go, openApp, pushLive, said, type Level } from './helpers';
+import { axe, go, moreSettings, openApp, pushLive, said, type Level } from './helpers';
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -33,6 +33,7 @@ function loaded(id = 'qwen3-30b-a3b') {
 }
 
 const rows = (page: Page) => page.locator('.mrow');
+const headMenu = (page: Page) => page.locator('.head-actions').getByRole('button', { name: 'עוד' }).click();
 const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 const toast = (page: Page) => page.locator('.toast:not([inert])');
 
@@ -554,6 +555,7 @@ test.describe('discover and downloads', () => {
 test.describe('model page', () => {
 	test('speculative decoding is one menu: MTP from a file, a checked draft model, and n-gram kinds (wave UI-8.4)', async ({ page }) => {
 		await openApp(page, 'models/qwen3-30b-a3b');
+		await moreSettings(page);
 		const menu = page.getByRole('combobox', { name: 'האצת הכתיבה' });
 		await expect(menu.locator('option')).toHaveText(['כבוי', 'MTP (קובץ נפרד)', 'מודל טיוטה (Draft model)', 'EAGLE-3', 'DFlash', 'DFlash 2', 'DSpark', 'LiliCorr', 'N-gram (בלי מודל נוסף)']);
 		// The old switches and the "draft-" names are gone from the basic level.
@@ -594,6 +596,7 @@ test.describe('model page', () => {
 		const models = library.models.map((model: { id: string; metadata: object }) => (model.id === 'qwen3-30b-a3b' ? { ...model, metadata: { ...model.metadata, supports_mtp: true } } : model));
 		await pushLive(page, { library: { ...library, models } });
 		await go(page, 'models/qwen3-30b-a3b');
+		await moreSettings(page);
 		const menu = page.getByRole('combobox', { name: 'האצת הכתיבה' });
 		await menu.selectOption({ label: 'MTP (מובנה במודל)' });
 		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_enabled).toBe(true);
@@ -617,11 +620,13 @@ test.describe('model page', () => {
 		await expect(page).toHaveURL(/#\/models\/qwen3-30b-a3b$/);
 		await expect(page.locator('h1:visible')).toContainText('Qwen3 30B A3B');
 		await expect(page.locator('.path-chip')).toContainText('C:/Models/Qwen3-30B-A3B-Q4_K_M.gguf');
-		await expect(page.getByText('הקשר וזיכרון')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'הגדרות עיקריות' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: /הזרמת מומחים/ })).toHaveCount(0);
+		await moreSettings(page);
 		await expect(page.getByRole('heading', { name: /הזרמת מומחים/ })).toBeVisible();
 		await expect(page.getByText('איך המודל נטען')).toBeVisible();
-		// The title bar names the model too.
-		await expect(page.locator('.titlebar')).toContainText('Qwen3 30B A3B');
+		// The name of the window has the model too.
+		await expect(page).toHaveTitle('מודלים · Qwen3 30B A3B - Spark Edge');
 	});
 
 	test('the back arrow in the title goes back to the models, and points to the start of the line (wave UI-8.2)', async ({ page }) => {
@@ -660,6 +665,7 @@ test.describe('model page', () => {
 		test(`shows the settings of the ${level} level`, async ({ page }) => {
 			await openApp(page, 'models/qwen3-30b-a3b', { level });
 			await expect(page.getByRole('combobox', { name: 'אורך הקשר' })).toBeVisible();
+			await moreSettings(page);
 			await expect(page.getByText('שכבות בכרטיס המסך (GPU layers)')).toHaveCount(gpu);
 			await expect(page.getByText('מעבדים לחישוב (threads)')).toHaveCount(threads);
 		});
@@ -667,15 +673,17 @@ test.describe('model page', () => {
 
 	test('saves a setting, which comes into effect on the next load', async ({ page }) => {
 		await openApp(page, 'models/gemma-3-12b', { level: 'advanced' });
-		await expect(page.getByRole('button', { name: 'חזרה לברירות המחדל' })).toBeDisabled();
+		await headMenu(page);
+		await expect(page.getByRole('menuitem', { name: 'חזרה לברירות המחדל' })).toBeDisabled();
+		await page.keyboard.press('Escape');
 		await page.getByRole('combobox', { name: 'אורך הקשר' }).selectOption('32768');
 		await expect.poll(async () => (await profileOf(page, 'gemma-3-12b')).profile.ctx_size).toBe(32768);
 		const saved = await profileOf(page, 'gemma-3-12b');
 		expect(saved.profile.context_mode).toBe('manual');
-		await expect(page.getByRole('button', { name: 'חזרה לברירות המחדל' })).toBeEnabled();
 		// Not loaded: nothing to reload, so no banner.
 		await expect(page.locator('.banner')).toHaveCount(0);
-		await page.getByRole('button', { name: 'חזרה לברירות המחדל' }).click();
+		await headMenu(page);
+		await page.getByRole('menuitem', { name: 'חזרה לברירות המחדל' }).click();
 		await expect(said(page)).toContainText('ההגדרות חזרו לברירות המחדל');
 		await expect.poll(async () => (await profileOf(page, 'gemma-3-12b')).is_override).toBe(false);
 		await expect(page.getByRole('combobox', { name: 'אורך הקשר' })).toHaveValue('auto');
@@ -684,11 +692,16 @@ test.describe('model page', () => {
 	test('a change to a loaded model offers to reload now, or to discard it', async ({ page }) => {
 		await openApp(page, 'models/gemma-3-12b', { level: 'advanced' });
 		// "Reload" is only there for a loaded model (wave UI-8.4).
-		await expect(page.getByRole('button', { name: 'טעינה מחדש' })).toHaveCount(0);
-		await page.locator('.head-actions').getByRole('button', { name: 'טעינה', exact: true }).click();
+		await headMenu(page);
+		await expect(page.getByRole('menuitem', { name: 'חזרה לברירות המחדל' })).toBeVisible();
+		await expect(page.getByRole('menuitem', { name: 'טעינה מחדש' })).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await page.locator('.side').getByRole('button', { name: 'טעינה', exact: true }).click();
 		await expect(page.locator('.side .live-dot, .side .pill-live').first()).toBeVisible();
 		await expect(page.locator('.hex-tile.live')).toHaveCount(0);
-		await expect(page.getByRole('button', { name: 'טעינה מחדש' })).toBeVisible();
+		await headMenu(page);
+		await expect(page.getByRole('menuitem', { name: 'טעינה מחדש' })).toBeVisible();
+		await page.keyboard.press('Escape');
 		await page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' }).press('End')
 		await page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' }).press('ArrowRight');
 		await expect(page.locator('.banner')).toContainText('הם ייכנסו לתוקף בטעינה הבאה');
@@ -707,6 +720,7 @@ test.describe('model page', () => {
 	test('the expert cache takes a fixed size, on a scale that does not move with the free memory', async ({ page }) => {
 		const memory = (cache_mib: number) => page.request.post('/api/test/plan', { data: { cache_mib, cache_recommended_mib: cache_mib, cache_room_mib: cache_mib, memory_budget_mib: cache_mib + 2048 } });
 		await openApp(page, 'models/qwen3-30b-a3b', { level: 'advanced' });
+		await moreSettings(page);
 		const cache = page.locator('.srow').filter({ hasText: 'מטמון מומחים בזיכרון' });
 		const field = cache.getByRole('textbox');
 		const slider = cache.getByRole('slider');
@@ -733,6 +747,7 @@ test.describe('model page', () => {
 		for (const free of [64, 9000]) {
 			await memory(free);
 			await page.reload();
+			await moreSettings(page);
 			await expect(cache).toContainText(free === 64 ? 'מומלץ עכשיו: 64MB' : 'מומלץ עכשיו: 8.8GB');
 			await expect(field).toHaveValue('5');
 			await expect(slider).toHaveValue('5');
@@ -748,6 +763,7 @@ test.describe('model page', () => {
 
 	test('the cache slider stays under the pointer while an earlier size is saved', async ({ page }) => {
 		await openApp(page, 'models/qwen3-30b-a3b', { level: 'advanced' });
+		await moreSettings(page);
 		const cache = page.locator('.srow').filter({ hasText: 'מטמון מומחים בזיכרון' });
 		await cache.getByRole('button', { name: 'גודל קבוע' }).click();
 		const slider = cache.getByRole('slider');
@@ -777,10 +793,11 @@ test.describe('model page', () => {
 
 	test('a fixed cache of a loaded model changes without a reload', async ({ page }) => {
 		await openApp(page, 'models/qwen3-30b-a3b', { level: 'advanced', live: { metrics: loaded().metrics } });
+		await moreSettings(page);
 		const cache = page.locator('.srow').filter({ hasText: 'מטמון מומחים בזיכרון' });
 		const apply = cache.getByRole('button', { name: 'להחיל עכשיו, בלי טעינה מחדש' });
 		await cache.getByRole('button', { name: 'גודל קבוע' }).click();
-		await page.locator('.head-actions').getByRole('button', { name: 'טעינה', exact: true }).click();
+		await page.locator('.side').getByRole('button', { name: 'טעינה', exact: true }).click();
 		await expect(cache).toContainText('בשימוש 6GB מתוך 6GB');
 		await expect(apply).toHaveCount(0);
 		await cache.getByRole('textbox').fill('3.5');
@@ -1006,6 +1023,9 @@ test.describe('accessibility of the models screens (axe, WCAG 2.2 AA)', () => {
 			await expect(page.locator('.dl-row')).toHaveCount(1);
 			expect(await axe(page), 'downloads').toEqual([]);
 			await page.goto('/#/models/qwen3-30b-a3b');
+			await expect(page.getByRole('heading', { name: 'יכולות המודל' })).toBeVisible();
+			expect(await axe(page), 'model page').toEqual([]);
+			await moreSettings(page);
 			await expect(page.getByRole('heading', { name: /הזרמת מומחים/ })).toBeVisible();
 			expect(await axe(page), 'model page').toEqual([]);
 			await page.goto('/#/settings/storage');
@@ -1017,6 +1037,7 @@ test.describe('accessibility of the models screens (axe, WCAG 2.2 AA)', () => {
 	test('the models screens in English run left to right', async ({ page }) => {
 		await openApp(page, 'models/qwen3-30b-a3b', { locale: 'en', level: 'developer' });
 		await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+		await moreSettings(page);
 		expect(await axe(page), 'model page').toEqual([]);
 		await page.goto('/#/settings/storage');
 		await expect(page.locator('h2')).toHaveText('Models and storage');

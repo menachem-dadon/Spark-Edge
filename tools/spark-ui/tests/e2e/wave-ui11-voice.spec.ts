@@ -1,7 +1,7 @@
 // Wave UI-11, part 5: speech in the message box (13.1 to 13.4, 15.22). Edge plays a tone in place of the microphone.
 import { expect, test, type Page } from '@playwright/test';
 import { compareFrame, openPrototype, readFrame, type FrameCase } from './compare';
-import { axe, go, openApp, pick, pushLive, said } from './helpers';
+import { axe, go, moreSettings, openApp, pick, pushLive, said } from './helpers';
 import { composer, loaded, open, script, state, toast } from './ui11-helpers';
 
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }, permissions: ['microphone'] });
@@ -376,8 +376,10 @@ test.describe('a model that can learn to see and hear', () => {
 		await expect(row.locator('.add svg')).toHaveCount(2);
 		expect(await axe(page)).toEqual([]);
 		await go(page, 'models/gemma-4-e2b');
-		await expect(page.locator('.mcol')).toContainText('לשלוח למודל תמונות והודעות קוליות');
-		await page.locator('.mcol').getByRole('button', { name: 'הוספת ראייה ושמיעה (557MB)' }).click();
+		await moreSettings(page);
+		await expect(page.locator('.folded')).toContainText('לשלוח למודל תמונות והודעות קוליות');
+		await expect(page.locator('.folded').getByRole('button', { name: 'הוספת ראייה ושמיעה (557MB)' })).toBeVisible();
+		await page.locator('[data-abilities]').getByRole('button', { name: 'הוספת ראייה ושמיעה (557MB)' }).click();
 		await expect(toast(page)).toContainText('ההורדה של הראייה והשמיעה ל-Gemma 4 E2B התחילה');
 		await toast(page).getByRole('button', { name: 'להורדות' }).click();
 		await expect(page.locator('.dl-row')).toContainText('ראייה ושמיעה ל-Gemma 4 E2B');
@@ -385,10 +387,12 @@ test.describe('a model that can learn to see and hear', () => {
 		const { part: _, ...known } = GEMMA;
 		await pushLive(page, { library: { models: [{ ...known, mmproj: 'C:/Models/gemma/mmproj.gguf', projector: { vision: true, audio: true } }], revision: 6, catalog_revision: 6 } });
 		await go(page, 'models');
-		await expect(row.locator('.cap')).toHaveText(['ראייה', 'שמע']);
+		await expect(row.locator('.cap')).toHaveText(['ראייה', 'שמיעה']);
 		await expect(row.getByRole('button', { name: /הוספת/ })).toHaveCount(0);
 		await go(page, 'models/gemma-4-e2b');
-		await expect(page.locator('.mcol')).toContainText('לטעון את רכיב הראייה והשמיעה');
+		await expect(page.locator('[data-can="vision"], [data-can="audio"]')).toHaveCount(2);
+		await moreSettings(page);
+		await expect(page.locator('.folded')).toContainText('לטעון את רכיב הראייה והשמיעה');
 	});
 
 	// Note 11 of wave UI-12: a part that adds only sight, or only hearing, and a search that starts by itself.

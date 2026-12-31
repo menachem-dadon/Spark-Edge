@@ -15,7 +15,7 @@
 	import { loadFraction, loadTime } from '$lib/state/engine';
 	import '$lib/i18n/messages/he-help';
 	import { useI18n } from '$lib/state/ui-scope';
-	import { isMoe, libraryFit, type Fit } from './fit';
+	import { isMoe, type Fit, type FitView } from './fit';
 	import { fitIcon, fitText, memoryWords } from './fit-words';
 	import { failureMessage, isLoaded, loadSteps, type LoadStep } from './model-info';
 	import MemoryBar from './MemoryBar.svelte';
@@ -27,20 +27,19 @@
 		status: RuntimeStatus | 'failed';
 		metrics: ModelMetrics | undefined;
 		settings: ModelProfileState | null;
-		memoryBytes: number;
+		fit: FitView;
 		engine: string;
 		// When this page saw the load end, and how long it took.
 		loadedAt: number;
 		loadSeconds: number;
-		onCancel: () => void;
 		onLoad: () => void;
+		// Also stops a load.
 		onUnload: () => void;
 		onRecover: (how: 'careful' | 'known-good') => void;
 	}
 
-	let { model, runtime, status, metrics, settings, memoryBytes, engine, loadedAt, loadSeconds, onCancel, onLoad, onUnload, onRecover }: Props = $props();
+	let { model, runtime, status, metrics, settings, fit, engine, loadedAt, loadSeconds, onLoad, onUnload, onRecover }: Props = $props();
 	const i18n = useI18n();
-	const MIB = 1024 * 1024;
 
 	const loaded = $derived(isLoaded(status));
 	const moe = $derived(isMoe(model));
@@ -58,22 +57,13 @@
 
 	const time = $derived(loadTime({ elapsed: runtime?.status.elapsed_s, left: runtime?.status.left_s }, i18n.t));
 
-	const fit = $derived(libraryFit(model, memoryBytes, { metrics, vramBytes: (settings?.profile.gpu_expert_cache_mib ?? 0) * MIB }));
 	const verdictText: Record<Fit, 'side.verdictOk' | 'side.verdictTight' | 'side.verdictSsd' | 'side.verdictNone'> = { ok: 'side.verdictOk', tight: 'side.verdictTight', ssd: 'side.verdictSsd', none: 'side.verdictNone' };
 	const verdict = $derived(fit.why === 'fixed' ? 'side.verdictFixed' : fit.why === 'slow' ? 'side.verdictSlow' : verdictText[fit.fit]);
 
 	const context = $derived(settings?.applied_profile?.ctx_size ?? settings?.recommendation.ctx_size ?? 0);
 	const paging = $derived(metrics?.paging);
-	let whyOpen = $state(false);
 	let logOpen = $state(false);
-	// The card of a load is the tallest one. Its height stays after the load, because a page that gets shorter would jump under a user
-	// who is at its end.
-	let height = $state(0);
-	let kept = $state({ model: '', height: 0 });
-	$effect(() => {
-		const tallest = kept.model === model.id ? kept.height : 0;
-		if (status === 'loading' && height > tallest) kept = { model: model.id, height };
-	});
+	const why = $derived(moe && paging?.enabled ? i18n.t('side.whyText', { miss: Math.round((1 - paging.cache_hit_rate) * 100), rate: formatRate(i18n.locale, metrics?.drive_bytes_per_second ?? 0) }) : i18n.t('side.whyDense'));
 	const failure = $derived(status === 'failed' ? runtime?.sparkmoe?.failure : undefined);
 	const crashes = $derived(runtime?.sparkmoe?.crashes);
 	const crashed = $derived(status === 'failed' && (failure?.crashed || !!crashes));
@@ -91,26 +81,30 @@
 	});
 </script>
 
-<div class="side" bind:offsetHeight={height} style:min-height={kept.model === model.id && kept.height ? `${kept.height}px` : undefined}>
+<!-- Two cards of one row on the page of the model: how it runs on this computer, and its state now. -->
+<div class="side">
 	<div class="card fit-card">
 		<h3><OneOf texts={[i18n.t('side.fit'), i18n.t('side.fitNow')]} shown={loaded ? 1 : 0} /> <Help name={i18n.t(loaded ? 'side.fitNow' : 'side.fit')} text={i18n.t(model.need?.measured ? 'side.measured' : 'side.estimated')} /></h3>
 		<MemoryBar {fit} now={loaded ? 1 : status === 'loading' ? fraction : 0} large />
 		<div class={['verdict', fit.fit]}><Icon name={fitIcon[fit.fit]} /><div><b>{i18n.t(fitText[fit.fit])}{#if fit.why}: {memoryWords(fit, i18n.locale, i18n.t)}{/if}.</b> {i18n.t(verdict)}</div></div>
 	</div>
 
-	<!-- The state of the model is the last card and changes in its place, so what is above it stays when a load starts and ends. -->
-	<div class={['card', status === 'loading' && 'loading']} aria-live={status === 'loading' ? 'polite' : undefined}>
+	<!-- Its state changes in its place: the card is always as tall as a load needs, and the button stands at its end. -->
+	<div class={['card', 'state-card', status === 'loading' && 'loading']} aria-live={status === 'loading' ? 'polite' : undefined}>
 		{#if status === 'loading'}
-			<h3>{i18n.t('side.loading')}</h3>
+			<div class="load-head">
+				<div>
+					<h3>{i18n.t('side.loading')}</h3>
+					<div class="prog-meta"><span>{Math.round(fraction * 100)}%</span><span>{time}</span></div>
+				</div>
+				<Hive rings={2} size={5.5} gap={1} width={68} height={60} lit={fraction} />
+			</div>
 			<div class="progress" role="progressbar" aria-label={i18n.t('side.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}><Fill value={fraction} /></div>
-			<div class="prog-meta"><span>{Math.round(fraction * 100)}%</span><span>{time}</span></div>
-			<Hive rings={2} size={12} gap={2.2} width={150} height={132} lit={fraction} />
 			<ol class="stages">
 				{#each steps as step (step.step)}
 					<li class={step.state}><span class="st"><Icon name="check" /></span>{i18n.t(stepText[step.step])}<span class="pct">{step.percent !== undefined ? `${step.percent}%` : ''}</span></li>
 				{/each}
 			</ol>
-			<Button block class="cancel" onclick={onCancel}>{i18n.t('common.cancel')}</Button>
 		{:else if loaded}
 			<h3><span class="live-dot"></span>{i18n.t('side.loaded')}</h3>
 			<div class="kv">
@@ -122,48 +116,49 @@
 				{#if engine}<LevelGate min="advanced"><div><span class="k">{i18n.t('side.engineRow')}</span><span><bdi>{engine}</bdi></span></div></LevelGate>{/if}
 			</div>
 			{#if runtime?.sparkmoe?.careful}
-				<div class="why" data-careful>{i18n.t('side.carefulNow')}{#if !model.purpose}{' '}<LinkButton onclick={onLoad}>{i18n.t('side.loadNormal')}</LinkButton>{/if}</div>
+				<div class="careful" data-careful>{i18n.t('side.carefulNow')}{#if !model.purpose}{' '}<LinkButton onclick={onLoad}>{i18n.t('side.loadNormal')}</LinkButton>{/if}</div>
 			{/if}
-			<LinkButton class="why-btn" iconEnd="down" aria-expanded={whyOpen} aria-controls="why-box" onclick={() => (whyOpen = !whyOpen)}>{i18n.t('side.why')}</LinkButton>
-			{#if whyOpen}
-				<div class="why" id="why-box" transition:fold>
-					{#if moe && paging?.enabled}
-						{i18n.t('side.whyText', { miss: Math.round((1 - paging.cache_hit_rate) * 100), rate: formatRate(i18n.locale, metrics?.drive_bytes_per_second ?? 0) })}
-					{:else}
-						{i18n.t('side.whyDense')}
-					{/if}
-				</div>
-			{/if}
-			<div class="mrow-actions start"><Button size="sm" icon="power" onclick={onUnload}>{i18n.t('side.unload')}</Button></div>
+			<div class="why"><Help name={i18n.t('side.why')} words={i18n.t('side.why')} text={why} /></div>
 		{:else}
 			<h3>{i18n.t(crashed ? 'side.crashed' : status === 'failed' ? 'side.failed' : 'side.notLoaded')}</h3>
 			{#if status === 'failed'}
 				<p class="reason" data-failure={failure?.code ?? 'other'}>{reason}</p>
 				{#if failure?.lines.length}
-					<LinkButton class="why-btn" iconEnd="down" aria-expanded={logOpen} aria-controls="failure-log" onclick={() => (logOpen = !logOpen)}>{i18n.t('failure.details')}</LinkButton>
+					<LinkButton class="log-btn" iconEnd="down" aria-expanded={logOpen} aria-controls="failure-log" onclick={() => (logOpen = !logOpen)}>{i18n.t('failure.details')}</LinkButton>
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 					{#if logOpen}<pre class="failure-log" id="failure-log" dir="ltr" aria-label={i18n.t('failure.log')} tabindex="0" transition:fold>{failure.lines.join('\n')}</pre>{/if}
 				{/if}
 			{:else}
 				<p class="muted off">{#if model.purpose}{i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint')} {i18n.t('side.purposeBody')}{:else}{i18n.t('side.offBody')}{/if}</p>
 			{/if}
-			{#if !model.purpose}
-				<div class="mrow-actions start">
-					<Button size="sm" icon="power" disabled={!model.available} onclick={onLoad}>{i18n.t('side.loadNow')}</Button>
-					{#if crashed}<Button size="sm" disabled={!model.available} {...tip(i18n.t('side.carefulHint'))} onclick={() => onRecover('careful')}>{i18n.t('side.careful')}</Button>{/if}
-					{#if crashed && crashes?.known_good}<Button size="sm" disabled={!model.available} {...tip(i18n.t('side.knownGoodHint'))} onclick={() => onRecover('known-good')}>{i18n.t('side.knownGood')}</Button>{/if}
-				</div>
-				{#if crashed}<p class="muted basis">{i18n.t('side.carefulHint')}{#if crashes?.known_good}{' '}{i18n.t('side.knownGoodHint')}{/if}</p>{/if}
-			{/if}
+			{#if crashed && !model.purpose}<p class="muted basis">{i18n.t('side.carefulHint')}{#if crashes?.known_good}{' '}{i18n.t('side.knownGoodHint')}{/if}</p>{/if}
 		{/if}
+		<div class="acts">
+			<!-- Load, stop and unload share one place and one width. A model that loads by itself has nothing to press before that. -->
+			{#if !model.purpose || loaded || status === 'loading'}
+				<Button class="load-btn" disabled={status !== 'loading' && !loaded && !model.available} onclick={() => (loaded || status === 'loading' ? onUnload() : onLoad())}>
+					<OneOf icons={['power', 'x', 'power']} texts={[i18n.t('model.load'), i18n.t('model.stopLoad'), i18n.t('side.unload')]} shown={status === 'loading' ? 1 : loaded ? 2 : 0} />
+				</Button>
+			{/if}
+			{#if crashed && !model.purpose}
+				<Button disabled={!model.available} {...tip(i18n.t('side.carefulHint'))} onclick={() => onRecover('careful')}>{i18n.t('side.careful')}</Button>
+				{#if crashes?.known_good}<Button disabled={!model.available} {...tip(i18n.t('side.knownGoodHint'))} onclick={() => onRecover('known-good')}>{i18n.t('side.knownGood')}</Button>{/if}
+			{/if}
+		</div>
 	</div>
 </div>
 
 <style>
-	.side { display: grid; align-content: start; gap: 16px; }
-	.loading :global(.hive) { display: block; margin: 16px auto 14px; }
-	.loading :global(.cancel) { margin-top: 14px; }
-	.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; font-size: 13px; }
+	/* The page places the two cards (ModelPage.svelte). */
+	.side { display: contents; }
+	.state-card { display: flex; flex-direction: column; }
+	.load-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+	.load-head > div { flex: 1; min-width: 0; }
+	.load-head h3 { margin-bottom: 4px; }
+	.load-head :global(.hive) { flex: none; display: block; margin-block: -8px; }
+	.load-head + .progress { margin-top: 14px; }
+	.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 14px; }
+	.stages { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 9px; font-size: 13px; }
 	.stages li { display: flex; align-items: center; gap: 10px; color: var(--text-2); }
 	.stages .st { width: 18px; height: 18px; border-radius: 50%; --corner: round; border: 1.5px solid var(--border); display: grid; place-items: center; flex: none; }
 	.stages .st :global(svg.i) { width: 12px; height: 12px; stroke-width: 2.5; display: none; }
@@ -186,10 +181,18 @@
 	.kv { display: grid; gap: 8px; font-size: 13px; }
 	.kv div { display: flex; justify-content: space-between; gap: 12px; }
 	.k { color: var(--text-2); }
-	.card :global(.why-btn) { margin-top: 12px; }
-	.why { margin-top: 12px; padding: 12px; border-radius: var(--r-s); background: var(--inner); border: 1px solid transparent; font-size: 13px; line-height: 1.7; }
-	.start { justify-content: flex-start; margin-top: 14px; }
+	.card :global(.log-btn) { align-self: flex-start; margin-top: 12px; }
+	.why { margin: 12px -6px 0; }
+	.careful { margin-top: 12px; padding: 12px; border-radius: var(--r-s); background: var(--inner); border: 1px solid transparent; font-size: 13px; line-height: 1.7; }
 	.off { font-size: 13px; line-height: 1.65; margin: 0; }
 	.reason { font-size: 13px; line-height: 1.65; margin: 0; color: var(--text); }
+	/* The card takes the whole width of a narrow window (ModelPage.svelte): its parts stand side by side, so a load is not taller. */
+	@media (min-width: 720px) and (max-width: 1099px) {
+		.loading { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; column-gap: 32px; }
+		.loading > * { grid-column: 1; }
+		.loading > .stages { grid-area: 1 / 2 / -1; margin: 0; align-content: start; }
+		.loading > .acts { align-self: end; }
+		.kv { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+	}
 	.failure-log { margin-block: 12px 0; margin-inline: 0; padding: 10px 12px; max-height: 240px; overflow: auto; border-radius: var(--r-s); background: var(--inner); border: 1px solid transparent; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; text-align: start; }
 </style>

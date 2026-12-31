@@ -63,7 +63,7 @@ export const panels: Panel[] = [
 		]
 	},
 	{
-		route: 'models/qwen3-30b-a3b', min: 'basic', within: '.mcol',
+		route: 'models/qwen3-30b-a3b', min: 'basic', within: '.page-scroll',
 		rows: [
 			['row.context', 'row.contextDesc', 'short'], ['row.memory', 'row.memoryDesc', 'short'], ['row.mode', 'row.modeDesc', 'ask', 'advanced'], ['row.policy', 'row.policyDesc', 'ask', 'developer'],
 			['row.slots', 'row.slotsDesc', 'ask', 'developer'], ['row.dense', 'row.denseDesc', 'ask', 'developer'], ['row.pagedLayers', 'row.pagedLayersDesc', 'ask', 'developer'],

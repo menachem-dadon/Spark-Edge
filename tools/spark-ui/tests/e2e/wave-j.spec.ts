@@ -245,7 +245,7 @@ test.describe('the frame', () => {
 		}
 	});
 
-	for (const route of ['server', 'models/qwen3-30b-a3b']) {
+	for (const route of ['server']) {
 		test(`the short column of ${route} stays in its place while the settings scroll`, async ({ page }) => {
 			await page.setViewportSize({ width: 1440, height: 900 });
 			await openApp(page, route, { live: loaded, level: 'developer' });

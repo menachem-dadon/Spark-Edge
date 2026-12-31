@@ -20,6 +20,8 @@ const rows = (page: Page) => page.locator('.conv-row');
 const dialog = (page: Page) => page.getByRole('dialog');
 // The prompt library and the recycle bin stand in the place of the conversation.
 const place = (page: Page) => page.locator('.chat-main .page');
+// The name, the way back and the button of the place stand in the head of the chat.
+const head = (page: Page) => page.locator('.chat-head');
 const bar = (page: Page) => page.locator('.find-bar');
 
 async function state(page: Page) {
@@ -194,15 +196,19 @@ test.describe('the recycle bin', () => {
 		await page.keyboard.press('Control+k');
 		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('סל המחזור');
 		await page.keyboard.press('Enter');
-		await place(page).getByRole('button', { name: 'ריקון הסל' }).click();
-		await expect(place(page)).toContainText('למחוק לצמיתות את כל 3 השיחות שבסל?');
-		await place(page).getByRole('button', { name: 'ביטול' }).click();
+		await head(page).getByRole('button', { name: 'ריקון הסל' }).click();
+		const question = page.getByRole('alertdialog', { name: 'ריקון הסל' });
+		await expect(question).toContainText('למחוק לצמיתות את כל 3 השיחות שבסל?');
+		await question.getByRole('button', { name: 'ביטול' }).click();
+		await expect(question).toHaveCount(0);
+		await expect(head(page).getByRole('button', { name: 'ריקון הסל' })).toBeFocused();
 		expect((await state(page)).trash).toHaveLength(3);
-		await place(page).getByRole('button', { name: 'ריקון הסל' }).click();
-		await place(page).getByRole('button', { name: 'מחיקת הכול' }).click();
+		await head(page).getByRole('button', { name: 'ריקון הסל' }).click();
+		await question.getByRole('button', { name: 'מחיקת הכול' }).click();
 		await expect(said(page)).toContainText('הסל רוקן. 3 שיחות נמחקו לצמיתות.');
-		await expect(place(page)).toContainText('הסל ריק.');
-		await expect(place(page).getByRole('button', { name: 'ריקון הסל' })).toBeDisabled();
+		await expect(place(page).getByRole('heading', { name: 'הסל ריק' })).toBeVisible();
+		await expect(head(page).getByRole('button', { name: 'ריקון הסל' })).toHaveCount(0);
+		await expect(head(page).getByRole('link', { name: 'חזרה' })).toBeFocused();
 		expect((await state(page)).trash).toHaveLength(0);
 	});
 
@@ -383,7 +389,7 @@ test.describe('the prompt library', () => {
 		await open(page);
 		await openLibrary(page);
 		await expect(cards(page)).toHaveCount(6);
-		await place(page).getByRole('button', { name: 'הנחיה חדשה' }).click();
+		await head(page).getByRole('button', { name: 'הנחיה חדשה' }).click();
 		const field = (name: string) => place(page).getByRole('textbox', { name, exact: true });
 		await expect(field('שם')).toBeFocused();
 		await place(page).getByRole('button', { name: 'שמירה' }).click();
@@ -399,7 +405,7 @@ test.describe('the prompt library', () => {
 		await expect(said(page)).toContainText(/הקלד \u2068\/תשובה\u2069 בתיבת הכתיבה/);
 		await expect(cards(page)).toHaveCount(7);
 		await expect(cards(page).first()).toContainText('שלי');
-		await expect(place(page).getByRole('button', { name: 'הנחיה חדשה' })).toBeFocused();
+		await expect(head(page).getByRole('button', { name: 'הנחיה חדשה' })).toBeFocused();
 
 		await place(page).getByRole('button', { name: 'עריכת "תשובה ללקוח"' }).click();
 		await field('שם').fill('תשובה מהירה');
@@ -422,11 +428,11 @@ test.describe('the prompt library', () => {
 	test('Esc leaves the form, and the arrow leaves the library', async ({ page }) => {
 		await open(page);
 		await openLibrary(page);
-		await place(page).getByRole('button', { name: 'הנחיה חדשה' }).click();
+		await head(page).getByRole('button', { name: 'הנחיה חדשה' }).click();
 		await page.keyboard.press('Escape');
 		await expect(place(page).locator('form')).toHaveCount(0);
 		await expect(place(page)).toBeVisible();
-		await place(page).getByRole('link', { name: 'חזרה' }).click();
+		await head(page).getByRole('link', { name: 'חזרה' }).click();
 		await expect(place(page)).toHaveCount(0);
 		await expect(page).toHaveURL(/#\/chat$/);
 	});
@@ -483,8 +489,8 @@ test.describe('the prompt library', () => {
 		await composer(page).fill('/אאא');
 		await expect(page.locator('.slash')).toContainText('אין הנחיה שמתחילה ב-/אאא.');
 		await page.keyboard.press('Enter');
-		await expect(place(page).getByRole('heading', { name: 'ספריית הנחיות' })).toBeVisible();
-		await place(page).getByRole('link', { name: 'חזרה' }).click();
+		await expect(head(page).getByRole('heading', { name: 'ספריית הנחיות' })).toBeVisible();
+		await head(page).getByRole('link', { name: 'חזרה' }).click();
 		await expect(composer(page)).toBeFocused();
 	});
 

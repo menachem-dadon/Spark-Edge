@@ -1,7 +1,7 @@
 // Wave UI-13, parts 3 and 4: the sampling profiles in the panel of a conversation and on the page of a model, and the models that
 // the program loads by itself.
 import { expect, test, type Page } from '@playwright/test';
-import { axe, go, openApp, type Level } from './helpers';
+import { axe, go, moreSettings, openApp, type Level } from './helpers';
 import { ask as send, loaded, state, store, toast } from './ui11-helpers';
 
 const GB = 1024 ** 3;
@@ -85,6 +85,7 @@ test.describe('the profile of the model', () => {
 		await set(page, 'Top K', '7');
 		const other = await context.newPage();
 		await other.goto(`/#/models/${moe.id}`);
+		await moreSettings(other);
 		const part = other.locator('[data-model-sampling]');
 		await expect(part).toContainText('הערכים של היוצר, מקובץ המודל');
 		await part.locator('[data-setting="Temperature"]').getByRole('textbox').fill('0.35');

@@ -123,8 +123,6 @@ test('the focus is always seen: a ring on every stop of Tab, on every screen, ne
 test('screen readers hear the name of each screen once, and the end of an answer', async ({ page }) => {
 	await openApp(page, 'chat', { live: busyEngine() });
 	await expect(page).toHaveTitle('שיחות · שיחה חדשה - Spark Edge');
-	// The title bar shows the place; the page title says it, so the crumb itself stays quiet.
-	await expect(page.locator('.titlebar .crumb')).not.toHaveAttribute('aria-live', /.*/);
 	await go(page, 'models');
 	await expect(page).toHaveTitle('מודלים - Spark Edge');
 	await expect(page.locator('#svelte-announcer')).toHaveText('מודלים - Spark Edge');

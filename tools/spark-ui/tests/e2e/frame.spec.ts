@@ -74,14 +74,19 @@ test.describe('the head of a screen stays in place', () => {
 		await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0);
 
 		await go(page, 'models/qwen3-30b-a3b');
+		await page.locator('.page-scroll > .page-inner').evaluate(tall);
+		const head = await boxOf(page.locator('.mhead'));
+		await body.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+		await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+		expect(await boxOf(page.locator('.mhead'))).toEqual(head);
+
+		// A side column stays where it was.
+		await go(page, 'server');
 		const column = page.locator('.mcol');
 		await column.evaluate(tall);
-		const head = await boxOf(page.locator('.mhead'));
 		const side = await boxOf(page.locator('.side-col'));
 		await column.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
 		await expect.poll(() => column.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-		expect(await boxOf(page.locator('.mhead'))).toEqual(head);
-		// "How the model will load" stays where it was.
 		expect(await boxOf(page.locator('.side-col'))).toEqual(side);
 	});
 
@@ -93,6 +98,8 @@ test.describe('the head of a screen stays in place', () => {
 		const [top, scroll] = await Promise.all([boxOf(page.locator('.page-top > .page-inner')), boxOf(page.locator('.page-scroll > .page-inner'))]);
 		expect(top.start).toBe(scroll.start);
 		await go(page, 'models/qwen3-30b-a3b');
+		await expect(page.locator('.page-scroll')).toHaveCSS('scrollbar-gutter', 'stable');
+		await go(page, 'server');
 		await expect(page.locator('.mcol')).toHaveCSS('scrollbar-gutter', 'stable');
 		await expect(page.locator('.side-col')).toHaveCSS('scrollbar-gutter', 'stable');
 		await go(page, 'settings/general');

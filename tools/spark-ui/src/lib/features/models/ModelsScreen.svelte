@@ -1,8 +1,11 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { untrack } from 'svelte';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import type { LibraryModel } from '$lib/api/types';
+	import { arrive, landAll, leave } from '$lib/design-system/carry';
 	import Page from '$lib/design-system/components/Page.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
+	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useModelActions } from './actions.svelte';
@@ -11,6 +14,8 @@
 	import DiscoverPanel from './DiscoverPanel.svelte';
 	import DownloadsPanel from './DownloadsPanel.svelte';
 	import { kindHref, kindInfo, kindOf, kinds, type ModelKind } from './kinds';
+	import { look } from './library-look';
+	import { modelOfRoute, partsOfRow } from './model-way';
 	import LibraryPanel from './LibraryPanel.svelte';
 	import ModelsHead from './ModelsHead.svelte';
 	import type { LibrarySort, ModelsTab } from './model-info';
@@ -28,9 +33,20 @@
 	const i18n = useI18n();
 	const live = useLive();
 	let adding = $state(false);
-	// They stay when another category opens.
-	let sort = $state<LibrarySort>('recent');
-	let view = $state<'list' | 'grid'>('list');
+	// The order and the view stay when another category opens, and the search starts again there. All of them come back when the
+	// library opens again.
+	let searched = untrack(() => kind);
+	let query = $state(look.kind === searched ? look.query : '');
+	$effect.pre(() => {
+		if (kind === searched) return;
+		searched = kind;
+		query = '';
+	});
+	let sort = $state<LibrarySort>(look.sort);
+	let view = $state(look.view);
+	$effect(() => {
+		if (tab === 'library') Object.assign(look, { query, sort, view });
+	});
 
 	const info = $derived(kindInfo(kind));
 	// How many models of each kind are on this computer. An empty category shows no number.
@@ -41,8 +57,25 @@
 		})
 	);
 
+	// There is nothing to look for in an empty category. The language models keep the place of the search.
+	const searchable = $derived(info.holds && (kind === 'language' || (live.library?.models ?? []).some(info.holds)));
+
 	// The button that was pressed keeps the focus.
 	const open = (next: ModelKind) => void goto(kindHref(next), { keepFocus: true });
+
+	// The model that the user opens goes with them to its page, and comes back to its row. The focus comes back to it too.
+	beforeNavigate(({ to }) => {
+		const id = modelOfRoute(to);
+		if (id) leave(id, partsOfRow(id));
+		else landAll();
+	});
+	afterNavigate(({ from }) => {
+		const id = modelOfRoute(from);
+		if (!id || tab !== 'library') return;
+		const parts = partsOfRow(id);
+		arrive(id, parts);
+		parts.name?.closest('a')?.focus({ preventScroll: true });
+	});
 
 	// A model that belongs to another category is shown there, else it would seem that nothing was added.
 	function added(models: readonly LibraryModel[]) {
@@ -56,9 +89,12 @@
 	{#snippet head()}<ModelsHead {tab} {kind} onAdd={() => (adding = true)} />{/snippet}
 	<div id="models-panel" role="tabpanel" aria-labelledby="models-tab-{tab}">
 		{#if tab === 'library'}
-			<div class="kinds"><Segmented label={i18n.t('kind.label')} {options} value={kind} onchange={open} /></div>
+			<div class="kinds">
+				<Segmented look="line" label={i18n.t('kind.label')} {options} value={kind} onchange={open} />
+				{#if searchable}<TextField search placeholder={i18n.t('library.search')} aria-label={i18n.t('library.search')} bind:value={query} />{/if}
+			</div>
 			{#if info.holds}
-				{#key kind}<LibraryPanel kind={info} {actions} onAdd={() => (adding = true)} bind:sort bind:view />{/key}
+				{#key kind}<LibraryPanel kind={info} {actions} onAdd={() => (adding = true)} bind:query bind:sort bind:view />{/key}
 			{:else}
 				{#await import('./DictationPanel.svelte') then { default: DictationPanel }}<DictationPanel />{/await}
 			{/if}
@@ -74,5 +110,9 @@
 <OpenFileDialog />
 
 <style>
-	.kinds { margin-top: 16px; }
+	/* The names of the categories stand on the line that opens the list. */
+	.kinds { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 24px; min-height: 45px; margin-top: 8px; border-bottom: 1px solid var(--border); }
+	.kinds > :global(.seg) { align-self: flex-end; margin-bottom: -1px; }
+	.kinds > :global(.search) { flex: 0 1 280px; margin-bottom: 4px; }
+	.kinds > :global(.search .field) { height: var(--h-m); }
 </style>

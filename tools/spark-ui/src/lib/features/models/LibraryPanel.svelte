@@ -10,7 +10,6 @@
 	import { waits } from '$lib/design-system/waiting.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
-	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { listGlide, type ListGlide } from '$lib/design-system/list-glide';
 	import { RowWindow, type ListRow } from '$lib/design-system/rows.svelte';
 	import { scrollWay } from '$lib/design-system/scroll-way';
@@ -25,6 +24,7 @@
 	import ModelRow from './ModelRow.svelte';
 	import RenameModel from './RenameModel.svelte';
 	import { findHref, type LibraryKind } from './kinds';
+	import { look } from './library-look';
 	import { filterModels, inUse, runtimeStatus, sortModels, type LibraryFilter, type LibrarySort } from './model-info';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { groupByVendor } from './vendors';
@@ -35,18 +35,22 @@
 		kind: LibraryKind;
 		actions: ModelActions;
 		onAdd: () => void;
+		// What is searched. Its field stands beside the categories.
+		query: string;
 		sort: LibrarySort;
 		view: 'list' | 'grid';
 	}
 
-	let { kind, actions, onAdd, sort = $bindable(), view = $bindable() }: Props = $props();
+	let { kind, actions, onAdd, query = $bindable(), sort = $bindable(), view = $bindable() }: Props = $props();
 	const i18n = useI18n();
 	const explain = useExplain();
 	const live = useLive();
 	const shell = useShell();
 
-	let query = $state('');
-	let filter = $state<LibraryFilter>('all');
+	// The library opens as it was left, when it opens in the same category.
+	const same = untrack(() => look.kind === kind.id);
+	let filter = $state<LibraryFilter>(same ? look.filter : 'all');
+	$effect(() => void Object.assign(look, { kind: kind.id, filter }));
 	let renaming = $state<LibraryModel | null>(null);
 
 	const filters: { value: LibraryFilter; label: 'library.filterAll' | 'library.filterFavorites' | 'library.filterLoaded' | 'library.filterVision' | 'library.filterTools'; icon?: IconName }[] = [
@@ -107,6 +111,25 @@
 		columns: (width) => (view === 'grid' ? Math.floor((width + GAP) / (CARD + GAP)) : 1),
 		wide: (kind) => kind.endsWith('title'),
 		gap: () => (view === 'grid' ? GAP : 0)
+	});
+
+	// The place in the list comes back in the same picture as the list, and is kept while the user scrolls.
+	let opening = same && look.top > 0;
+	$effect(() => {
+		if (!list) return;
+		return untrack(() => {
+			const scroller = part.scroller;
+			if (!scroller) return;
+			if (opening && !shell.arrived) {
+				scroller.scrollTop = look.top;
+				part.look();
+			}
+			opening = false;
+			look.top = scroller.scrollTop;
+			const keep = () => (look.top = scroller.scrollTop);
+			scroller.addEventListener('scroll', keep, { passive: true });
+			return () => scroller.removeEventListener('scroll', keep);
+		});
 	});
 
 	// A model that starts to load goes up to "Loaded now", and the other rows make room for it. When the load was asked for here, the
@@ -219,10 +242,9 @@
 	const wait = waits(() => !live.library);
 </script>
 
-<!-- There is nothing to look for in an empty category. The language models keep the place of the search. -->
+<!-- An empty category has nothing to filter. The language models keep the place of the buttons. -->
 {#if all.length > 0 || kind.id === 'language'}
 <div class="toolbar">
-	<TextField search placeholder={i18n.t('library.search')} aria-label={i18n.t('library.search')} bind:value={query} />
 	{#each shownFilters as item (item.value)}
 		<button type="button" class="filter" aria-pressed={filter === item.value} onclick={() => (filter = item.value)}>
 			{#if item.icon}<Icon name={item.icon} />{/if}{i18n.t(item.label)}
@@ -291,7 +313,6 @@
 <RenameModel bind:model={renaming} {actions} />
 
 <style>
-	.toolbar :global(.search) { width: 280px; }
 	.end :global(.sort) { font-size: 13px; }
 	.end :global(.sort .field) { height: var(--h-m); min-width: 160px; }
 	.model-list, .model-grid { position: relative; }

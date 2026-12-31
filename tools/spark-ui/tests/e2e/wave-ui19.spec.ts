@@ -1,7 +1,7 @@
 // Wave UI-19: short words, a "?" that floats, a way back for every setting, and a quiet strip. Above all: nothing on the screen moves.
 import { expect, test, type Page } from '@playwright/test';
 import { levelAtLeast } from '../../src/lib/state/preferences.svelte';
-import { axe, go, openApp, pushLive, type Level } from './helpers';
+import { axe, go, moreSettings, openApp, pushLive, type Level } from './helpers';
 import { lineKey, panels, pattern, words } from './ui19-words';
 import { ask, expectStill, helpTip, leave, moved, remember, shifts, watchShifts } from './still';
 
@@ -63,7 +63,7 @@ test.describe('the "?" floats, and nothing on the screen moves', () => {
 				const signs = page.locator('.ask:visible');
 				await expect(signs.first()).toBeVisible();
 				await page.waitForTimeout(300);
-				const inSight = await signs.evaluateAll((all) => all.map((sign, i) => ({ i, y: sign.getBoundingClientRect() })).filter(({ y }) => y.top > 60 && y.bottom < innerHeight - 40).map(({ i }) => i));
+				const inSight = await signs.evaluateAll((all) => all.map((sign, i) => ({ i, y: sign.getBoundingClientRect() })).filter(({ y }) => y.top > 40 && y.bottom < innerHeight - 40).map(({ i }) => i));
 				expect(inSight.length).toBeGreaterThan(0);
 				await remember(page);
 				await watchShifts(page);
@@ -192,8 +192,8 @@ test.describe('a change says "saved" in its own place, and can go back', () => {
 
 	test('a change to a loaded model: the row, and the bar with "reload" that floats at the bottom', async ({ page }) => {
 		await openApp(page, `models/${GEMMA}`);
-		await page.locator('.head-actions').getByRole('button', { name: 'טעינה', exact: true }).click();
-		await expect(page.getByRole('button', { name: 'טעינה מחדש' })).toBeVisible();
+		await page.locator('.side').getByRole('button', { name: 'טעינה', exact: true }).click();
+		await expect(page.locator('.mhead .pill-live')).toBeVisible();
 		await page.waitForTimeout(400);
 		await remember(page);
 		await watchShifts(page);
@@ -316,9 +316,9 @@ test.describe('the strip at the bottom is quiet, and nothing in it jumps', () =>
 });
 
 test.describe('a model that loads and an answer do not move the screen', () => {
-	// What says the state itself, and has nothing under it: the strip, the last card of the model page, the name of the model at the
+	// What says the state itself, and moves nothing: the strip, the card of the state and the state beside the name on the model page, the name of the model at the
 	// head of the chat with the room beside it, and the last group of the settings of the conversation.
-	const changes = '[data-strip="state"], .fit > span, .tier, .strip-progress, .fill, .model-chip, .composer-row .spacer, .hint, .insp-section[data-group="model"], .side > .card:last-child';
+	const changes = '[data-strip="state"], .fit > span, .tier, .strip-progress, .fill, .model-chip, .composer-row .spacer, .hint, .insp-section[data-group="model"], .side > .card:last-child, .mhead .pill';
 	const grows = /^div\.(side|insp-inner)\b[^"]*"[^"]*" height \S+ > \S+$/;
 	for (const [name, route, level] of [
 		['library', 'models', 'basic'],
@@ -413,6 +413,7 @@ test.describe('the right words at the right level', () => {
 				for (const panel of panels) {
 					if (!levelAtLeast(level, panel.min)) continue;
 					await go(page, panel.route);
+					if (panel.route.startsWith('models/')) await moreSettings(page);
 					const rows = page.locator(`${panel.within} .srow`);
 					const first = panel.rows.find(([, , , min]) => levelAtLeast(level, min ?? panel.min));
 					if (!first) continue;

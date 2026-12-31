@@ -131,20 +131,21 @@ test.describe('the prompt library and the recycle bin', () => {
 		await composer(page).fill('a draft');
 		await footLink(page, 'ספריית הנחיות').click();
 		await expect(page).toHaveURL(/#\/chat\/prompts$/);
-		await expect(place(page).getByRole('heading', { name: 'ספריית הנחיות' })).toBeVisible();
+		await expect(page.locator('.chat-head').getByRole('heading', { name: 'ספריית הנחיות' })).toBeVisible();
 		await expect(place(page).getByRole('textbox', { name: 'חיפוש הנחיה' })).toBeFocused();
 		await expect(footLink(page, 'ספריית הנחיות')).toHaveAttribute('aria-current', 'page');
 		await expect(row(page, 'Long talk')).toBeVisible();
 		await expect(composer(page)).toHaveCount(0);
-		await expect(page.locator('.chat-head [data-toggle="inspector"]')).toBeDisabled();
+		// Only what belongs to it stands in the head.
+		await expect(page.locator('.chat-head :is([data-toggle="inspector"], .model-actions, [data-action="compare"])')).toHaveCount(0);
 		// The settings are closed for the keyboard too, not only out of sight.
 		await expect(page.locator('.inspector')).toHaveJSProperty('inert', true);
 		expect(await axe(page)).toEqual([]);
 
 		await footLink(page, /סל המחזור/).click();
-		await expect(place(page)).toContainText('הסל ריק.');
+		await expect(place(page)).toContainText('הסל ריק');
 		await expect(footLink(page, 'ספריית הנחיות')).not.toHaveAttribute('aria-current', 'page');
-		await place(page).getByRole('link', { name: 'חזרה' }).click();
+		await page.locator('.chat-head').getByRole('link', { name: 'חזרה' }).click();
 		await expect(page).toHaveURL(new RegExp(`#/chat/${id}$`));
 		await expect(composer(page)).toHaveValue('a draft');
 		await expect(composer(page)).toBeFocused();
@@ -156,14 +157,14 @@ test.describe('the prompt library and the recycle bin', () => {
 		await go(page, 'settings/privacy');
 		await page.getByRole('button', { name: 'פתיחה' }).click();
 		await expect(place(page).getByRole('listitem')).toHaveCount(1);
-		await place(page).getByRole('link', { name: 'חזרה' }).click();
+		await page.locator('.chat-head').getByRole('link', { name: 'חזרה' }).click();
 		await expect(page).toHaveURL(/#\/settings\/privacy$/);
 
 		// A clean load: another hash in the same page would load the app twice.
 		await page.goto('about:blank');
 		await page.goto('/#/chat/bin');
 		await expect(place(page).getByRole('listitem')).toHaveCount(1);
-		await place(page).getByRole('link', { name: 'חזרה' }).click();
+		await page.locator('.chat-head').getByRole('link', { name: 'חזרה' }).click();
 		await expect(page).toHaveURL(/#\/chat$/);
 		await expect(composer(page)).toBeFocused();
 	});
@@ -191,7 +192,7 @@ test.describe('the prompt library and the recycle bin', () => {
 		await page.getByRole('menuitem', { name: 'העברה לסל המחזור' }).click();
 		await expect(place(page).getByRole('listitem')).toHaveCount(1);
 		await expect(page).toHaveURL(/#\/chat\/bin$/);
-		await place(page).getByRole('link', { name: 'חזרה' }).click();
+		await page.locator('.chat-head').getByRole('link', { name: 'חזרה' }).click();
 		await expect(page).toHaveURL(/#\/chat$/);
 		await expect(page.locator('.new-chat')).toBeVisible();
 	});

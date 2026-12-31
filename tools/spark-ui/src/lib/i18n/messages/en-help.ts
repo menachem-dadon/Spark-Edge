@@ -1,7 +1,7 @@
 // The whole explanations behind the "?" of the settings.
 export const enHelp = {
 	'library.emptyBody': 'Models come from Hugging Face, the large site of open models. The file of a model ends with GGUF. A file that you add from the computer is not copied: it is read from where it is.',
-	'row.contextDesc': 'How much text the model remembers in one chat. A longer context takes more memory.',
+	'row.contextDesc': 'How much text the model takes into account at once: the instructions, the chat, the files and the answer. It is measured in tokens. A longer context takes more memory.',
 	'row.memoryDesc': 'In automatic, Spark Edge splits the memory between the context and the expert cache, by what is free on the computer.',
 	'row.modeDesc': 'How the weights move between the drive and memory. In automatic Spark Edge chooses by the model size and the free memory.',
 	'row.cacheDesc': 'How many experts stay in memory. More memory here means less reading from the drive and faster writing.',
@@ -45,6 +45,7 @@ export const enHelp = {
 	'row.templateDesc': 'The template that turns the chat into text the model understands. It is read from the model file, and another Jinja file can replace it.',
 	'row.imageTokensDesc': 'A large image is made smaller down to this limit. Fewer tokens, faster encoding. 0 = the model default.',
 	'smp.pageHint': 'The values that decide how predictable or varied the answers are. They apply to every conversation that uses the profile of the model.',
+	'can.help': 'The capabilities are written in the model file, and do not depend on what is loaded now. One that you turned off in the model settings does not work in a chat. Vision and audio also need an extra file, and if it is missing you can download it here.',
 	'side.estimated': 'Based on the file information and the memory of the computer.',
 	'side.measured': 'Based on a measurement of the model on this computer.',
 	'tools.what': 'A standard way to connect outside tools to the model (Model Context Protocol). Each server adds some tools, and for each tool you choose: ask me first, always allow, or block.',

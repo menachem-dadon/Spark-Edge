@@ -16,6 +16,7 @@ export function scrollWay(view: HTMLElement, place: () => number, along?: (left:
 	const anchor = view.style.overflowAnchor;
 	const from = view.scrollTop;
 	let last = from;
+	let tall = view.scrollHeight;
 	let arrived = false;
 	let since = 0;
 	const target = () => Math.min(Math.max(0, place()), Math.max(0, view.scrollHeight - view.clientHeight));
@@ -24,6 +25,7 @@ export function scrollWay(view: HTMLElement, place: () => number, along?: (left:
 		(top) => {
 			view.scrollTop = top;
 			last = view.scrollTop;
+			tall = view.scrollHeight;
 			const to = way.target;
 			if (!arrived) along?.(from === to ? 0 : (top - to) / (from - to));
 			if (way.moving) way.target = target();
@@ -55,7 +57,9 @@ export function scrollWay(view: HTMLElement, place: () => number, along?: (left:
 	// The browser would move the area too when rows over it get another height.
 	view.style.overflowAnchor = 'none';
 	for (const name of ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const) addEventListener(name, stop, { capture: true, passive: true, signal: hand.signal });
-	view.addEventListener('scroll', () => Math.abs(view.scrollTop - last) > ROUNDING && stop(), { passive: true, signal: hand.signal });
+	// A list that is shorter for a moment, until its new rows are measured, pulls the area back to its end. That is no hand: the
+	// length of the area changed too.
+	view.addEventListener('scroll', () => Math.abs(view.scrollTop - last) > ROUNDING && view.scrollHeight === tall && stop(), { passive: true, signal: hand.signal });
 	way.settle(target());
 	return stop;
 }

@@ -72,6 +72,13 @@ export async function pushLive(page: Page, topics: Record<string, unknown>): Pro
 	await page.request.post('/api/test/live', { data: topics });
 }
 
+// The settings of a model that fold at the end of its page.
+export async function moreSettings(page: Page): Promise<void> {
+	const button = page.locator('[data-folded="model-page"] h3 button').first();
+	await expect(button).toBeVisible();
+	if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+}
+
 export function frame(page: Page, section: string, id: 'light-he' | 'light-en' | 'dark-he' | 'dark-en') {
 	return page.locator(`#${section} [data-frame="${id}"]`);
 }

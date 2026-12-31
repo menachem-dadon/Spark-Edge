@@ -15,7 +15,7 @@ const root = join(here, '../..');
 const results = join(root, 'test-results');
 const timesFile = join(results, 'times.json');
 const failedFile = join(results, 'failed.json');
-const ALONE = ['perf.spec.ts', 'wave-ui14-motion.spec.ts', 'wave-ui15-motion.spec.ts', 'wave-ui16-motion.spec.ts', 'wave-ui17-motion.spec.ts', 'wave-ui19-motion.spec.ts'];
+const ALONE = ['perf.spec.ts', 'wave-ui14-motion.spec.ts', 'wave-ui15-motion.spec.ts', 'wave-ui16-motion.spec.ts', 'wave-ui17-motion.spec.ts', 'wave-ui19-motion.spec.ts', 'wave-ui20-motion.spec.ts'];
 const args = process.argv.slice(2);
 // The slow computers of GitHub fail a rare test without a reason. More failures than this are a real fault.
 const SECOND_TRY_MOST = 5;

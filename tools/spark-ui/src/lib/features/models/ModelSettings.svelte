@@ -16,7 +16,7 @@
 	import { formatBytes } from '$lib/format';
 	import '$lib/i18n/messages/he-help';
 	import { useRowMarks } from '$lib/state/row-marks.svelte';
-	import { useExplain, useI18n } from '$lib/state/ui-scope';
+	import { useExplain, useI18n, useLevel } from '$lib/state/ui-scope';
 	import ExpertCacheRow from './ExpertCacheRow.svelte';
 	import PartButton from './PartButton.svelte';
 	import NumberInput from './NumberInput.svelte';
@@ -30,6 +30,8 @@
 
 	interface Props {
 		model: LibraryModel;
+		// "main" is what people change often, and "more" is the rest, which folds.
+		part: 'main' | 'more';
 		settings: ModelProfileState;
 		loaded: boolean;
 		paging: PagingMetrics | null | undefined;
@@ -42,9 +44,10 @@
 		onError: (error: unknown) => void;
 	}
 
-	let { model, settings, loaded, paging, fit, engines, lost = null, onSave, onApplyCache, onError }: Props = $props();
+	let { model, part, settings, loaded, paging, fit, engines, lost = null, onSave, onApplyCache, onError }: Props = $props();
 	const i18n = useI18n();
 	const explain = useExplain();
+	const level = useLevel();
 
 	const profile = $derived(settings.profile);
 	const usual = $derived(settings.defaults);
@@ -175,8 +178,10 @@
 	// The manager loads the model with these budgets.
 	const reasoningBudgets = { low: 512, medium: 2048, high: 8192, max: -1 } as const;
 	const reasoningStops = $derived((['off', ...budgetLevels] as const).map((level) => ({ value: level, label: reasoningName(level, i18n.t), hint: level === 'off' ? i18n.t('chat.reasonOffHint') : budgetText(reasoningBudgets[level], 'tokens', i18n.t) })));
-	// A depth that was set stays in reach, also for a model that does not seem to think.
-	const canThink = $derived(plan.supports_reasoning !== false || profile.reasoning !== 'default');
+	// A depth that was set stays in reach, also for a model that does not seem to think. A model that compares texts writes nothing, so
+	// it has no depth at all.
+	const writes = $derived(!model.purpose);
+	const canThink = $derived(writes && (plan.supports_reasoning !== false || profile.reasoning !== 'default'));
 
 	// The chat template: from the model file, or a Jinja file. The preview reads the one in use.
 	let templateOpen = $state(false);
@@ -236,7 +241,31 @@
 	];
 </script>
 
-<SettingGroup title={i18n.t('group.context')}>
+{#snippet depth()}
+	<SettingRow icon="brain" layout="stack" title={i18n.t('row.reasoning')} {...explain('row.reasoningDesc')} {...marks.row('reasoning')} description={plan.supports_reasoning === false ? i18n.t('row.reasoningUnsupported') : undefined}>
+		{#snippet control({ descId })}
+			{#if canThink}
+				<div class="depth">
+					<LevelSlider
+						label={i18n.t('row.reasoning')}
+						stops={reasoningStops}
+						value={profile.reasoning === 'default' ? null : profile.reasoning}
+						defaultLabel={i18n.t('row.reasoningDefault')}
+						defaultHint={i18n.t('row.reasoningDefaultHint')}
+						resetLabel={i18n.t('chat.reasonReset')}
+						canReset={!usual && profile.reasoning !== 'default'}
+						describedby={descId}
+						onChange={(value) => put({ reasoning: value as ModelProfile['reasoning'] })}
+						onReset={() => put({ reasoning: 'default' })}
+					/>
+				</div>
+			{/if}
+		{/snippet}
+	</SettingRow>
+{/snippet}
+
+{#if part === 'main'}
+<SettingGroup title={i18n.t('page.main')}>
 	<SettingRow icon="lines" title={i18n.t('row.context')} {...explain('row.contextDesc')} {...contextMark}>
 		{#snippet control({ titleId, descId })}
 			<Select
@@ -248,6 +277,10 @@
 			/>
 		{/snippet}
 	</SettingRow>
+	{#if canThink}{@render depth()}{/if}
+</SettingGroup>
+{:else}
+<SettingGroup title={i18n.t('group.memory')}>
 	<SettingRow icon="gauge" title={i18n.t('row.memory')} {...explain('row.memoryDesc')} {...marks.row('memory_mode')}>
 		{#snippet control({ titleId, descId })}
 			<Segmented
@@ -478,9 +511,9 @@
 {/if}
 
 {#if caps.vision || caps.audio}
-	{@const part = caps.vision && caps.audio ? 'both' : caps.audio ? 'audio' : 'vision'}
-	<SettingGroup title={i18n.t(`group.${part}`)}>
-		<SettingRow icon={caps.vision ? 'eye' : 'mic'} title={i18n.t(`row.${part}`)} description={i18n.t(`row.${part}Desc`, { size: formatBytes(i18n.locale, plan.projector_mib * MIB) })} {...marks.row('vision')}>
+	{@const sense = caps.vision && caps.audio ? 'both' : caps.audio ? 'audio' : 'vision'}
+	<SettingGroup title={i18n.t(`group.${sense}`)}>
+		<SettingRow icon={caps.vision ? 'eye' : 'mic'} title={i18n.t(`row.${sense}`)} description={i18n.t(`row.${sense}Desc`, { size: formatBytes(i18n.locale, plan.projector_mib * MIB) })} {...marks.row('vision')}>
 			{#snippet control({ titleId, descId })}
 				<Switch checked={profile.vision} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => put({ vision: event.currentTarget.checked })} />
 			{/snippet}
@@ -493,27 +526,10 @@
 	</SettingGroup>
 {/if}
 
+<!-- How deep it thinks stands above, for a model that thinks. -->
+{#if (writes && !canThink) || level.atLeast('advanced')}
 <SettingGroup title={i18n.t('group.reasoning')}>
-	<SettingRow icon="brain" layout="stack" title={i18n.t('row.reasoning')} {...explain('row.reasoningDesc')} {...marks.row('reasoning')} description={plan.supports_reasoning === false ? i18n.t('row.reasoningUnsupported') : undefined}>
-		{#snippet control({ descId })}
-			{#if canThink}
-				<div class="depth">
-					<LevelSlider
-						label={i18n.t('row.reasoning')}
-						stops={reasoningStops}
-						value={profile.reasoning === 'default' ? null : profile.reasoning}
-						defaultLabel={i18n.t('row.reasoningDefault')}
-						defaultHint={i18n.t('row.reasoningDefaultHint')}
-						resetLabel={i18n.t('chat.reasonReset')}
-						canReset={!usual && profile.reasoning !== 'default'}
-						describedby={descId}
-						onChange={(value) => put({ reasoning: value as ModelProfile['reasoning'] })}
-						onReset={() => put({ reasoning: 'default' })}
-					/>
-				</div>
-			{/if}
-		{/snippet}
-	</SettingRow>
+	{#if writes && !canThink}{@render depth()}{/if}
 	<SettingRow icon="edit" min="advanced" title={i18n.t('row.knowledgeCutoff')} {...marks.row('knowledge_cutoff')}>
 		{#snippet control({ controlId, titleId })}
 			<TextField id={controlId} aria-labelledby={titleId} value={profile.knowledge_cutoff ?? ''} maxlength={128} onchange={(event) => put({ knowledge_cutoff: event.currentTarget.value.trim() })} />
@@ -560,6 +576,7 @@
 		</SettingRow>
 	{/each}
 </SettingGroup>
+{/if}
 
 <SettingGroup title={i18n.t('group.advanced')} min="developer">
 	<SettingRow icon="cpu" title={i18n.t('row.threads')} {...explain('row.threadsDesc')} {...marks.row('inference_threads')}>
@@ -587,6 +604,7 @@
 		{/snippet}
 	</SettingRow>
 </SettingGroup>
+{/if}
 
 <style>
 	.depth { max-width: 360px; }

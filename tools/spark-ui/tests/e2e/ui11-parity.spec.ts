@@ -22,13 +22,13 @@ const chatCases: FrameCase[] = [
 	{ name: 'library button', theirs: '.conv-foot [data-place="promptView"]', ours: '.conv-foot a:has-text("ספריית הנחיות")', props: [...flex, 'height', ...paint, ...text] }
 ];
 
-const PAGE_HEAD = [...flex, 'margin-bottom'];
+const PLACE_SUB = [...text, 'color', 'margin-top', 'margin-bottom'];
 const B = '#binView';
 const binCases: FrameCase[] = [
-	{ name: 'bin head', theirs: `${B} .page-head`, ours: '.page .page-head', props: PAGE_HEAD },
-	{ name: 'bin title', theirs: `${B} .page-title`, ours: '.page .page-title', props: [...text, 'color', 'line-height'] },
-	{ name: 'bin text', theirs: `${B} .page-sub`, ours: '.page .page-sub', props: [...text, 'color', 'margin-top'] },
-	{ name: 'way back', theirs: `${B} .back-link`, ours: '.page [data-back]', props: ['width', 'height', ...box, 'color'] },
+	{ name: 'bin title', theirs: '.chat-title', ours: '.chat-title', props: [...text, 'color', 'padding-inline-start', 'flex-grow'] },
+	{ name: 'bin help', theirs: '[data-head-of="binView"] .ask', ours: '.chat-head .ask', props: ['width', 'height', 'color'] },
+	{ name: 'bin text', theirs: `${B} .page-sub`, ours: '.page .page-sub', props: PLACE_SUB },
+	{ name: 'way back', theirs: '#placeBack', ours: '.chat-head [data-back]', props: ['width', 'height', ...box, 'color'] },
 	{ name: 'open place in the list', theirs: '.conv-foot [aria-current]', ours: '.conv-foot [aria-current]', props: [...paint, 'font-weight'] },
 	{ name: 'bin list', theirs: '#binList', ours: '.page .rows', props: ['border-top-width', 'border-top-color', 'border-top-left-radius', 'background-color'] },
 	{ name: 'bin row', theirs: `${B} .bin-row:nth-child(2)`, ours: '.page .rows li:nth-child(2)', props: ['display', 'align-items', 'column-gap', ...box] },
@@ -36,14 +36,13 @@ const binCases: FrameCase[] = [
 	{ name: 'bin days', theirs: `${B} .bin-row .sub`, ours: '.page .rows .sub', props: ['font-size', 'color', 'margin-top'] },
 	{ name: 'restore', theirs: `${B} [data-bin-restore]`, ours: '.page [data-restore]', props: [...flex, 'height', ...box, ...paint, ...text] },
 	{ name: 'delete for good', theirs: `${B} [data-bin-ask]`, ours: '.page [data-bin-ask]', props: ['width', 'height', 'color'] },
-	{ name: 'empty the bin', theirs: '#binEmptyBtn', ours: '.page [data-bin-empty]', props: [...flex, 'height', ...box, ...paint, ...text] },
-	{ name: 'empty the bin icon', theirs: '#binEmptyBtn svg', ours: '.page [data-bin-empty] svg', props: ['width', 'height'] }
+	{ name: 'empty the bin', theirs: '#binEmptyBtn', ours: '.chat-head [data-bin-empty]', props: [...flex, 'height', ...box, ...paint, ...text] },
+	{ name: 'empty the bin icon', theirs: '#binEmptyBtn svg', ours: '.chat-head [data-bin-empty] svg', props: ['width', 'height'] }
 ];
 
 const P = '#promptView';
 const promptCases: FrameCase[] = [
-	{ name: 'library head', theirs: `${P} .page-head`, ours: '.page .page-head', props: PAGE_HEAD },
-	{ name: 'library text', theirs: `${P} .page-sub`, ours: '.page .page-sub', props: [...text, 'color', 'margin-top'] },
+	{ name: 'library text', theirs: `${P} .page-sub`, ours: '.page .page-sub', props: PLACE_SUB },
 	{ name: 'library tools', theirs: `${P} .pr-tools`, ours: '.page .tools', props: [...flex, 'flex-wrap', 'margin-top', 'margin-bottom'] },
 	{ name: 'library search', theirs: '#prSearch', ours: '.page .tools input', props: ['height', 'width', ...box, 'background-color', 'font-size'] },
 	{ name: 'prompt list', theirs: '#prList', ours: '.page .list', props: ['display', 'row-gap', 'column-gap', 'grid-template-columns'] },
@@ -54,7 +53,7 @@ const promptCases: FrameCase[] = [
 	{ name: 'prompt text', theirs: `${P} #prList .pc-text`, ours: '.page [data-prompt] .text', props: ['font-size', 'color', 'line-height'] },
 	{ name: 'use', theirs: `${P} [data-use]`, ours: '.page [data-prompt] .btn-primary', props: ['height', ...box, ...paint, ...text] },
 	{ name: 'kinds', theirs: '#prCats', ours: '.page .seg', props: ['display', 'column-gap', ...box, 'background-color'] },
-	{ name: 'new prompt', theirs: '#prNewBtn', ours: '.page [data-new-prompt]', props: [...flex, 'height', ...box, ...paint, ...text] }
+	{ name: 'new prompt', theirs: '#prNewBtn', ours: '.chat-head [data-new-prompt]', props: [...flex, 'height', ...box, ...paint, ...text] }
 ];
 
 const V = '#projectView';

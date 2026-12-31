@@ -127,7 +127,8 @@ test.describe('a permanent deletion', () => {
 
 	test('from the model page goes back to the library', async ({ page }) => {
 		await openApp(page, 'models/m1', { live: { library: library([model(1), model(2)]), models: runtime(['m1', 'm2']) } });
-		await page.locator('.mcol').getByRole('button', { name: 'מחיקה לצמיתות מהמחשב' }).click();
+		await page.locator('.head-actions').getByRole('button', { name: 'עוד' }).click();
+		await page.getByRole('menuitem', { name: 'מחיקה לצמיתות מהמחשב' }).click();
 		await page.getByRole('alertdialog').getByRole('button', { name: 'מחיקה לצמיתות' }).click();
 		await expect(page).toHaveURL(/#\/models$/);
 		await expect(page.locator('.mrow')).toHaveCount(1);
