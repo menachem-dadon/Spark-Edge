@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import { expertCells } from '$lib/design-system/hive';
 	import { isMoe } from '$lib/features/models/fit';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { expertCounts, limitOf } from './board';
 
 	// The expert hive: one cell for each expert of the layer that runs now, and what the model waits for in each word.
@@ -17,6 +18,7 @@
 
 	let { model, wait }: Props = $props();
 	const i18n = useI18n();
+	const explain = useExplain();
 	const live = useLive();
 
 	const library = $derived(live.library?.models.find((entry) => entry.id === model));
@@ -34,10 +36,11 @@
 	const limit = $derived(limitOf(wait));
 	const waitPercent = $derived(Math.round((wait ?? 0) * 100));
 	const limitKey = { drive: 'activity.limitDrive', both: 'activity.limitBoth', compute: 'activity.limitCompute', none: 'activity.limitNone' } as const;
+	const why = $derived(explain(limitKey[limit], { percent: waitPercent }));
 </script>
 
 <div class="card hive-card" data-card="hive">
-	<h3>{i18n.t('activity.hive')}{#if experts}<span class="badge">{i18n.t(metrics?.generating ? 'activity.layerNow' : 'activity.layerLast', { layer: experts.layer + 1 })}</span>{/if}</h3>
+	<h3>{i18n.t('activity.hive')}{#if experts && !dense}<Help name={i18n.t('activity.hive')} text={used > 0 ? i18n.t('activity.hiveText', { count, used }) : i18n.t('activity.hiveTextAny', { count })} />{/if}{#if experts}<span class="badge">{i18n.t(metrics?.generating ? 'activity.layerNow' : 'activity.layerLast', { layer: experts.layer + 1 })}</span>{/if}</h3>
 	{#if dense}
 		<p class="text">{i18n.t('activity.hiveDense')}</p>
 		{#if model}<LinkButton class="to-model" iconEnd="next" onclick={() => void goto(`#/models/${encodeURIComponent(model)}`)}>{i18n.t('activity.toModel')}</LinkButton>{/if}
@@ -48,14 +51,13 @@
 		</svg>
 		<div>
 			{#if experts}
-				<p class="text">{used > 0 ? i18n.t('activity.hiveText', { count, used }) : i18n.t('activity.hiveTextAny', { count })}</p>
 				<p class="sr-only">{i18n.t('activity.hiveCounts', counts)}</p>
 			{:else}
 				<p class="text">{i18n.t(model && !metrics?.paging?.enabled ? 'activity.hiveNone' : 'activity.hiveWaiting')}</p>
 			{/if}
 			<div class="legend-row"><span><span class="sw hv-on"></span>{i18n.t('activity.inMemory')}</span><span><span class="sw hv-read"></span>{i18n.t('activity.reading')}</span><span><span class="sw hv-off"></span>{i18n.t('activity.onDrive')}</span></div>
 			<div class="why" data-limit={limit}>
-				<b>{i18n.t('activity.limit')}</b>{' '}{i18n.t(limitKey[limit], { percent: waitPercent })}
+				<b>{i18n.t('activity.limit')}</b>{' '}{why.short ?? why.help}{#if why.short && why.help}{' '}<Help name={i18n.t('activity.limit')} text={why.help} />{/if}
 				{#if wait !== null}
 					<div class="split" role="img" aria-label={i18n.t('activity.splitLabel', { wait: waitPercent, compute: 100 - waitPercent })}>
 						{#if waitPercent > 0}<span class="t-wait" style:flex={waitPercent}>{waitPercent >= 12 ? `${waitPercent}%` : ''}</span>{/if}

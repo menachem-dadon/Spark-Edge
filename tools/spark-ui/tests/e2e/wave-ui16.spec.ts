@@ -176,7 +176,7 @@ test('a copy shows a check mark in place of the pages, and then the pages again 
 });
 
 test.describe('lists of choices (UI-16.5)', () => {
-	const language = (page: Page) => page.locator('[data-panel="voice"]').getByLabel('שפת הדיבור');
+	const language = (page: Page) => page.locator('[data-panel="voice"]').getByRole('combobox', { name: 'שפת הדיבור' });
 
 	test('a short list is ours, and the keyboard and the pointer choose in it', async ({ page }) => {
 		await openApp(page, 'settings/general', { level: 'advanced' });

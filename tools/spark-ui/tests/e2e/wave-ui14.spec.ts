@@ -297,9 +297,7 @@ test('the numbers of the engine strip keep their places while a model loads, wai
 	const places = () =>
 		strip.evaluate((element) => [...element.querySelectorAll<HTMLElement>('.slots [data-strip]')].map((slot) => [slot.dataset.strip, Math.round(slot.getBoundingClientRect().x), Math.round(slot.getBoundingClientRect().width)]));
 	const first = await places();
-	expect(first.map(([name]) => name)).toEqual(['tier', 'speed', 'drive', 'memory']);
-	const widths = (rows: typeof first) => rows.slice(1).map(([, , width]) => width);
-	let beside: typeof first | undefined;
+	expect(first.map(([name]) => name)).toEqual(['speed', 'drive', 'time', 'tier', 'memory']);
 	const model = (value: string, extra = {}) => ({ models: { data: [{ id: 'qwen3-30b-a3b', status: { value }, ...extra }], stale: false } });
 	const metrics = (speed: number | undefined, drive: number, generating: boolean) => ({
 		metrics: { models: { 'qwen3-30b-a3b': { generating, tokens_per_second: speed, drive_bytes_per_second: drive, engine: true, paging: { enabled: true, process_rss_bytes: 8 * GB } } }, memory: { total_bytes: 16 * GB, available_bytes: 0.8 * GB } }
@@ -314,28 +312,25 @@ test('the numbers of the engine strip keep their places while a model loads, wai
 	for (const [state, topics] of states) {
 		await pushLive(page, topics);
 		await expect(strip).toHaveAttribute('data-state', state);
-		const now = await places();
-		expect(widths(now), state).toEqual(widths(first));
-		// They stand beside the model, so its name and its division move them once, and nothing else does until it leaves.
-		if (state === 'idle') expect(now, state).toEqual(first);
-		else expect(now, state).toEqual((beside ??= now));
+		// They stand at the end of the strip, so not even the name of the model moves them (wave UI-19).
+		expect(await places(), state).toEqual(first);
 	}
 });
 
 for (const locale of ['he', 'en'] as const) {
-	test(`the numbers of the engine strip stand beside the model, and the version at the far end, ${locale}`, async ({ page }) => {
+	test(`the numbers of the engine strip stand beside the version, at the far end, ${locale}`, async ({ page }) => {
 		await openApp(page, 'chat', { locale, level: 'advanced', live: { models: { data: [{ id: 'qwen3-30b-a3b', status: { value: 'loaded' } }], stale: false } } });
 		const strip = page.locator('.engine-strip');
 		await expect(strip).toHaveAttribute('data-state', 'loaded');
 		await expect(strip.locator('a.version')).toBeVisible();
 		const gaps = await strip.evaluate((element, rtl) => {
 			const box = (name: string) => element.querySelector(`[data-strip="${name}"]`)!.getBoundingClientRect();
-			const [state, tier, memory, version, whole] = [box('state'), box('tier'), box('memory'), box('version'), element.getBoundingClientRect()];
+			const [state, speed, memory, version, whole] = [box('state'), box('speed'), box('memory'), box('version'), element.getBoundingClientRect()];
 			const between = (first: DOMRect, second: DOMRect) => Math.round(rtl ? first.left - second.right : second.left - first.right);
-			return { model: between(state, tier), rest: between(memory, version), end: Math.round(rtl ? version.left - whole.left : whole.right - version.right) };
+			return { model: between(state, speed), rest: between(memory, version), end: Math.round(rtl ? version.left - whole.left : whole.right - version.right) };
 		}, locale === 'he');
-		expect(gaps.model).toBe(0);
-		expect(gaps.rest).toBeGreaterThan(100);
+		expect(gaps.model).toBeGreaterThan(100);
+		expect(gaps.rest).toBe(0);
 		expect(gaps.end).toBeLessThanOrEqual(8);
 	});
 }

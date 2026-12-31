@@ -13,10 +13,9 @@
 	const i18n = useI18n();
 </script>
 
-<button type="button" class="cmd-trigger" aria-label={i18n.t('palette.openLabel')} aria-haspopup="dialog" aria-expanded={expanded} onpointerenter={onsoon} onfocus={onsoon} {onclick}>
+<button type="button" class="cmd-trigger" aria-label={i18n.t('palette.openLabel')} aria-haspopup="dialog" aria-expanded={expanded} aria-keyshortcuts="Control+K" data-tip={i18n.t('palette.open')} data-tip-keys="Ctrl+K" onpointerenter={onsoon} onfocus={onsoon} {onclick}>
 	<Icon name="search" />
 	<span>{i18n.t('palette.open')}</span>
-	<span class="kbds" aria-hidden="true"><kbd>Ctrl</kbd><kbd>K</kbd></span>
 </button>
 
 <style>
@@ -24,6 +23,5 @@
 	.cmd-trigger:hover { background: var(--surface); }
 	:global([data-theme="dark"]) .cmd-trigger { background: var(--fill); }
 	:global([data-theme="dark"]) .cmd-trigger:hover { background: var(--btn-hover); }
-	.kbds { margin-inline-start: auto; display: flex; gap: 3px; }
 	@media (max-width: 999px) { .cmd-trigger { width: min(420px, 38vw); } }
 </style>

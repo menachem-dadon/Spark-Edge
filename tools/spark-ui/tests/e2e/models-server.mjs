@@ -110,6 +110,7 @@ export function createModels({ live, publish, chat }) {
 			model: id,
 			is_override: entry.override,
 			profile: entry.profile,
+			defaults: defaultProfile(),
 			revision: entry.revision,
 			recommendation: { ...recommendation(model), ...plan },
 			speculation: speculation(model, live().library.models),

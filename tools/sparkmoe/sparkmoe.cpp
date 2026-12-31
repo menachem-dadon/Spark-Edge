@@ -1042,10 +1042,11 @@ std::filesystem::path model_engine_path(const app_state & state, const model_pro
 
 void use_mtp_method(json & recipe, const json & model);
 
-json recipe_locked(const app_state & state, const std::string & model) {
+// Without saved: the settings of the model when nobody changed them.
+json recipe_locked(const app_state & state, const std::string & model, bool saved = true) {
     json recipe = profile_json(state.default_profile);
     const auto found = state.overrides.find(model);
-    if (found != state.overrides.end()) recipe.update(found->second);
+    if (saved && found != state.overrides.end()) recipe.update(found->second);
     const auto entry = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == model; });
     if (entry != state.library.end()) use_mtp_method(recipe, *entry);
     return recipe;
@@ -2015,7 +2016,7 @@ json model_profile_response(app_state & state, const std::string & requested) {
     json applied_profile = state.applied_profiles.count(id) ? profile_json(state.applied_profiles.at(id)) : json(nullptr);
     if (const auto live = state.live_cache.find(id); live != state.live_cache.end() && applied_profile.is_object()) applied_profile["cache"] = live->second;
     return {{"model", id}, {"is_override", state.overrides.count(id) != 0}, {"profile", recipe},
-        {"revision", state.profile_revisions[id]}, {"recommendation", model_recommendation(state, id, profile)},
+        {"defaults", recipe_locked(state, id, false)}, {"revision", state.profile_revisions[id]}, {"recommendation", model_recommendation(state, id, profile)},
         {"speculation", speculation_options_locked(state, id, profile)},
         {"applied_profile", applied_profile},
         {"pending", state.applied_recipes.count(id) != 0 && applied_recipe_locked(state, id) != recipe}};
@@ -4600,7 +4601,11 @@ json public_models(app_state & state, bool detailed) {
             if (!model.contains("status")) model["status"] = {{"value", "unloaded"}};
             // The whole load, for the load bar. The progress of the engine is only about the weights.
             if (model["status"].value("value", "") == "loading") {
-                model["status"]["load"] = state.load_times->loading(id, weights_read(model["status"].value("progress", json())), now_ms());
+                const auto now = now_ms();
+                model["status"]["load"] = state.load_times->loading(id, weights_read(model["status"].value("progress", json())), now);
+                const auto times = state.load_times->times(id, now);
+                if (times.elapsed >= 0) model["status"]["elapsed_s"] = times.elapsed;
+                if (times.left >= 0) model["status"]["left_s"] = times.left;
             }
             model["name"] = entry["display_name"];
             model["sparkmoe"] = {{"favorite", entry.value("favorite", false)}, {"is_default", state.application.value("default_model", "") == id}, {"last_loaded", state.application.value("last_loaded_model", "") == id}};

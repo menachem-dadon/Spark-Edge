@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <initializer_list>
 
@@ -48,7 +49,11 @@ double load_progress::loading(const std::string & model, double weights, int64_t
         current.from_start = weights <= 0;
     }
     // The engine reports 0 for a while before it reads the first weights. That time is a part of the preparation.
-    if (weights > 0 && !current.weights_from) current.weights_from = now;
+    if (weights > 0 && !current.weights_from) {
+        current.weights_from = now;
+        current.weights_first = weights;
+    }
+    current.weights = std::max(current.weights, std::min(weights, 1.0));
     if (weights >= 1 && !current.weights_to) current.weights_to = now;
 
     const auto known = history.find(model);
@@ -62,6 +67,34 @@ double load_progress::loading(const std::string & model, double weights, int64_t
     else done = expected[0] + expected[1] + expected[2] * estimate(static_cast<double>(now - current.weights_to), expected[2]);
     current.shown = std::clamp(done / total, current.shown, 0.99);
     return current.shown;
+}
+
+load_progress::seconds load_progress::times(const std::string & model, int64_t now) {
+    std::lock_guard<std::mutex> lock(mutex);
+    seconds result;
+    const auto found = loads.find(model);
+    if (found == loads.end()) return result;
+    load & current = found->second;
+    if (current.from_start) result.elapsed = static_cast<int>((now - current.started) / 1000);
+    const auto known = history.find(model);
+    if (known == history.end()) return result;
+    const durations & before = known->second;
+    double left;
+    if (!current.weights_from) {
+        left = std::max(before[0] - static_cast<double>(now - current.started), 0.0) + before[1] + before[2];
+    } else if (!current.weights_to) {
+        // The pace of this load says more than the earlier ones, as soon as there is enough of it.
+        const double read = current.weights - current.weights_first;
+        const double whole = read >= 0.1 ? static_cast<double>(now - current.weights_from) / read : before[1];
+        left = whole * (1 - current.weights) + before[2];
+    } else {
+        left = std::max(before[2] - static_cast<double>(now - current.weights_to), 0.0);
+    }
+    // A small correction does not make the time go up again.
+    if (current.left >= 0 && left > current.left && left < current.left + 5000) left = current.left;
+    current.left = left;
+    result.left = static_cast<int>(std::ceil(left / 1000));
+    return result;
 }
 
 void load_progress::loaded(const std::string & model, int64_t now) {

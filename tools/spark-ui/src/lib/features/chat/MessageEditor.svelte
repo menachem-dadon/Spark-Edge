@@ -1,7 +1,8 @@
 <script lang="ts">
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 
 	// Editing a message (3.7, 3.9, 3.11). "Send" makes a new version and a new answer; "Save without sending"
 	// changes the message in place. Leaving with changes asks first.
@@ -16,6 +17,8 @@
 
 	let { text, canSend, onSend, onSave, onCancel }: Props = $props();
 	const i18n = useI18n();
+	const explain = useExplain();
+	const hint = $derived(explain('chat.editHint'));
 	const uid = $props.id();
 	let value = $state('');
 	let field = $state<HTMLTextAreaElement | null>(null);
@@ -77,7 +80,7 @@
 		</div>
 	{:else}
 		<div class="row">
-			{#if canSend}<span class="hint" id="{uid}-hint">{i18n.t('chat.editHint')}</span>{/if}
+			{#if canSend}<span class="hint" id="{uid}-hint">{hint.short}<Help name={i18n.t('chat.editSend')} text={hint.help ?? ''} /></span>{/if}
 			<Button size="sm" variant="ghost" onclick={cancel}>{i18n.t('common.cancel')}</Button>
 			<Button size="sm" onclick={() => onSave(value)}>{i18n.t('chat.editSave')}</Button>
 			{#if canSend}<Button size="sm" variant="primary" icon="up" disabled={!value.trim()} onclick={() => onSend(value)}>{i18n.t('chat.editSend')}</Button>{/if}

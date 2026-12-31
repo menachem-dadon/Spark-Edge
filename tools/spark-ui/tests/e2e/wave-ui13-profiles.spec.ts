@@ -13,6 +13,8 @@ const library = { models: [moe, gemma, embedding], revision: 1, catalog_revision
 
 const panel = (page: Page) => page.locator('.inspector');
 const bar = (page: Page) => page.locator('[data-profile-bar]');
+// What was not saved, and the name of a profile, are in a bar that floats at the bottom (wave UI-19).
+const floats = (page: Page) => page.locator('.float-bar');
 const setting = (page: Page, term: string) => page.locator(`[data-setting="${term}"]`);
 const box = (page: Page, term: string) => setting(page, term).getByRole('textbox');
 const pick = async (page: Page, id: string) => {
@@ -58,12 +60,12 @@ test.describe('the profile of the model', () => {
 		const other = await store(page, 'other', ['q', 'a']);
 		await ask(page, 'hello');
 		await set(page, 'Temperature', '0.9');
-		await expect(bar(page).locator('.unsaved')).toContainText('שינוי אחד לא נשמר');
+		await expect(floats(page).locator('.unsaved')).toContainText('שינוי אחד לא נשמר');
 		await expect(setting(page, 'Temperature').getByRole('button', { name: 'החזרת טמפרטורה ל-0.6' })).toBeVisible();
 		await page.reload();
 		await expect(box(page, 'Temperature')).toHaveValue('0.9');
-		await bar(page).getByRole('button', { name: 'שמירה' }).click();
-		await expect(bar(page).locator('.unsaved')).toHaveCount(0);
+		await floats(page).getByRole('button', { name: 'שמירה' }).click();
+		await expect(floats(page).locator('.unsaved')).toHaveCount(0);
 		await expect(bar(page)).toContainText('הערכים של היוצר, עם שינויים שלך');
 		await expect(setting(page, 'Temperature')).toContainText('מהפרופיל');
 		expect((await profiles(page)).models).toEqual({ [moe.id]: { own: false, name: null, values: { temperature: 0.9 }, revision: 1 } });
@@ -88,8 +90,8 @@ test.describe('the profile of the model', () => {
 		await part.locator('[data-setting="Temperature"]').getByRole('textbox').fill('0.35');
 		await part.locator('[data-setting="Temperature"]').getByRole('textbox').press('Enter');
 		await expect(box(page, 'Temperature')).toHaveValue('0.6');
-		await part.getByRole('button', { name: 'שמירה' }).click();
-		await expect(part.locator('.unsaved')).toHaveCount(0);
+		await floats(other).getByRole('button', { name: 'שמירה' }).click();
+		await expect(floats(other).locator('.unsaved')).toHaveCount(0);
 		await expect(box(page, 'Temperature')).toHaveValue('0.35');
 		await expect(box(page, 'Top K')).toHaveValue('7');
 		expect(await axe(other)).toEqual([]);
@@ -106,10 +108,10 @@ test.describe('without a profile', () => {
 		await expect(bar(page).locator('.title')).toHaveText('ללא פרופיל');
 		await expect(box(page, 'Temperature')).toHaveValue('0.8');
 		await set(page, 'Temperature', '0.2');
-		await expect(bar(page).getByRole('button', { name: 'שמירה', exact: true })).toHaveCount(0);
-		await bar(page).getByRole('button', { name: 'שמור כפרופיל' }).click();
-		await expect(bar(page).getByRole('textbox', { name: 'שם הפרופיל' })).toBeFocused();
-		await expect(bar(page).getByRole('checkbox')).toBeChecked();
+		await expect(floats(page).getByRole('button', { name: 'שמירה', exact: true })).toHaveCount(0);
+		await floats(page).getByRole('button', { name: 'שמור כפרופיל' }).click();
+		await expect(floats(page).getByRole('textbox', { name: 'שם הפרופיל' })).toBeFocused();
+		await expect(floats(page).getByRole('checkbox')).toBeChecked();
 		expect(await axe(page)).toEqual([]);
 		await page.keyboard.type('Exact');
 		await page.keyboard.press('Enter');
@@ -143,13 +145,13 @@ test.describe('a profile of the user', () => {
 		await openChat(page);
 		await bar(page).locator('.pick').click();
 		await page.getByRole('button', { name: 'פרופיל חדש' }).click();
-		await bar(page).getByRole('textbox', { name: 'שם הפרופיל' }).fill('Stories');
-		await bar(page).getByRole('button', { name: 'יצירה' }).click();
+		await floats(page).getByRole('textbox', { name: 'שם הפרופיל' }).fill('Stories');
+		await floats(page).getByRole('button', { name: 'יצירה' }).click();
 		await expect(bar(page)).toHaveAttribute('data-profile-bar', 'own');
 		await expect(box(page, 'Temperature')).toHaveValue('0.8');
 		await set(page, 'Temperature', '1.3');
-		await bar(page).getByRole('button', { name: 'שמירה' }).click();
-		await expect(bar(page).locator('.unsaved')).toHaveCount(0);
+		await floats(page).getByRole('button', { name: 'שמירה' }).click();
+		await expect(floats(page).locator('.unsaved')).toHaveCount(0);
 		expect((await profiles(page)).profiles).toMatchObject([{ name: 'Stories', values: { temperature: 1.3 } }]);
 		await page.request.post('/api/test/live', { data: { models: { data: [{ id: moe.id, status: { value: 'unloaded' } }, { id: gemma.id, status: { value: 'loaded' } }], stale: false } } });
 		await expect(page.locator('.chat-head .model-chip')).toContainText('Gemma');
@@ -163,11 +165,11 @@ test.describe('a profile of the user', () => {
 		await page.request.post('/api/sampling-profiles', { data: { name: 'Stories', values: {} } });
 		await bar(page).locator('.pick').click();
 		await page.getByRole('button', { name: 'פרופיל חדש' }).click();
-		const name = bar(page).getByRole('textbox', { name: 'שם הפרופיל' });
+		const name = floats(page).getByRole('textbox', { name: 'שם הפרופיל' });
 		await expect(name).toBeFocused();
 		await name.fill('stories');
 		await name.press('Enter');
-		await expect(bar(page).getByRole('alert')).toHaveText('כבר יש פרופיל בשם הזה.');
+		await expect(floats(page).getByRole('alert')).toHaveText('כבר יש פרופיל בשם הזה.');
 		await expect(name).toHaveAttribute('aria-invalid', 'true');
 		await name.press('Escape');
 		await expect(name).toHaveCount(0);

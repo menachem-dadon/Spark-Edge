@@ -115,7 +115,8 @@
 		row.scrollIntoView({ block: 'center' });
 		row.classList.add('pointed');
 		setTimeout(() => row.classList.remove('pointed'), 2600);
-		row.querySelector<HTMLElement>('input:not([disabled]), select, textarea, button:not([disabled]), a[href]')?.focus({ preventScroll: true });
+		// The setting itself, and not the "?" or the arrow back beside it.
+		[...row.querySelectorAll<HTMLElement>('input:not([disabled]), select, textarea, button:not([disabled]), a[href]')].find((part) => !part.closest('.ask, .srow-marks'))?.focus({ preventScroll: true });
 	}
 
 	// The arrows move between the field and what it found, and Enter in the field opens the first setting.
@@ -204,7 +205,7 @@
 	.spanel:focus-visible { outline-offset: -2px; border-radius: 0; }
 	.spanel :global(.spanel-inner) { max-width: 1000px; padding: 0 32px 56px; }
 	.spanel :global(.spanel-head) { position: sticky; top: 0; z-index: 2; margin-inline: -32px; padding-block: 28px 4px; padding-inline: 32px; background: var(--layer); }
-	.spanel :global(.spanel-head > h2) { font: 600 var(--fs-heading)/1.3 var(--font-display); margin: 0 0 4px; }
+	.spanel :global(.spanel-head h2) { font: 600 var(--fs-heading)/1.3 var(--font-display); margin: 0 0 4px; }
 	/* A narrow window (200% zoom): the topics become a row above the panel. */
 	@media (max-width: 999px) {
 		.settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

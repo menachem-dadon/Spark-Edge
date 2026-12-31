@@ -13,12 +13,15 @@
 	import NumberInput from '$lib/features/models/NumberInput.svelte';
 	import { formatBytes, formatNumber } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useRowMarks } from '$lib/state/row-marks.svelte';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { cpuDetail, driveLine, driveSpeed, engineDescription, engineFit, engineName, engineVersion, gpuLine, memoryLine, osLine } from './hardware';
 	import { saveApplication } from './save';
 
 	// Settings > Engine and hardware: what Spark Edge found in the computer (15.8), the engines (8.6 to 8.8) and the performance (15.9).
 	const i18n = useI18n();
+	const explain = useExplain();
 	const live = useLive();
 	const toast = useToast();
 	const GIB = 1024;
@@ -176,11 +179,22 @@
 		await apply(id);
 	}
 
+	const autoReserve = $derived(formatNumber(i18n.locale, (app?.memory_reserve_auto_mib ?? 0) / GIB));
+	// The same values as a new installation (default_application in tools/sparkmoe/sparkmoe.cpp).
+	const usual = { process_priority: 'high' as const, memory_reserve_mib: 0, engine: 'auto' };
+	type Values = { process_priority: 'normal' | 'high'; memory_reserve_mib: number; engine: string };
+	const marks = useRowMarks<Values>(
+		() => app && engines && { process_priority: app.process_priority, memory_reserve_mib: app.memory_reserve_mib, engine: defaultValue },
+		() => usual,
+		({ engine, ...patch }) => (engine ? apply(engine) : save(patch))
+	);
+
 	async function save(patch: Parameters<typeof saveApplication>[1]) {
 		try {
 			await saveApplication(live, patch);
+			marks.saved(patch as Partial<Values>);
 		} catch (reason) {
-			toast.show(i18n.t('settings.saveFailed', { error: failure(reason) }), { tone: 'error' });
+			marks.failed(patch as Partial<Values>, i18n.t('settings.saveFailed', { error: failure(reason) }));
 		}
 	}
 </script>
@@ -188,7 +202,6 @@
 <div class="spanel-inner" data-panel="engine">
 	<header class="spanel-head">
 		<h2>{i18n.t('settings.engine')}</h2>
-		<div class="page-sub">{i18n.t('engine.sub')}</div>
 	</header>
 
 	<div class="card hw" data-hardware>
@@ -240,12 +253,12 @@
 					{/snippet}
 				</SettingRow>
 			{/each}
-			<SettingRow icon="cpu" min="advanced" title={i18n.t('engine.default')} description={i18n.t('engine.defaultDesc')}>
+			<SettingRow icon="cpu" min="advanced" title={i18n.t('engine.default')} {...explain('engine.defaultDesc')} {...marks.row('engine')}>
 				{#snippet control(ids)}
 					<Select options={defaultOptions} value={defaultValue} disabled={working !== ''} aria-labelledby={ids.titleId} aria-describedby={ids.descId} onchange={(value) => void apply(value)} />
 				{/snippet}
 			</SettingRow>
-			<SettingRow icon="download" min="developer" title={i18n.t('engine.version')} description={i18n.t('engine.versionDesc')}>
+			<SettingRow icon="download" min="developer" title={i18n.t('engine.version')} {...explain('engine.versionDesc')}>
 				{#snippet control(ids)}
 					<Select options={versions} bind:value={version} aria-labelledby={ids.titleId} aria-describedby={ids.descId} />
 					<Button size="sm" disabled={working !== '' || version === engines?.active} onclick={() => void installVersion()}>{i18n.t('engine.install')}</Button>
@@ -257,7 +270,7 @@
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('engine.performance')} min="advanced">
-		<SettingRow icon="gauge" title={i18n.t('engine.priority')} description={i18n.t('engine.priorityDesc')}>
+		<SettingRow icon="gauge" title={i18n.t('engine.priority')} {...explain('engine.priorityDesc')} {...marks.row('process_priority')}>
 			{#snippet control(ids)}
 				<Select
 					options={[
@@ -272,12 +285,14 @@
 				/>
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="cpu" title={i18n.t('engine.reserve')} description={i18n.t('engine.reserveDesc', { auto: formatNumber(i18n.locale, (app?.memory_reserve_auto_mib ?? 0) / GIB) })}>
+		<SettingRow icon="cpu" title={i18n.t('engine.reserve')} {...explain('engine.reserveDesc', { auto: autoReserve })} {...marks.row('memory_reserve_mib')}>
 			{#snippet control(ids)}
 				<NumberInput
 					decimal
 					value={(app?.memory_reserve_mib ?? 0) / GIB}
 					auto={0}
+					autoText={i18n.t('engine.reserveAuto', { auto: autoReserve })}
+					wide
 					min={0.5}
 					max={256}
 					labelledby={ids.titleId}

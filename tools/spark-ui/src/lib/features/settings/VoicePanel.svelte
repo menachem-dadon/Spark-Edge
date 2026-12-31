@@ -4,6 +4,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
+	import ScreenTitle from '$lib/design-system/components/ScreenTitle.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
@@ -12,17 +13,20 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import LanguageSelect from '$lib/features/voice/LanguageSelect.svelte';
 	import { listMicrophones, MicrophoneError, nameMicrophones, type Microphone } from '$lib/features/voice/recorder';
-	import { chooseModel, knowsLanguage, type VoiceSettings } from '$lib/features/voice/settings';
+	import { chooseModel, knowsLanguage, voiceDefaults, type VoiceSettings } from '$lib/features/voice/settings';
 	import SpeechModel from '$lib/features/voice/SpeechModel.svelte';
 	import { useVoice, voiceProblem } from '$lib/features/voice/voice.svelte';
 	import { formatBytes } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useRowMarks } from '$lib/state/row-marks.svelte';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 
 	// Settings > Voice (13.1 to 13.4): the microphone, what a recording becomes, the language, the speech model and the sound.
 	const voice = useVoice();
 	const live = useLive();
 	const i18n = useI18n();
+	const explain = useExplain();
 	const toast = useToast();
 	let microphones = $state<Microphone[]>([]);
 	// A choice that was not saved goes back to what the manager has.
@@ -42,12 +46,15 @@
 			.map((model) => ({ value: model.id, label: `${model.name} (${formatBytes(i18n.locale, model.size_bytes)})` }))
 	);
 
+	const marks = useRowMarks<VoiceSettings>(() => settings, () => voiceDefaults(i18n.locale), (patch) => save(patch));
+
 	async function save(patch: Partial<VoiceSettings>) {
 		try {
 			await voice.save(patch);
+			marks.saved(patch);
 		} catch {
 			failures += 1;
-			toast.show(i18n.t('voice.notSaved'), { tone: 'error' });
+			marks.failed(patch, i18n.t('voice.notSaved'));
 		}
 	}
 
@@ -73,14 +80,13 @@
 
 <div class="spanel-inner" data-panel="voice">
 	<header class="spanel-head">
-		<h2>{i18n.t('settings.voice')}</h2>
-		<div class="page-sub">{i18n.t('voice.sub')}</div>
+		<ScreenTitle level={2} title={i18n.t('settings.voice')} {...explain('voice.sub')} />
 	</header>
 	{#if live.voice && !voice.available}<div class="callout off"><Icon name="alert" /><div class="grow">{i18n.t('voice.unavailable')}</div></div>{/if}
 
 	{#key failures}
 	<SettingGroup title={i18n.t('voice.recording')}>
-		<SettingRow icon="mic" title={i18n.t('voice.mode')} description={i18n.t('voice.modeDesc')}>
+		<SettingRow icon="mic" title={i18n.t('voice.mode')} {...explain('voice.modeDesc')} {...marks.row('mode')}>
 			{#snippet control(ids)}
 				<Segmented
 					labelledby={ids.titleId}
@@ -94,20 +100,20 @@
 				/>
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="mic" title={i18n.t('voice.microphone')} description={i18n.t('voice.microphoneDesc')}>
+		<SettingRow icon="mic" title={i18n.t('voice.microphone')} {...marks.row('microphone')}>
 			{#snippet extra()}{#if unnamed}<LinkButton onclick={() => void showNames()}>{i18n.t('voice.microphoneNames')}</LinkButton>{/if}{/snippet}
 			{#snippet control(ids)}<Select options={microphoneOptions} value={settings.microphone} aria-labelledby={ids.titleId} aria-describedby={ids.descId} onchange={(microphone) => void save({ microphone })} />{/snippet}
 		</SettingRow>
-		<SettingRow icon="mic" title={i18n.t('voice.micButton')} description={i18n.t('voice.micButtonDesc')}>
+		<SettingRow icon="mic" title={i18n.t('voice.micButton')} {...explain('voice.micButtonDesc')} {...marks.row('micButton')}>
 			{#snippet control(ids)}{@render toggle(ids, 'micButton')}{/snippet}
 		</SettingRow>
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('voice.transcription')}>
-		<SettingRow icon="lang" title={i18n.t('voice.language')} description={i18n.t('voice.languageDesc')}>
-			{#snippet control(ids)}<LanguageSelect labelledby={ids.titleId} describedby={ids.descId} />{/snippet}
+		<SettingRow icon="lang" title={i18n.t('voice.language')} {...explain('voice.languageDesc')} {...marks.row('language')}>
+			{#snippet control(ids)}<LanguageSelect labelledby={ids.titleId} describedby={ids.descId} onSaved={(language) => marks.saved({ language })} onFailed={(language) => marks.failed({ language }, i18n.t('voice.notSaved'))} />{/snippet}
 		</SettingRow>
-		<SettingRow icon="model" title={i18n.t('voice.model')} description={i18n.t(hebrew ? 'voice.modelHebrew' : 'voice.modelOther')}>
+		<SettingRow icon="model" title={i18n.t('voice.model')} {...explain(hebrew ? 'voice.modelHebrew' : 'voice.modelOther')} {...marks.row(hebrew ? 'hebrewModel' : 'otherModel')}>
 			{#snippet extra()}{#if voice.model}{i18n.t('voice.modelCredit', { name: voice.model.name, credit: voice.model.credit, license: voice.model.license })}{/if} <LinkButton iconEnd="next" onclick={() => void goto('#/models?kind=dictation')}>{i18n.t('kind.allDictation')}</LinkButton>{/snippet}
 			{#snippet control(ids)}
 				<div class="model">
@@ -118,22 +124,22 @@
 				</div>
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="file" title={i18n.t('voice.transcripts')} description={i18n.t('voice.transcriptsDesc')}>
+		<SettingRow icon="file" title={i18n.t('voice.transcripts')} {...explain('voice.transcriptsDesc')} {...marks.row('transcripts')}>
 			{#snippet control(ids)}{@render toggle(ids, 'transcripts')}{/snippet}
 		</SettingRow>
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('voice.quality')} min="advanced">
-		<SettingRow icon="activity" title={i18n.t('voice.boost')} description={i18n.t('voice.boostDesc')}>
+		<SettingRow icon="activity" title={i18n.t('voice.boost')} {...explain('voice.boostDesc')} {...marks.row('boost')}>
 			{#snippet control(ids)}{@render toggle(ids, 'boost')}{/snippet}
 		</SettingRow>
-		<SettingRow icon="activity" title={i18n.t('voice.noise')} description={i18n.t('voice.noiseDesc')}>
+		<SettingRow icon="activity" title={i18n.t('voice.noise')} {...explain('voice.noiseDesc')} {...marks.row('noise')}>
 			{#snippet control(ids)}{@render toggle(ids, 'noise')}{/snippet}
 		</SettingRow>
-		<SettingRow icon="activity" title={i18n.t('voice.echo')} description={i18n.t('voice.echoDesc')}>
+		<SettingRow icon="activity" title={i18n.t('voice.echo')} {...explain('voice.echoDesc')} {...marks.row('echo')}>
 			{#snippet control(ids)}{@render toggle(ids, 'echo')}{/snippet}
 		</SettingRow>
-		<SettingRow icon="activity" title={i18n.t('voice.gain')} description={i18n.t('voice.gainDesc')}>
+		<SettingRow icon="activity" title={i18n.t('voice.gain')} {...explain('voice.gainDesc')} {...marks.row('gain')}>
 			{#snippet control(ids)}{@render toggle(ids, 'gain')}{/snippet}
 		</SettingRow>
 	</SettingGroup>

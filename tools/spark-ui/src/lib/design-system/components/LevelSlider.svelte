@@ -21,6 +21,8 @@
 		// The name for screen readers.
 		label: string;
 		stops: readonly LevelStop[];
+		// Nothing to choose here: it is dim, keeps its place, and the names say why.
+		disabled?: boolean;
 		// The chosen level. Null: nobody chose one, so the slider is pale and stands at `rest`.
 		value: string | null;
 		// The level that "default" gives now, when it is known. Without it the thumb hides until a level is chosen.
@@ -35,7 +37,7 @@
 		onReset: () => void;
 	}
 
-	let { label, stops, value, rest, defaultLabel, defaultHint = '', resetLabel, canReset = value !== null, describedby, onChange, onReset }: Props = $props();
+	let { label, stops, disabled = false, value, rest, defaultLabel, defaultHint = '', resetLabel, canReset = value !== null, describedby, onChange, onReset }: Props = $props();
 	const scope = useUiScope();
 	const uid = $props.id();
 
@@ -93,7 +95,7 @@
 	}
 
 	function press(event: PointerEvent) {
-		if (event.button !== 0 || !track) return;
+		if (event.button !== 0 || !track || disabled) return;
 		event.preventDefault();
 		dragging = true;
 		track.setPointerCapture(event.pointerId);
@@ -138,7 +140,7 @@
 	const under = (index: number) => at >= 0 && Math.abs(index / last - place) * (width - THUMB) < THUMB / 2;
 </script>
 
-<div class={['level', isDefault && 'default', dragging && 'drag']} data-level={isDefault ? '' : stops[chosen]?.value}>
+<div class={['level', disabled && 'disabled', isDefault && 'default', dragging && 'drag']} data-level={isDefault ? '' : stops[chosen]?.value}>
 	<div class="top">
 		<div class="name" aria-hidden="true">
 			{#key name}<bdi in:fly={motion(1)} out:fly={motion(-1)}>{name}</bdi>{/key}
@@ -159,6 +161,7 @@
 			bind:this={input}
 			id="{uid}-input"
 			type="range"
+			{disabled}
 			min="0"
 			max={last}
 			step="1"
@@ -198,6 +201,8 @@
 	.dot.on { background: #fff; opacity: .8; }
 	.dot.under { opacity: 0; }
 	.default .fill { opacity: .3; }
+	.disabled .name { color: var(--text-2); }
+	.disabled .slide { cursor: default; opacity: .5; }
 	.default .dot.on { background: var(--text-2); opacity: .55; }
 	.default .dot.under { opacity: 0; }
 	input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }

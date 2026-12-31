@@ -32,7 +32,6 @@ const serverCases: FrameCase[] = [
 	{ name: 'tab list', theirs: `${T} [role="tablist"]`, ours: '.page [role="tablist"]', props: ['display', ...box, 'background-color', 'column-gap', 'height'] },
 	{ name: 'chosen tab', theirs: `${T} [role="tab"][aria-selected="true"]`, ours: '.page [role="tab"][aria-selected="true"]', props: ['height', ...box, ...paint, ...text, 'box-shadow', 'text-decoration-line'] },
 	{ name: 'tab count', theirs: `${T} [role="tab"] .count`, ours: '.page [role="tab"] .count', props: ['min-width', 'height', ...box, ...paint, 'font-size', 'font-weight'] },
-	{ name: 'explanation', theirs: `${T} [data-tabpanel="servers"] > .callout`, ours: '#tools-panel > .callout.what', props: ['display', 'column-gap', 'margin-top', 'margin-bottom', ...box, ...paint, 'font-size', 'line-height'] },
 	{ name: 'list', theirs: `${T} .srv-list`, ours: '#tools-panel .srv-list', props: ['display', 'row-gap'] },
 	{ name: 'server', theirs: `${T} .srv`, ours: '#tools-panel .srv', props: [...box, 'background-color', 'overflow-x'] },
 	{ name: 'server head', theirs: `${T} .srv-head`, ours: '#tools-panel .srv-head', props: ['display', 'align-items', 'column-gap', ...box] },
@@ -65,7 +64,6 @@ const rows = (panel: string): FrameCase[] => [
 ];
 const builtinCases: FrameCase[] = [
 	...rows('builtin'),
-	{ name: 'builtin sub', theirs: `${T} [data-tabpanel="builtin"] > .page-sub`, ours: '#tools-panel > .page-sub', props: ['font-size', 'color', 'margin-top', 'margin-inline-start'] },
 	{ name: 'folder title', theirs: `${T} [data-tabpanel="builtin"] .sgroup-title`, ours: '#tools-panel .sgroup-title', props: [...text, 'margin-top', 'margin-bottom', 'color'] },
 	{ name: 'folder path', theirs: `${T} [data-tabpanel="builtin"] .mono-in`, ours: '#tools-panel .mono-in', props: ['font-family', 'font-size', 'direction', 'color'] },
 	{ name: 'warning', theirs: `${T} [data-tabpanel="builtin"] .warn-chip`, ours: '#tools-panel .warn-chip', props: ['display', ...box, ...paint, 'font-size', 'margin-inline-start'] },

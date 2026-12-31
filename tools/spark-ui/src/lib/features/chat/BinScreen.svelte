@@ -5,10 +5,12 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import Page from '$lib/design-system/components/Page.svelte';
+	import ScreenTitle from '$lib/design-system/components/ScreenTitle.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
+	import '$lib/i18n/messages/he-help';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n, useUiScope } from '$lib/state/ui-scope';
+	import { useExplain, useI18n, useUiScope } from '$lib/state/ui-scope';
 	import { ago } from '$lib/time';
 	import { useChat } from './chat.svelte';
 	import { wayBack } from './places';
@@ -19,6 +21,7 @@
 	const live = useLive();
 	const shell = useShell();
 	const i18n = useI18n();
+	const explain = useExplain();
 	const scope = useUiScope();
 	const toast = useToast();
 	const DAY = 24 * 60 * 60 * 1000;
@@ -101,8 +104,7 @@
 		<div class="page-head">
 			<BackLink href={wayBack(shell.back, chat)} label={i18n.t('chat.goBack')} />
 			<div class="grow">
-				<h2 class="page-title">{i18n.t('chat.bin')}</h2>
-				<div class="page-sub">{days === 0 ? i18n.t('bin.aboutNever') : i18n.t('bin.about', { count: days })}</div>
+				<ScreenTitle level={2} screen title={i18n.t('chat.bin')} {...days === 0 ? explain('bin.aboutNever') : explain('bin.about', { count: days })} />
 			</div>
 			<Button variant="danger" icon="trash" disabled={busy || chat.trash.length === 0 || asking === 'all'} data-bin-empty onclick={() => void ask('all')}>{i18n.t('bin.empty')}</Button>
 		</div>

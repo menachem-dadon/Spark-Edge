@@ -4,6 +4,7 @@
 	import { describeError, errorText } from '$lib/api/errors';
 	import type { LogEvent } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
@@ -13,7 +14,7 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { tip } from '$lib/design-system/tip';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { clock, day, daysBetween } from '$lib/time';
 	import { componentKey, components, detailsOf, eventKey } from './log-events';
 
@@ -25,6 +26,8 @@
 
 	let { views, request = $bindable() }: Props = $props();
 	const i18n = useI18n();
+	const explain = useExplain();
+	const note = $derived(explain('logs.eventsNote'));
 	const live = useLive();
 	const toast = useToast();
 	const STEP = 200;
@@ -167,7 +170,7 @@
 {#if !complete && limit < MOST && events.length >= limit}
 	<div class="rest"><Button size="sm" onclick={() => (limit = Math.min(MOST, limit + STEP * 2))}>{i18n.t('logs.more')}</Button></div>
 {/if}
-<p class="muted note">{i18n.t('logs.eventsNote')}</p>
+<p class="muted note">{note.short}{' '}<Help name={note.short ?? ''} text={note.help ?? ''} /></p>
 
 <style>
 	.toolbar :global(.pick) { max-width: 200px; font-size: 13px; }

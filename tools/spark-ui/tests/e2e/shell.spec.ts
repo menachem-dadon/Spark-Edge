@@ -261,7 +261,7 @@ test.describe('command palette', () => {
 		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('הפעלה מחדש');
 		await page.keyboard.press('Enter');
 		await expect(strip(page)).toHaveAttribute('data-state', 'draining');
-		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('מחכים לסיום של בקשה אחת');
+		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('מחכה לסיום של בקשה אחת');
 		await strip(page).getByRole('button', { name: 'לעצור עכשיו' }).click();
 		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
 		await expect(page.locator('.toast.error')).toHaveCount(0);
@@ -297,18 +297,23 @@ test.describe('engine strip', () => {
 		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
 		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('אין מודל טעון');
 		await expect(strip(page).locator('[data-strip="memory"]')).toHaveText('זיכרון 6.4 מתוך 16GB');
-		// The numbers of a model keep their places, dim and without a value.
-		for (const name of ['tier', 'speed', 'drive']) {
-			await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveText('\u2013');
+		// The numbers of a model keep their places, and show nothing until it works (wave UI-19).
+		for (const name of ['tier', 'speed', 'drive', 'time']) {
+			await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveText('');
+			await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveCSS('opacity', '0');
 			await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveAttribute('aria-hidden', 'true');
 		}
 	});
 
-	test('shows the loaded model, how it runs, its speed and the drive reads', async ({ page }) => {
+	test('shows the loaded model and how it runs, and its speed and the drive reads only while it writes', async ({ page }) => {
 		await openApp(page, 'chat', { level: 'advanced', live: loadedMoe() });
 		await expect(strip(page)).toHaveAttribute('data-state', 'loaded');
+		// The dot says "loaded" to the eye, and the word is for a screen reader (wave UI-19).
 		await expect(strip(page).locator('[data-strip="state"]')).toHaveText(/Qwen3 30B A3B\s*טעון/);
+		await expect(strip(page).locator('[data-strip="state"] .text')).toHaveClass(/sr-only/);
 		await expect(strip(page).locator('[data-strip="tier"]')).toHaveText('דרך SSD');
+		for (const name of ['speed', 'drive']) await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveAttribute('aria-hidden', 'true');
+		await pushLive(page, { metrics: loadedMoe({ generating: true }).metrics });
 		await expect(strip(page).locator('[data-strip="speed"]')).toHaveText('3.1 טוקנים/שנ׳');
 		await expect(strip(page).locator('[data-strip="drive"]')).toHaveText('182MB/s מהכונן');
 		await expect(strip(page).locator('[data-strip="memory"]')).toHaveText('זיכרון 11.2 מתוך 16GB');
@@ -317,10 +322,11 @@ test.describe('engine strip', () => {
 		await expect(strip(page).getByRole('link', { name: 'פעילות' })).toHaveCount(0);
 	});
 
-	test('the basic level hides the drive and memory numbers', async ({ page }) => {
-		await openApp(page, 'chat', { live: loadedMoe() });
-		await expect(strip(page).locator('[data-strip="speed"]')).toBeVisible();
-		await expect(strip(page).locator('[data-strip="drive"], [data-strip="memory"]')).toHaveCount(0);
+	test('the basic level hides the drive reads, and always shows the memory (wave UI-19)', async ({ page }) => {
+		await openApp(page, 'chat', { live: loadedMoe({ generating: true }) });
+		await expect(strip(page).locator('[data-strip="speed"]')).toHaveText('3.1 טוקנים/שנ׳');
+		await expect(strip(page).locator('[data-strip="memory"]')).toHaveText('זיכרון 11.2 מתוך 16GB');
+		await expect(strip(page).locator('[data-strip="drive"]')).toHaveCount(0);
 		await expect(strip(page).getByRole('link', { name: 'פעילות' })).toHaveCount(0);
 	});
 
@@ -338,7 +344,7 @@ test.describe('engine strip', () => {
 		await openApp(page, 'chat');
 		await pushLive(page, { models: { data: [{ id: 'gemma-3-12b', status: { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0.42 } } }], stale: false } });
 		await expect(strip(page)).toHaveAttribute('data-state', 'loading');
-		await expect(strip(page).locator('[data-strip="state"]')).toHaveText(/Gemma 3 12B\s*נטען 42%/);
+		await expect(strip(page).locator('[data-strip="state"]')).toHaveText(/Gemma 3 12B\s*טוען 42%/);
 		const bar = strip(page).getByRole('progressbar');
 		await expect(bar).toHaveAttribute('aria-valuenow', '42');
 		const fill = bar.locator('i');

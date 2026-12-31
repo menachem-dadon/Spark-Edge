@@ -21,7 +21,7 @@ test.describe('the engine board', () => {
 		await expect(hive).toContainText('השכבה שרצה עכשיו: 12');
 		await expect(hive).toContainText('74 מומחים בזיכרון, 4 שנקראו עכשיו מהכונן, 50 רק בכונן');
 		await expect(hive.locator('.why')).toHaveAttribute('data-limit', 'drive');
-		await expect(hive.locator('.why')).toContainText('כ-54% מהזמן הולכים על המתנה למומחים מהכונן');
+		await expect(hive.locator('.why')).toContainText('כ-54% מהזמן הוא המתנה לכונן');
 		// The raw counters are for developers.
 		await expect(page.locator('[data-table="counters"]')).toHaveCount(0);
 		expect(await axe(page)).toEqual([]);
@@ -148,7 +148,7 @@ test.describe('the requests', () => {
 
 	test('an empty list explains itself', async ({ page }) => {
 		await open(page, 'activity/requests', { manager: { active: [], requests: [], activity } });
-		await expect(page.locator('#activity-panel')).toContainText('עוד אין בקשות.');
+		await expect(page.locator('#activity-panel')).toContainText('עוד אין בקשות');
 	});
 });
 

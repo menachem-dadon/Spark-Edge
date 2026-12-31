@@ -1,6 +1,6 @@
 // Hebrew is the source language. Every key here must exist in en.ts too (the type check enforces it).
-// Each area of the app keeps its messages in a file of its own (he-<area>.ts), spread in here. he-agents.ts, he-activity.ts
-// and he-discover.ts are not here: they load with their screens.
+// Each area of the app keeps its messages in a file of its own (he-<area>.ts), spread in here. he-agents.ts, he-activity.ts,
+// he-discover.ts and he-help.ts are not here: they load with their screens.
 import { heShell } from './he-shell';
 import { heModels } from './he-models';
 import { heSettings } from './he-settings';
@@ -27,6 +27,12 @@ export const he = {
 	'common.next': 'הבא',
 	'common.back': 'הקודם',
 	'common.save': 'שמירה',
+	'common.saved': 'נשמר',
+	'common.notSaved': 'לא נשמר',
+	'common.explain': 'הסבר על {name}',
+	'common.toDefault': 'החזרת "{name}" לברירת המחדל',
+	'field.off': 'כבוי',
+	'field.noLimit': 'בלי הגבלה',
 
 	'time.now': 'עכשיו',
 	'time.todayOnly': 'היום',
@@ -65,8 +71,8 @@ export const he = {
 	'gallery.sections': 'רכיבים',
 
 	'gallery.motion': 'תנועה: הקפיצים',
-	'gallery.motionDesc': 'כל תנועה בתוכנה היא אחד מהקפיצים האלה. גוררים את הכדור וזורקים אותו, או לוחצים על הפעלה, ומשנים את הקשיחות והריסון עד שזה מרגיש נכון. הערכים חלים מיד על כל החלון הזה, גם על חלוניות הצד של השיחה ועל הסליידרים, עד שטוענים אותו מחדש.',
-	'gallery.motionReduced': 'הפחתת התנועה פעילה, ולכן הכול מופיע כאן מיד. מכבים אותה בהגדרות של התוכנה, תחת מראה, או בהגדרות הנגישות של Windows.',
+	'gallery.motionDesc': 'כל תנועה בתוכנה היא אחד מהקפיצים האלה. גרור את הכדור וזרוק אותו, או לחץ על הפעלה, ושנה את הקשיחות והריסון עד שזה מרגיש נכון. הערכים חלים מיד על כל החלון הזה, גם על חלוניות הצד של השיחה ועל הסליידרים, עד שתטען אותו מחדש.',
+	'gallery.motionReduced': 'הפחתת התנועה פעילה, ולכן הכול מופיע כאן מיד. כבה אותה בהגדרות של התוכנה, תחת מראה, או בהגדרות הנגישות של Windows.',
 	'gallery.springSnappy': 'זריז',
 	'gallery.springSnappyDesc': 'דברים קטנים שעונים ללחיצה, וכל מה שנסגר.',
 	'gallery.springSmooth': 'רך',
@@ -130,7 +136,7 @@ export const he = {
 	'gallery.defaultModel': 'מודל ברירת מחדל',
 	'gallery.pasteLength': 'טקסט ארוך מודבק כקובץ',
 	'gallery.systemPrompt': 'הנחיית מערכת',
-	'gallery.systemPromptValue': 'עונים בעברית, בקצרה ובדיוק. כשיש מספרים, מסבירים מה הם אומרים.',
+	'gallery.systemPromptValue': 'ענה בעברית, בקצרה ובדיוק. כשיש מספרים, הסבר מה הם אומרים.',
 	'gallery.textSize': 'גודל הטקסט בשיחה',
 	'gallery.unlimited': 'ללא הגבלה',
 
@@ -142,10 +148,10 @@ export const he = {
 	'gallery.rowMotionDesc': 'מכבה אנימציות. נדלק לבד אם Windows מבקש פחות תנועה.',
 	'gallery.groupModelNames': 'שמות המודלים',
 	'gallery.rowTabs': 'לשוניות לשיחות פתוחות',
-	'gallery.rowTabsDesc': 'כל שיחה שפותחים נשארת כלשונית מעל השיחה, כמו בדפדפן, ועוברים ביניהן בלחיצה.',
+	'gallery.rowTabsDesc': 'כל שיחה שתפתח נשארת כלשונית מעל השיחה, כמו בדפדפן, והמעבר ביניהן הוא בלחיצה.',
 	'gallery.groupDeveloper': 'מפתח',
 	'gallery.rowCss': 'עיצוב מותאם אישית (CSS)',
-	'gallery.rowCssDesc': 'קוד CSS שנטען מעל העיצוב של Spark Edge. משנה רק את המראה. מוחקים אותו כדי לחזור למקור.',
+	'gallery.rowCssDesc': 'קוד CSS שנטען מעל העיצוב של Spark Edge. משנה רק את המראה. מחק אותו כדי לחזור למקור.',
 
 	'gallery.dialogs': 'חלון',
 	'gallery.dialogsDesc': 'משימה קצרה שנפתחת מעל המסך ולא מוציאה ממנו. Esc או לחיצה מחוץ לחלון סוגרים אותו.',

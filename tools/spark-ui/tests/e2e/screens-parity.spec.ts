@@ -137,7 +137,6 @@ const settingsCases: FrameCase[] = [
 	{ name: 'panel', theirs: `${S} .spanel`, ours: '.spanel', props: ['overflow-y'] },
 	{ name: 'panel content', theirs: `${S} [data-panel="storage"]`, ours: '.spanel-inner', props: ['max-width', ...box] },
 	{ name: 'panel title', theirs: `${S} [data-panel="storage"] h2`, ours: '.spanel-inner h2', props: [...text, 'line-height', 'margin-top', 'margin-bottom'] },
-	{ name: 'panel sub', theirs: `${S} [data-panel="storage"] .page-sub`, ours: '.spanel-inner .page-sub', props: ['font-size', 'color', 'line-height'] },
 	{ name: 'drive card', theirs: `${S} [data-panel="storage"] .card`, ours: '.spanel-inner .card', props: ['margin-top', ...box, 'background-color'] },
 	{ name: 'drive title', theirs: `${S} [data-panel="storage"] .card h3`, ours: '.spanel-inner .card h3', props: [...text, 'margin-top', 'margin-bottom'] },
 	{ name: 'drive rows', theirs: `${S} [data-panel="storage"] .kv-rows`, ours: '.spanel-inner .kv-rows', props: ['display', 'row-gap'] },

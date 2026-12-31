@@ -49,7 +49,7 @@
 		.beside { overflow: auto; scrollbar-gutter: stable; }
 		.beside > .page-inner { height: auto; padding-bottom: 40px; }
 		.beside > .mgrid { grid-template-columns: minmax(0, 1fr); }
-		.beside :is(.mcol, .side-col) { overflow: visible; scrollbar-gutter: auto; padding-bottom: 0; }
+		.beside :is(.mcol, .side-col) { overflow: visible; scrollbar-gutter: auto; --end: 0px; }
 	}
 	@media (max-width: 1180px) and (max-height: 539px) { .beside { overflow: visible; scrollbar-gutter: auto; } }
 </style>

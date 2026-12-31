@@ -86,6 +86,38 @@ int main() {
         }
     }
     {
+        // The time that is left comes from the earlier loads, and then from the pace of this one.
+        sparkmoe::load_progress progress("");
+        CHECK(progress.times("e", 0).elapsed == -1);
+        progress.loading("e", -1, 0);
+        progress.loading("e", 0.0, 2000);
+        CHECK(progress.times("e", 3000).elapsed == 3);
+        CHECK(progress.times("e", 3000).left == -1);
+        progress.loading("e", 0.01, 4000);
+        progress.loading("e", 1.0, 14000);
+        progress.loaded("e", 16000);
+        CHECK(progress.times("e", 16000).left == -1);
+        progress.loading("e", -1, 100000);
+        CHECK(progress.times("e", 100000).left == 16);
+        CHECK(progress.times("e", 102000).left == 14);
+        progress.loading("e", 0.01, 104000);
+        CHECK(progress.times("e", 104000).left == 12);
+        // Twice as slow as before.
+        progress.loading("e", 0.51, 114000);
+        CHECK(progress.times("e", 114000).left == 12);
+        progress.loading("e", 0.71, 118000);
+        CHECK(progress.times("e", 118000).left == 8);
+        progress.loading("e", 1.0, 124000);
+        CHECK(progress.times("e", 125000).left == 1);
+        CHECK(progress.times("e", 130000).left == 0);
+        CHECK(progress.times("e", 130000).elapsed == 30);
+        progress.ended("e");
+        // A load that is seen only from its middle: its true start is not known.
+        progress.loading("e", 0.5, 200000);
+        CHECK(progress.times("e", 200000).elapsed == -1);
+        CHECK(progress.times("e", 200000).left == 7);
+    }
+    {
         // The reason of a failed load. The engine says that its first error is normal, and a failed check ended it.
         const std::string normal = "0.02.563.653 E llama_init_from_model: failed to initialize the context: Gemma4Assistant requires ctx_other to be set (this warning is normal during memory fitting)";
         const std::string check = "C:\\Users\\some one\\src\\llama-graph.cpp:234: GGML_ASSERT(ubatch->embd_state && \"this graph requires a state embedding\") failed";

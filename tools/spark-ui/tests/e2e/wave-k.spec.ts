@@ -88,7 +88,7 @@ test.describe('the first-run wizard', () => {
 	const nextFolder = (page: Page, path: string) => page.request.post('/api/test/browse', { data: { path } });
 
 	async function toModels(page: Page) {
-		await page.getByRole('button', { name: 'בואו נתחיל' }).click();
+		await page.getByRole('button', { name: 'בוא נתחיל' }).click();
 		await page.getByRole('button', { name: 'הבא', exact: true }).click();
 		await expect(wizard(page)).toHaveAttribute('data-step', '3');
 	}

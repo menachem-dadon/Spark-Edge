@@ -1,7 +1,9 @@
 <script lang="ts">
+	import FloatBar from '$lib/design-system/components/FloatBar.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Late from '$lib/design-system/components/Late.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
+	import LevelSlider from '$lib/design-system/components/LevelSlider.svelte';
 	import Popover from '$lib/design-system/components/Popover.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { isMoe } from '$lib/features/models/fit';
@@ -51,6 +53,7 @@
 	const MAX_TOKENS = 8192;
 
 	let schemaBad = $state(false);
+	let bars = $state<HTMLElement | null>(null);
 	let promptsOpen = $state(false);
 	let filling = $state<Prompt | null>(null);
 	// A prompt was taken, so the focus goes to the field and not back to the button of the list.
@@ -143,34 +146,32 @@
 		<div class="insp-head"><h2>{i18n.t('chat.inspector')}</h2></div>
 
 		<PanelGroup id="profile" title={i18n.t('smp.title')} note={unsaved ? i18n.t('smp.unsaved', { count: unsaved }) : ''}>
-			<ProfileBar model={entry} {profile} {changes} waiting={!entry && profile.kind === 'none' && overrides[PROFILE_KEY] !== NO_PROFILE} onChoose={choose} onSaving={() => chat.savingSampling()} onClear={() => void chat.resetConversationSettings(samplingKeys)} onPut={(values) => void chat.setConversationSettings(values)} />
+			<ProfileBar model={entry} {profile} {changes} {bars} waiting={!entry && profile.kind === 'none' && overrides[PROFILE_KEY] !== NO_PROFILE} onChoose={choose} onSaving={() => chat.savingSampling()} onClear={() => void chat.resetConversationSettings(samplingKeys)} onPut={(values) => void chat.setConversationSettings(values)} />
 		</PanelGroup>
 
 		<PanelGroup id="system" title={i18n.t('chat.inspSystem')} note={count(['systemPrompt'])}>
 			<div>
-				<HintedHead name={i18n.t('smp.systemText')} field="{uid}-system" hint={i18n.t('smp.systemHint')} source={source('systemPrompt')} sourceId="{uid}-system-source" changed={own('systemPrompt')} resetLabel={i18n.t('smp.backDefault')} onReset={() => reset('systemPrompt')}>
-					{#snippet control()}
-						<Popover label={i18n.t('smp.fromLibrary')} width={320} bind:open={promptsOpen} onCloseFocus={promptsClosed}>
-							{#snippet trigger({ props })}<button {...props} type="button" class="text-btn"><Icon name="book" />{i18n.t('smp.fromLibrary')}</button>{/snippet}
-							{#if library.error}
-								<p class="none">{i18n.t('prompts.failed', { error: library.error })}</p>
-							{:else}
-								{#each library.list as prompt (prompt.id)}
-									<button type="button" class="prompt" onclick={() => takePrompt(prompt)}><bdi>{prompt.name}</bdi><span dir="auto">{prompt.text}</span></button>
-								{:else}
-									<p class="none">{i18n.t('slash.empty')}</p>
-								{/each}
-							{/if}
-						</Popover>
-					{/snippet}
-				</HintedHead>
-				<textarea class="field" id="{uid}-system" aria-describedby="{uid}-system-source" bind:this={systemField} bind:value={system} placeholder={i18n.t('chat.inspSystemPlaceholder')} onchange={() => void chat.setConversationSettings({ systemPrompt: system })}></textarea>
+				<HintedHead name={i18n.t('smp.systemText')} field="{uid}-system" hint={i18n.t('smp.systemHint')} source={source('systemPrompt')} aboutId="{uid}-system-about" changed={own('systemPrompt')} resetLabel={i18n.t('smp.backDefault')} onReset={() => reset('systemPrompt')} />
+				<textarea class="field" id="{uid}-system" aria-describedby="{uid}-system-about" bind:this={systemField} bind:value={system} placeholder={i18n.t('chat.inspSystemPlaceholder')} onchange={() => void chat.setConversationSettings({ systemPrompt: system })}></textarea>
+				<Popover label={i18n.t('smp.fromLibrary')} width={320} bind:open={promptsOpen} onCloseFocus={promptsClosed}>
+					{#snippet trigger({ props })}<button {...props} type="button" class="text-btn"><Icon name="book" />{i18n.t('smp.fromLibrary')}</button>{/snippet}
+					{#if library.error}
+						<p class="none">{i18n.t('prompts.failed', { error: library.error })}</p>
+					{:else}
+						{#each library.list as prompt (prompt.id)}
+							<button type="button" class="prompt" onclick={() => takePrompt(prompt)}><bdi>{prompt.name}</bdi><span dir="auto">{prompt.text}</span></button>
+						{:else}
+							<p class="none">{i18n.t('slash.empty')}</p>
+						{/each}
+					{/if}
+				</Popover>
 			</div>
 		</PanelGroup>
 
-		{#if thinks}
-			<PanelGroup id="thinking" title={i18n.t('smp.thinking')} note={count(['reasoning'])}>
-				<div class="depth">
+		<!-- It has its place also before a model loads, and with a model that does not think, so the settings below never move. -->
+		<PanelGroup id="thinking" title={i18n.t('smp.thinking')} note={thinks ? count(['reasoning']) : ''}>
+			<div class="depth">
+				{#if thinks}
 					<ReasoningSlider
 						{settings}
 						caps={reasoning}
@@ -181,9 +182,11 @@
 						onChange={(value) => void chat.setConversationSettings({ reasoning: value })}
 						onReset={() => reset('reasoning')}
 					/>
-				</div>
-			</PanelGroup>
-		{/if}
+				{:else}
+					<LevelSlider disabled label={i18n.t('chat.reasoningMenu')} stops={[]} value={null} defaultLabel={i18n.t(entry ? 'chat.reasonNone' : 'chat.reasonModel')} defaultHint={i18n.t(entry ? 'chat.reasonNoneHint' : 'smp.byModelHint')} resetLabel="" onChange={() => undefined} onReset={() => undefined} />
+				{/if}
+			</div>
+		</PanelGroup>
 
 		<PanelGroup id="sampling" title={i18n.t('smp.sampling')} note={count(mainKeys)}>
 			<SamplingFields part="main" {profile} {changes} onChange={setSampling} onReset={reset} />
@@ -211,8 +214,8 @@
 			/>
 			<LevelGate min="advanced">
 				<div>
-					<HintedHead name={i18n.t('smp.stop')} field="{uid}-stop" term="Stop strings" hint={i18n.t('chat.stopHint')} source={source('stop')} sourceId="{uid}-stop-source" changed={own('stop')} resetLabel={i18n.t('smp.backDefault')} onReset={() => reset('stop')} />
-					<textarea class="field mono short" id="{uid}-stop" aria-describedby="{uid}-stop-source" spellcheck="false" bind:value={stop} onchange={() => void chat.setConversationSettings({ stop })}></textarea>
+					<HintedHead name={i18n.t('smp.stop')} field="{uid}-stop" term="Stop strings" hint={i18n.t('chat.stopHint')} source={source('stop')} aboutId="{uid}-stop-about" changed={own('stop')} resetLabel={i18n.t('smp.backDefault')} onReset={() => reset('stop')} />
+					<textarea class="field mono short" id="{uid}-stop" aria-describedby="{uid}-stop-about" spellcheck="false" bind:value={stop} onchange={() => void chat.setConversationSettings({ stop })}></textarea>
 				</div>
 			</LevelGate>
 		</PanelGroup>
@@ -220,8 +223,8 @@
 		<LevelGate min="advanced">
 			<PanelGroup id="structured" title={i18n.t('smp.structured')} start={false} note={count(['json_schema'])}>
 				<div>
-					<HintedHead name={i18n.t('smp.schema')} field="{uid}-schema" term="JSON Schema" hint={i18n.t('chat.jsonSchemaHint')} source={source('json_schema')} sourceId="{uid}-schema-source" changed={own('json_schema')} resetLabel={i18n.t('smp.backDefault')} onReset={() => ((schemaBad = false), reset('json_schema'))} />
-					<textarea class={['field', 'mono', schemaBad && 'bad']} id="{uid}-schema" aria-describedby={schemaBad ? `${uid}-schema-bad` : `${uid}-schema-source`} aria-invalid={schemaBad} spellcheck="false" placeholder={'{"type": "object"}'} bind:value={schema} onchange={saveSchema}></textarea>
+					<HintedHead name={i18n.t('smp.schema')} field="{uid}-schema" term="JSON Schema" hint={i18n.t('chat.jsonSchemaHint')} source={source('json_schema')} aboutId="{uid}-schema-about" changed={own('json_schema')} resetLabel={i18n.t('smp.backDefault')} onReset={() => ((schemaBad = false), reset('json_schema'))} />
+					<textarea class={['field', 'mono', schemaBad && 'bad']} id="{uid}-schema" aria-describedby={schemaBad ? `${uid}-schema-bad` : `${uid}-schema-about`} aria-invalid={schemaBad} spellcheck="false" placeholder={'{"type": "object"}'} bind:value={schema} onchange={saveSchema}></textarea>
 					{#if schemaBad}<p class="error" id="{uid}-schema-bad" role="alert">{i18n.t('chat.jsonSchemaBad')}</p>{/if}
 				</div>
 			</PanelGroup>
@@ -248,11 +251,12 @@
 						<div class="stat"><div class="k">{i18n.t('chat.statDrive')}</div><div class="v">{metrics?.drive_bytes_per_second !== undefined ? formatNumber(i18n.locale, metrics.drive_bytes_per_second / 1024 / 1024, 0) : i18n.t('chat.statNone')} <small>{'MB/s'}</small></div></div>
 					{/if}
 				</div>
-				{#if entry}<a class="panel-link" href="#/models/{encodeURIComponent(entry.id)}">{i18n.t('chat.toModelPage')}</a>{/if}
 				<LevelGate min="advanced"><a class="panel-link" href="#/activity">{i18n.t('nav.activity')}</a></LevelGate>
 				<a class="panel-link" href="#/settings/chat">{i18n.t('chat.inspGlobalLink')}</a>
+				{#if entry}<a class="panel-link" href="#/models/{encodeURIComponent(entry.id)}">{i18n.t('chat.toModelPage')}</a>{/if}
 			</div>
 		</PanelGroup>
+		<FloatBar bind:host={bars} />
 	</div>
 </aside>
 
@@ -262,7 +266,7 @@
 
 <style>
 	.inspector { outline: none; background: var(--layer); border-inline-start: 1px solid var(--border); overflow-x: hidden; overflow-y: auto; min-width: 0; will-change: transform; }
-	.insp-inner { padding: 12px 18px 28px; }
+	.insp-inner { padding: 12px 18px 56px; }
 	/* The title stays in sight while the settings scroll. */
 	.insp-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; height: 40px; margin: -12px -18px 0; padding: 12px 18px 0; box-sizing: content-box; background: var(--layer); }
 	.insp-head h2 { font-size: 14px; margin: 0; }

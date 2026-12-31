@@ -1,23 +1,29 @@
 <script lang="ts">
 	import { api, ApiError } from '$lib/api/client';
+	import { describeError, errorText } from '$lib/api/errors';
 	import type { DownloadSettings, ModelFolder, RouterConfig, StorageUsage } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Fill from '$lib/design-system/components/Fill.svelte';
+	import FloatBar from '$lib/design-system/components/FloatBar.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import Switch from '$lib/design-system/components/Switch.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import { pop } from '$lib/design-system/motion';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
 	import NumberInput from '$lib/features/models/NumberInput.svelte';
 	import { restartServer } from '$lib/features/server/restart';
 	import { formatBytes } from '$lib/format';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useRowMarks } from '$lib/state/row-marks.svelte';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 
 	const i18n = useI18n();
+	const explain = useExplain();
 	const live = useLive();
 	const toast = useToast();
 	const actions = useModelActions();
@@ -51,13 +57,15 @@
 		return bytes == null || capacity <= 0 ? undefined : Math.max(bytes > 0 ? 0.005 : 0, bytes / capacity);
 	}
 
-	async function run(task: () => Promise<void>) {
+	// With values: the task saves them, so an error shows in their row.
+	async function run(task: () => Promise<void>, values: Partial<typeof usual> | null = null) {
 		if (busy) return;
 		busy = true;
 		try {
 			await task();
 		} catch (reason) {
-			actions.error(reason);
+			if (values) marks.failed(values, errorText(describeError(reason, i18n.locale)));
+			else actions.error(reason);
 			switchKey++;
 		} finally {
 			busy = false;
@@ -98,13 +106,22 @@
 			const chosen = await api.browseFolder();
 			if (chosen.cancelled || !chosen.path) return;
 			downloads = await api.setDownloadSettings({ directory: chosen.path });
-			toast.say(i18n.t('storage.downloadFolderChanged'));
+			marks.saved({ directory: chosen.path });
 		});
 
-	const setDownloads = (patch: Partial<Pick<DownloadSettings, 'verify' | 'huggingface'>>) =>
+	const setDownloads = (patch: Partial<Pick<DownloadSettings, 'verify' | 'huggingface' | 'directory'>>) =>
 		run(async () => {
 			downloads = await api.setDownloadSettings(patch);
-		});
+			marks.saved(patch);
+		}, patch);
+
+	// The same values as a new installation (tools/sparkmoe/downloads.cpp and router_config in sparkmoe.cpp).
+	const usual = { verify: true, huggingface: true, directory: '', prompt_disk_cache: true, prompt_disk_cache_gib: 16 };
+	const marks = useRowMarks<typeof usual>(
+		() => downloads && config && { ...downloads, directory: downloads.custom_directory ? downloads.directory : '', prompt_disk_cache: config.prompt_disk_cache, prompt_disk_cache_gib: config.prompt_disk_cache_gib },
+		() => usual,
+		({ prompt_disk_cache, prompt_disk_cache_gib, ...patch }) => (prompt_disk_cache !== undefined ? setCache({ prompt_disk_cache }) : prompt_disk_cache_gib !== undefined ? setCache({ prompt_disk_cache_gib }) : setDownloads(patch))
+	);
 
 	const connect = () =>
 		run(async () => {
@@ -129,11 +146,12 @@
 			try {
 				const result = await api.setConfig(patch, revision);
 				live.apply('status', result.status);
+				marks.saved(patch);
 			} catch (reason) {
 				if (reason instanceof ApiError && reason.status === 409) live.apply('status', await api.getStatus());
 				throw reason;
 			}
-		});
+		}, patch);
 
 	const clearCache = () =>
 		run(async () => {
@@ -153,15 +171,7 @@
 <div class="spanel-inner" data-panel="storage">
 	<header class="spanel-head">
 		<h2>{i18n.t('settings.storage')}</h2>
-		<div class="page-sub">{i18n.t('storage.sub')}</div>
 	</header>
-
-	{#if live.status?.pending}
-		<div class="callout info pending" role="status">
-			<Icon name="info" /><div class="grow">{i18n.t('storage.pending')}</div>
-			<Button size="sm" variant="primary" disabled={busy} onclick={() => void restart()}>{i18n.t('storage.restart')}</Button>
-		</div>
-	{/if}
 
 	<div class="card drive">
 		<h3>{drive ? i18n.t('storage.drive', { drive }) : i18n.t('storage.driveUnknown')}</h3>
@@ -194,29 +204,29 @@
 				{/snippet}
 			</SettingRow>
 		{/each}
-		<SettingRow icon="plus" title={i18n.t('storage.addFolder')} description={i18n.t('storage.addFolderDesc')}>
+		<SettingRow icon="plus" title={i18n.t('storage.addFolder')} {...explain('storage.addFolderDesc')}>
 			{#snippet control()}<Button size="sm" disabled={busy} onclick={() => void addFolder()}>{i18n.t('storage.chooseFolder')}</Button>{/snippet}
 		</SettingRow>
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('storage.downloads')}>
-		<SettingRow icon="download" title={i18n.t('storage.downloadFolder')}>
+		<SettingRow icon="download" title={i18n.t('storage.downloadFolder')} {...marks.row('directory')}>
 			{#snippet extra()}<bdi class="mono-in">{downloads?.directory ?? ''}</bdi>{/snippet}
 			{#snippet control({ titleId })}<Button size="sm" aria-describedby={titleId} disabled={busy || !downloads} onclick={() => void changeDownloadFolder()}>{i18n.t('storage.change')}</Button>{/snippet}
 		</SettingRow>
 		{#key switchKey}
-			<SettingRow icon="check" title={i18n.t('storage.verify')} description={i18n.t('storage.verifyDesc')}>
+			<SettingRow icon="check" title={i18n.t('storage.verify')} {...explain('storage.verifyDesc')} {...marks.row('verify')}>
 				{#snippet control({ titleId, descId })}
 					<Switch checked={downloads?.verify ?? true} disabled={!downloads} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void setDownloads({ verify: event.currentTarget.checked })} />
 				{/snippet}
 			</SettingRow>
-			<SettingRow icon="globe" title={i18n.t('storage.huggingface')} description={i18n.t('storage.huggingfaceDesc')}>
+			<SettingRow icon="globe" title={i18n.t('storage.huggingface')} {...explain('storage.huggingfaceDesc')} {...marks.row('huggingface')}>
 				{#snippet control({ titleId, descId })}
 					<Switch checked={downloads?.huggingface ?? true} disabled={!downloads} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void setDownloads({ huggingface: event.currentTarget.checked })} />
 				{/snippet}
 			</SettingRow>
 		{/key}
-		<SettingRow icon="key" min="advanced" title={i18n.t('storage.account')} description={downloads?.account.connected ? i18n.t('storage.accountConnected', { name: downloads.account.name }) : i18n.t('storage.accountDesc')}>
+		<SettingRow icon="key" min="advanced" title={i18n.t('storage.account')} {...downloads?.account.connected ? { description: i18n.t('storage.accountConnected', { name: downloads.account.name }) } : explain('storage.accountDesc')}>
 			{#snippet control()}
 				{#if downloads?.account.connected}
 					<Button size="sm" disabled={busy} onclick={() => void disconnect()}>{i18n.t('storage.disconnect')}</Button>
@@ -230,13 +240,13 @@
 
 	<SettingGroup title={i18n.t('storage.diskCache')}>
 		{#key switchKey}
-			<SettingRow icon="db" title={i18n.t('storage.diskCacheOn')} description={i18n.t('storage.diskCacheOnDesc')}>
+			<SettingRow icon="db" title={i18n.t('storage.diskCacheOn')} {...explain('storage.diskCacheOnDesc')} {...marks.row('prompt_disk_cache')}>
 				{#snippet control({ titleId, descId })}
 					<Switch checked={config?.prompt_disk_cache ?? true} disabled={!config} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void setCache({ prompt_disk_cache: event.currentTarget.checked })} />
 				{/snippet}
 			</SettingRow>
 		{/key}
-		<SettingRow icon="drive" title={i18n.t('storage.diskCacheMax')} description={i18n.t('storage.diskCacheMaxDesc', { used: formatBytes(i18n.locale, storage?.prompt_cache_bytes ?? 0), max: formatBytes(i18n.locale, cacheMax) })}>
+		<SettingRow icon="drive" title={i18n.t('storage.diskCacheMax')} {...explain('storage.diskCacheMaxDesc', { used: formatBytes(i18n.locale, storage?.prompt_cache_bytes ?? 0), max: formatBytes(i18n.locale, cacheMax) })} {...marks.row('prompt_disk_cache_gib')}>
 			{#snippet extra()}
 				<div class="meter cache-meter"><Fill value={storage && storage.prompt_cache_bytes / cacheMax} /></div>
 			{/snippet}
@@ -247,13 +257,21 @@
 			{/snippet}
 		</SettingRow>
 	</SettingGroup>
+	<FloatBar>
+		{#if live.status?.pending}
+			<div class="banner" role="status" in:pop out:pop>
+				<Icon name="info" />
+				<span class="grow">{i18n.t('storage.pending')}</span>
+				<Button size="sm" variant="primary" disabled={busy} onclick={() => void restart()}>{i18n.t('storage.restart')}</Button>
+			</div>
+		{/if}
+	</FloatBar>
 </div>
 
 <style>
 	.drive { margin-top: 20px; }
 	.kv-rows .range-row { margin-bottom: 4px; }
 	.free { font-size: 13px; margin-top: 10px; }
-	.pending { margin-top: 16px; align-items: center; }
 	.cache-meter { margin-top: 8px; max-width: 320px; }
 	:global(.srow-ctrl .token) { width: 200px; }
 </style>

@@ -24,7 +24,12 @@ function visibleRows(page: Page, scope: string): Promise<string[]> {
 		(selector) =>
 			[...document.querySelectorAll(`${selector} .srow`)]
 				.filter((el) => el.getClientRects().length > 0)
-				.map((el) => (el.querySelector('.srow-title')?.textContent ?? '').replace(/\s+/g, ' ').trim()),
+				.map((el) => {
+					const title = el.querySelector('.srow-title')?.cloneNode(true) as Element | undefined;
+					// What stands beside the name: the "?", the arrow back, "saved" and "not saved".
+					title?.querySelectorAll('button, .saved').forEach((part) => part.remove());
+					return (title?.textContent ?? '').replace(/\s+/g, ' ').trim();
+				}),
 		scope
 	);
 }

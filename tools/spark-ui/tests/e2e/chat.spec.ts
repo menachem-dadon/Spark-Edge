@@ -307,7 +307,7 @@ test.describe('writing and answers', () => {
 		await expect(menu.locator('.pill-live')).toHaveText(['טעון']);
 		await expect(menu.locator('.hex-tile.live')).toHaveCount(0);
 		await menu.locator('[data-model="gemma-3-12b"]').click();
-		await expect(said(page)).toContainText('Gemma 3 12B נטען');
+		await expect(said(page)).toContainText('טוען את Gemma 3 12B');
 		await expect(page.locator('.chat-head .model-chip')).toContainText('Gemma 3 12B');
 	});
 
@@ -661,7 +661,7 @@ test.describe('settings of the conversation and of the chat', () => {
 		await inspector.locator('[data-group="system"] summary').click();
 		await inspector.locator('[data-group="system"]').getByRole('button', { name: 'חזרה לברירת המחדל שבהגדרות' }).click();
 		await expect(system).toHaveValue('');
-		await expect(system).toHaveAccessibleDescription('מההגדרות');
+		await expect(system).toHaveAccessibleDescription(/הערך עכשיו: מההגדרות$/);
 		// The inspector closes and opens from the head of the chat.
 		await page.locator('.chat-head [data-toggle="inspector"]').click();
 		await expect(page.locator('.chat')).toHaveClass(/insp-closed/);
@@ -732,7 +732,7 @@ test.describe('settings of the conversation and of the chat', () => {
 		await expect(page.getByRole('heading', { name: 'צ\'אט', level: 2 })).toBeVisible();
 		await page.getByRole('textbox', { name: 'הנחיית מערכת כברירת מחדל' }).fill('תמיד בעברית.');
 		await page.getByRole('textbox', { name: 'הנחיית מערכת כברירת מחדל' }).blur();
-		await expect(page.locator('.saved')).toContainText('נשמר');
+		await expect(page.locator('.srow').filter({ has: page.getByRole('textbox', { name: 'הנחיית מערכת כברירת מחדל' }) }).locator('.saved.on')).toHaveText('נשמר');
 		await page.locator('.srow').filter({ hasText: 'שליחה במקש' }).getByRole('button', { name: 'Ctrl+Enter' }).click();
 		const json = page.locator('.srow').filter({ hasText: 'פרמטרים נוספים לכל בקשה' }).getByRole('textbox');
 		await json.fill('{ seed: 42 }');
@@ -792,7 +792,7 @@ test.describe('settings of the conversation and of the chat', () => {
 		await expect(page.locator('.composer .live')).toHaveCount(0);
 		await page.goto('/#/settings/chat');
 		await page.getByRole('switch', { name: 'עיצוב Markdown תוך כדי כתיבה' }).click();
-		await expect(page.locator('.saved')).toHaveText('נשמר');
+		await expect(page.locator('.srow').filter({ hasText: 'עיצוב Markdown תוך כדי כתיבה' }).locator('.saved.on')).toHaveText('נשמר');
 		await page.goto('/#/chat');
 		const box = composer(page);
 		await box.click();

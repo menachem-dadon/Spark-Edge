@@ -10,6 +10,7 @@
 	import OptionRow from '$lib/design-system/components/OptionRow.svelte';
 	import Popover from '$lib/design-system/components/Popover.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
+	import { pop } from '$lib/design-system/motion';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { useSampling } from './sampling.svelte';
@@ -21,6 +22,8 @@
 		model: SamplingModel | undefined;
 		profile: ActiveProfile;
 		changes: SamplingValues;
+		// The changes that were not saved, and the name of a profile, have a bar there (FloatBar.svelte), so nothing here moves.
+		bars: HTMLElement | null;
 		// No model is loaded yet, and the conversation will have the profile of the one that comes.
 		waiting?: boolean;
 		// Another profile for the conversation, or the one of its model. Without it the bar is on the page of a model.
@@ -34,7 +37,7 @@
 		onPut: (changes: SamplingValues) => void;
 	}
 
-	let { model, profile, changes, waiting = false, onChoose, onSaving, onClear, onPut }: Props = $props();
+	let { model, profile, changes, bars, waiting = false, onChoose, onSaving, onClear, onPut }: Props = $props();
 	const store = useSampling();
 	const i18n = useI18n();
 	const toast = useToast();
@@ -71,6 +74,8 @@
 		void model?.id;
 		form = '';
 	});
+
+	const toBars = (node: HTMLElement) => bars?.append(node);
 
 	const fail = (reason: unknown) => toast.show(errorText(describeError(reason, i18n.locale)), { tone: 'error' });
 
@@ -222,7 +227,7 @@
 	</div>
 
 	{#if form}
-		<form class="form" onsubmit={(event) => (event.preventDefault(), void write())}>
+		<form class="banner form" {@attach toBars} in:pop out:pop onsubmit={(event) => (event.preventDefault(), void write())}>
 			<label for="{uid}-name">{i18n.t('smp.name')}</label>
 			<TextField id="{uid}-name" dir="auto" maxlength={100} placeholder={i18n.t('smp.nameHint')} aria-invalid={nameBad !== ''} aria-describedby={nameBad ? `${uid}-bad` : undefined} bind:ref={field} bind:value={name} oninput={() => (nameBad = '')}
 				onkeydown={(event) => {
@@ -242,7 +247,7 @@
 			</div>
 		</form>
 	{:else if count}
-		<div class="unsaved" role="status">
+		<div class="banner unsaved" role="status" {@attach toBars} in:pop out:pop>
 			<span>{i18n.t('smp.unsaved', { count })}</span>
 			<div class="actions">
 				{#if profile.kind === 'none'}
@@ -265,8 +270,9 @@
 	.text { flex: 1; display: grid; min-width: 0; outline: none; }
 	.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; text-align: start; }
 	.about { font-size: 12px; line-height: 1.5; color: var(--text-2); }
-	.unsaved, .form { display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-s); background: var(--accent-soft); font-size: 13px; }
-	.unsaved > span { font-weight: 600; }
+	.unsaved, .form { font-size: 13px; }
+	.unsaved > span { flex: 1; font-weight: 600; white-space: nowrap; }
+	.form { display: grid; }
 	.form label:not(.check) { font-weight: 600; }
 	.check { display: flex; align-items: flex-start; gap: 8px; }
 	.check input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }

@@ -17,10 +17,12 @@
 		describedby?: string;
 		disabled?: boolean;
 		wide?: boolean;
+		// What some of the values mean. The field is as wide as its longest words, also while it shows another value.
+		says?: Readonly<Record<number, string>>;
 		onCommit: (value: number) => void;
 	}
 
-	let { value, min, max, auto, autoText, decimal = false, label, labelledby, describedby, disabled = false, wide = false, onCommit }: Props = $props();
+	let { value, min, max, auto, autoText, decimal = false, label, labelledby, describedby, disabled = false, wide = false, says, onCommit }: Props = $props();
 	const i18n = useI18n();
 	let text = $state('');
 
@@ -47,7 +49,8 @@
 
 <TextField
 	variant="num"
-	class={wide ? 'wide' : undefined}
+	class={[wide && 'wide', says && 'says']}
+	says={says?.[value]}
 	inputmode={decimal ? 'decimal' : 'numeric'}
 	placeholder={auto !== undefined ? (autoText ?? i18n.t('page.auto')) : undefined}
 	aria-label={label}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api } from '$lib/api/client';
 	import CodeBlock from '$lib/design-system/components/CodeBlock.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import LevelBadge from '$lib/design-system/components/LevelBadge.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { copyText } from '$lib/files';
@@ -75,8 +76,7 @@
 	</div>
 {/if}
 {#if runtime}
-	<h2 class="section-title">{i18n.t('counters.runtime')}<LevelBadge level="developer" /></h2>
-	<p class="muted about">{i18n.t('counters.runtimeText')}</p>
+	<h2 class="section-title">{i18n.t('counters.runtime')}<Help name={i18n.t('counters.runtime')} text={i18n.t('counters.runtimeText')} /><LevelBadge level="developer" /></h2>
 	<div class="runtime"><CodeBlock title={i18n.t('counters.runtime')} text={runtime} copyLabel={i18n.t('server.copy')} onCopy={copy} /></div>
 {/if}
 
@@ -84,6 +84,5 @@
 	.since { font-size: 12px; }
 	/* The groups are one list: only the last row of the table has no line under it. */
 	tbody:not(:last-child) tr:last-child td { border-bottom: 1px solid var(--line-soft); }
-	.about { margin: 0 2px 10px; font-size: 13px; }
 	.runtime :global(pre) { max-height: 320px; overflow: auto; }
 </style>

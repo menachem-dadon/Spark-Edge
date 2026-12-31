@@ -102,7 +102,7 @@ test.describe('export', () => {
 		await format(page, 'Markdown').click();
 		const text = await save(page);
 		expect(text.suggestedFilename()).toBe('טקסט.md');
-		expect(await readFile(await text.path(), 'utf8')).toMatch(/^# טקסט\n\n\*.*יוצא מ-Spark Edge\*\n\n\*\*אתם:\*\*\n\nq\n\n\*\*התשובה \(.*\):\*\*\n\n- a\n$/);
+		expect(await readFile(await text.path(), 'utf8')).toMatch(/^# טקסט\n\n\*.*יוצא מ-Spark Edge\*\n\n\*\*אני:\*\*\n\nq\n\n\*\*התשובה \(.*\):\*\*\n\n- a\n$/);
 		await menuOf(page, 'תמונה');
 		await page.getByRole('menuitem', { name: 'ייצוא' }).click();
 		await format(page, 'Markdown').click();

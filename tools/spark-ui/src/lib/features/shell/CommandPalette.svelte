@@ -210,7 +210,6 @@
 								bind:value={searchIn}
 								onchange={() => input?.focus()}
 							/>
-							<kbd>Esc</kbd>
 						</div>
 						<!-- The list scrolls, so it takes a tab stop of its own and answers the same keys as the search field (a listbox with aria-activedescendant). -->
 						<div

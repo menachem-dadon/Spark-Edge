@@ -11,10 +11,12 @@
 		label?: string;
 		labelledby?: string;
 		describedby?: string;
+		// What some of the values mean. The field is as wide as its longest words, also while it shows another value.
+		says?: Readonly<Record<number, string>>;
 		onCommit: (value: number | null) => void;
 	}
 
-	let { value, placeholder, min, max, decimal = false, label, labelledby, describedby, onCommit }: Props = $props();
+	let { value, placeholder, min, max, decimal = false, label, labelledby, describedby, says, onCommit }: Props = $props();
 	let text = $state('');
 
 	$effect.pre(() => {
@@ -39,6 +41,8 @@
 
 <TextField
 	variant="num"
+	class={says && 'says'}
+	says={value === null ? undefined : says?.[value]}
 	inputmode={decimal ? 'decimal' : 'numeric'}
 	{placeholder}
 	aria-label={label}

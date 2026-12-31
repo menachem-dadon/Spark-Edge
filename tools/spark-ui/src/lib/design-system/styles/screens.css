@@ -58,6 +58,8 @@
 .mf .field { height: var(--h-m); }
 .mf .num { width: 92px; }
 .mf .select .field { min-width: 120px; height: var(--h-m); }
+.mf .num.says { width: 168px; }
+.srow .num:is(.says, .wide) { width: 192px; }
 .mf .field.wide { width: 340px; max-width: 100%; }
 .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 16px; }
 .check-sub { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--text-2); margin-top: 2px; }

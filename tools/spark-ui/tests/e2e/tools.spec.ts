@@ -448,10 +448,10 @@ test.describe('global tool settings', () => {
 		await send(page, 'לפני אישור');
 		await expect(answers(page).last()).toContainText('המשך ראשון');
 		expect((await chatState(page)).requests.at(-1)?.body.tools?.map((tool) => tool.function.name)).not.toContain('search_conversations');
-		await page.getByRole('button', { name: 'השתמש בהגדרות הכלים הגלובליות' }).click();
+		await page.getByRole('button', { name: 'מעבר להגדרות הכלים הכלליות' }).click();
 		await expect.poll(async () => (await conversation(page, id))?.settings).toMatchObject({ toolsFollowGlobal: true, toolsOff: ['builtin:search_conversations'] });
 		await page.reload();
-		await expect(page.getByRole('button', { name: 'השתמש בהגדרות הכלים הגלובליות' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'מעבר להגדרות הכלים הכלליות' })).toHaveCount(0);
 		await send(page, 'אחרי אישור');
 		await expect(answers(page).last()).toContainText('המשך שני');
 		expect((await chatState(page)).requests.at(-1)?.body.tools?.map((tool) => tool.function.name)).toContain('search_conversations');

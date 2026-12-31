@@ -7,16 +7,21 @@
 	import { useSampling } from '$lib/features/sampling/sampling.svelte';
 	import SamplingFields from '$lib/features/sampling/SamplingFields.svelte';
 	import { activeProfile, type SamplingKey, type SamplingValues } from '$lib/features/sampling/values';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 
 	// The sampling profile on the page of its model: the same values that its conversations have. A change stays on the page until
 	// it is saved.
 	interface Props {
 		model: LibraryModel;
+		// Where the changes that were not saved have their bar (FloatBar.svelte).
+		bars: HTMLElement | null;
 	}
 
-	let { model }: Props = $props();
+	let { model, bars }: Props = $props();
 	const i18n = useI18n();
+	const explain = useExplain();
+	const about = $derived(explain('smp.pageHint'));
 	const profiles = useSampling();
 	let changes = $state<SamplingValues>({});
 	const profile = $derived(activeProfile(undefined, model, profiles));
@@ -28,10 +33,10 @@
 	const saved = (values: SamplingValues) => (changes = without(Object.keys(values).filter((key) => changes[key as SamplingKey] === values[key as SamplingKey])));
 </script>
 
-<SettingGroup title={i18n.t('smp.title')}>
+<SettingGroup title={i18n.t('smp.title')} help={about.help}>
 	<div class="body" data-model-sampling>
-		<p class="hint">{i18n.t('smp.pageHint')}</p>
-		<div class="bar"><ProfileBar {model} {profile} {changes} onSaving={() => saved} onClear={() => (changes = {})} onPut={(values) => (changes = values)} /></div>
+		{#if about.short}<p class="hint">{about.short}</p>{/if}
+		<div class="bar"><ProfileBar {model} {profile} {changes} {bars} onSaving={() => saved} onClear={() => (changes = {})} onPut={(values) => (changes = values)} /></div>
 		<div class="fields"><SamplingFields part="main" {profile} {changes} onChange={set} onReset={reset} /></div>
 		<LevelGate min="developer">
 			<PanelGroup id="page-extended" title={i18n.t('smp.extended')} start={false}>

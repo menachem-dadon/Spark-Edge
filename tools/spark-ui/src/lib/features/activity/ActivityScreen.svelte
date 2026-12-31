@@ -91,7 +91,6 @@
 		<div class="page-head">
 			<div>
 				<h1 class="page-title">{i18n.t('screen.activity')}</h1>
-				<div class="page-sub">{i18n.t('screen.activitySub')}</div>
 			</div>
 			<div class="head-actions">
 				<LevelGate min="advanced"><Button icon="refresh" disabled={resetting} onclick={() => void reset()}>{i18n.t('activity.reset')}</Button></LevelGate>

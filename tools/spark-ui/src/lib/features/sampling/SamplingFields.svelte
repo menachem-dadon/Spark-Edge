@@ -82,8 +82,8 @@
 		</div>
 	{/each}
 	<div data-setting={samplingTerms.samplers}>
-		<HintedHead name={i18n.t('smp.name.samplers')} field="{uid}-samplers" term={samplingTerms.samplers} hint={i18n.t('smp.hint.samplers')} source={source('samplers')} sourceId="{uid}-samplers-source" changed={changed('samplers')} resetLabel={i18n.t('smp.backOrder')} onReset={() => onReset('samplers')} />
-		<TextField variant="mono" id="{uid}-samplers" aria-describedby="{uid}-samplers-source" placeholder={defaultSamplers} spellcheck="false" bind:value={samplers} onchange={setSamplers} onkeydown={(event) => event.key === 'Enter' && setSamplers()} />
+		<HintedHead name={i18n.t('smp.name.samplers')} field="{uid}-samplers" term={samplingTerms.samplers} hint={i18n.t('smp.hint.samplers')} source={source('samplers')} aboutId="{uid}-samplers-about" changed={changed('samplers')} resetLabel={i18n.t('smp.backOrder')} onReset={() => onReset('samplers')} />
+		<TextField variant="mono" id="{uid}-samplers" aria-describedby="{uid}-samplers-about" placeholder={defaultSamplers} spellcheck="false" bind:value={samplers} onchange={setSamplers} onkeydown={(event) => event.key === 'Enter' && setSamplers()} />
 	</div>
 	<NumberRow
 		name={i18n.t('smp.name.seed')}

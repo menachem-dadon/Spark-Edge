@@ -6,6 +6,10 @@ export function tip(text: string | null | undefined): { 'data-tip'?: string; 'ar
 	return text ? { 'data-tip': text, 'aria-description': text } : {};
 }
 
+// The sign that explains a setting ("?") shows its words sooner and longer than a tip: a press keeps them, and so does a pointer
+// that rests on them.
+export const isHelp = (node: HTMLElement): boolean => node.dataset.tipKind === 'help';
+
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 // A part of the text is cut at its end, so its words cannot all be read on the screen.

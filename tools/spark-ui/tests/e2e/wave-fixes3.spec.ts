@@ -84,9 +84,9 @@ test.describe('the line of a thinking', () => {
 		await go(page, 'settings/chat');
 		const choice = page.getByRole('group', { name: 'איך להציג את החשיבה' });
 		await expect(choice.getByRole('button', { name: 'שורה אחת' })).toHaveAttribute('aria-pressed', 'true');
-		await expect(page.getByText('רואים על מה המודל חושב עכשיו.')).toBeVisible();
+		await expect(page.getByText('תראה על מה המודל חושב עכשיו.')).toBeVisible();
 		await choice.getByRole('button', { name: 'ציר זמן' }).click();
-		await expect(page.getByText('רואים את הצעדים האחרונים.')).toBeVisible();
+		await expect(page.getByText('תראה את הצעדים האחרונים.')).toBeVisible();
 		await go(page, 'chat');
 		const steps = ['Check the memory', 'Compare the available options', 'Write the improved code', 'Plan the Page Structure'];
 		await script(page, { reasoning: steps.map((step) => `**${step}**\n\n${about}`).join('\n\n'), reply: 'Done.', chunk: 6, delayMs: 75 });

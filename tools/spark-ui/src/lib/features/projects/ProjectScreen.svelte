@@ -4,6 +4,7 @@
 	import { ApiError } from '$lib/api/client';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import ConfirmDialog from '$lib/design-system/components/ConfirmDialog.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import Menu from '$lib/design-system/components/Menu.svelte';
@@ -19,9 +20,10 @@
 	import { forChat } from '$lib/features/models/model-info';
 	import { formatTokens } from '$lib/format';
 	import { translateParts } from '$lib/i18n';
+	import '$lib/i18n/messages/he-help';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n, useLevel } from '$lib/state/ui-scope';
+	import { useExplain, useI18n, useLevel } from '$lib/state/ui-scope';
 	import { fileKind, readFiles } from './project-files';
 	import ProjectMeter from './ProjectMeter.svelte';
 	import ProjectModelOffer from './ProjectModelOffer.svelte';
@@ -41,6 +43,8 @@
 	const projects = useProjects();
 	const shell = useShell();
 	const i18n = useI18n();
+	const explain = useExplain();
+	const hint = $derived(explain('project.instructionsHint'));
 	const level = useLevel();
 	const toast = useToast();
 	const uid = $props.id();
@@ -212,7 +216,6 @@
 				{:else}
 					<h2><bdi>{project.name}</bdi></h2>
 				{/if}
-				<div class="page-sub">{i18n.t('project.sub')}</div>
 			</div>
 			<Button icon="download" data-export-project disabled={conversations.length === 0} onclick={() => (shell.exporting = { kind: 'project', id: project.id })}>{i18n.t('data.export')}</Button>
 			<Button variant="primary" icon="plus" data-project-chat onclick={() => void startChat()}>{i18n.t('project.newChat')}</Button>
@@ -237,9 +240,9 @@
 			</section>
 			<div class="stack">
 				<div class="card">
-					<h3><label for="{uid}-inst">{i18n.t('project.instructions')}</label></h3>
-					<TextArea id="{uid}-inst" rows={4} dir="auto" aria-describedby="{uid}-inst-hint" placeholder={i18n.t('project.instructionsExample')} bind:value={instructions} onchange={saveInstructions} />
-					<div class="hint" id="{uid}-inst-hint">{i18n.t('project.instructionsHint')}</div>
+					<h3><label for="{uid}-inst">{i18n.t('project.instructions')}</label><Help name={i18n.t('project.instructions')} text={hint.help ?? ''} /></h3>
+					<TextArea id="{uid}-inst" rows={4} dir="auto" aria-describedby={hint.short ? `${uid}-inst-hint` : undefined} placeholder={i18n.t('project.instructionsExample')} bind:value={instructions} onchange={saveInstructions} />
+					{#if hint.short}<div class="hint" id="{uid}-inst-hint">{hint.short}</div>{/if}
 				</div>
 				<section class="card" aria-labelledby="{uid}-files" bind:this={filesCard}>
 					<h3><span id="{uid}-files">{i18n.t('project.files')}</span>{#if project.files.length}<span class="end">{i18n.t('project.fileCount', { count: project.files.length })}</span>{/if}</h3>

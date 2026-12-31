@@ -8,6 +8,7 @@
 	import BrandMark from '$lib/design-system/components/BrandMark.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Fill from '$lib/design-system/components/Fill.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import Hive from '$lib/design-system/components/Hive.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Steps from '$lib/design-system/components/Steps.svelte';
@@ -21,7 +22,7 @@
 	import { formatBytes, formatRate } from '$lib/format';
 	import type { MessageKey } from '$lib/i18n';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n, useUiScope } from '$lib/state/ui-scope';
+	import { useExplain, useI18n, useUiScope } from '$lib/state/ui-scope';
 	import { defaultPick, downloadBytes, downloadSpace, driveRead, memoryClass, pickFiles, pickFit, pickSpeed, picksFor, type ModelPick, type PickId, type Recommendation } from './picks';
 
 	// The first-run wizard (12.7): what the computer can do, a model that fits it, and its download. It opens by itself
@@ -29,6 +30,7 @@
 	const shell = useShell();
 	const live = useLive();
 	const i18n = useI18n();
+	const welcome = useExplain()('ob.welcomeLead');
 	const scope = useUiScope();
 	const toast = useToast();
 	const MIB = 1024 ** 2;
@@ -277,7 +279,7 @@
 								<div class="ob-hero">
 									<BrandMark size={168} motion="boot" />
 									<h2>{i18n.t('ob.welcome')}<span class="spark-text">Spark Edge</span></h2>
-									<p class="lead">{i18n.t('ob.welcomeLead')}</p>
+									<p class="lead">{welcome.short}{' '}<Help name={i18n.t('ob.title')} text={welcome.help ?? ''} /></p>
 								</div>
 							{:else if step === 1}
 								<div>

@@ -3,6 +3,7 @@
 import type { Locale, MessageKey, Messages } from '$lib/i18n';
 import { en } from '$lib/i18n/messages/en';
 import { he } from '$lib/i18n/messages/he';
+import { heHelp } from '$lib/i18n/messages/he-help';
 import { foldSearch } from '$lib/features/chat/search';
 import type { Level } from '$lib/state/preferences.svelte';
 import type { SettingsPanel } from './panels';
@@ -116,7 +117,7 @@ const index: Partial<Record<SettingsPanel, Partial<Record<MessageKey, readonly R
 	voice: {
 		'voice.recording': [
 			['voice.mode', 'voice.modeDesc'],
-			['voice.microphone', 'voice.microphoneDesc'],
+			['voice.microphone'],
 			['voice.micButton', 'voice.micButtonDesc']
 		],
 		'voice.transcription': [
@@ -192,7 +193,7 @@ interface Indexed extends SettingEntry {
 	all: string;
 }
 
-const textOf = (key: MessageKey | '' | undefined) => (key ? [he, en] : []).map((messages: Partial<Messages>) => {
+const textOf = (key: MessageKey | '' | undefined) => (key ? [{ ...he, ...heHelp }, en] : []).map((messages: Partial<Messages>) => {
 	const message = messages[key as MessageKey]!;
 	return foldSearch((typeof message === 'string' ? message : message.other).replace(/\{\w+\}/g, ' '));
 }).join('\n');

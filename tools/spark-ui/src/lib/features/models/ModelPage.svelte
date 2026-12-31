@@ -6,11 +6,14 @@
 	import { describeError, errorText } from '$lib/api/errors';
 	import BackLink from '$lib/design-system/components/BackLink.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import FloatBar from '$lib/design-system/components/FloatBar.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import OneOf from '$lib/design-system/components/OneOf.svelte';
 	import Waiting from '$lib/design-system/components/Waiting.svelte';
 	import { waits } from '$lib/design-system/waiting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
+	import { pop } from '$lib/design-system/motion';
 	import { tip } from '$lib/design-system/tip';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { formatBytes, formatNumber } from '$lib/format';
@@ -115,29 +118,34 @@
 		previous = now;
 	});
 
+	let bars = $state<HTMLElement | null>(null);
+	// In the settings an error shows in the row that was changed, and elsewhere as a notice.
+	let lost = $state.raw<{ changes: Partial<ModelProfile>; why: string } | null>(null);
 	// Saves go one after another, each with the revision the previous one returned.
-	function save(changes: Partial<ModelProfile>) {
-		queue = queue.then(async () => {
-			if (!profile) return;
+	function save(changes: Partial<ModelProfile>, inRow = false): Promise<boolean> {
+		const done = queue.then(async () => {
+			if (!profile) return false;
 			try {
 				profile = await api.saveModelProfile(id, changes, profile.revision);
+				lost = null;
+				return true;
 			} catch (reason) {
-				if (reason instanceof ApiError && reason.status === 409) {
-					toast.show(i18n.t('page.conflict'), { tone: 'error' });
-					await refresh();
-				} else {
-					toast.show(i18n.t('page.saveFailed', { error: errorText(describeError(reason, i18n.locale)) }), { tone: 'error' });
-				}
+				const conflict = reason instanceof ApiError && reason.status === 409;
+				const why = conflict ? i18n.t('page.conflict') : i18n.t('page.saveFailed', { error: errorText(describeError(reason, i18n.locale)) });
+				if (inRow) lost = { changes, why };
+				else toast.show(why, { tone: 'error' });
+				if (conflict) await refresh();
 				settingsKey++;
+				return false;
 			}
 		});
+		queue = done.then(() => undefined);
+		return done;
 	}
 
 	async function discard() {
 		if (!profile?.applied_profile) return;
-		save(profileChanges(profile.profile, profile.applied_profile));
-		await queue;
-		toast.say(i18n.t('page.discarded'));
+		if (await save(profileChanges(profile.profile, profile.applied_profile))) toast.say(i18n.t('page.discarded'));
 	}
 
 	async function reloadNow() {
@@ -195,6 +203,7 @@
 						<h1 class="page-title title-row">
 							<bdi>{model.display_name}</bdi>
 							<IconButton icon="star" class={['star-btn', model.favorite && 'on']} label={i18n.t('model.favorite')} pressed={model.favorite} onclick={() => void actions.favorite(model, !model.favorite)} />
+							{#if loaded}<span class="pill pill-live"><span class="d"></span>{i18n.t('artwork.loaded')}</span>{/if}
 						</h1>
 						{#if maker || publisher}
 							<div class="model-attribution">
@@ -205,17 +214,17 @@
 							</div>
 						{/if}
 						<div class="mtags">
-							{#if loaded}<span class="pill pill-live"><span class="d"></span>{i18n.t('artwork.loaded')}</span>{/if}
 							{#if model.purpose}<span class="tag purpose" {...tip(i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint'))}>{i18n.t(model.purpose === 'rerank' ? 'model.rerank' : 'model.embedding')}</span>{/if}
 							{#if params}<ParamTags {params} />{/if}
 							{#if quant}<span class="tag ltr">{quant}</span>{/if}
 							{#if context}<span class="tag">{i18n.t('model.ctxTag', { ctx: contextLabel(context) })}</span>{/if}
 							<span class="tag ltr">{formatBytes(i18n.locale, model.size_bytes)}</span>
-							{#if measured}<span class="tag speed-tag" data-speed>{i18n.t(measured.samples ? 'model.speedMeasured' : 'model.speedNow', { speed: formatNumber(i18n.locale, measured.speed), count: measured.samples })}</span>{/if}
 							{#if caps?.vision}<span class="tag">{i18n.t('model.capVision')}</span>{/if}
 							{#if caps?.audio}<span class="tag">{i18n.t('model.capAudio')}</span>{/if}
 							{#if caps?.tools}<span class="tag">{i18n.t('model.capTools')}</span>{/if}
 							{#if caps?.reasoning}<span class="tag">{i18n.t('model.capReasoning')}</span>{/if}
+							<!-- These come and go with the work of the model, so they stand last. -->
+							{#if measured}<span class="tag speed-tag" data-speed>{i18n.t(measured.samples ? 'model.speedMeasured' : 'model.speedNow', { speed: formatNumber(i18n.locale, measured.speed), count: measured.samples })}</span>{/if}
 						</div>
 						<!-- The full file name stays in view, since the shown name is shorter; the advanced level shows the whole path. -->
 						{#if level.atLeast('advanced')}
@@ -225,16 +234,10 @@
 						{/if}
 					</div>
 					<div class="head-actions">
-						<!-- "Reload" only for a loaded model; a model that is not loaded gets "Load" in the same place, and "Stop" while it loads. -->
-						{#if status === 'loading'}
-							<Button icon="x" onclick={() => void actions.stopAndUnload(model.id)}>{i18n.t('model.stopLoad')}</Button>
-						{:else if model.purpose}
-							<!-- It loads by itself when a program asks for it, so there is nothing to press. -->
-						{:else if loaded}
-							<Button icon="refresh" disabled={!model.available} onclick={() => void actions.reload(model)}>{i18n.t('page.reload')}</Button>
-						{:else}
-							<Button icon="power" disabled={!model.available} onclick={() => void actions.load(model)}>{i18n.t('model.load')}</Button>
-						{/if}
+						<!-- Load, stop and load again share one place and one width. A model that loads by itself when a program asks for it has only "stop". -->
+						<Button class={[model.purpose && status !== 'loading' && 'no-load']} disabled={status !== 'loading' && !model.available} onclick={() => void (status === 'loading' ? actions.stopAndUnload(model.id) : loaded ? actions.reload(model) : actions.load(model))}>
+							<OneOf icons={['power', 'x', 'refresh']} texts={[i18n.t('model.load'), i18n.t('model.stopLoad'), i18n.t('page.reload')]} shown={status === 'loading' ? 1 : loaded ? 2 : 0} />
+						</Button>
 						{#if !model.purpose}<Button variant="primary" icon="chat" onclick={() => actions.chat(model)}>{i18n.t('page.newChat')}</Button>{/if}
 					</div>
 				{:else}
@@ -262,20 +265,13 @@
 							<Button size="sm" icon="folder" onclick={() => void actions.locate(model)}>{i18n.t('model.locate')}</Button>
 						</div>
 					{/if}
-					{#if profile?.pending && loaded}
-						<div class="banner" role="status">
-							<Icon name="info" /><span class="grow">{i18n.t('page.dirty')}</span>
-							<Button size="sm" variant="ghost" onclick={() => void discard()}>{i18n.t('page.discard')}</Button>
-							<Button size="sm" variant="primary" onclick={() => void reloadNow()}>{i18n.t('page.reloadNow')}</Button>
-						</div>
-					{/if}
 					{#if failed && !profile}
 						<div class="callout err"><Icon name="alert" /><div>{failed}</div></div>
 					{:else if profile && wait.stage !== 'shape'}
 						{#key settingsKey}
-							<ModelSettings {model} settings={profile} {loaded} paging={metrics?.paging} {fit} {engines} onSave={save} onApplyCache={(mib) => void applyCache(mib)} onError={actions.error} />
+							<ModelSettings {model} settings={profile} {loaded} paging={metrics?.paging} {fit} {engines} {lost} onSave={(changes) => save(changes, true)} onApplyCache={(mib) => void applyCache(mib)} onError={actions.error} />
 						{/key}
-						{#if !model.purpose}<ModelSampling {model} />{/if}
+						{#if !model.purpose}<ModelSampling {model} {bars} />{/if}
 						<div class="inline-actions defaults">
 							<Button variant="ghost" icon="undo" disabled={!profile.is_override} onclick={() => void defaults()}>{i18n.t('page.defaults')}</Button>
 							<div class="leave">
@@ -286,6 +282,15 @@
 					{:else}
 						<Waiting text={i18n.t('library.loading')} shape={wait.stage === 'shape'} kind="rows" count={5} height={64} />
 					{/if}
+					<FloatBar bind:host={bars}>
+						{#if profile?.pending && loaded}
+							<div class="banner" role="status" in:pop out:pop>
+								<Icon name="info" /><span class="grow">{i18n.t('page.dirty')}</span>
+								<Button size="sm" variant="ghost" onclick={() => void discard()}>{i18n.t('page.discard')}</Button>
+								<Button size="sm" variant="primary" onclick={() => void reloadNow()}>{i18n.t('page.reloadNow')}</Button>
+							</div>
+						{/if}
+					</FloatBar>
 				</div>
 				<div class="side-col">
 					<ModelSide
@@ -296,7 +301,6 @@
 						settings={profile}
 						memoryBytes={memory}
 						{engine}
-						{loadStartedAt}
 						{loadedAt}
 						{loadSeconds}
 						onCancel={() => void actions.unload(model).then((ok) => ok && toast.say(i18n.t('page.cancelled')))}
@@ -317,6 +321,8 @@
 	.mhead :global(.back-link) { margin-top: -1px; margin-inline-end: -8px; }
 	.grow { flex: 1; min-width: 0; }
 	.title-row { display: flex; align-items: center; gap: 10px; }
+	.title-row .pill { flex: none; }
+	.head-actions > :global(.no-load) { visibility: hidden; }
 	.path-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); color: var(--text-2); background: var(--surface-2); padding-block: 3px; padding-inline: 8px 4px; border-radius: var(--r-s); direction: ltr; margin-top: 8px; }
 	.path-chip :global(.icon-btn) { width: 24px; height: 24px; }
 	.file-chip { padding-inline: 8px; }
@@ -333,6 +339,6 @@
 		.page-split { overflow: auto; scrollbar-gutter: stable; }
 		.page-split > .page-inner { height: auto; padding-bottom: 40px; }
 		.mgrid { grid-template-columns: minmax(0, 1fr); }
-		.mcol, .side-col { overflow: visible; scrollbar-gutter: auto; padding-bottom: 0; }
+		.mcol, .side-col { overflow: visible; scrollbar-gutter: auto; --end: 0px; }
 	}
 </style>

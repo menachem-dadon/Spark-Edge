@@ -8,12 +8,16 @@
 		variant?: 'text' | 'mono' | 'num';
 		// Adds the search icon at the start of the field.
 		search?: boolean;
+		// What the value means, such as "All layers" for 0. It stands after the value while nobody writes in the field.
+		says?: string;
 		ref?: HTMLInputElement | null;
 	}
 
-	let { value = $bindable(''), variant = 'text', search = false, ref = $bindable(null), dir, class: className, ...rest }: Props = $props();
+	let { value = $bindable(''), variant = 'text', search = false, says, ref = $bindable(null), dir, class: className, ...rest }: Props = $props();
 	// An empty field has the direction of the screen, so its example reads well. With "auto" it would be left to right.
 	const direction = $derived(dir === 'auto' && !value ? undefined : dir);
+	let inUse = $state(false);
+	const said = $derived(says && !inUse && value !== '' ? `\u200e${value} · ${says}` : undefined);
 </script>
 
 {#if search}
@@ -22,7 +26,7 @@
 		<input bind:this={ref} bind:value class={['field', className]} dir={direction} {...rest} />
 	</label>
 {:else}
-	<input bind:this={ref} bind:value class={['field', variant === 'mono' && 'mono', variant === 'num' && 'num', className]} dir={direction} {...rest} />
+	<input bind:this={ref} bind:value={() => said ?? value, (next) => (value = next)} onfocusin={() => (inUse = true)} onfocusout={() => (inUse = false)} class={['field', said && 'said', variant === 'mono' && 'mono', variant === 'num' && 'num', className]} dir={direction} {...rest} />
 {/if}
 
 <style>
@@ -32,6 +36,7 @@
 	.field:disabled { opacity: .55; cursor: not-allowed; }
 	.field.mono { font-family: var(--font-mono); font-size: 13px; direction: ltr; text-align: start; }
 	.num { width: 96px; direction: ltr; text-align: center; }
+	.field.said { direction: inherit; }
 	.search { position: relative; display: block; }
 	.search > :global(svg.i) { position: absolute; inset-inline-start: 11px; top: 50%; translate: 0 -50%; color: var(--text-2); width: 16px; height: 16px; pointer-events: none; }
 	.search .field { padding-inline-start: 34px; }

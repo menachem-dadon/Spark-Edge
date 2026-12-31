@@ -28,7 +28,7 @@ test.describe('the state of the server', () => {
 		const stop = page.getByRole('button', { name: 'עצירה', exact: true });
 		const waiting = page.locator('.card[data-state="draining"]');
 		await stop.click();
-		await expect(waiting).toContainText('מחכים לסיום הבקשות הפעילות');
+		await expect(waiting).toContainText('מחכה לסיום הבקשות הפעילות');
 		await expect(waiting).toContainText(/נשארו בקשה אחת\. אם הן לא יסתיימו תוך \d+ שניות, הן ייקטעו\./);
 		expect((await callsTo(page, '/api/stop')).at(-1)?.body).toEqual({ wait_seconds: 30 });
 		await expect(stop).toBeDisabled();
@@ -61,7 +61,7 @@ test.describe('the state of the server', () => {
 		await expect(page.locator('.card[data-state="ready"]')).toContainText('השרת קרס פעמיים בעשר הדקות האחרונות, ועלה שוב מעצמו.');
 		await pushLive(page, { status: { ...status, phase: 'safe_mode', running: false, server_ready: false, crash_count: 3, last_error: 'out of memory' } });
 		const card = page.locator('.card[data-state="safe"]');
-		await expect(card).toContainText('השרת קרס שלוש פעמים ומחכה לכם');
+		await expect(card).toContainText('השרת קרס שלוש פעמים ומחכה להפעלה');
 		await expect(card).toContainText('out of memory');
 		expect(await axe(page)).toEqual([]);
 		await card.getByRole('button', { name: 'הפעלה', exact: true }).click();
@@ -94,13 +94,13 @@ test.describe('the state of the server', () => {
 
 	test('the way out asks first, and says that an answer will stop', async ({ page }) => {
 		await open(page, 'server');
-		await page.locator('[data-card="exit"]').getByRole('button').click();
+		await page.locator('[data-card="exit"]').locator('.btn').click();
 		const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog')).and(page.locator('[data-state="open"]'));
 		await expect(dialog).toContainText('תשובה שנכתבת עכשיו תיעצר.');
 		expect(await axe(page)).toEqual([]);
 		await dialog.getByRole('button', { name: 'ביטול' }).click();
 		expect(await callsTo(page, '/api/shutdown')).toHaveLength(0);
-		await page.locator('[data-card="exit"]').getByRole('button').click();
+		await page.locator('[data-card="exit"]').locator('.btn').click();
 		await dialog.getByRole('button', { name: 'יציאה מ-Spark Edge' }).click();
 		await expect.poll(async () => (await callsTo(page, '/api/shutdown')).length).toBe(1);
 	});
@@ -151,6 +151,8 @@ test.describe('settings', () => {
 		await expect.poll(async () => (await manager(page)).config.models_max).toBe(5);
 		const pending = page.locator('.banner.pending');
 		await expect(pending).toContainText('ההגדרות נשמרו. הן ייכנסו לתוקף אחרי הפעלה מחדש של השרת.');
+		// The bar floats over what scrolls, and at the end of the page it covers nothing.
+		await page.locator('.mcol').evaluate((node) => node.scrollTo(0, node.scrollHeight));
 		expect(await axe(page)).toEqual([]);
 		await pending.getByRole('button', { name: 'החלה והפעלה מחדש' }).click();
 		await expect(page.locator('.banner.pending')).toHaveCount(0);
@@ -158,9 +160,10 @@ test.describe('settings', () => {
 
 	test('access from away goes through Tailscale, and opens no port to the internet', async ({ page }) => {
 		await open(page, 'server');
-		const away = page.locator('[data-tailscale]');
-		await expect(away).toContainText('רוצים להתחבר מחוץ לבית? התקינו Tailscale במחשב ובטלפון.');
-		await expect(away.getByRole('link', { name: 'להורדת Tailscale' })).toHaveAttribute('href', 'https://tailscale.com/download');
+		const away = page.locator('[data-tailscale]').getByRole('link', { name: 'חיבור מחוץ לבית' });
+		await expect(away).toHaveAttribute('href', 'https://tailscale.com/download');
+		await away.hover();
+		await expect(page.locator('.tip.help')).toContainText('כדי להתחבר מחוץ לבית, התקן Tailscale במחשב ובטלפון.');
 		expect(await axe(page)).toEqual([]);
 	});
 

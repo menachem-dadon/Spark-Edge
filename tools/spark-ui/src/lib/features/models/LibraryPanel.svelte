@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import type { LibraryModel } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import Hive from '$lib/design-system/components/Hive.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Waiting from '$lib/design-system/components/Waiting.svelte';
@@ -18,7 +19,8 @@
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { useLive } from '$lib/state/live.svelte';
 	import { localeInfo } from '$lib/i18n';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import type { ModelActions } from './actions.svelte';
 	import ModelRow from './ModelRow.svelte';
 	import RenameModel from './RenameModel.svelte';
@@ -39,6 +41,7 @@
 
 	let { kind, actions, onAdd, sort = $bindable(), view = $bindable() }: Props = $props();
 	const i18n = useI18n();
+	const explain = useExplain();
 	const live = useLive();
 	const shell = useShell();
 
@@ -242,10 +245,11 @@
 {#if !live.library || wait.stage === 'shape'}
 	<Waiting text={i18n.t('library.loading')} shape={wait.stage === 'shape'} kind={view === 'list' ? 'rows' : 'tiles'} count={6} height={view === 'list' ? 64 : 150} />
 {:else if all.length === 0}
+	{@const about = explain(kind.about)}
 	<div class="empty-lib">
 		<Hive rings={2} size={9} gap={2} width={92} height={84} lit={0.4} />
 		<h2>{i18n.t(live.library.models.some((model) => !model.draft_only) || kind.id !== 'language' ? kind.none : 'library.emptyTitle')}</h2>
-		<p>{i18n.t(kind.about)}</p>
+		<p>{about.short ?? about.help}{#if about.short && about.help}{' '}<Help name={i18n.t('library.emptyTitle')} text={about.help} />{/if}</p>
 		<div class="inline-actions">
 			<Button icon="folder" onclick={onAdd}>{i18n.t('models.addFromComputer')}</Button>
 			<Button variant="primary" icon="download" onclick={() => void goto(findHref(kind.id))}>{i18n.t('models.downloadModel')}</Button>

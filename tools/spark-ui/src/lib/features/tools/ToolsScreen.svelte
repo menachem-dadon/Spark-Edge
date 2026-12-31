@@ -2,15 +2,18 @@
 	import { onMount } from 'svelte';
 	import { ApiError } from '$lib/api/client';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Page from '$lib/design-system/components/Page.svelte';
+	import ScreenTitle from '$lib/design-system/components/ScreenTitle.svelte';
 	import Waiting from '$lib/design-system/components/Waiting.svelte';
 	import { waits } from '$lib/design-system/waiting.svelte';
 	import { lasting } from '$lib/design-system/lasting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import AreaTabs from '$lib/features/shell/AreaTabs.svelte';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import BehaviorPanel from './BehaviorPanel.svelte';
 	import BuiltinPanel from './BuiltinPanel.svelte';
 	import McpDialog from './McpDialog.svelte';
@@ -29,6 +32,8 @@
 	const tools = useTools();
 	const live = useLive();
 	const i18n = useI18n();
+	const explain = useExplain();
+	const empty = $derived(explain('tools.emptyText'));
 	const toast = useToast();
 
 	let editing = $state(false);
@@ -83,8 +88,7 @@
 	{#snippet head()}
 		<div class="page-head">
 			<div>
-				<h1 class="page-title">{i18n.t('screen.tools')}</h1>
-				<div class="page-sub">{i18n.t('screen.toolsSub')}</div>
+				<ScreenTitle title={i18n.t('screen.tools')} {...explain('screen.toolsSub')} />
 			</div>
 			<div class="head-actions">
 				<Button icon="upload" onclick={() => picker?.click()}>{i18n.t('tools.import')}</Button>
@@ -101,13 +105,13 @@
 		{:else if tab === 'behavior'}
 			<BehaviorPanel />
 		{:else}
-			<div class="callout info what"><Icon name="info" /><div><b>{i18n.t('tools.whatTitle')}</b>{' '}{i18n.t('tools.what')}</div></div>
+			<p class="what"><Help name={i18n.t('tools.whatTitle')} words={i18n.t('tools.whatTitle')} text={i18n.t('tools.what')} /></p>
 			{#if live.mcp === null && loadError}
 				<div class="callout err"><Icon name="alert" /><div>{i18n.t('tools.loadFailed', { error: loadError })}</div></div>
 			{:else if live.mcp === null || wait.stage === 'shape'}
 				<Waiting text={i18n.t('tools.loading')} shape={wait.stage === 'shape'} kind="rows" count={3} height={72} />
 			{:else if tools.servers.length === 0}
-				<div class="none"><h2>{i18n.t('tools.empty')}</h2><p>{i18n.t('tools.emptyText')}</p></div>
+				<div class="none"><ScreenTitle level={2} title={i18n.t('tools.empty')} help={empty.help} /><p>{empty.short}</p></div>
 			{:else}
 				<div class="srv-list" role="list" aria-label={i18n.t('tools.tabServers')}>
 					{#each tools.servers as server (server.id)}
@@ -125,6 +129,6 @@
 	.what { margin: 16px 0 12px; }
 	.srv-list { display: grid; gap: 10px; }
 	.none { padding: 48px 24px; text-align: center; color: var(--text-2); }
-	.none h2 { font: 600 20px/1.3 var(--font-display); color: var(--text); margin: 0 0 6px; }
+	.none :global(h2) { font: 600 20px/1.3 var(--font-display); color: var(--text); margin: 0 0 6px; }
 	.none p { margin: 0 auto; max-width: 480px; line-height: 1.7; }
 </style>

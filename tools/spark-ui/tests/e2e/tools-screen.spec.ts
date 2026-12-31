@@ -107,7 +107,7 @@ test.describe('MCP servers', () => {
 		await sheet.getByRole('radio', { name: 'כתובת (HTTP)' }).or(sheet.getByRole('button', { name: 'כתובת (HTTP)' })).click();
 		await sheet.getByLabel('כתובת', { exact: true }).fill('http://127.0.0.1:9/mcp');
 		await sheet.getByLabel('הרשאה (Authorization)').fill('abc');
-		await expect(sheet).toContainText('בדרך כלל כותבים כאן Bearer');
+		await expect(sheet).toContainText('בדרך כלל כתובים כאן Bearer');
 		await sheet.getByRole('button', { name: 'בדיקת חיבור' }).click();
 		await expect(sheet.locator('.callout.err')).toContainText('התוכנה של השרת לא נמצאה במחשב');
 		await expect(sheet.locator('.callout.err')).toContainText("'npx' is not recognized");
@@ -135,7 +135,7 @@ test.describe('MCP servers', () => {
 		await open(page, 'tools/servers', { servers });
 		const file = page.locator('.page-head input[type="file"]');
 		await file.setInputFiles({ name: 'mcp.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ mcpServers: { filesystem: { command: 'a' }, memory: { command: 'npx', args: ['mem'] } } })) });
-		await expect(toast(page)).toContainText('נוסף שרת אחד מהקובץ mcp.json. הוא כבוי עד שתפעילו אותו. שרת אחד לא נוסף: filesystem.');
+		await expect(toast(page)).toContainText('נוסף שרת אחד מהקובץ mcp.json. הוא כבוי עד שתפעיל אותו. שרת אחד לא נוסף: filesystem.');
 		await expect(card(page, 'memory')).toHaveCount(1);
 		await file.setInputFiles({ name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from('hello') });
 		await expect(toast(page).last()).toContainText('הקובץ notes.json הוא לא קובץ הגדרות של שרתי MCP');
@@ -291,7 +291,7 @@ test.describe('export and import of conversations', () => {
 		for (const [index, name] of ['first', 'second', 'third'].entries()) await conversation(page, name, now - index * 1000);
 		await page.reload();
 		const row = page.locator('.srow').filter({ hasText: 'ייצוא וייבוא של שיחות' });
-		await row.getByRole('button', { name: 'ייצוא' }).click();
+		await row.getByRole('button', { name: 'ייצוא', exact: true }).click();
 		const sheet = page.getByRole('dialog', { name: 'ייצוא שיחות' });
 		await expect(sheet.locator('.list input')).toHaveCount(3);
 		await expect(sheet.getByRole('status')).toHaveText('נבחרו 3 שיחות');

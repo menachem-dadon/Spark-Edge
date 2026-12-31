@@ -703,7 +703,7 @@
 				<button class={['send-btn', writing && 'stop']} aria-label={i18n.t(sendButton.label)} {...tip(speaks ? i18n.t('chat.mic') : undefined)} onclick={press}>{#key sendButton.icon}<span class="glyph" in:swap out:swap><Icon name={sendButton.icon} /></span>{/key}</button>
 			</div>
 		</div>
-		{#if !compact}<div class="composer-hint"><Icon name="lock" />{i18n.t('chat.hint')}</div>{/if}
+		{#if !compact && !comparison && !chat.current}<div class="composer-hint"><Icon name="lock" />{i18n.t('chat.hint')}</div>{/if}
 	</div>
 </div>
 <Late when={filling !== null} load={() => import('./PromptValues.svelte')}>

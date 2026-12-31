@@ -5,7 +5,9 @@
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import { formatBytes, formatNumber } from '$lib/format';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import type { RowMark } from '$lib/state/row-marks.svelte';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { cacheFixed, cacheScale, cacheStart, toGigabytes, toMib } from './expert-cache';
 	import NumberInput from './NumberInput.svelte';
 
@@ -13,12 +15,14 @@
 		settings: ModelProfileState;
 		// The counters of the running model.
 		paging: PagingMetrics | null | undefined;
+		mark: Partial<RowMark>;
 		onSave: (changes: Partial<ModelProfile>) => void;
 		onApply: (mib: number) => void;
 	}
 
-	let { settings, paging, onSave, onApply }: Props = $props();
+	let { settings, paging, mark, onSave, onApply }: Props = $props();
 	const i18n = useI18n();
+	const explain = useExplain();
 	const uid = $props.id();
 	const MIB = 1024 * 1024;
 
@@ -41,6 +45,8 @@
 	const gigabytes = (value: number) => formatNumber(i18n.locale, value) + i18n.t('page.gb');
 	const live = $derived(fixed && running && applied && cacheFixed(applied) && applied.cache_policy === 'hybrid' && applied.cache !== toMib(shown));
 
+	const planned = $derived(profile.mode === 'os' || profile.mode === 'off' || fixed || plan.fits_in_ram ? undefined : explain('row.cachePlanned', { size: size(running && applied ? applied.cache : plan.cache_mib) }));
+
 	function commit(value: number) {
 		draft = value;
 		if (toMib(value) !== saved) onSave({ cache_mode: 'fixed', cache: toMib(value) });
@@ -52,7 +58,7 @@
 	}
 </script>
 
-<SettingRow icon="layers" title={i18n.t('row.cache')} description={i18n.t('row.cacheDesc')}>
+<SettingRow icon="layers" title={i18n.t('row.cache')} help={planned ? `${i18n.t('row.cacheDesc')}\n${planned.help}` : i18n.t('row.cacheDesc')} {...mark}>
 	{#snippet extra()}
 		<div id="{uid}-notes" data-cache-notes>
 			{#if profile.mode === 'os' || profile.mode === 'off'}
@@ -62,7 +68,7 @@
 				{#if plan.fits_in_ram}<p>{i18n.t('row.cacheAll')}</p>{/if}
 				{#if toMib(shown) > plan.cache_room_mib}<p class="over">{i18n.t('row.cacheOver', { size: size(plan.cache_room_mib) })}</p>{/if}
 			{:else}
-				<p>{plan.fits_in_ram ? i18n.t('row.cacheAll') : i18n.t('row.cachePlanned', { size: size(running && applied ? applied.cache : plan.cache_mib) })}</p>
+				<p>{planned ? planned.short : i18n.t('row.cacheAll')}</p>
 			{/if}
 			{#if running}<p>{i18n.t('row.cacheUsed', { used: formatBytes(i18n.locale, running.cache_committed_bytes), limit: formatBytes(i18n.locale, running.cache_limit_bytes) })}</p>{/if}
 		</div>

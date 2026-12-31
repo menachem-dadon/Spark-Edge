@@ -34,7 +34,7 @@
 		<h2>{i18n.t('chat.ncTitle')}</h2>
 		{#if none}
 			<p>{i18n.t('chat.ncNoModel')}</p>
-			<LinkButton iconEnd="next" onclick={() => void goto('#/models')}>{i18n.t('chat.ncToModels')}</LinkButton>
+			<LinkButton iconEnd="next" onclick={() => void goto('#/discover')}>{i18n.t('chat.ncToModels')}</LinkButton>
 		{/if}
 		{#if project}<div class="offer"><ProjectModelOffer {project} /></div>{/if}
 		{@render children?.()}

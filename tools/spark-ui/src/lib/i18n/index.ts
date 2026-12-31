@@ -2,6 +2,7 @@ import { he } from './messages/he';
 import type { heActivity } from './messages/he-activity';
 import type { heAgents } from './messages/he-agents';
 import type { heDiscover } from './messages/he-discover';
+import type { heHelp } from './messages/he-help';
 
 export type Locale = 'he' | 'en';
 export type Direction = 'rtl' | 'ltr';
@@ -9,7 +10,7 @@ export type Direction = 'rtl' | 'ltr';
 // A plural message picks its form from Intl.PluralRules for the active language. "other" is always required.
 export type PluralMessage = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
 export type Message = string | PluralMessage;
-export type MessageKey = keyof typeof he | keyof typeof heActivity | keyof typeof heAgents | keyof typeof heDiscover;
+export type MessageKey = keyof typeof he | keyof typeof heActivity | keyof typeof heAgents | keyof typeof heDiscover | keyof typeof heHelp;
 export type Messages = { readonly [K in MessageKey]: Message };
 export type Params = Record<string, string | number>;
 
@@ -30,6 +31,8 @@ const messages: Partial<Record<Locale, Partial<Messages>>> = { he: hebrew };
 export function addHebrew(texts: Partial<Messages>): void {
 	Object.assign(hebrew, texts);
 }
+
+export const hasText = (key: string): key is MessageKey => key in hebrew;
 
 export const hasMessages = (locale: Locale): boolean => messages[locale] !== undefined;
 

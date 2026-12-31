@@ -18,6 +18,7 @@
 	import { capabilitiesOf, failureMessage, isLoaded, measuredSpeed, paramsOf } from './model-info';
 	import { makerImage, userImage, makerName, vendorOf } from './vendors';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
+	import OneOf from '$lib/design-system/components/OneOf.svelte';
 	import { tip } from '$lib/design-system/tip';
 	import PartButton from './PartButton.svelte';
 	import MemoryBar from './MemoryBar.svelte';
@@ -123,7 +124,8 @@
 		{:else}
 			<div class="says"><span class={['fit-tag', fit.fit]}><Icon name={fitIcon[fit.fit]} />{i18n.t(fitText[fit.fit])}</span><span>{memoryWords(fit, i18n.locale, i18n.t)}</span></div>
 			<MemoryBar {fit} now={loaded ? 1 : status === 'loading' ? loading : 0} />
-			{#if speed || divided}<div class="says">{#if speed}<span {...tip(speedTitle)}>{i18n.t('model.speedAbout', { speed: formatNumber(i18n.locale, speed) })}</span>{/if}{#if divided}<span class="divided">{divided}</span>{/if}</div>{/if}
+			<!-- A model that works gets its speed here for the first time, so the line waits for it. -->
+			{#if speed || divided || loaded || status === 'loading'}<div class="says line">{#if speed}<span {...tip(speedTitle)}>{i18n.t('model.speedAbout', { speed: formatNumber(i18n.locale, speed) })}</span>{/if}{#if divided}<span class="divided">{divided}</span>{/if}</div>{/if}
 		{/if}
 	</div>
 	<!-- A missing file has one message, in the wide column before this one. -->
@@ -147,8 +149,8 @@
 			{#if model.purpose && !loaded && status !== 'loading'}
 				<span class="by-itself" {...tip(i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint'))}>{i18n.t('model.byItself')}</span>
 			{:else}
-			<Button size="sm" icon={status === 'loading' ? 'x' : 'power'} class="swap-btn" disabled={status !== 'loading' && !loaded && !model.available} onclick={() => void (status === 'loading' ? actions.stopAndUnload(model.id) : loaded ? actions.unload(model) : actions.load(model))}>
-				<span class="swap"><span class={[(loaded || status === 'loading') && 'off']}>{i18n.t('model.load')}</span><span class={[status !== 'loading' && 'off']}>{i18n.t('model.stopLoad')}</span><span class={[!loaded && 'off']}>{i18n.t('side.unload')}</span></span>
+			<Button size="sm" class="swap-btn" disabled={status !== 'loading' && !loaded && !model.available} onclick={() => void (status === 'loading' ? actions.stopAndUnload(model.id) : loaded ? actions.unload(model) : actions.load(model))}>
+				<OneOf icons={['power', 'x', 'power']} texts={[i18n.t('model.load'), i18n.t('model.stopLoad'), i18n.t('side.unload')]} shown={status === 'loading' ? 1 : loaded ? 2 : 0} />
 			</Button>
 			{/if}
 		{/if}
@@ -179,6 +181,7 @@
 	.caps .cap :global(svg.i) { width: 15px; height: 15px; }
 	.fit { display: grid; gap: 6px; }
 	.says { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; font-size: 12px; line-height: 1.4; color: var(--text-2); font-variant-numeric: tabular-nums; }
+	.line { min-height: 1lh; }
 	.divided { margin-inline-start: auto; }
 	.note { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 	.by-itself { width: 86px; font-size: 12px; line-height: 1.35; text-align: center; color: var(--text-2); }
@@ -188,10 +191,6 @@
 	.purpose { background: var(--accent-soft); color: var(--accent); }
 	.chat-slot { display: inline-block; width: var(--h-s); height: var(--h-s); flex: none; }
 	.pill-miss :global(svg.i) { width: 13px; height: 13px; }
-	/* Both words take the same cell, so the button is as wide as the longer one. */
-	.swap { display: inline-grid; }
-	.swap > span { grid-area: 1 / 1; }
-	.swap > .off { visibility: hidden; }
 
 	/* Grid view: the same parts as a card. */
 	.mcard { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "tile who" "caps caps" "fit fit" "state actions"; gap: 12px 14px; align-items: center; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-m); transition: border-color var(--m-fast); }

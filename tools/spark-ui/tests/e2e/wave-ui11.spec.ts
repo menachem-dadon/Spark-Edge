@@ -240,7 +240,7 @@ test.describe('the recycle bin', () => {
 		await expect.poll(saved).toBe(7);
 		await expect(days).toHaveValue('7');
 		await page.getByRole('button', { name: 'פתיחה' }).click();
-		await expect(place(page)).toContainText('נשמרת כאן 7 ימים');
+		await expect(place(page)).toContainText('נשארת כאן 7 ימים');
 	});
 
 	test('the settings show the copy from before the update, or why it is not there', async ({ page }) => {
@@ -396,7 +396,7 @@ test.describe('the prompt library', () => {
 		await expect(field('קיצור אחרי /')).toBeFocused();
 		await field('קיצור אחרי /').fill('');
 		await field('קיצור אחרי /').press('Enter');
-		await expect(said(page)).toContainText(/מפעילים אותה עם \u2068\/תשובה\u2069/);
+		await expect(said(page)).toContainText(/הקלד \u2068\/תשובה\u2069 בתיבת הכתיבה/);
 		await expect(cards(page)).toHaveCount(7);
 		await expect(cards(page).first()).toContainText('שלי');
 		await expect(place(page).getByRole('button', { name: 'הנחיה חדשה' })).toBeFocused();

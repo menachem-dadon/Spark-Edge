@@ -1,4 +1,5 @@
 // What the engine strip shows, worked out from the live state. Plain functions, so the tests can check every case.
+import type { MessageKey, Params } from '$lib/i18n';
 import type { LibraryModel, LiveMetrics, LoadFailure, LoadProgress, ManagerStatus, ModelCrashes, ModelMetrics, RuntimeModel } from '$lib/api/types';
 
 export type EngineState = 'offline' | 'starting' | 'recovering' | 'draining' | 'safe' | 'stopped' | 'idle' | 'loading' | 'reloading' | 'loaded' | 'generating' | 'failed';
@@ -10,6 +11,9 @@ export interface EngineView {
 	modelName?: string;
 	// Load progress from 0 to 1, while a model loads.
 	progress?: number;
+	// Seconds since the load began, and seconds that are left when earlier loads of this model were measured.
+	elapsed?: number;
+	left?: number;
 	tokensPerSecond?: number;
 	driveBytesPerSecond?: number;
 	// Memory of the whole computer.
@@ -41,6 +45,13 @@ export function loadFraction(status: RuntimeModel['status'] | undefined): number
 	const index = stages.indexOf(progress.current);
 	if (index <= 0) return value * ceiling;
 	return ceiling + (index - 1 + value) * TAIL_SHARE;
+}
+
+// The time of a load in words: "about 20 seconds left" when it is known from earlier loads, else how long it takes so far.
+export function loadTime(times: { elapsed?: number; left?: number }, t: (key: MessageKey, params?: Params) => string): string {
+	const words = (seconds: number) => (seconds >= 90 ? t('downloads.minutes', { count: Math.round(seconds / 60) }) : t('downloads.seconds', { count: seconds }));
+	if (times.left !== undefined) return times.left > 0 ? t('load.left', { time: words(Math.ceil(times.left / 5) * 5) }) : t('load.leftSoon');
+	return times.elapsed ? t('load.elapsed', { time: words(times.elapsed) }) : '';
 }
 
 // How a loaded model is split between memory and the drive.
@@ -93,6 +104,8 @@ export function engineView(input: {
 		modelId: chosen.id,
 		modelName: row?.display_name ?? chosen.name ?? chosen.id,
 		progress: state === 'loading' || state === 'reloading' ? loadFraction(chosen.status) : undefined,
+		elapsed: chosen.status.elapsed_s,
+		left: chosen.status.left_s,
 		tokensPerSecond: live && live.tokens_per_second > 0 ? live.tokens_per_second : undefined,
 		driveBytesPerSecond: live?.paging?.enabled ? live.drive_bytes_per_second : undefined,
 		tier: state === 'failed' ? undefined : tierOf(row, live),

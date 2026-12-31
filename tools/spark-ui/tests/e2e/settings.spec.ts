@@ -196,7 +196,7 @@ test.describe('engine and hardware', () => {
 		await page.getByRole('combobox', { name: 'עדיפות במחשב' }).selectOption('high');
 		await expect.poll(async () => (await application(page)).process_priority).toBe('high');
 		const reserve = page.getByRole('textbox', { name: 'לשמור זיכרון ל-Windows' });
-		await expect(reserve).toHaveAttribute('placeholder', 'אוטומטי');
+		await expect(reserve).toHaveAttribute('placeholder', /^אוטומטי, עכשיו \d/);
 		await reserve.fill('2.5');
 		// The window gets the answer of the manager before the next change, as with a person.
 		const saved = page.waitForResponse((response) => response.url().endsWith('/api/application') && response.request().method() === 'POST');
@@ -220,9 +220,8 @@ test.describe('privacy and data', () => {
 		await openApp(page, 'settings/privacy');
 		await page.request.post('/api/test/browse', { data: { path: 'D:\\Backups' } });
 		await page.getByRole('switch', { name: 'גיבוי אוטומטי' }).check();
-		await expect(said(page)).toContainText('הגיבוי האוטומטי פועל.');
+		await expect.poll(async () => (await application(page)).backup_enabled).toBe(true);
 		const app = await application(page);
-		expect(app.backup_enabled).toBe(true);
 		expect(app.backup_directory).toBe('D:\\Backups');
 		await expect(panel(page)).toContainText('D:\\Backups');
 		await expect(panel(page)).toContainText('הגיבוי האחרון: היום');
@@ -247,12 +246,12 @@ test.describe('privacy and data', () => {
 	test('exports the settings with or without keys, and imports a file after a preview', async ({ page }) => {
 		await openApp(page, 'settings/privacy', { level: 'advanced' });
 		const row = panel(page).locator('.srow', { hasText: 'ייצוא וייבוא של ההגדרות' });
-		await row.getByRole('button', { name: 'ייצוא' }).click();
+		await row.getByRole('button', { name: 'ייצוא', exact: true }).click();
 		await expect(toast(page, /ההגדרות נשמרו בקובץ spark-edge-settings-\d{4}-\d{2}-\d{2}\.json\./)).toBeVisible();
 		await row.getByRole('checkbox', { name: 'לכלול מפתחות וסיסמאות' }).check();
-		await row.getByRole('button', { name: 'ייצוא' }).click();
+		await row.getByRole('button', { name: 'ייצוא', exact: true }).click();
 		await expect.poll(async () => (await manager(page)).exports).toEqual([{ include_secrets: false }, { include_secrets: true }]);
-		await row.getByRole('button', { name: 'ייבוא' }).click();
+		await row.getByRole('button', { name: 'ייבוא', exact: true }).click();
 		const sheet = page.getByRole('dialog', { name: 'ייבוא הגדרות' });
 		await expect(sheet).toContainText('4 הגדרות ישתנו:');
 		await expect(sheet.locator('[data-changes] li')).toHaveCount(4);
@@ -261,7 +260,7 @@ test.describe('privacy and data', () => {
 		await expect(sheet).toContainText('הגדרה אחת לא תיובא:');
 		expect(await axe(page)).toEqual([]);
 		await sheet.getByRole('button', { name: 'החלפת ההגדרות' }).click();
-		const done = toast(page, 'ההגדרות יובאו: 4 השתנו, 1 לא יובאו. כדי שכל השינויים יחולו, צריך להפעיל מחדש את שרת המודלים.');
+		const done = toast(page, 'ההגדרות יובאו: 4 השתנו, 1 לא יובאו. הפעל מחדש את שרת המודלים, כדי שכל השינויים יחולו.');
 		await expect(done).toBeVisible();
 		await expect.poll(async () => (await application(page)).process_priority).toBe('high');
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -374,10 +373,11 @@ test.describe('keyboard, voice and about', () => {
 test.describe('activity', () => {
 	test('the drive metric compares with the measured speed', async ({ page }) => {
 		await openApp(page, 'activity', { level: 'advanced' });
-		await expect(page.locator('main')).toContainText('מודדים אותו בהגדרות, במנוע וחומרה');
+		const about = page.locator('[data-metric="drive"] .ask');
+		await expect(about).toHaveAttribute('data-tip', /מדוד אותו בהגדרות, במנוע וחומרה/);
 		await page.request.post('/api/hardware/measure');
 		await page.reload();
-		await expect(page.locator('main')).toContainText(/0% ממה שהכונן מסוגל לקרוא \(2,150MB\/s, נמדד היום\)/);
+		await expect(about).toHaveAttribute('data-tip', /0% ממה שהכונן מסוגל לקרוא \(2,150MB\/s, נמדד היום\)/);
 	});
 });
 
@@ -387,9 +387,9 @@ test.describe('first-run wizard', () => {
 	test('opens by itself on an empty library, scans, recommends and downloads', async ({ page }) => {
 		await openApp(page, 'chat', { onboarding: 'new', live: empty });
 		await expect(wizard(page)).toBeVisible();
-		await expect(wizard(page)).toContainText('ברוכים הבאים ל-Spark Edge');
+		await expect(wizard(page)).toContainText('ברוך הבא ל-Spark Edge');
 		expect(await axe(page)).toEqual([]);
-		await page.getByRole('button', { name: 'בואו נתחיל' }).click();
+		await page.getByRole('button', { name: 'בוא נתחיל' }).click();
 		await expect(wizard(page)).toHaveAttribute('data-step', '2');
 		const list = page.locator('[data-hw] li');
 		await expect(list.nth(0)).toContainText('8 ליבות, תומך ב-AVX2');
@@ -446,7 +446,7 @@ test.describe('first-run wizard', () => {
 		for (const { gb, badges, chosen } of cases) {
 			await page.request.post('/api/test/settings', { data: { hardware: { memory: { total_mib: Math.round(gb * 1024), available_mib: 1024 }, drive } } });
 			await page.reload();
-			await page.getByRole('button', { name: 'בואו נתחיל' }).click();
+			await page.getByRole('button', { name: 'בוא נתחיל' }).click();
 			await page.getByRole('button', { name: 'הבא', exact: true }).click();
 			await expect(page.locator('.rec')).toHaveCount(Object.keys(badges).length);
 			for (const [id, text] of Object.entries(badges)) await expect(page.locator(`[data-pick="${id}"] .rec`)).toHaveText(text);
@@ -469,7 +469,7 @@ test.describe('first-run wizard', () => {
 
 	test('a folder of models ends the wizard at once', async ({ page }) => {
 		await openApp(page, 'chat', { onboarding: 'new', live: empty });
-		await page.getByRole('button', { name: 'בואו נתחיל' }).click();
+		await page.getByRole('button', { name: 'בוא נתחיל' }).click();
 		await page.getByRole('button', { name: 'הבא', exact: true }).click();
 		await page.request.post('/api/test/browse', { data: { path: 'E:/Models' } });
 		await page.getByRole('button', { name: 'יש לי כבר מודלים: הוספת תיקייה' }).click();
@@ -505,7 +505,7 @@ for (const theme of ['light', 'dark'] as const) {
 	test(`the wizard passes axe, ${theme} theme`, async ({ page }) => {
 		await openApp(page, 'chat', { theme, onboarding: 'new', live: { library: { models: [], revision: 2, catalog_revision: 1 } } });
 		await expect(wizard(page)).toBeVisible();
-		await page.getByRole('button', { name: 'בואו נתחיל' }).click();
+		await page.getByRole('button', { name: 'בוא נתחיל' }).click();
 		await expect(page.locator('[data-hw] li.done')).toHaveCount(4);
 		expect(await axe(page)).toEqual([]);
 	});

@@ -12,16 +12,18 @@
 	import { dim } from '$lib/design-system/motion';
 	import { reorder } from '$lib/design-system/reorder';
 	import { RowWindow, type ListRow } from '$lib/design-system/rows.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import type { MessageKey } from '$lib/i18n';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import { usePreferences } from '$lib/state/preferences.svelte';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
+	import { moment } from '$lib/time';
 	import { useChat } from './chat.svelte';
 	import ConversationMenu from './ConversationMenu.svelte';
 	import { focusListToggle } from './focus';
-	import { groupList, whenLabel, type ListGroup } from './groups';
+	import { groupList, type ListGroup } from './groups';
 	import { warmMarkdown } from './markdown-library';
 	import { openNewChat } from './new-chat';
 	import { usePinnedOrder } from './pinned-order';
@@ -68,7 +70,6 @@
 		return groupList(chat.list, now, prefs.pinnedOrder).flatMap(({ group, items }): Row[] => [{ key: `group-${group}`, kind: 'title', group, item: null, place: 0 }, ...items.map((item) => ({ key: item.id, kind: 'conversation', group, item, place: ++place }))]);
 	});
 	const groupTitle: Record<ListGroup, MessageKey> = { pinned: 'chat.pinned', today: 'chat.today', yesterday: 'chat.yesterday', week: 'chat.week', older: 'chat.older' };
-	const words = $derived({ now: i18n.t('chat.now'), yesterday: i18n.t('chat.yesterday') });
 
 	$effect(() => {
 		if (!renaming) return;
@@ -196,7 +197,7 @@
 <aside id="chat-list" class="conv-list" aria-label={i18n.t('chat.list')} inert={!open} data-away={open ? undefined : 'start'}>
 	<div class="conv-top">
 		<div class="conv-new">
-			<Button variant="primary" icon="compose" onclick={() => openNewChat(chat)}>{i18n.t('chat.new')}<kbd>{'Ctrl N'}</kbd></Button>
+			<Button variant="primary" icon="compose" data-tip={i18n.t('chat.new')} data-tip-keys="Ctrl+N" aria-keyshortcuts="Control+N" onclick={() => openNewChat(chat)}>{i18n.t('chat.new')}</Button>
 			<IconButton icon="search" label={i18n.t('chat.search')} aria-haspopup="dialog" onclick={() => shell.searchConversations()} />
 			<!-- Shows only while the list lies over the conversation (a narrow window or 200% zoom). -->
 			<IconButton icon="x" class="list-close" label={i18n.t('chat.listClose')} onclick={closeList} />
@@ -229,11 +230,10 @@
 						{:else}
 							<ContextMenu label={i18n.t('chat.moreFor', { name: item.name || i18n.t('chat.untitled') })}>
 								{#snippet target({ props })}
-									<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} onpointerenter={warmMarkdown} onfocus={warmMarkdown} onkeydown={(event) => rowKey(event, item)} aria-keyshortcuts={item.pinned ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} aria-current={!place && chat.current?.id === item.id ? 'true' : undefined}>
+									<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} {...tip(moment(i18n.locale, i18n.t, item.updated_at, now))} onpointerenter={warmMarkdown} onfocus={warmMarkdown} onkeydown={(event) => rowKey(event, item)} aria-keyshortcuts={item.pinned ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} aria-current={!place && chat.current?.id === item.id ? 'true' : undefined}>
 										{#if item.pinned}<Icon name="pin" class="pin" />{/if}
 										{#if item.compare}<Icon name="columns" class="pin" />{:else if item.forked_from}<Icon name="branch" class="pin" />{/if}
 										<span class="t"><bdi>{item.name || i18n.t('chat.untitled')}</bdi></span>
-										<span class="when">{whenLabel(item.updated_at, now, i18n.locale, words)}</span>
 										{#if chat.isRunning(item.id)}<span class={['gen-dot run', chat.current?.id === item.id && 'still']} aria-hidden="true"></span>{/if}
 									</a>
 								{/snippet}
@@ -263,8 +263,6 @@
 	.conv-new :global(.btn-primary) { flex: 1; min-width: 0; }
 	.conv-new :global(.list-close) { display: none; flex: none; }
 	@media (max-width: 999px) { .conv-new :global(.list-close) { display: inline-grid; } }
-	@media (max-width: 1100px) { .conv-top :global(kbd) { display: none; } }
-	.conv-top :global(.btn-primary kbd) { margin-inline-start: auto; background: transparent; color: var(--text-2); }
 	.conv-scroll { flex: 1; overflow: auto; padding: 0 8px 16px; }
 	.conv-group { font-size: 12px; font-weight: 600; color: var(--text-2); padding: 14px 10px 4px; }
 	.convs { position: relative; }
@@ -275,13 +273,12 @@
 	.conv:hover, .conv-row:hover .conv { background: var(--fill-hover); }
 	.conv[aria-current="true"] { background: var(--fill); font-weight: 600; }
 	.conv .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-	.conv .when { font-size: 12px; color: var(--text-2); font-weight: 400; }
 	.conv :global(svg.pin) { width: 14px; height: 14px; color: var(--text-2); }
 	/* A conversation whose answer is still being written: the small working dot, which does not run across the row. */
 	.conv .run { width: 7px; height: 7px; }
 	.conv-row :global(.more) { position: absolute; inset-inline-end: 3px; top: 3px; opacity: 0; background: var(--fill-hover); }
 	.conv-row:hover :global(.more), .conv-row:focus-within :global(.more), .conv-row :global(.more[aria-expanded="true"]) { opacity: 1; }
-	.conv-row:is(:hover, :focus-within) :is(.when, .run), .conv-row:has(:global(.more[aria-expanded='true'])) :is(.when, .run) { visibility: hidden; }
+	.conv-row:is(:hover, :focus-within) .run, .conv-row:has(:global(.more[aria-expanded='true'])) .run { visibility: hidden; }
 	.conv-row :global(.conv[aria-current="true"] ~ .more) { background: var(--fill); }
 	:global(.conv-rename) { height: var(--h-m); margin: 1px 0; font-size: 14px; }
 	.conv-proj { display: flex; align-items: center; gap: 8px; width: 100%; height: var(--h-m); padding-inline: 10px 8px; border-radius: var(--r-s); font-size: 14px; text-align: start; color: var(--text); text-decoration: none; }

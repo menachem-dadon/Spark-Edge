@@ -5,6 +5,7 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Page from '$lib/design-system/components/Page.svelte';
+	import ScreenTitle from '$lib/design-system/components/ScreenTitle.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import Waiting from '$lib/design-system/components/Waiting.svelte';
@@ -13,12 +14,11 @@
 	import { useChat } from '$lib/features/chat/chat.svelte';
 	import { wayBack } from '$lib/features/chat/places';
 	import { useShell } from '$lib/features/shell/shell.svelte';
-	import { translateParts } from '$lib/i18n';
-	import { useI18n, useUiScope } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useExplain, useI18n, useUiScope } from '$lib/state/ui-scope';
 	import PromptCard from './PromptCard.svelte';
 	import PromptForm from './PromptForm.svelte';
 	import { filterPrompts, slashed, usePrompts, type PromptFilter } from './prompts.svelte';
-	import PromptText from './PromptText.svelte';
 	import type { Prompt } from './types';
 
 	// The prompt library: texts for requests that come again, to find, to use, to write and to change.
@@ -26,6 +26,7 @@
 	const shell = useShell();
 	const prompts = usePrompts();
 	const i18n = useI18n();
+	const explain = useExplain();
 	const scope = useUiScope();
 	const toast = useToast();
 	const wait = waits(() => !prompts.loaded && !prompts.error);
@@ -104,8 +105,7 @@
 		<div class="page-head">
 			<BackLink href={back} label={i18n.t('chat.goBack')} />
 			<div class="grow">
-				<h2 class="page-title">{i18n.t('chat.prompts')}</h2>
-				<div class="page-sub">{#each translateParts(i18n.locale, 'prompts.about', { key: '/', example: i18n.t('prompts.variable') }) as part, index (index)}{#if part.param === 'key'}<kbd>{part.text}</kbd>{:else if part.param}<PromptText text={part.text} />{:else}{part.text}{/if}{/each}</div>
+				<ScreenTitle level={2} screen title={i18n.t('chat.prompts')} {...explain('prompts.about', { example: i18n.t('prompts.variable') })} />
 			</div>
 			<Button variant="primary" icon="plus" data-new-prompt onclick={() => (editing = 'new')}>{i18n.t('prompts.new')}</Button>
 		</div>

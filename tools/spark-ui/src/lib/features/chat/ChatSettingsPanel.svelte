@@ -11,7 +11,9 @@
 	import { describeError, errorText } from '$lib/api/errors';
 	import NumberInput from '$lib/features/models/NumberInput.svelte';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useRowMarks } from '$lib/state/row-marks.svelte';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
 	import OptionalNumber from './OptionalNumber.svelte';
 	import { parseCustom } from './request';
@@ -25,10 +27,9 @@
 	const chat = useChat();
 	const live = useLive();
 	const i18n = useI18n();
+	const explain = useExplain();
 	const toast = useToast();
 	const s = $derived(chat.defaults);
-	let saved = $state(false);
-	let savedTimer: ReturnType<typeof setTimeout> | undefined;
 	let customBad = $state(false);
 
 	// What the user types in a field stays until the saved value of that field changes, and not when another setting is saved.
@@ -43,14 +44,15 @@
 	let template = $derived(keptTemplate);
 	let summary = $derived(keptSummary);
 
+	const marks = useRowMarks<ChatSettings>(() => s, () => chatDefaults, (patch) => save(patch));
+
 	async function save(patch: Partial<ChatSettings>) {
 		try {
 			await chat.saveDefaults(patch);
-			saved = true;
-			clearTimeout(savedTimer);
-			savedTimer = setTimeout(() => (saved = false), 1800);
+			marks.saved(patch);
+			if ('customJson' in patch) customBad = false;
 		} catch (reason) {
-			toast.show(errorText(describeError(reason, i18n.locale)), { tone: 'error' });
+			marks.failed(patch, errorText(describeError(reason, i18n.locale)));
 		}
 	}
 
@@ -98,40 +100,40 @@
 
 <div class="spanel-inner" data-panel="chat">
 	<header class="spanel-head">
-		<div class="head"><h2>{i18n.t('settings.chat')}</h2><span class="saved" role="status">{#if saved}<Icon name="check" />{i18n.t('cs.saved')}{/if}</span></div>
+		<h2>{i18n.t('settings.chat')}</h2>
 		<div class="page-sub">{i18n.t('cs.sub')}</div>
 	</header>
 
 	<SettingGroup title={i18n.t('cs.newChat')}>
-		<SettingRow icon="edit" layout="stack" title={i18n.t('cs.system')} description={i18n.t('cs.systemDesc')}>
+		<SettingRow icon="edit" layout="stack" title={i18n.t('cs.system')} {...explain('cs.systemDesc')} {...marks.row('systemPrompt')}>
 			{#snippet control(ids)}
 				<textarea class="field" id={ids.controlId} aria-label={i18n.t('cs.systemLabel')} aria-describedby={ids.descId} bind:value={system} onchange={() => void save({ systemPrompt: system })}></textarea>
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="brain" title={i18n.t('cs.reasoning')} description={i18n.t('cs.reasoningDesc')}>
+		<SettingRow icon="brain" title={i18n.t('cs.reasoning')} {...explain('cs.reasoningDesc')} {...marks.row('reasoning')}>
 			{#snippet control(ids)}
 				<Select id={ids.controlId} aria-label={i18n.t('cs.reasoningLabel')} aria-describedby={ids.descId} options={reasoningOptions} value={s.reasoning} onchange={(value) => void save({ reasoning: value })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="brain" min="advanced" title={i18n.t('cs.reasonUnit')}>
+		<SettingRow icon="brain" min="advanced" title={i18n.t('cs.reasonUnit')} {...marks.row('reasoningUnit')}>
 			{#snippet control({ titleId })}
 				<Select options={budgetUnits} value={s.reasoningUnit} aria-labelledby={titleId} onchange={(value) => void save({ reasoningUnit: value })} />
 			{/snippet}
 		</SettingRow>
 		{#each budgetLevels as level (level)}
 			{@const key = budgetFields[level]}
-			<SettingRow icon="brain" min="advanced" title={reasoningName(level, i18n.t)} description={i18n.t('cs.reasonLimitDesc')}>
+			<SettingRow icon="brain" min="advanced" title={reasoningName(level, i18n.t)} {...explain('cs.reasonLimitDesc')} {...marks.row(key)}>
 				{#snippet control()}
-					<OptionalNumber value={s[key]} placeholder={String(chatDefaults[key])} min={-1} max={2147483} label={reasoningName(level, i18n.t)} onCommit={(value) => void save({ [key]: value ?? chatDefaults[key] })} />
+					<OptionalNumber value={s[key]} placeholder={String(chatDefaults[key])} says={{ [-1]: i18n.t('field.noLimit') }} min={-1} max={2147483} label={reasoningName(level, i18n.t)} onCommit={(value) => void save({ [key]: value ?? chatDefaults[key] })} />
 				{/snippet}
 			</SettingRow>
 		{/each}
-		<SettingRow icon="edit" title={i18n.t('cs.metaUser')}>
+		<SettingRow icon="edit" title={i18n.t('cs.metaUser')} {...marks.row('metaUser')}>
 			{#snippet control({ controlId, titleId })}
 				<TextField id={controlId} aria-labelledby={titleId} value={s.metaUser} maxlength={128} onchange={(event) => void save({ metaUser: event.currentTarget.value.trim() })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="edit" title={i18n.t('cs.metaLocale')} description={i18n.t('cs.metaLocaleDesc')}>
+		<SettingRow icon="edit" title={i18n.t('cs.metaLocale')} {...explain('cs.metaLocaleDesc')} {...marks.row('metaLocale')}>
 			{#snippet control({ controlId, titleId, descId })}
 				<TextField id={controlId} aria-labelledby={titleId} aria-describedby={descId} value={s.metaLocale} maxlength={256} onchange={(event) => void save({ metaLocale: event.currentTarget.value.trim() })} />
 			{/snippet}
@@ -139,117 +141,117 @@
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('smp.lengthStop')} min="advanced">
-		<SettingRow icon="lines" title={i18n.t('chat.maxTokens')} description={i18n.t('cs.maxTokensDesc')}>
+		<SettingRow icon="lines" title={i18n.t('chat.maxTokens')} {...explain('cs.maxTokensDesc')} {...marks.row('max_tokens')}>
 			{#snippet control(ids)}
-				<OptionalNumber value={s.max_tokens} placeholder={i18n.t('cs.none')} min={1} max={1_000_000} labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ max_tokens: value })} />
+				<OptionalNumber value={s.max_tokens} placeholder={i18n.t('field.noLimit')} min={1} max={1_000_000} labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ max_tokens: value })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="pause" layout="stack" title={i18n.t('chat.stopStrings')} description={i18n.t('cs.stopDesc')}>
+		<SettingRow icon="pause" layout="stack" title={i18n.t('chat.stopStrings')} {...explain('cs.stopDesc')} {...marks.row('stop')}>
 			{#snippet control(ids)}
-				<textarea class="field mono short" id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} spellcheck="false" bind:value={stop} onchange={() => void save({ stop })}></textarea>
+				<textarea class="field mono short" id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} spellcheck="false" placeholder={i18n.t('cs.stopEach')} bind:value={stop} onchange={() => void save({ stop })}></textarea>
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="cpu" min="developer" title={i18n.t('cs.backendSampling')} description={i18n.t('cs.backendSamplingDesc')}>
+		<SettingRow icon="cpu" min="developer" title={i18n.t('cs.backendSampling')} {...explain('cs.backendSamplingDesc')} {...marks.row('backend_sampling')}>
 			{#snippet control(ids)}{@render toggle('backend_sampling', ids)}{/snippet}
 		</SettingRow>
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('cs.writing')}>
-		<SettingRow icon="keyboard" title={i18n.t('cs.sendKey')} description={i18n.t('cs.sendKeyDesc')}>
+		<SettingRow icon="keyboard" title={i18n.t('cs.sendKey')} {...explain('cs.sendKeyDesc')} {...marks.row('sendKey')}>
 			{#snippet control(ids)}
 				<Segmented options={sendOptions} value={s.sendKey} labelledby={ids.titleId} describedby={ids.descId} onchange={(value) => void save({ sendKey: value })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="clip" title={i18n.t('cs.pasteToFile')} description={i18n.t('cs.pasteToFileDesc')}>
+		<SettingRow icon="clip" title={i18n.t('cs.pasteToFile')} {...explain('cs.pasteToFileDesc')} {...marks.row('pasteToFile')}>
 			{#snippet control(ids)}
-				<NumberInput value={s.pasteToFile} min={0} max={1_000_000} label={i18n.t('cs.pasteToFileLabel')} describedby={ids.descId} onCommit={(value) => void save({ pasteToFile: value })} />
+				<NumberInput says={{ 0: i18n.t('field.off') }} value={s.pasteToFile} min={0} max={1_000_000} label={i18n.t('cs.pasteToFileLabel')} describedby={ids.descId} onCommit={(value) => void save({ pasteToFile: value })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="photo" title={i18n.t('cs.imageSize')} description={i18n.t('cs.imageSizeDesc')}>
+		<SettingRow icon="photo" title={i18n.t('cs.imageSize')} {...explain('cs.imageSizeDesc')} {...marks.row('maxImageMegapixels')}>
 			{#snippet control(ids)}
 				<Select id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} options={imageOptions} value={String(s.maxImageMegapixels)} onchange={(value) => void save({ maxImageMegapixels: Number(value) })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="file" title={i18n.t('cs.pdfImages')} description={i18n.t('cs.pdfImagesDesc')}>
+		<SettingRow icon="file" title={i18n.t('cs.pdfImages')} {...explain('cs.pdfImagesDesc')} {...marks.row('pdfAsImage')}>
 			{#snippet control(ids)}{@render toggle('pdfAsImage', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="file" min="advanced" title={i18n.t('cs.pdfDpi')} description={i18n.t('cs.pdfDpiDesc')}>
+		<SettingRow icon="file" min="advanced" title={i18n.t('cs.pdfDpi')} {...explain('cs.pdfDpiDesc')} {...marks.row('pdfDpi')}>
 			{#snippet control(ids)}
 				<NumberInput value={s.pdfDpi} min={36} max={600} labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ pdfDpi: value })} /><span class="muted">{'DPI'}</span>
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="edit" min="advanced" title={i18n.t('cs.liveMarkdown')} description={i18n.t('cs.liveMarkdownDesc')}>
+		<SettingRow icon="edit" min="advanced" title={i18n.t('cs.liveMarkdown')} {...explain('cs.liveMarkdownDesc')} {...marks.row('liveMarkdown')}>
 			{#snippet control(ids)}{@render toggle('liveMarkdown', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="copy" min="developer" title={i18n.t('cs.copyPlain')} description={i18n.t('cs.copyPlainDesc')}>
+		<SettingRow icon="copy" min="developer" title={i18n.t('cs.copyPlain')} {...explain('cs.copyPlainDesc')} {...marks.row('copyTextAsPlain')}>
 			{#snippet control(ids)}{@render toggle('copyTextAsPlain', ids)}{/snippet}
 		</SettingRow>
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('cs.display')}>
-		<SettingRow icon="brain" title={i18n.t('cs.thinkingView')} description={i18n.t(thinkingTexts[s.thinkingView])}>
+		<SettingRow icon="brain" title={i18n.t('cs.thinkingView')} description={i18n.t(thinkingTexts[s.thinkingView])} {...marks.row('thinkingView')}>
 			{#snippet control(ids)}
 				<Segmented options={thinkingOptions} value={s.thinkingView} labelledby={ids.titleId} describedby={ids.descId} onchange={(value) => void save({ thinkingView: value })} />
 			{/snippet}
 		</SettingRow>
 		<!-- Only the window in Hebrew has a dictionary. -->
 		{#if i18n.locale === 'he'}
-			<SettingRow icon="globe" title={i18n.t('cs.thinkingHebrew')} description={i18n.t('cs.thinkingHebrewDesc')}>
+			<SettingRow icon="globe" title={i18n.t('cs.thinkingHebrew')} {...explain('cs.thinkingHebrewDesc')} {...marks.row('thinkingHebrew')}>
 				{#snippet control(ids)}{@render toggle('thinkingHebrew', ids)}{/snippet}
 			</SettingRow>
 		{/if}
-		<SettingRow icon="bolt" title={i18n.t('cs.stats')} description={i18n.t('cs.statsDesc')}>
+		<SettingRow icon="bolt" title={i18n.t('cs.stats')} {...explain('cs.statsDesc')} {...marks.row('stats')}>
 			{#snippet control(ids)}
 				<Segmented options={statsOptions} value={s.stats} labelledby={ids.titleId} describedby={ids.descId} onchange={(value) => void save({ stats: value })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="bolt" min="advanced" title={i18n.t('cs.statsAll')} description={i18n.t('cs.statsAllDesc')}>
+		<SettingRow icon="bolt" min="advanced" title={i18n.t('cs.statsAll')} {...explain('cs.statsAllDesc')} {...marks.row('statsOnAll')}>
 			{#snippet control(ids)}{@render toggle('statsOnAll', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="lines" title={i18n.t('cs.autoScroll')} description={i18n.t('cs.autoScrollDesc')}>
+		<SettingRow icon="lines" title={i18n.t('cs.autoScroll')} {...explain('cs.autoScrollDesc')} {...marks.row('autoScroll')}>
 			{#snippet control(ids)}{@render toggle('autoScroll', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="code" min="advanced" title={i18n.t('cs.fullHeight')} description={i18n.t('cs.fullHeightDesc')}>
+		<SettingRow icon="code" min="advanced" title={i18n.t('cs.fullHeight')} {...explain('cs.fullHeightDesc')} {...marks.row('fullHeight')}>
 			{#snippet control(ids)}{@render toggle('fullHeight', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="edit" min="advanced" title={i18n.t('cs.userMarkdown')} description={i18n.t('cs.userMarkdownDesc')}>
+		<SettingRow icon="edit" min="advanced" title={i18n.t('cs.userMarkdown')} {...explain('cs.userMarkdownDesc')} {...marks.row('userMarkdown')}>
 			{#snippet control(ids)}{@render toggle('userMarkdown', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="next" min="advanced" title={i18n.t('cs.continue')} description={i18n.t('cs.continueDesc')}>
+		<SettingRow icon="next" min="advanced" title={i18n.t('cs.continue')} {...explain('cs.continueDesc')} {...marks.row('continueButton')}>
 			{#snippet control(ids)}{@render toggle('continueButton', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="brain" min="advanced" title={i18n.t('cs.thinkingMarkdown')} description={i18n.t('cs.thinkingMarkdownDesc')}>
+		<SettingRow icon="brain" min="advanced" title={i18n.t('cs.thinkingMarkdown')} {...explain('cs.thinkingMarkdownDesc')} {...marks.row('thinkingMarkdown')}>
 			{#snippet control(ids)}{@render toggle('thinkingMarkdown', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="eye" min="advanced" title={i18n.t('cs.showSystem')} description={i18n.t('cs.showSystemDesc')}>
+		<SettingRow icon="eye" min="advanced" title={i18n.t('cs.showSystem')} {...explain('cs.showSystemDesc')} {...marks.row('showSystem')}>
 			{#snippet control(ids)}{@render toggle('showSystem', ids)}{/snippet}
 		</SettingRow>
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('cs.long')}>
-		<SettingRow icon="layers" title={i18n.t('cs.compact')} description={i18n.t('cs.compactDesc')}>
+		<SettingRow icon="layers" title={i18n.t('cs.compact')} {...explain('cs.compactDesc')} {...marks.row('autoCompact')}>
 			{#snippet control(ids)}{@render toggle('autoCompact', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="gauge" min="advanced" title={i18n.t('cs.compactAt')} description={i18n.t('cs.compactAtDesc')}>
+		<SettingRow icon="gauge" min="advanced" title={i18n.t('cs.compactAt')} {...explain('cs.compactAtDesc')} {...marks.row('compactPercent')}>
 			{#snippet control(ids)}<NumberInput labelledby={ids.titleId} describedby={ids.descId} disabled={!s.autoCompact} value={s.compactPercent} min={10} max={100} onCommit={(value) => void save({ compactPercent: value })} /><span class="muted">%</span>{/snippet}
 		</SettingRow>
-		<SettingRow icon="pin" min="developer" title={i18n.t('cs.compactKeep')} description={i18n.t('cs.compactKeepDesc')}>
+		<SettingRow icon="pin" min="developer" title={i18n.t('cs.compactKeep')} {...explain('cs.compactKeepDesc')} {...marks.row('compactKeep')}>
 			{#snippet control(ids)}<NumberInput labelledby={ids.titleId} describedby={ids.descId} value={s.compactKeep} min={0} max={100} onCommit={(value) => void save({ compactKeep: value })} />{/snippet}
 		</SettingRow>
-		<SettingRow icon="code" min="developer" layout="stack" title={i18n.t('cs.compactPrompt')} description={i18n.t('cs.compactPromptDesc')}>
-			{#snippet control(ids)}<TextArea mono id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} spellcheck={false} placeholder={SUMMARY_PROMPT} bind:value={summary} onchange={() => void save({ compactPrompt: summary.trim() })} />{/snippet}
+		<SettingRow icon="code" min="developer" layout="stack" title={i18n.t('cs.compactPrompt')} {...explain('cs.compactPromptDesc')} {...marks.row('compactPrompt')}>
+			{#snippet control(ids)}<TextArea mono id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} spellcheck={false} placeholder={`${i18n.t('cs.compactBuiltIn')}\n${SUMMARY_PROMPT}`} bind:value={summary} onchange={() => void save({ compactPrompt: summary.trim() })} />{/snippet}
 		</SettingRow>
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('cs.titles')}>
-		<SettingRow icon="chat" title={i18n.t('cs.titleMode')} description={i18n.t('cs.titleModeDesc')}>
+		<SettingRow icon="chat" title={i18n.t('cs.titleMode')} {...explain('cs.titleModeDesc')} {...marks.row('titleMode')}>
 			{#snippet extra()}{#if s.titleMode === 'helper' && live.status?.config && !live.status.config.background_model}<span class="note-text">{i18n.t('cs.titleNoHelper')}</span>{/if}{/snippet}
 			{#snippet control(ids)}
 				<Segmented options={titleOptions} value={s.titleMode} labelledby={ids.titleId} describedby={ids.descId} onchange={(value) => void save({ titleMode: value })} />
 			{/snippet}
 		</SettingRow>
 		{#if s.titleMode === 'helper'}
-			<SettingRow icon="edit" layout="stack" min="developer" title={i18n.t('cs.titleTemplate')} description={i18n.t('cs.titleTemplateDesc')}>
+			<SettingRow icon="edit" layout="stack" min="developer" title={i18n.t('cs.titleTemplate')} description={i18n.t('cs.titleTemplateDesc')} {...marks.row('titleTemplate')}>
 				{#snippet control(ids)}
 					<TextArea mono id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} spellcheck={false} placeholder={TITLE_TEMPLATE} bind:value={template} onchange={() => void save({ titleTemplate: template.trim() })} />
 				{/snippet}
@@ -258,19 +260,19 @@
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('cs.developer')} min="developer">
-		<SettingRow icon="brain" title={i18n.t('cs.rawOutput')} description={i18n.t('cs.rawOutputDesc')}>
+		<SettingRow icon="brain" title={i18n.t('cs.rawOutput')} {...explain('cs.rawOutputDesc')} {...marks.row('rawOutput')}>
 			{#snippet control(ids)}{@render toggle('rawOutput', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="db" title={i18n.t('cs.preEncode')} description={i18n.t('cs.preEncodeDesc')}>
+		<SettingRow icon="db" title={i18n.t('cs.preEncode')} {...explain('cs.preEncodeDesc')} {...marks.row('preEncode')}>
 			{#snippet control(ids)}{@render toggle('preEncode', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="brain" title={i18n.t('cs.excludeReasoning')} description={i18n.t('cs.excludeReasoningDesc')}>
+		<SettingRow icon="brain" title={i18n.t('cs.excludeReasoning')} {...explain('cs.excludeReasoningDesc')} {...marks.row('excludeReasoning')}>
 			{#snippet control(ids)}{@render toggle('excludeReasoning', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="code" title={i18n.t('cs.rawSwitch')} description={i18n.t('cs.rawSwitchDesc')}>
+		<SettingRow icon="code" title={i18n.t('cs.rawSwitch')} {...explain('cs.rawSwitchDesc')} {...marks.row('rawSwitch')}>
 			{#snippet control(ids)}{@render toggle('rawSwitch', ids)}{/snippet}
 		</SettingRow>
-		<SettingRow icon="code" layout="stack" title={i18n.t('cs.customJson')} description={i18n.t('cs.customJsonDesc')}>
+		<SettingRow icon="code" layout="stack" title={i18n.t('cs.customJson')} {...explain('cs.customJsonDesc')} {...marks.row('customJson')}>
 			{#snippet control(ids)}
 				<textarea class={['field', 'mono', customBad && 'bad']} id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={customBad ? `${ids.controlId}-bad` : ids.descId} aria-invalid={customBad} bind:value={custom} onchange={saveCustom}></textarea>
 				{#if customBad}<p class="bad-note" id="{ids.controlId}-bad"><Icon name="alert" />{i18n.t('cs.customJsonBad')}</p>{/if}
@@ -280,10 +282,6 @@
 </div>
 
 <style>
-	.head { display: flex; align-items: center; gap: 12px; }
-	.head h2 { font: 600 var(--fs-heading)/1.3 var(--font-display); margin: 0 0 4px; }
-	.saved { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--success); }
-	.saved :global(svg.i) { width: 14px; height: 14px; }
 	.field { width: 100%; min-height: 88px; padding: 10px 12px; line-height: 1.6; resize: vertical; border-radius: var(--r-control); border: 1px solid var(--control-border); background: var(--surface); }
 	.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 	.field.mono { font-family: var(--font-mono); font-size: 13px; direction: ltr; text-align: start; }

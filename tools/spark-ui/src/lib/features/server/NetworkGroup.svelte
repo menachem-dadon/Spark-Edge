@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api } from '$lib/api/client';
+	import { describeError, errorText } from '$lib/api/errors';
 	import type { AccessKey, RouterConfig } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import ConfirmDialog from '$lib/design-system/components/ConfirmDialog.svelte';
@@ -7,11 +8,14 @@
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import Switch from '$lib/design-system/components/Switch.svelte';
+	import { tip } from '$lib/design-system/tip';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
 	import NumberInput from '$lib/features/models/NumberInput.svelte';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useRowMarks, type RowMarks } from '$lib/state/row-marks.svelte';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { ago, day } from '$lib/time';
 	import AccessKeyDialog from './AccessKeyDialog.svelte';
 
@@ -19,11 +23,13 @@
 	interface Props {
 		config: RouterConfig | undefined;
 		disabled: boolean;
+		marks: RowMarks<RouterConfig>;
 		onConfig: (patch: Partial<RouterConfig>) => void;
 	}
 
-	let { config, disabled, onConfig }: Props = $props();
+	let { config, disabled, marks, onConfig }: Props = $props();
 	const i18n = useI18n();
+	const explain = useExplain();
 	const live = useLive();
 	const toast = useToast();
 	const actions = useModelActions();
@@ -50,27 +56,32 @@
 		if (!live.access) api.getAccess().then((value) => live.apply('access', value), () => undefined);
 	});
 
-	async function run(task: () => Promise<void>) {
+	// With values: the task saves them, so an error shows in their row.
+	async function run(task: () => Promise<void>, values: { enabled: boolean } | null = null) {
 		if (busy) return;
 		busy = true;
 		try {
 			await task();
 		} catch (reason) {
-			actions.error(reason);
+			if (values) lan.failed(values, errorText(describeError(reason, i18n.locale)));
+			else actions.error(reason);
 		} finally {
 			busy = false;
 			switchKey++;
 		}
 	}
 
+	const lan = useRowMarks<{ enabled: boolean }>(() => network, () => ({ enabled: false }), () => setNetwork(false));
+
 	const setNetwork = (enabled: boolean) =>
 		run(async () => {
 			const result = await api.setNetworkAccess(enabled);
 			live.apply('access', result.access);
+			lan.saved({ enabled });
 			const open = result.access.network.enabled;
 			if (open && !result.access.network.listening) toast.show(i18n.t('server.lanBlocked'), { tone: 'error' });
 			else toast.say(i18n.t(open ? 'server.lanOn' : 'server.lanOff'));
-		});
+		}, { enabled });
 
 	// Access from the network needs a key, so the first time asks for one.
 	function toggle(enabled: boolean) {
@@ -100,18 +111,18 @@
 </script>
 
 <SettingGroup title={i18n.t('server.network')}>
-	<SettingRow icon="plug" title={i18n.t('server.port')} description={i18n.t('server.portDesc')}>
+	<SettingRow icon="plug" title={i18n.t('server.port')} {...explain('server.portDesc')} {...marks.row('manager_port')}>
 		{#snippet control({ titleId, descId })}
 			<NumberInput value={config?.manager_port ?? 7272} min={1024} max={65535} labelledby={titleId} describedby={descId} disabled={disabled || !config} onCommit={(value) => onConfig({ manager_port: value })} />
 		{/snippet}
 	</SettingRow>
-	<SettingRow icon="cpu" min="developer" title={i18n.t('server.internalPort')} description={i18n.t('server.internalPortDesc')}>
+	<SettingRow icon="cpu" min="developer" title={i18n.t('server.internalPort')} {...explain('server.internalPortDesc')} {...marks.row('port')}>
 		{#snippet control({ titleId, descId })}
 			<NumberInput value={config?.port ?? 0} auto={0} min={1024} max={65535} labelledby={titleId} describedby={descId} disabled={disabled || !config} onCommit={(value) => onConfig({ port: value })} />
 		{/snippet}
 	</SettingRow>
 	{#key switchKey}
-		<SettingRow icon="wifi" title={i18n.t('server.lan')} description={i18n.t('server.lanDesc')}>
+		<SettingRow icon="wifi" title={i18n.t('server.lan')} {...explain('server.lanDesc')} {...lan.row('enabled')}>
 			{#snippet control({ titleId, descId })}
 				<Switch checked={network?.enabled ?? false} disabled={!network || busy} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => toggle(event.currentTarget.checked)} />
 			{/snippet}
@@ -130,8 +141,8 @@
 		</div>
 	{/if}
 	<!-- Away from home: a private network between the devices, and no port open to the internet (wave UI-8.1). -->
-	<p class="away" data-tailscale>{i18n.t('server.awayText')} <a href="https://tailscale.com/download" target="_blank" rel="noreferrer">{i18n.t('server.awayLink')}</a></p>
-	<SettingRow icon="key" layout="stack" title={i18n.t('server.keys')} description={i18n.t('server.keysDesc')}>
+	<p class="away" data-tailscale><a href="https://tailscale.com/download" target="_blank" rel="noreferrer" {...tip(i18n.t('server.awayText'))} data-tip-kind="help">{i18n.t('server.awayLink')}</a></p>
+	<SettingRow icon="key" layout="stack" title={i18n.t('server.keys')} {...explain('server.keysDesc')}>
 		{#snippet control()}
 			<div class="keys">
 				{#each keys as key (key.id)}
@@ -160,5 +171,7 @@
 	.lan { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 0 14px; padding-inline: 68px 18px; font-size: 13px; }
 	.lan-url { display: inline-flex; align-items: center; gap: 4px; }
 	.away { margin: 0; padding-block: 0 14px; padding-inline: 68px 18px; font-size: 13px; color: var(--text-2); }
+	.away a { color: var(--accent); font-weight: 600; text-decoration: none; }
+	.away a:hover { text-decoration: underline; }
 	.bad { color: var(--danger); }
 </style>

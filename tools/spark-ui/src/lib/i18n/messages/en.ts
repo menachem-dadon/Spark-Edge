@@ -9,6 +9,7 @@ import { enAgents } from './en-agents';
 import { enServer } from './en-server';
 import { enActivity } from './en-activity';
 import { enDiscover } from './en-discover';
+import { enHelp } from './en-help';
 
 export const en: Messages = {
 	...enShell,
@@ -21,6 +22,7 @@ export const en: Messages = {
 	...enServer,
 	...enActivity,
 	...enDiscover,
+	...enHelp,
 	'select.search': 'Search the list',
 	'select.options': 'Options',
 	'select.none': 'No match.',
@@ -31,6 +33,12 @@ export const en: Messages = {
 	'common.next': 'Next',
 	'common.back': 'Back',
 	'common.save': 'Save',
+	'common.saved': 'Saved',
+	'common.notSaved': 'Not saved',
+	'common.explain': 'What {name} means',
+	'common.toDefault': 'Set "{name}" back to the default',
+	'field.off': 'Off',
+	'field.noLimit': 'No limit',
 
 	'time.now': 'now',
 	'time.todayOnly': 'today',

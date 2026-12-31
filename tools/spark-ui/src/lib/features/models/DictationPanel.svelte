@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
@@ -12,8 +13,9 @@
 	import SpeechModel from '$lib/features/voice/SpeechModel.svelte';
 	import { useVoice } from '$lib/features/voice/voice.svelte';
 	import { formatBytes } from '$lib/format';
+	import '$lib/i18n/messages/he-help';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { vendorOf } from './vendors';
 
 	// The dictation models that Spark Edge knows: which ones are on this computer, which one dictation uses, and their downloads.
@@ -21,6 +23,8 @@
 	const voice = useVoice();
 	const live = useLive();
 	const i18n = useI18n();
+	const explain = useExplain();
+	const language = $derived(explain('voice.languageDesc'));
 	const toast = useToast();
 	const uid = $props.id();
 	const wait = waits(() => !live.voice);
@@ -35,8 +39,9 @@
 {#if live.voice && !voice.available}<div class="callout"><Icon name="alert" /><div class="grow">{i18n.t('voice.unavailable')}</div></div>{/if}
 <div class="toolbar">
 	<span id="{uid}-language">{i18n.t('voice.language')}</span>
-	<LanguageSelect labelledby="{uid}-language" describedby="{uid}-about" />
-	<span class="note" id="{uid}-about">{i18n.t('voice.languageDesc')}</span>
+	<LanguageSelect labelledby="{uid}-language" describedby={language.short ? `${uid}-about` : undefined} />
+	{#if language.short}<span class="note" id="{uid}-about">{language.short}</span>{/if}
+	<Help name={i18n.t('voice.language')} text={language.help ?? ''} />
 	<div class="end"><LinkButton iconEnd="next" onclick={() => void goto('#/settings/voice')}>{i18n.t('kind.voiceSettings')}</LinkButton></div>
 </div>
 

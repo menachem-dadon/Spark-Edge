@@ -8,17 +8,21 @@
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { describeError, errorText } from '$lib/api/errors';
 	import { saveAppearance } from '$lib/features/settings/save';
-	import { CUSTOM_CSS_LIMIT, readAppearance, readingWidths, type Appearance, type ModelNameOptions, type ReadingWidth } from '$lib/state/appearance';
+	import { appearanceDefaults, CUSTOM_CSS_LIMIT, readAppearance, readingWidths, type Appearance, type ModelNameOptions, type ReadingWidth } from '$lib/state/appearance';
 	import { useLive } from '$lib/state/live.svelte';
 	import { themeChoices, usePreferences, type ThemeChoice } from '$lib/state/preferences.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useRowMarks } from '$lib/state/row-marks.svelte';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { useChat } from './chat.svelte';
+	import { chatDefaults } from './settings';
 
 	// Settings > Appearance (2.1, 2.4 to 2.8). Every change applies at once, in every open window.
 	const chat = useChat();
 	const live = useLive();
 	const prefs = usePreferences();
 	const i18n = useI18n();
+	const explain = useExplain();
 	const toast = useToast();
 
 	const appearance = $derived(readAppearance(live.ui?.values.appearance));
@@ -40,28 +44,38 @@
 		{ key: 'fullName', label: 'ap.nameFull' }
 	];
 
-	function failed(reason: unknown) {
-		toast.show(i18n.t('settings.saveFailed', { error: errorText(describeError(reason, i18n.locale)) }), { tone: 'error' });
+	type Values = Appearance & { theme: ThemeChoice; tabs: boolean };
+	const marks = useRowMarks<Values>(
+		() => ({ ...appearance, theme: prefs.theme, tabs: chat.defaults.tabs }),
+		() => ({ ...appearanceDefaults, theme: 'system', tabs: chatDefaults.tabs }),
+		({ theme, tabs: bar, ...patch }) => (theme ? setTheme(theme) : bar !== undefined ? tabs(bar) : save(patch))
+	);
+
+	function failed(patch: Partial<Values>, reason: unknown) {
+		marks.failed(patch, i18n.t('settings.saveFailed', { error: errorText(describeError(reason, i18n.locale)) }));
 		switchKey++;
 	}
 
 	async function save(patch: Partial<Omit<Appearance, 'names'>> & { names?: Partial<ModelNameOptions> }) {
 		try {
 			await saveAppearance(live, patch);
+			marks.saved(patch as Partial<Values>);
 		} catch (reason) {
-			failed(reason);
+			failed(patch as Partial<Values>, reason);
 		}
 	}
 
 	async function setTheme(value: ThemeChoice) {
-		if (!(await prefs.setTheme(value))) toast.show(i18n.t('cmd.themeSaveFailed'), { tone: 'error' });
+		if (await prefs.setTheme(value)) marks.saved({ theme: value });
+		else marks.failed({ theme: value }, i18n.t('cmd.themeSaveFailed'));
 	}
 
 	async function tabs(value: boolean) {
 		try {
 			await chat.saveDefaults({ tabs: value });
+			marks.saved({ tabs: value });
 		} catch (reason) {
-			failed(reason);
+			failed({ tabs: value }, reason);
 		}
 	}
 </script>
@@ -69,11 +83,10 @@
 <div class="spanel-inner" data-panel="appearance">
 	<header class="spanel-head">
 		<h2>{i18n.t('settings.appearance')}</h2>
-		<div class="page-sub">{i18n.t('ap.sub')}</div>
 	</header>
 
 	<SettingGroup title={i18n.t('ap.theme')}>
-		<SettingRow icon="sun" title={i18n.t('ap.themeRow')} description={i18n.t('ap.themeDesc')}>
+		<SettingRow icon="sun" title={i18n.t('ap.themeRow')} {...explain('ap.themeDesc')} {...marks.row('theme')}>
 			{#snippet control(ids)}
 				<Segmented
 					labelledby={ids.titleId}
@@ -85,7 +98,7 @@
 			{/snippet}
 		</SettingRow>
 		{#key switchKey}
-			<SettingRow icon="layers" title={i18n.t('ap.mica')} description={i18n.t('ap.micaDesc')}>
+			<SettingRow icon="layers" title={i18n.t('ap.mica')} {...explain('ap.micaDesc')} {...marks.row('mica')}>
 				{#snippet control(ids)}
 					<Switch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={appearance.mica} onchange={(event) => void save({ mica: event.currentTarget.checked })} />
 				{/snippet}
@@ -94,18 +107,18 @@
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('ap.reading')}>
-		<SettingRow icon="lines" title={i18n.t('ap.scale')} description={i18n.t('ap.scaleDesc')}>
+		<SettingRow icon="lines" title={i18n.t('ap.scale')} {...explain('ap.scaleDesc')} {...marks.row('textScale')}>
 			{#snippet control()}
 				<Range min={90} max={130} step={5} unit="%" bind:value={scale} aria-label={i18n.t('ap.scale')} onchange={() => void save({ textScale: scale })} />
 			{/snippet}
 		</SettingRow>
-		<SettingRow icon="sidebar" title={i18n.t('ap.width')} description={i18n.t('ap.widthDesc')}>
+		<SettingRow icon="sidebar" title={i18n.t('ap.width')} {...explain('ap.widthDesc')} {...marks.row('readingWidth')}>
 			{#snippet control(ids)}
 				<Segmented labelledby={ids.titleId} describedby={ids.descId} value={String(appearance.readingWidth)} onchange={(value) => void save({ readingWidth: Number(value) as ReadingWidth })} options={readingWidths.map((value) => ({ value: String(value), label: i18n.t(widthLabel[value]) }))} />
 			{/snippet}
 		</SettingRow>
 		{#key switchKey}
-			<SettingRow icon="activity" title={i18n.t('ap.motion')} description={i18n.t('ap.motionDesc')}>
+			<SettingRow icon="activity" title={i18n.t('ap.motion')} {...explain('ap.motionDesc')} {...marks.row('reduceMotion')}>
 				{#snippet control(ids)}
 					<Switch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={appearance.reduceMotion} onchange={(event) => void save({ reduceMotion: event.currentTarget.checked })} />
 				{/snippet}
@@ -115,7 +128,7 @@
 
 	<SettingGroup title={i18n.t('ap.layout')} min="advanced">
 		{#key switchKey}
-			<SettingRow icon="columns" title={i18n.t('ap.tabs')} description={i18n.t('ap.tabsDesc')}>
+			<SettingRow icon="columns" title={i18n.t('ap.tabs')} {...explain('ap.tabsDesc')} {...marks.row('tabs')}>
 				{#snippet control(ids)}
 					<Switch id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} checked={chat.defaults.tabs} onchange={(event) => void tabs(event.currentTarget.checked)} />
 				{/snippet}
@@ -124,7 +137,7 @@
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('ap.names')} min="advanced">
-		<SettingRow icon="models" layout="stack" title={i18n.t('ap.namesRow')} description={i18n.t('ap.namesDesc')}>
+		<SettingRow icon="models" layout="stack" title={i18n.t('ap.namesRow')} {...explain('ap.namesDesc')} {...marks.row('names')}>
 			{#snippet control()}
 				{#key switchKey}
 					<div class="check-grid">
@@ -138,7 +151,7 @@
 	</SettingGroup>
 
 	<SettingGroup title={i18n.t('ap.developer')} min="developer">
-		<SettingRow icon="code" layout="stack" title={i18n.t('ap.css')} description={i18n.t('ap.cssDesc')}>
+		<SettingRow icon="code" layout="stack" title={i18n.t('ap.css')} {...explain('ap.cssDesc')} {...marks.row('customCss')}>
 			{#snippet control(ids)}
 				<TextArea mono id={ids.controlId} aria-labelledby={ids.titleId} aria-describedby={ids.descId} spellcheck={false} maxlength={CUSTOM_CSS_LIMIT} placeholder={i18n.t('ap.cssPlaceholder')} bind:value={css} onchange={() => void save({ customCss: css })} />
 			{/snippet}

@@ -11,9 +11,12 @@
 		block?: boolean;
 		labelledby?: string;
 		describedby?: string;
+		onSaved?: (language: string) => void;
+		// Without it a notice says that the language was not saved.
+		onFailed?: (language: string) => void;
 	}
 
-	let { id, block = false, labelledby, describedby }: Props = $props();
+	let { id, block = false, labelledby, describedby, onSaved, onFailed }: Props = $props();
 	const voice = useVoice();
 	const i18n = useI18n();
 	const toast = useToast();
@@ -25,7 +28,7 @@
 	});
 
 	function choose(language: string) {
-		voice.save({ language }).catch(() => toast.show(i18n.t('voice.notSaved'), { tone: 'error' }));
+		voice.save({ language }).then(() => onSaved?.(language), () => (onFailed ? onFailed(language) : toast.show(i18n.t('voice.notSaved'), { tone: 'error' })));
 	}
 </script>
 

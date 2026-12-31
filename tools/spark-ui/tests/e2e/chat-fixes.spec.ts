@@ -1178,7 +1178,7 @@ test.describe('the parameters of the conversation (8.3.11)', () => {
 			const row = inspector(page).locator(`[data-setting="${term}"]`);
 			await expect(row.locator('.term')).toHaveText(term);
 			await expect(row.getByRole('textbox', { name, exact: true })).toHaveValue(value);
-			await expect(row.getByRole('slider', { name, exact: true })).toHaveAccessibleDescription('ברירת מחדל');
+			await expect(row.getByRole('slider', { name, exact: true })).toHaveAccessibleDescription(/הערך עכשיו: ברירת מחדל$/);
 			await expect(row.getByRole('slider', { name, exact: true })).toHaveAttribute('aria-valuetext', value);
 		}
 		await expect(inspector(page).getByRole('textbox', { name: 'זרע אקראיות', exact: true })).toHaveAttribute('placeholder', 'אקראי');
@@ -1191,11 +1191,11 @@ test.describe('the parameters of the conversation (8.3.11)', () => {
 		const row = inspector(page).locator('[data-setting="Temperature"]');
 		await row.getByRole('slider').focus();
 		await page.keyboard.press('ArrowUp');
-		await expect(row.getByRole('slider')).toHaveAccessibleDescription('שינוי שלך');
+		await expect(row.getByRole('slider')).toHaveAccessibleDescription(/הערך עכשיו: שינוי שלך$/);
 		await expect(row.getByRole('textbox')).toHaveValue('0.85');
 		await row.getByRole('button', { name: 'החזרת טמפרטורה ל-0.8' }).click();
 		await expect(row.getByRole('textbox')).toHaveValue('0.8');
-		await expect(row.getByRole('slider')).toHaveAccessibleDescription('ברירת מחדל');
+		await expect(row.getByRole('slider')).toHaveAccessibleDescription(/הערך עכשיו: ברירת מחדל$/);
 	});
 
 	test('the values go to the engine, and a bad schema is not saved', async ({ page }) => {

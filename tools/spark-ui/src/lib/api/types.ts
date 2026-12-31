@@ -45,7 +45,7 @@ export interface RuntimeModel {
 	id: string;
 	name?: string;
 	// load: how much of the whole load is done, 0 to 1, with the steps after the weights.
-	status: { value: RuntimeStatus; failed?: boolean; exit_code?: number; progress?: LoadProgress; load?: number };
+	status: { value: RuntimeStatus; failed?: boolean; exit_code?: number; progress?: LoadProgress; load?: number; elapsed_s?: number; left_s?: number };
 	sparkmoe?: { favorite: boolean; is_default: boolean; last_loaded: boolean; failure?: LoadFailure; crashes?: ModelCrashes; careful?: boolean };
 }
 
@@ -564,6 +564,8 @@ export interface ModelProfileState {
 	model: string;
 	is_override: boolean;
 	profile: ModelProfile;
+	// The settings of this model when nobody changed them. An older manager does not say.
+	defaults?: ModelProfile;
 	revision: number;
 	recommendation: ModelRecommendation;
 	speculation?: SpeculationOptions;

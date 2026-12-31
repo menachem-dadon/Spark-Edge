@@ -5,9 +5,10 @@ import { he as start } from '$lib/i18n/messages/he';
 import { heActivity } from '$lib/i18n/messages/he-activity';
 import { heAgents } from '$lib/i18n/messages/he-agents';
 import { heDiscover } from '$lib/i18n/messages/he-discover';
+import { heHelp } from '$lib/i18n/messages/he-help';
 
 // All the Hebrew texts: those of the start, and those that come with their screens.
-const he = { ...start, ...heActivity, ...heAgents, ...heDiscover };
+const he = { ...start, ...heActivity, ...heAgents, ...heDiscover, ...heHelp };
 
 function placeholders(message: Message): string[] {
 	const text = typeof message === 'string' ? message : Object.values(message).join(' ');

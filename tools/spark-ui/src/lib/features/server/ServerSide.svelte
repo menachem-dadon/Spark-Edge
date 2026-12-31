@@ -4,6 +4,7 @@
 	import Button from '$lib/design-system/components/Button.svelte';
 	import ConfirmDialog from '$lib/design-system/components/ConfirmDialog.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
@@ -14,11 +15,13 @@
 	import VendorMark from '$lib/design-system/components/VendorMark.svelte';
 	import { loadFraction } from '$lib/state/engine';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { clients, stateKey } from './server';
 
 	// The side of the Server screen: the loaded models, who is connected, and the way out of Spark Edge.
 	const i18n = useI18n();
+	const explain = useExplain();
 	const live = useLive();
 	const toast = useToast();
 	const actions = useModelActions();
@@ -75,6 +78,8 @@
 <div class="side">
 	<div class="card" data-card="loaded">
 		<h3>{i18n.t('server.now')}</h3>
+		<!-- The place of one model is kept, so the cards below stay when it loads. -->
+		<div class="now">
 		{#each loaded as model (model.id)}
 			<div class="mini-model">
 				<span class="hex-tile" aria-hidden="true"><VendorMark vendor={model.vendor} image={model.image} custom={model.custom} /></span>
@@ -94,6 +99,7 @@
 		{#if loaded.length > 0}
 			<Button size="sm" block class="all" disabled={busy !== ''} onclick={() => void unload(loaded.map((model) => model.id), i18n.t('server.unloadedAll'))}>{i18n.t('server.unloadAll')}</Button>
 		{/if}
+		</div>
 	</div>
 
 	<div class="card" data-card="clients">
@@ -114,8 +120,8 @@
 	</div>
 
 	<div class="card" data-card="exit">
-		<h3>{i18n.t('server.exit')}</h3>
-		<p class="muted text">{i18n.t('server.exitText')}</p>
+		<h3>{i18n.t('server.exit')}<Help name={i18n.t('server.exit')} text={i18n.t('server.exitText')} /></h3>
+		<p class="muted text">{explain('server.exitText').short}</p>
 		<Button size="sm" variant="danger" icon="power" onclick={() => (exiting = true)}>{i18n.t('server.exitAction')}</Button>
 	</div>
 </div>
@@ -127,6 +133,7 @@
 
 <style>
 	.side { display: grid; gap: 16px; }
+	.now { min-height: 95px; }
 	.mini-model { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; }
 	.mini-model + .mini-model { border-top: 1px solid var(--line-soft); }
 	.mini-model .hex-tile { width: 28px; height: 31px; font-size: 12px; }

@@ -158,7 +158,7 @@ test.describe('the wizard', () => {
 		await expect(wizard).toBeVisible();
 		const steps = page.locator('[data-onboarding] .ob-top');
 		const first = await boxOf(steps);
-		await page.getByRole('button', { name: 'בואו נתחיל' }).click();
+		await page.getByRole('button', { name: 'בוא נתחיל' }).click();
 		await expect(wizard).toHaveAttribute('data-step', '2');
 		expect(await boxOf(steps)).toEqual(first);
 		await page.getByRole('button', { name: 'הבא', exact: true }).click();

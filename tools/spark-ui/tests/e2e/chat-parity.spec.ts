@@ -42,7 +42,6 @@ const chatCases: FrameCase[] = [
 	{ name: 'list', theirs: `${C} .conv-list`, ours: '.conv-list', props: ['display', 'flex-direction', 'border-inline-end-width', 'border-inline-end-color'] },
 	{ name: 'list top', theirs: `${C} .conv-top`, ours: '.conv-top', props: ['display', 'row-gap', ...box] },
 	{ name: 'new chat button', theirs: `${C} .conv-top .btn-primary`, ours: '.conv-top .btn-primary', props: ['justify-content', 'height', ...paint, ...text] },
-	{ name: 'new chat keys', theirs: `${C} .conv-top .btn-primary kbd`, ours: '.conv-top .btn-primary kbd', props: ['margin-inline-start', 'background-color', 'color'] },
 	{ name: 'search toggle', theirs: '#chatSearchToggle', ours: '.conv-new .icon-btn', props: ['display', 'height', 'width', 'color'] },
 	{ name: 'list scroll', theirs: `${C} .conv-scroll`, ours: '.conv-scroll', props: ['overflow-y', ...box] },
 	{ name: 'group title', theirs: `${C} .conv-group`, ours: '.conv-group', props: [...text, 'color', ...box] },
@@ -87,7 +86,6 @@ const chatCases: FrameCase[] = [
 	{ name: 'context ring track', theirs: '#ctxRing svg', ours: '.context-ring svg', props: ['width', 'height', 'stroke', 'stroke-width', 'rotate'] },
 	{ name: 'context ring part', theirs: '#ctxRing .part', ours: '.context-ring .part', props: ['stroke', 'stroke-linecap'] },
 	{ name: 'send button', theirs: `${C} .send-btn`, ours: '.send-btn', props: ['width', 'height', 'border-top-left-radius', ...paint] },
-	{ name: 'hint', theirs: `${C} .composer-hint`, ours: '.composer-hint', props: ['font-size', 'color', 'margin-top', 'display', 'justify-content', 'column-gap'] },
 	{ name: 'inspector', theirs: `${C} .inspector`, ours: '.inspector', props: ['background-color', 'border-inline-start-width', 'border-inline-start-color', 'overflow-y'] },
 	{ name: 'inspector content', theirs: `${C} .insp-inner`, ours: '.insp-inner', props: ['width', ...box] },
 	{ name: 'inspector head', theirs: `${C} .insp-head`, ours: '.insp-head', props: ['display', 'height', 'align-items', 'justify-content', 'margin-bottom'] },
@@ -106,7 +104,6 @@ const newChatCases: FrameCase[] = [
 const S = '#screen-settings';
 const settingsCases: FrameCase[] = [
 	{ name: 'panel title', theirs: `${S} [data-panel="chat"] h2`, ours: '[data-panel="chat"] h2', props: [...text, 'margin-bottom'] },
-	{ name: 'panel sub', theirs: `${S} [data-panel="chat"] .page-sub`, ours: '[data-panel="chat"] .page-sub', props: ['font-size', 'color', 'line-height'] },
 	{ name: 'group title', theirs: `${S} [data-panel="chat"] .sgroup-title`, ours: '[data-panel="chat"] .sgroup-title', props: [...text, 'margin-top', 'margin-bottom'] },
 	{ name: 'group', theirs: `${S} [data-panel="chat"] .sgroup`, ours: '[data-panel="chat"] .sgroup', props: [...box, 'background-color'] },
 	{ name: 'stacked row', theirs: `${S} [data-panel="chat"] .srow.stack-row`, ours: '[data-panel="chat"] .srow.stack-row', props: ['display', ...box] },

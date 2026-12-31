@@ -2,19 +2,22 @@
 	import type { LibraryModel, ModelMetrics, ModelProfileState, RuntimeModel, RuntimeStatus } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Fill from '$lib/design-system/components/Fill.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import Hive from '$lib/design-system/components/Hive.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
+	import OneOf from '$lib/design-system/components/OneOf.svelte';
 	import { fold } from '$lib/design-system/motion';
 	import { tip } from '$lib/design-system/tip';
 	import { formatBytes, formatNumber, formatRate } from '$lib/format';
 	import { localeInfo } from '$lib/i18n';
-	import { loadFraction } from '$lib/state/engine';
+	import { loadFraction, loadTime } from '$lib/state/engine';
+	import '$lib/i18n/messages/he-help';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { isMoe, libraryFit, type Fit } from './fit';
 	import { fitIcon, fitText, memoryWords } from './fit-words';
-	import { failureMessage, isLoaded, loadSteps, speedOf, type LoadStep } from './model-info';
+	import { failureMessage, isLoaded, loadSteps, type LoadStep } from './model-info';
 	import MemoryBar from './MemoryBar.svelte';
 	import { contextLabel } from './profile';
 
@@ -26,8 +29,7 @@
 		settings: ModelProfileState | null;
 		memoryBytes: number;
 		engine: string;
-		// When this page saw the load start and end, to say how long it took.
-		loadStartedAt: number;
+		// When this page saw the load end, and how long it took.
 		loadedAt: number;
 		loadSeconds: number;
 		onCancel: () => void;
@@ -36,7 +38,7 @@
 		onRecover: (how: 'careful' | 'known-good') => void;
 	}
 
-	let { model, runtime, status, metrics, settings, memoryBytes, engine, loadStartedAt, loadedAt, loadSeconds, onCancel, onLoad, onUnload, onRecover }: Props = $props();
+	let { model, runtime, status, metrics, settings, memoryBytes, engine, loadedAt, loadSeconds, onCancel, onLoad, onUnload, onRecover }: Props = $props();
 	const i18n = useI18n();
 	const MIB = 1024 * 1024;
 
@@ -54,18 +56,7 @@
 		warmup: 'step.warmup'
 	};
 
-	// The time left, from the share loaded so far and the time it took.
-	let now = $state(Date.now());
-	$effect(() => {
-		if (status !== 'loading') return;
-		const timer = setInterval(() => (now = Date.now()), 1000);
-		return () => clearInterval(timer);
-	});
-	const eta = $derived.by(() => {
-		if (!loadStartedAt || fraction < 0.05 || fraction >= 1) return '';
-		const seconds = Math.max(1, Math.round((((now - loadStartedAt) / 1000) * (1 - fraction)) / fraction));
-		return i18n.t('side.eta', { time: seconds >= 60 ? i18n.t('downloads.minutes', { count: Math.ceil(seconds / 60) }) : i18n.t('downloads.seconds', { count: seconds }) });
-	});
+	const time = $derived(loadTime({ elapsed: runtime?.status.elapsed_s, left: runtime?.status.left_s }, i18n.t));
 
 	const fit = $derived(libraryFit(model, memoryBytes, { metrics, vramBytes: (settings?.profile.gpu_expert_cache_mib ?? 0) * MIB }));
 	const verdictText: Record<Fit, 'side.verdictOk' | 'side.verdictTight' | 'side.verdictSsd' | 'side.verdictNone'> = { ok: 'side.verdictOk', tight: 'side.verdictTight', ssd: 'side.verdictSsd', none: 'side.verdictNone' };
@@ -73,7 +64,6 @@
 
 	const context = $derived(settings?.applied_profile?.ctx_size ?? settings?.recommendation.ctx_size ?? 0);
 	const paging = $derived(metrics?.paging);
-	const speed = $derived(speedOf(metrics));
 	let whyOpen = $state(false);
 	let logOpen = $state(false);
 	const failure = $derived(status === 'failed' ? runtime?.sparkmoe?.failure : undefined);
@@ -94,35 +84,30 @@
 </script>
 
 <div class="side">
-	{#if status === 'loading'}
-		<div class="card loading" aria-live="polite">
+	<div class="card fit-card">
+		<h3><OneOf texts={[i18n.t('side.fit'), i18n.t('side.fitNow')]} shown={loaded ? 1 : 0} /> <Help name={i18n.t(loaded ? 'side.fitNow' : 'side.fit')} text={i18n.t(model.need?.measured ? 'side.measured' : 'side.estimated')} /></h3>
+		<MemoryBar {fit} now={loaded ? 1 : status === 'loading' ? fraction : 0} large />
+		<div class={['verdict', fit.fit]}><Icon name={fitIcon[fit.fit]} /><div><b>{i18n.t(fitText[fit.fit])}{#if fit.why}: {memoryWords(fit, i18n.locale, i18n.t)}{/if}.</b> {i18n.t(verdict)}</div></div>
+	</div>
+
+	<!-- The state of the model is the last card and changes in its place, so what is above it stays when a load starts and ends. -->
+	<div class={['card', status === 'loading' && 'loading']} aria-live={status === 'loading' ? 'polite' : undefined}>
+		{#if status === 'loading'}
 			<h3>{i18n.t('side.loading')}</h3>
+			<div class="progress" role="progressbar" aria-label={i18n.t('side.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}><Fill value={fraction} /></div>
+			<div class="prog-meta"><span>{Math.round(fraction * 100)}%</span><span>{time}</span></div>
 			<Hive rings={2} size={12} gap={2.2} width={150} height={132} lit={fraction} />
 			<ol class="stages">
 				{#each steps as step (step.step)}
 					<li class={step.state}><span class="st"><Icon name="check" /></span>{i18n.t(stepText[step.step])}<span class="pct">{step.percent !== undefined ? `${step.percent}%` : ''}</span></li>
 				{/each}
 			</ol>
-			<div class="progress" role="progressbar" aria-label={i18n.t('side.loading')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}><Fill value={fraction} /></div>
-			<div class="prog-meta"><span>{Math.round(fraction * 100)}%</span><span>{eta}</span></div>
 			<Button block class="cancel" onclick={onCancel}>{i18n.t('common.cancel')}</Button>
-		</div>
-	{/if}
-
-	<div class="card fit-card">
-		<h3>{i18n.t(loaded ? 'side.fitNow' : 'side.fit')}</h3>
-		<MemoryBar {fit} now={loaded ? 1 : status === 'loading' ? fraction : 0} large />
-		<div class={['verdict', fit.fit]}><Icon name={fitIcon[fit.fit]} /><div><b>{i18n.t(fitText[fit.fit])}{#if fit.why}: {memoryWords(fit, i18n.locale, i18n.t)}{/if}.</b> {i18n.t(verdict)}</div></div>
-		<p class="muted basis">{i18n.t(model.need?.measured ? 'side.measured' : 'side.estimated')}</p>
-	</div>
-
-	<div class="card">
-		{#if loaded}
+		{:else if loaded}
 			<h3><span class="live-dot"></span>{i18n.t('side.loaded')}</h3>
 			<div class="kv">
 				{#if loadedText}<div><span class="k">{i18n.t('side.loadedAt')}</span><span>{loadedText}</span></div>{/if}
 				{#if context}<div><span class="k">{i18n.t('row.context')}</span><span><bdi>{contextLabel(context)}</bdi></span></div>{/if}
-				{#if speed}<div><span class="k">{i18n.t('side.speedRow')}</span><span>{i18n.t('side.speedValue', { speed: formatNumber(i18n.locale, speed) })}</span></div>{/if}
 				{#if paging?.enabled}
 					<LevelGate min="advanced"><div><span class="k">{i18n.t('side.cacheRow')}</span><span><bdi>{formatBytes(i18n.locale, paging.cache_committed_bytes)}</bdi> · {i18n.t('side.hits', { hits: Math.round(paging.cache_hit_rate * 100) })}</span></div></LevelGate>
 				{/if}
@@ -143,7 +128,7 @@
 			{/if}
 			<div class="mrow-actions start"><Button size="sm" icon="power" onclick={onUnload}>{i18n.t('side.unload')}</Button></div>
 		{:else}
-			<h3>{i18n.t(crashed ? 'side.crashed' : status === 'failed' ? 'side.failed' : status === 'loading' ? 'model.statusLoading' : 'side.notLoaded')}</h3>
+			<h3>{i18n.t(crashed ? 'side.crashed' : status === 'failed' ? 'side.failed' : 'side.notLoaded')}</h3>
 			{#if status === 'failed'}
 				<p class="reason" data-failure={failure?.code ?? 'other'}>{reason}</p>
 				{#if failure?.lines.length}
@@ -154,7 +139,7 @@
 			{:else}
 				<p class="muted off">{#if model.purpose}{i18n.t(model.purpose === 'rerank' ? 'model.rerankHint' : 'model.embeddingHint')} {i18n.t('side.purposeBody')}{:else}{i18n.t('side.offBody')}{/if}</p>
 			{/if}
-			{#if status !== 'loading' && !model.purpose}
+			{#if !model.purpose}
 				<div class="mrow-actions start">
 					<Button size="sm" icon="power" disabled={!model.available} onclick={onLoad}>{i18n.t('side.loadNow')}</Button>
 					{#if crashed}<Button size="sm" disabled={!model.available} {...tip(i18n.t('side.carefulHint'))} onclick={() => onRecover('careful')}>{i18n.t('side.careful')}</Button>{/if}
@@ -168,7 +153,7 @@
 
 <style>
 	.side { display: grid; gap: 16px; }
-	.loading :global(.hive) { display: block; margin: 2px auto 14px; }
+	.loading :global(.hive) { display: block; margin: 16px auto 14px; }
 	.loading :global(.cancel) { margin-top: 14px; }
 	.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; font-size: 13px; }
 	.stages li { display: flex; align-items: center; gap: 10px; color: var(--text-2); }

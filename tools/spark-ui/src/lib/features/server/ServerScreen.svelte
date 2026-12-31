@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { api, ApiError } from '$lib/api/client';
+	import { describeError, errorText } from '$lib/api/errors';
 	import type { RouterConfig } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import CodeBlock from '$lib/design-system/components/CodeBlock.svelte';
+	import FloatBar from '$lib/design-system/components/FloatBar.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Page from '$lib/design-system/components/Page.svelte';
+	import ScreenTitle from '$lib/design-system/components/ScreenTitle.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import Select from '$lib/design-system/components/Select.svelte';
 	import SettingGroup from '$lib/design-system/components/SettingGroup.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
 	import Switch from '$lib/design-system/components/Switch.svelte';
+	import { pop } from '$lib/design-system/motion';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useModelActions } from '$lib/features/models/actions.svelte';
 	import { forChat, isLoaded, runtimeStatus } from '$lib/features/models/model-info';
@@ -18,7 +22,9 @@
 	import CopyAddress from './CopyAddress.svelte';
 	import type { MessageKey } from '$lib/i18n';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useRowMarks } from '$lib/state/row-marks.svelte';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import NetworkGroup from './NetworkGroup.svelte';
 	import { restartServer } from './restart';
 	import { addresses, codeSample, engineName, helperModels, serverView, uptime, type Address, type SampleLanguage } from './server';
@@ -26,6 +32,7 @@
 
 	// The server and its API (10.x): its state, the addresses for other programs, how models load, the network and the keys.
 	const i18n = useI18n();
+	const explain = useExplain();
 	const live = useLive();
 	const toast = useToast();
 	const actions = useModelActions();
@@ -132,13 +139,15 @@
 		}
 	}
 
-	async function run(task: () => Promise<void>) {
+	// With values: the task saves them, so an error shows in their row.
+	async function run(task: () => Promise<void>, values: Partial<RouterConfig> | null = null) {
 		if (busy) return;
 		busy = true;
 		try {
 			await task();
 		} catch (reason) {
-			actions.error(reason);
+			if (values) marks.failed(values, errorText(describeError(reason, i18n.locale)));
+			else actions.error(reason);
 		} finally {
 			busy = false;
 			settingKey++;
@@ -173,26 +182,30 @@
 			}
 		});
 
+	// The same values as a new installation (router_config in tools/sparkmoe/sparkmoe.cpp).
+	const usual: Partial<RouterConfig> = { models_autoload: true, models_max: 1, background_model: '', manager_port: 7272, port: 0 };
+	const marks = useRowMarks<RouterConfig>(() => config, () => usual, (patch) => save(patch));
+
 	const save = (patch: Partial<RouterConfig>) =>
 		run(async () => {
 			if (!status) return;
 			try {
 				const result = await api.setConfig(patch, status.revision);
 				live.apply('status', result.status);
+				marks.saved(patch);
 			} catch (reason) {
 				// Another window saved first: show its values.
 				if (reason instanceof ApiError && reason.status === 409) live.apply('status', await api.getStatus());
 				throw reason;
 			}
-		});
+		}, patch);
 </script>
 
 <Page>
 	{#snippet head()}
 		<div class="page-head">
 			<div>
-				<h1 class="page-title">{i18n.t('screen.server')}</h1>
-				<div class="page-sub">{i18n.t('screen.serverSub')}</div>
+				<ScreenTitle title={i18n.t('screen.server')} {...explain('screen.serverSub')} />
 			</div>
 			<div class="head-actions">
 				<Button icon="refresh" disabled={busy || view === 'offline' || view === 'draining'} onclick={() => void restart()}>{i18n.t('server.restart')}</Button>
@@ -202,14 +215,6 @@
 	{/snippet}
 
 	{#snippet side()}<ServerSide />{/snippet}
-
-	{#if status?.pending}
-		<div class="banner pending" role="status">
-			<Icon name="info" />
-			<span class="grow">{i18n.t('server.pending')}{#if newPort}{' '}{i18n.t('server.pendingPort', { url: `http://127.0.0.1:${newPort}` })}{/if}</span>
-			<Button size="sm" variant="primary" disabled={busy} onclick={() => void restart()}>{i18n.t('server.apply')}</Button>
-		</div>
-	{/if}
 
 	<div class="card" data-state={view}>
 		<div class="hero-status">
@@ -262,17 +267,17 @@
 
 	<SettingGroup title={i18n.t('server.loading')}>
 		{#key settingKey}
-			<SettingRow icon="power" title={i18n.t('server.autoload')} description={i18n.t('server.autoloadDesc')}>
+			<SettingRow icon="power" title={i18n.t('server.autoload')} {...explain('server.autoloadDesc')} {...marks.row('models_autoload')}>
 				{#snippet control({ titleId, descId })}
 					<Switch checked={config?.models_autoload ?? true} disabled={!config || busy} aria-labelledby={titleId} aria-describedby={descId} onchange={(event) => void save({ models_autoload: event.currentTarget.checked })} />
 				{/snippet}
 			</SettingRow>
-			<SettingRow icon="layers" title={i18n.t('server.max')} description={i18n.t('server.maxDesc')}>
+			<SettingRow icon="layers" title={i18n.t('server.max')} {...explain('server.maxDesc')} {...marks.row('models_max')}>
 				{#snippet control({ titleId, descId })}
-					<NumberInput value={config?.models_max ?? 0} min={0} max={64} labelledby={titleId} describedby={descId} disabled={!config || busy} onCommit={(value) => void save({ models_max: value })} />
+					<NumberInput value={config?.models_max ?? 0} min={0} max={64} says={{ 0: i18n.t('field.noLimit') }} labelledby={titleId} describedby={descId} disabled={!config || busy} onCommit={(value) => void save({ models_max: value })} />
 				{/snippet}
 			</SettingRow>
-			<SettingRow icon="models" title={i18n.t('server.helper')} description={i18n.t('server.helperDesc')}>
+			<SettingRow icon="models" title={i18n.t('server.helper')} {...explain('server.helperDesc')} {...marks.row('background_model')}>
 				{#snippet control({ titleId, descId })}
 					<Select options={helperOptions} value={config?.background_model ?? ''} disabled={!config || busy} aria-labelledby={titleId} aria-describedby={descId} onchange={(value) => void save({ background_model: value })} />
 				{/snippet}
@@ -280,11 +285,19 @@
 		{/key}
 	</SettingGroup>
 
-	{#key settingKey}<NetworkGroup {config} disabled={busy} onConfig={(patch) => void save(patch)} />{/key}
+	{#key settingKey}<NetworkGroup {config} disabled={busy} {marks} onConfig={(patch) => void save(patch)} />{/key}
+	<FloatBar>
+		{#if status?.pending}
+			<div class="banner pending" role="status" in:pop out:pop>
+				<Icon name="info" />
+				<span class="grow">{i18n.t('server.pending')}{#if newPort}{' '}{i18n.t('server.pendingPort', { url: `http://127.0.0.1:${newPort}` })}{#if !live.ui?.values.chatImport}{' '}{i18n.t('server.pendingPortOld')}{/if}{/if}</span>
+				<Button size="sm" variant="primary" disabled={busy} onclick={() => void restart()}>{i18n.t('server.apply')}</Button>
+			</div>
+		{/if}
+	</FloatBar>
 </Page>
 
 <style>
-	.pending { margin-bottom: 12px; }
 	.hero-status { display: flex; align-items: center; gap: 16px; }
 	.big-icon { width: 46px; height: 46px; border-radius: var(--r-m); display: grid; place-items: center; background: var(--success-soft); color: var(--success); flex: none; }
 	.big-icon :global(svg.i) { width: 24px; height: 24px; }

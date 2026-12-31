@@ -22,7 +22,7 @@ describe('manager errors', () => {
 		const body = { error: { message: 'x', spark_edge_code: 'SE-BUSY-SWAP', busy_model: 'ling-3', model: 'lfm3', kind: 'chat' } };
 		const error = errorFromBody(409, body, 'Conflict');
 		expect(error.details).toMatchObject({ busy_model: 'ling-3', kind: 'chat' });
-		expect(describeError(error, 'he').message).toBe("המודל 'ling-3' עונה עכשיו. צריך לעצור אותו כדי לטעון את 'lfm3' במקומו.");
+		expect(describeError(error, 'he').message).toBe("המודל 'ling-3' עונה עכשיו. עצור אותו כדי לטעון את 'lfm3' במקומו.");
 		expect(describeError(error, 'en').message).toBe("The model 'ling-3' is answering now. Stop it to load 'lfm3' instead.");
 	});
 
@@ -59,7 +59,7 @@ describe('manager errors', () => {
 	it('says what happened in the language of the UI', () => {
 		expect(describeError(new ApiError(503, 'x', 'SE-BUSY-EVENTS'), 'he').message).toBe(catalog['SE-BUSY-EVENTS']!.he);
 		const conflict = describeError(new ApiError(409, 'Settings changed in another window.'), 'he');
-		expect(conflict).toEqual({ message: 'ההגדרות השתנו בחלון אחר. נסו שוב.', detail: 'Settings changed in another window.' });
+		expect(conflict).toEqual({ message: 'ההגדרות השתנו בחלון אחר. נסה שוב.', detail: 'Settings changed in another window.' });
 		expect(describeError(new TypeError('Failed to fetch'), 'en').message).toBe('No connection to Spark Edge.');
 		expect(describeError(new Error('boom'), 'he')).toEqual({ message: 'הפעולה לא הצליחה.', detail: 'boom' });
 		expect(errorText({ message: 'a', detail: 'b' })).toBe('a (b)');

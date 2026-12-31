@@ -107,7 +107,7 @@ test.describe('the screen of a project', () => {
 		await expect.poll(async () => (await projects(page))[0]?.instructions).toBe('quick words');
 		// Ctrl+N is a conversation outside of any project.
 		await expect(page.locator('[data-new-in]')).toHaveCount(0);
-		await expect(composer(page)).toHaveAttribute('placeholder', /מה תרצו לשאול/);
+		await expect(composer(page)).toHaveAttribute('placeholder', /מה תרצה לשאול/);
 	});
 
 	test('takes files by choice and by a drop, replaces a newer version and removes', async ({ page }) => {

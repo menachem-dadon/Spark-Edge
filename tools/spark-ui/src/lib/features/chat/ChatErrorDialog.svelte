@@ -103,7 +103,7 @@
 			<Button icon={copied.icon()} onclick={() => void copy()}>{i18n.t('chat.copyDetails')}</Button>
 			{#if last}<Button variant="primary" icon="refresh" onclick={retry}>{i18n.t('chat.retry')}</Button>{/if}
 		{:else}
-			<Button onclick={toModels}>{i18n.t('chat.ncToModels')}</Button>
+			<Button onclick={toModels}>{i18n.t('chat.toModels')}</Button>
 			<Button variant="primary" onclick={() => void choose()}>{i18n.t('chat.chooseModel')}</Button>
 		{/if}
 	{/snippet}

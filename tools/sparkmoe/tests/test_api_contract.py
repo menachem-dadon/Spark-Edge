@@ -354,6 +354,13 @@ def test_chat_and_agent_defaults_reach_the_engine(manager, models):
     assert (config["cache_type_k"], config["cache_type_v"]) == ("f16", "f16")
 
 
+def test_profile_answer_has_the_defaults(manager, models):
+    """The settings of the model as they are when nobody changed them, for the arrow back of each setting."""
+    state = manager.api("GET", for_model("/api/model-profile", models.agent))
+    assert set(state["defaults"]) == set(state["profile"])
+    assert state["is_override"] and state["profile"]["ctx_size"] != state["defaults"]["ctx_size"]
+
+
 def test_speed_script_reports_with_provenance(manager, models, tmp_path):
     """scripts/measure-speed.py (P-01), on sizes that fit the 256-token fixtures."""
     output = tmp_path / "speed.json"

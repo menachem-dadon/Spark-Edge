@@ -202,8 +202,8 @@ select option::checkmark { order: 2; margin-inline-start: auto; color: var(--acc
 .page-split { flex: 1; min-height: 0; }
 .page-split > .page-inner { height: 100%; padding-block: 0; }
 .mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; }
-.mcol, .side-col { min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 4px 4px 56px; margin-inline: -4px; }
-.side-col { padding-bottom: 12px; }
+.mcol, .side-col { --end: 56px; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 4px 4px var(--end); margin-inline: -4px; }
+.side-col { --end: 12px; }
 /* A low window (200% zoom): the head and the body scroll as one, so the body keeps enough room. */
 @media (max-height: 539px) {
 	.page { display: block; overflow: auto; overscroll-behavior: none; scrollbar-gutter: stable; }
@@ -211,9 +211,10 @@ select option::checkmark { order: 2; margin-inline-start: auto; color: var(--acc
 	.page[data-scrolled] > .page-top { box-shadow: none; }
 	.page-split, .mcol, .side-col { overflow: visible; scrollbar-gutter: auto; }
 	.page-split > .page-inner { height: auto; padding-bottom: 40px; }
-	.mcol, .side-col { padding-bottom: 0; }
+	.mcol, .side-col { --end: 0px; }
 }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.page-head > :first-child { align-self: flex-start; }
 .page-title { font: 600 var(--fs-title)/1.25 var(--font-display); margin: 0; }
 .page-sub { color: var(--text-2); margin-top: 4px; font-size: 14px; }
 .empty { height: 100%; display: grid; place-items: center; text-align: center; padding: 40px; }

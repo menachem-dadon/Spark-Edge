@@ -24,6 +24,12 @@ public:
     // A model that loads now. weights is the part of the weights that is read, or below 0 when the engine did not report it yet.
     // The answer grows with each call and stays below 1.
     double loading(const std::string & model, double weights, int64_t now_ms);
+    // The times of a load that runs now, in whole seconds. Below 0: not known.
+    struct seconds {
+        int elapsed = -1;
+        int left = -1; // only for a model that was loaded before on this computer
+    };
+    seconds times(const std::string & model, int64_t now_ms);
     // The model is ready. The times of this load are kept for the next one.
     void loaded(const std::string & model, int64_t now_ms);
     // The load stopped or failed.
@@ -36,6 +42,9 @@ private:
         int64_t started = 0;
         int64_t weights_from = 0;
         int64_t weights_to = 0;
+        double weights_first = 0; // the part that was already read at weights_from
+        double weights = 0;
+        double left = -1; // milliseconds, the last answer of times()
         double shown = 0;
         bool from_start = true; // seen before the engine read the first weights
     };

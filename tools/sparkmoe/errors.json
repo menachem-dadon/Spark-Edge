@@ -49,7 +49,7 @@
     "openai_code": "model_not_loaded",
     "anthropic_type": "invalid_request_error",
     "en": "Automatic model loading is disabled. Load the model in Spark Edge first.",
-    "he": "טעינה אוטומטית של מודלים כבויה. יש לטעון את המודל ב-Spark Edge קודם."
+    "he": "טעינה אוטומטית של מודלים כבויה. טען קודם את המודל ב-Spark Edge."
   },
   "SE-REQ-MODEL-NOT-LOADED": {
     "http": 409,
@@ -57,7 +57,7 @@
     "openai_code": "model_not_loaded",
     "anthropic_type": "invalid_request_error",
     "en": "The model '{model}' is not loaded. Load a model and send again.",
-    "he": "המודל '{model}' לא טעון. טענו מודל ושלחו שוב."
+    "he": "המודל '{model}' לא טעון. טען מודל ושלח שוב."
   },
   "SE-CTX-EXCEEDED": {
     "http": 400,
@@ -95,7 +95,7 @@
     "anthropic_type": "invalid_request_error",
     "retry_after": 5,
     "en": "Wait for active requests to finish before loading, reloading or unloading this model.",
-    "he": "יש להמתין לסיום הבקשות הפעילות לפני טעינה, טעינה מחדש או פריקה של המודל."
+    "he": "חכה לסיום הבקשות הפעילות לפני טעינה, טעינה מחדש או פריקה של המודל."
   },
   "SE-BUSY-UNAVAILABLE": {
     "http": 503,
@@ -105,7 +105,7 @@
     "anthropic_type": "overloaded_error",
     "retry_after": 5,
     "en": "The model server is busy. Try again shortly.",
-    "he": "שרת המודלים עסוק. נסו שוב בעוד רגע."
+    "he": "שרת המודלים עסוק. נסה שוב בעוד רגע."
   },
   "SE-BUSY-LIMIT": {
     "http": 503,
@@ -115,7 +115,7 @@
     "anthropic_type": "overloaded_error",
     "retry_after": 10,
     "en": "All model slots are busy. Try again when a request finishes.",
-    "he": "כל המקומות למודלים תפוסים. נסו שוב כשבקשה תסתיים."
+    "he": "כל המקומות למודלים תפוסים. נסה שוב כשבקשה תסתיים."
   },
   "SE-BUSY-SWAP": {
     "http": 409,
@@ -123,7 +123,7 @@
     "openai_code": "model_busy",
     "anthropic_type": "invalid_request_error",
     "en": "The model '{busy_model}' is answering now. Stop it to load '{model}' instead.",
-    "he": "המודל '{busy_model}' עונה עכשיו. צריך לעצור אותו כדי לטעון את '{model}' במקומו."
+    "he": "המודל '{busy_model}' עונה עכשיו. עצור אותו כדי לטעון את '{model}' במקומו."
   },
   "SE-BUSY-UNLOAD": {
     "http": 409,
@@ -131,7 +131,7 @@
     "openai_code": "model_busy",
     "anthropic_type": "invalid_request_error",
     "en": "The model '{busy_model}' is answering now. Stop it to unload it.",
-    "he": "המודל '{busy_model}' עונה עכשיו. צריך לעצור אותו כדי לפרוק אותו."
+    "he": "המודל '{busy_model}' עונה עכשיו. עצור אותו כדי לפרוק אותו."
   },
   "SE-BUSY-DELETE": {
     "http": 409,
@@ -146,7 +146,7 @@
     "openai_type": "invalid_request_error",
     "anthropic_type": "invalid_request_error",
     "en": "Another program uses the file '{file}', so nothing was deleted. Close that program and try again.",
-    "he": "תוכנה אחרת משתמשת בקובץ '{file}', ולכן לא נמחק כלום. סגרו את התוכנה הזאת ונסו שוב."
+    "he": "תוכנה אחרת משתמשת בקובץ '{file}', ולכן לא נמחק כלום. סגור את התוכנה הזאת ונסה שוב."
   },
   "SE-BUSY-UNLOADING": {
     "http": 503,
@@ -155,7 +155,7 @@
     "anthropic_type": "overloaded_error",
     "retry_after": 2,
     "en": "The model is still unloading. Try again shortly.",
-    "he": "המודל עדיין נפרק. נסו שוב בעוד רגע."
+    "he": "המודל עדיין נפרק. נסה שוב בעוד רגע."
   },
   "SE-BUSY-EVENTS": {
     "http": 503,
@@ -163,7 +163,7 @@
     "anthropic_type": "overloaded_error",
     "retry_after": 5,
     "en": "Too many Spark Edge windows are open. Close one and try again.",
-    "he": "יותר מדי חלונות של Spark Edge פתוחים. סגרו אחד מהם ונסו שוב."
+    "he": "יותר מדי חלונות של Spark Edge פתוחים. סגור אחד מהם ונסה שוב."
   },
   "SE-ENGINE-STARTING": {
     "http": 503,
@@ -173,7 +173,7 @@
     "anthropic_type": "overloaded_error",
     "retry_after": 5,
     "en": "The model server is still starting. Try again shortly.",
-    "he": "שרת המודלים עדיין עולה. נסו שוב בעוד רגע."
+    "he": "שרת המודלים עדיין עולה. נסה שוב בעוד רגע."
   },
   "SE-ENGINE-UNAVAILABLE": {
     "http": 503,
@@ -182,7 +182,7 @@
     "anthropic_type": "api_error",
     "retry_after": 5,
     "en": "The model server is unavailable. Open Spark Edge to start it.",
-    "he": "שרת המודלים אינו זמין. יש לפתוח את Spark Edge כדי להפעיל אותו."
+    "he": "שרת המודלים אינו זמין. פתח את Spark Edge כדי להפעיל אותו."
   },
   "SE-ENGINE-CRASHED": {
     "http": 500,
@@ -198,7 +198,7 @@
     "anthropic_type": "api_error",
     "retry_after": 10,
     "en": "The answer ended in the middle because the model or the model server was stopped.",
-    "he": "התשובה נקטעה באמצע כי עצרו את המודל או את שרת המודלים."
+    "he": "התשובה נקטעה באמצע, כי המודל או שרת המודלים נעצר."
   },
   "SE-ENGINE-DRAINING": {
     "http": 503,
@@ -208,7 +208,7 @@
     "anthropic_type": "overloaded_error",
     "retry_after": 10,
     "en": "The model server is stopping and does not take new requests. Try again shortly.",
-    "he": "שרת המודלים בתהליך עצירה ולא מקבל בקשות חדשות. נסו שוב בעוד רגע."
+    "he": "שרת המודלים בתהליך עצירה ולא מקבל בקשות חדשות. נסה שוב בעוד רגע."
   },
   "SE-ENGINE-SAFE-MODE": {
     "http": 409,
@@ -216,7 +216,7 @@
     "openai_code": "server_safe_mode",
     "anthropic_type": "invalid_request_error",
     "en": "The model server crashed several times, so it does not start by itself. Start it in Spark Edge.",
-    "he": "שרת המודלים קרס כמה פעמים, ולכן הוא לא עולה מעצמו. יש להפעיל אותו ב-Spark Edge."
+    "he": "שרת המודלים קרס כמה פעמים, ולכן הוא לא עולה מעצמו. הפעל אותו ב-Spark Edge."
   },
   "SE-ENGINE-ERROR": {
     "http": 500,
@@ -231,7 +231,7 @@
     "openai_code": "model_not_found",
     "anthropic_type": "not_found_error",
     "en": "Model files are missing or incomplete. Update the model location.",
-    "he": "קבצי המודל חסרים או חלקיים. יש לעדכן את מיקום המודל."
+    "he": "קבצי המודל חסרים או חלקיים. עדכן את מיקום המודל."
   },
   "SE-LOAD-SAFE-MODE": {
     "http": 409,
@@ -239,7 +239,7 @@
     "openai_code": "model_safe_mode",
     "anthropic_type": "invalid_request_error",
     "en": "The model '{model}' crashed several times, so it does not load by itself. Load it in Spark Edge.",
-    "he": "המודל '{model}' קרס כמה פעמים, ולכן הוא לא נטען מעצמו. יש לטעון אותו ב-Spark Edge."
+    "he": "המודל '{model}' קרס כמה פעמים, ולכן הוא לא נטען מעצמו. טען אותו ב-Spark Edge."
   },
   "SE-LOAD-FAILED": {
     "http": 500,

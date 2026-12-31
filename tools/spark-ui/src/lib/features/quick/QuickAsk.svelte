@@ -127,7 +127,7 @@
 			<h2>{i18n.t('quick.empty')}</h2>
 			{#if none}
 				<p>{i18n.t('chat.ncNoModel')}</p>
-				<LinkButton iconEnd="next" onclick={() => void goto('#/models')}>{i18n.t('chat.ncToModels')}</LinkButton>
+				<LinkButton iconEnd="next" onclick={() => void goto('#/discover')}>{i18n.t('chat.ncToModels')}</LinkButton>
 			{:else}
 				<p>{i18n.t('quick.hint')}</p>
 			{/if}

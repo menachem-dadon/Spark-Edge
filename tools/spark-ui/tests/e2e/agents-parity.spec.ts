@@ -25,7 +25,6 @@ const head = (screen: string): FrameCase[] => [
 	{ name: 'page body', theirs: `${screen} > .page-scroll`, ours: '.page > .page-scroll', props: ['overflow-y', 'scrollbar-gutter'] },
 	{ name: 'page body inner', theirs: `${screen} > .page-scroll > .page-inner`, ours: '.page > .page-scroll > .page-inner', props: ['max-width', 'padding-top', 'padding-inline-start', 'padding-bottom'] },
 	{ name: 'page title', theirs: `${screen} .page-title`, ours: '.page .page-title', props: [...text, 'line-height', 'margin-top', 'margin-bottom', 'color'] },
-	{ name: 'page sub', theirs: `${screen} .page-sub`, ours: '.page .page-sub', props: [...text, 'color', 'margin-top'] },
 	{ name: 'head actions', theirs: `${screen} .head-actions`, ours: '.page .head-actions', props: flex },
 	{ name: 'head button', theirs: `${screen} .head-actions .btn`, ours: '.page .head-actions .btn', props: ['height', ...box, ...paint, ...text] }
 ];

@@ -98,7 +98,7 @@ test.describe('library', () => {
 		const star = row(page, 'Gemma 3 12B').getByRole('button', { name: 'מועדף' });
 		const before = { swap: await swap.boundingBox(), star: await star.boundingBox() };
 		await row(page, 'Gemma 3 12B').getByRole('button', { name: 'טעינה', exact: true }).click();
-		await expect(said(page)).toContainText('Gemma 3 12B נטען');
+		await expect(said(page)).toContainText('טוען את Gemma 3 12B');
 		await expect(row(page, 'Gemma 3 12B').locator('.pill')).toHaveText('טעון');
 		// "Unload" takes the place and the width of "Load", and the star does not move (wave UI-8.4).
 		await expect(swap).toHaveAccessibleName('פריקה');
@@ -122,7 +122,7 @@ test.describe('library', () => {
 		await expect.poll(order).toEqual(['qwen3-4b', 'gemma-3-4b', 'qwen3-8b']);
 		await expect(page.locator('#models-panel h3.family')).toHaveCount(0);
 		await row(page, 'Qwen3 8B').getByRole('button', { name: 'טעינה', exact: true }).click();
-		await expect(said(page)).toContainText('Qwen3 8B נטען');
+		await expect(said(page)).toContainText('טוען את Qwen3 8B');
 		// "Loaded" is the label beside the name; the maker tile looks the same in every row.
 		await expect(row(page, 'Qwen3 8B').locator('.pill-live')).toBeVisible();
 		await expect(page.locator('.hex-tile.live')).toHaveCount(0);
@@ -356,14 +356,14 @@ test.describe('the memory bar', () => {
 		await expect(it.locator('.fit')).toContainText('מתוך 12GB');
 		await expect(it.locator('.fit')).not.toContainText('SSD');
 		await expect(it.locator('.mem .past')).toHaveCount(0);
-		// The strip has no bar for it, only the word, and only after the engine told that it reads nothing from the drive.
+		// The strip has no bar for it, only the word, while it works and after the engine told that it reads nothing from the drive.
 		await it.getByRole('button', { name: 'טעינה', exact: true }).click();
 		await expect(it.locator('.pill')).toHaveText('טעון');
 		const tier = page.locator('.engine-strip [data-strip="tier"]');
 		await expect(tier).not.toHaveText('בזיכרון');
-		await pushLive(page, { metrics: { models: { 'small-moe': { generating: false, tokens_per_second: 0, engine: true, paging: { enabled: false } } }, memory: { total_bytes: 16 * GB, available_bytes: 6 * GB } } });
+		await pushLive(page, { metrics: { models: { 'small-moe': { generating: true, tokens_per_second: 9, engine: true, paging: { enabled: false } } }, memory: { total_bytes: 16 * GB, available_bytes: 6 * GB } } });
 		await expect(tier).toHaveText('בזיכרון');
-		await expect(tier.locator('.tier')).toHaveCount(0);
+		await expect(tier.locator('.tier')).toBeHidden();
 	});
 
 	test('a model that does not fit says what is missing, and loads only after a question', async ({ page }) => {
@@ -505,7 +505,7 @@ test.describe('discover and downloads', () => {
 		const jobs = [{ id: 'g', url, filename: 'gemma-5-1b-it-Q4_0.gguf', quant: 'Q4_0', status: 'failed', downloaded_bytes: 0, total_bytes: 0, verified_bytes: 0, bytes_per_second: 0, verify: '', error: 'This model needs approval on Hugging Face.', error_code: 'access-terms', path: '', created_at: now, completed_at: null }];
 		await openApp(page, 'discover/downloads', { live: { downloads: { jobs, directory: 'C:/Models' } } });
 		const failed = page.locator('.dl-row[data-job="g"]');
-		await expect(failed).toContainText('המפתח לא קיבל גישה למודל הזה. מאשרים את תנאי המודל בעמוד שלו, ומנסים שוב.');
+		await expect(failed).toContainText('המפתח לא קיבל גישה למודל הזה. אשר את תנאי המודל בעמוד שלו, ונסה שוב.');
 		await expect(failed.getByRole('link', { name: 'פתיחת עמוד המודל' }).or(failed.getByRole('button', { name: 'פתיחת עמוד המודל' }))).toHaveAttribute('href', 'https://huggingface.co/google/gemma-5-1b-it-GGUF');
 		expect(await axe(page)).toEqual([]);
 	});
@@ -554,7 +554,7 @@ test.describe('discover and downloads', () => {
 test.describe('model page', () => {
 	test('speculative decoding is one menu: MTP from a file, a checked draft model, and n-gram kinds (wave UI-8.4)', async ({ page }) => {
 		await openApp(page, 'models/qwen3-30b-a3b');
-		const menu = page.getByRole('combobox', { name: 'פיענוח ספקולטיבי' });
+		const menu = page.getByRole('combobox', { name: 'האצת הכתיבה' });
 		await expect(menu.locator('option')).toHaveText(['כבוי', 'MTP (קובץ נפרד)', 'מודל טיוטה (Draft model)', 'EAGLE-3', 'DFlash', 'DFlash 2', 'DSpark', 'LiliCorr', 'N-gram (בלי מודל נוסף)']);
 		// The old switches and the "draft-" names are gone from the basic level.
 		await expect(page.getByText('draft-mtp')).toHaveCount(0);
@@ -594,7 +594,7 @@ test.describe('model page', () => {
 		const models = library.models.map((model: { id: string; metadata: object }) => (model.id === 'qwen3-30b-a3b' ? { ...model, metadata: { ...model.metadata, supports_mtp: true } } : model));
 		await pushLive(page, { library: { ...library, models } });
 		await go(page, 'models/qwen3-30b-a3b');
-		const menu = page.getByRole('combobox', { name: 'פיענוח ספקולטיבי' });
+		const menu = page.getByRole('combobox', { name: 'האצת הכתיבה' });
 		await menu.selectOption({ label: 'MTP (מובנה במודל)' });
 		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_enabled).toBe(true);
 		expect((await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_model).toBe('');
@@ -607,8 +607,8 @@ test.describe('model page', () => {
 
 		// A model with no MTP and no draft file does not offer them.
 		await go(page, 'models/gemma-3-12b');
-		await expect(page.getByRole('combobox', { name: 'פיענוח ספקולטיבי' }).locator('option', { hasText: 'MTP' })).toHaveCount(0);
-		await expect(page.getByRole('combobox', { name: 'פיענוח ספקולטיבי' }).locator('option', { hasText: 'מודל טיוטה' })).toHaveCount(0);
+		await expect(page.getByRole('combobox', { name: 'האצת הכתיבה' }).locator('option', { hasText: 'MTP' })).toHaveCount(0);
+		await expect(page.getByRole('combobox', { name: 'האצת הכתיבה' }).locator('option', { hasText: 'מודל טיוטה' })).toHaveCount(0);
 	});
 
 	test('opens from the library with its details, fit and state', async ({ page }) => {
@@ -781,7 +781,7 @@ test.describe('model page', () => {
 		const apply = cache.getByRole('button', { name: 'להחיל עכשיו, בלי טעינה מחדש' });
 		await cache.getByRole('button', { name: 'גודל קבוע' }).click();
 		await page.locator('.head-actions').getByRole('button', { name: 'טעינה', exact: true }).click();
-		await expect(cache).toContainText('בשימוש עכשיו: 6GB מתוך 6GB');
+		await expect(cache).toContainText('בשימוש 6GB מתוך 6GB');
 		await expect(apply).toHaveCount(0);
 		await cache.getByRole('textbox').fill('3.5');
 		await cache.getByRole('textbox').press('Enter');
@@ -799,7 +799,9 @@ test.describe('model page', () => {
 		const before = await profileOf(page, 'gemma-3-12b');
 		await page.request.post('/api/model-profile', { data: { model: 'gemma-3-12b', profile: { reasoning: 'high' }, revision: before.revision } });
 		await page.getByRole('combobox', { name: 'אורך הקשר' }).selectOption('16384');
-		await expect(toast(page)).toContainText('ההגדרות השתנו בחלון אחר');
+		// The row that was changed says that nothing was saved, and why.
+		const lost = page.locator('.srow').filter({ has: page.getByRole('combobox', { name: 'אורך הקשר' }) }).getByRole('button', { name: 'לא נשמר' });
+		await expect(lost).toHaveAttribute('data-tip', /ההגדרות השתנו בחלון אחר/);
 		await expect(page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' })).toHaveAttribute('aria-valuetext', /^גבוה/);
 		expect((await profileOf(page, 'gemma-3-12b')).profile.ctx_size).toBe(8192);
 	});
@@ -873,7 +875,7 @@ test.describe('model page', () => {
 		await page.keyboard.press('Control+k');
 		await page.getByRole('combobox', { name: 'חיפוש ופקודות' }).fill('טעינה מחדש');
 		await page.keyboard.press('Enter');
-		await expect(toast(page)).toContainText('Qwen3 30B A3B נטען');
+		await expect(toast(page)).toContainText('טוען את Qwen3 30B A3B');
 		await expect(row(page, 'Qwen3 30B A3B').locator('.pill')).toHaveText('טעון');
 	});
 });
@@ -932,7 +934,6 @@ test.describe('settings: models and storage', () => {
 		await openApp(page, 'settings/storage');
 		await nextPick(page, 'D:/Downloads');
 		await page.getByRole('button', { name: 'שינוי' }).click();
-		await expect(said(page)).toContainText('הורדות חדשות יישמרו בתיקייה שבחרת.');
 		await expect(page.locator('.srow').filter({ hasText: 'תיקיית ההורדות' })).toContainText('D:/Downloads');
 		await page.getByRole('switch', { name: 'בדיקת הקובץ אחרי הורדה' }).or(page.getByRole('checkbox', { name: 'בדיקת הקובץ אחרי הורדה' })).click({ force: true });
 		await expect.poll(async () => (await (await page.request.get('/api/downloads/settings')).json()).verify).toBe(false);
@@ -960,10 +961,10 @@ test.describe('settings: models and storage', () => {
 		await max.fill('32');
 		await max.press('Enter');
 		await expect(page.locator('.srow').filter({ hasText: 'מקום מקסימלי' })).toContainText('מתוך 32GB');
-		await expect(page.locator('.callout.pending')).toContainText('ייכנס לתוקף כששרת המודלים יופעל מחדש');
+		await expect(page.locator('.banner')).toContainText('ייכנס לתוקף כששרת המודלים יופעל מחדש');
 		await page.getByRole('button', { name: 'הפעלה מחדש עכשיו' }).click();
 		await expect(toast(page)).toContainText('שרת המודלים מופעל מחדש');
-		await expect(page.locator('.callout.pending')).toHaveCount(0);
+		await expect(page.locator('.banner')).toHaveCount(0);
 		await page.getByRole('button', { name: 'ניקוי' }).click();
 		await expect(toast(page)).toContainText('מטמון השיחות נוקה. פונו 3.2GB.');
 		await expect(page.getByRole('button', { name: 'ניקוי' })).toBeDisabled();

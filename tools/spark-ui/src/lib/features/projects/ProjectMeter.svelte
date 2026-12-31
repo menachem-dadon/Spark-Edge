@@ -1,8 +1,10 @@
 <script lang="ts">
 	import Fill from '$lib/design-system/components/Fill.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import { formatTokens } from '$lib/format';
 	import { translateParts, type MessageKey } from '$lib/i18n';
-	import { useI18n, useLevel } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useExplain, useI18n, useLevel } from '$lib/state/ui-scope';
 	import type { ProjectSize } from './projects.svelte';
 
 	// How much of the context the instructions and files of a project take in each of its conversations.
@@ -14,6 +16,8 @@
 
 	let { size, contextSize }: Props = $props();
 	const i18n = useI18n();
+	const explain = useExplain();
+	const cache = $derived(explain('project.meterCache'));
 	const level = useLevel();
 	const share = $derived(contextSize > 0 ? size.total / contextSize : 0);
 	// An answer needs room of its own.
@@ -28,10 +32,10 @@
 </script>
 
 <div class="ctx-meter" data-meter>
-	<div>{#each translateParts(i18n.locale, line.key, line.params) as part, index (index)}{#if part.param === 'used' || part.param === 'percent'}<b>{part.text}</b>{:else}{part.text}{/if}{/each}</div>
+	<div>{#each translateParts(i18n.locale, line.key, line.params) as part, index (index)}{#if part.param === 'used' || part.param === 'percent'}<b>{part.text}</b>{:else}{part.text}{/if}{/each}{#if size.files > 0}{' '}<Help name={i18n.t('project.files')} text={cache.help ?? ''} />{/if}</div>
 	{#if contextSize > 0}<div class={['meter', half && 'warn']} aria-hidden="true"><Fill value={share} /></div>{/if}
 	{#if half}<div class="more" role="status">{i18n.t(full ? 'project.meterFull' : 'project.meterHalf')}</div>{/if}
-	{#if size.files > 0}<div>{i18n.t('project.meterCache')}</div>{/if}
+	{#if size.files > 0 && cache.short}<div>{cache.short}</div>{/if}
 </div>
 
 <style>

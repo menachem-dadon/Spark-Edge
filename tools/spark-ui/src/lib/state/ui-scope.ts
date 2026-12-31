@@ -1,5 +1,5 @@
 import { getContext, setContext } from 'svelte';
-import { localeInfo, translate, type Direction, type Locale, type MessageKey, type Params } from '$lib/i18n';
+import { hasText, localeInfo, translate, type Direction, type Locale, type MessageKey, type Params } from '$lib/i18n';
 import type { Theme } from '$lib/design-system/tokens';
 import { levelAtLeast, type Level } from './preferences.svelte';
 
@@ -55,6 +55,19 @@ export function useLevel(): { readonly current: Level; atLeast(min: Level): bool
 			return scope.level;
 		},
 		atLeast: (min) => levelAtLeast(scope.level, min)
+	};
+}
+
+// What a setting says about itself: one short line on the screen, and the whole explanation in the "?" beside its name. A key with
+// ".always" shows its line at every level, and one with ".short" only at the basic level. Without them there is only the "?".
+export function useExplain(): (key: MessageKey, params?: Params) => { short: string | undefined; help: string | undefined } {
+	const i18n = useI18n();
+	const level = useLevel();
+	return (key, params) => {
+		const line = [`${key}.always`, level.current === 'basic' ? `${key}.short` : ''].find(hasText);
+		const short = line && i18n.t(line, params);
+		const help = i18n.t(key, params);
+		return { short, help: help === short ? undefined : help };
 	};
 }
 

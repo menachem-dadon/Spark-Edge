@@ -68,13 +68,13 @@
 </script>
 
 <div class="row" data-setting={term}>
-	<HintedHead {name} field="{uid}-box" nameId="{uid}-name" {term} {hint} {source} sourceId="{uid}-source" {changed} {resetLabel} {onReset}>
+	<HintedHead {name} field="{uid}-box" nameId="{uid}-name" {term} {hint} {source} aboutId="{uid}-about" {changed} {resetLabel} {onReset}>
 		{#snippet control()}
-			<TextField variant="num" class="box" id="{uid}-box" inputmode={whole ? 'numeric' : 'decimal'} placeholder={empty} aria-describedby="{uid}-source" bind:value={text} onchange={commit} onkeydown={(event) => event.key === 'Enter' && commit()} />
+			<TextField variant="num" class="box" id="{uid}-box" inputmode={whole ? 'numeric' : 'decimal'} placeholder={empty} aria-describedby="{uid}-about" bind:value={text} onchange={commit} onkeydown={(event) => event.key === 'Enter' && commit()} />
 		{/snippet}
 	</HintedHead>
 	{#if step !== undefined}
-		<Range min={from} max={to} {step} output={false} bind:value={at} format={() => text || empty} aria-labelledby="{uid}-name" aria-describedby="{uid}-source" oninput={slide} onchange={settle} />
+		<Range min={from} max={to} {step} output={false} bind:value={at} format={() => text || empty} aria-labelledby="{uid}-name" aria-describedby="{uid}-about" oninput={slide} onchange={settle} />
 	{/if}
 </div>
 

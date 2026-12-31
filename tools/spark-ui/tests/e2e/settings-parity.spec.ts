@@ -169,7 +169,7 @@ for (const theme of ['light', 'dark'] as const) {
 
 		await prototype.locator('#obNext').click();
 		await expect(prototype.locator(`${W} .hw-list li.done`)).toHaveCount(4);
-		await page.getByRole('button', { name: 'בואו נתחיל' }).click();
+		await page.getByRole('button', { name: 'בוא נתחיל' }).click();
 		await expect(page.locator('.hw-list li.done')).toHaveCount(4);
 		problems.push(...(await compare(prototype, page, scanCases)));
 

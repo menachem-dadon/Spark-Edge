@@ -68,7 +68,7 @@ test.describe('a new comparison', () => {
 		await start(page, { live: { ...loaded, library } });
 		await expect(view(page)).toContainText('להשוואה צריך לפחות שני מודלים במחשב.');
 		await ask(page, 'hello');
-		await expect(toast(page)).toHaveText(/להשוואה צריך לבחור שני מודלים שונים/);
+		await expect(toast(page)).toHaveText(/בחר שני מודלים שונים להשוואה/);
 		await expect(composer(page)).toHaveValue('hello');
 		expect((await state(page)).conversations).toHaveLength(0);
 	});

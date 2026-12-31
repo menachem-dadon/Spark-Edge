@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { heActivity } from '$lib/i18n/messages/he-activity';
 import { heAgents } from '$lib/i18n/messages/he-agents';
 import { heDiscover } from '$lib/i18n/messages/he-discover';
+import { heHelp } from '$lib/i18n/messages/he-help';
 
 // Some Hebrew texts are not in the start of the app: a file of texts adds itself when a screen imports it. A screen that shows
 // such a text without that import would show the name of the text instead, and only when it is the first screen that opens.
-const late: Record<string, object> = { 'he-activity.ts': heActivity, 'he-agents.ts': heAgents, 'he-discover.ts': heDiscover };
+const late: Record<string, object> = { 'he-activity.ts': heActivity, 'he-agents.ts': heAgents, 'he-discover.ts': heDiscover, 'he-help.ts': heHelp };
 const source = resolve(__dirname, '../../src');
 
 // Every file is read once, though many screens load it.
@@ -15,7 +16,7 @@ interface Read {
 	now: string[];
 	later: string[];
 	keys: string[];
-	starts: string[];
+	starts: RegExp[];
 }
 const files = new Map<string, Read>();
 function read(file: string): Read {
@@ -30,7 +31,8 @@ function read(file: string): Read {
 		later: targets(all(/import\('([^']+)'\)/g)),
 		// A whole key, or the start of one that the code completes: `agents.state.${state}`.
 		keys: all(/'([a-zA-Z]+\.[\w.-]+)'/g),
-		starts: all(/`([a-zA-Z]+\.[\w.-]*)\$\{/g)
+		// The id of a command is not a text.
+		starts: all(/(?<!\bid: )`([a-zA-Z]+\.[\w.-]*\$\{[^`]*)`/g).map((text) => new RegExp(`^${text.replace(/\$\{[^}]*\}/g, '*').replaceAll('.', '\\.').replaceAll('*', '.+')}$`))
 	};
 	files.set(file, result);
 	return result;
@@ -54,8 +56,9 @@ function loadedBy(entry: string, later: boolean): Set<string> {
 	return found;
 }
 
-const uses = (file: string, texts: object) => read(file).keys.some((key) => Object.hasOwn(texts, key)) || read(file).starts.some((start) => Object.keys(texts).some((key) => key.startsWith(start)));
-const isText = (file: string) => /[\\/]i18n[\\/]/.test(file);
+const uses = (file: string, texts: object) => read(file).keys.some((key) => Object.hasOwn(texts, key)) || read(file).starts.some((start) => Object.keys(texts).some((key) => start.test(key)));
+// The kinds of models only name their texts, and the library, which has the import, shows them.
+const isText = (file: string) => /[\\/]i18n[\\/]|[\\/]models[\\/]kinds\.ts$/.test(file);
 const routes = readdirSync(join(source, 'routes'), { recursive: true, encoding: 'utf8' }).filter((file) => /\.(svelte|ts)$/.test(file)).map((file) => join(source, 'routes', file));
 
 describe('Hebrew texts that come with their screen', () => {
@@ -65,7 +68,8 @@ describe('Hebrew texts that come with their screen', () => {
 			const loaded = [...loadedBy(route, true)].filter((file) => !isText(file));
 			const imported = [...loadedBy(route, false)].map((file) => file.split(/[\\/]/).pop());
 			for (const [name, texts] of Object.entries(late)) {
-				const users = loaded.filter((file) => uses(file, texts));
+				// A part that loads later and brings the texts with it shows them too.
+				const users = loaded.filter((file) => uses(file, texts) && ![...loadedBy(file, false)].some((part) => part.endsWith(name)));
 				if (users.length > 0) expect(imported, `${route} shows a text of ${name}: ${users.join(', ')}`).toContain(name);
 			}
 		}

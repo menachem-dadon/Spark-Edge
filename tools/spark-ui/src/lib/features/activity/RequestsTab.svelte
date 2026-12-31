@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { codeMessage } from '$lib/api/errors';
 	import type { RequestRow } from '$lib/api/types';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
@@ -10,7 +11,7 @@
 	import { useChat } from '$lib/features/chat/chat.svelte';
 	import { sourceName } from '$lib/features/server/server';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { clock, day, daysBetween, stopwatch } from '$lib/time';
 	import { filterRequests, isRunning, phasesOf, pillOf, protocolName, type RequestFilter } from './requests';
 
@@ -24,6 +25,9 @@
 
 	let { requests, loading, error, onEvents }: Props = $props();
 	const i18n = useI18n();
+	const explain = useExplain();
+	const none = $derived(explain('requests.none'));
+	const note = $derived(explain('requests.note'));
 	const live = useLive();
 	const chat = useChat();
 
@@ -68,7 +72,7 @@
 {#if error}
 	<div class="callout warn" role="alert"><Icon name="alert" /><div>{i18n.t('requests.loadFailed', { error })}</div></div>
 {:else if requests.length === 0}
-	{#if !loading}<p class="none">{i18n.t('requests.none')}</p>{/if}
+	{#if !loading}<p class="none">{none.short}{' '}<Help name={none.short ?? ''} text={none.help ?? ''} /></p>{/if}
 {:else if shown.length === 0}
 	<p class="none" role="status">{i18n.t('requests.noMatch')}</p>
 {:else}
@@ -141,7 +145,7 @@
 			</tbody>
 		</table>
 	</div>
-	<p class="muted note">{i18n.t('requests.note')}</p>
+	<p class="muted note">{note.short}{' '}<Help name={note.short ?? ''} text={note.help ?? ''} /></p>
 {/if}
 
 <style>

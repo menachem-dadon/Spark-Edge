@@ -10,7 +10,7 @@
 	import { driveSpeed } from '$lib/features/settings/hardware';
 	import { day } from '$lib/time';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { cacheSavings, combined, focusOf, lastKnown, share, shares, writeSpeed } from './board';
 	import Counters from './Counters.svelte';
 	import ExpertHive from './ExpertHive.svelte';
@@ -24,6 +24,7 @@
 
 	let { requests }: Props = $props();
 	const i18n = useI18n();
+	const explain = useExplain();
 	const live = useLive();
 	const MB = 1024 ** 2;
 	// Twelve points are one minute.
@@ -76,6 +77,7 @@
 	const used = $derived(memory ? memory.total_bytes - memory.available_bytes : 0);
 	const usedPercent = $derived(memory && memory.total_bytes > 0 ? Math.round((used / memory.total_bytes) * 100) : 0);
 	const ours = $derived(loaded.reduce((total, id) => total + (live.metrics?.models[id]?.paging?.process_rss_bytes ?? 0), 0));
+	const aboutMemory = $derived(explain('activity.memoryText', { size: formatBytes(i18n.locale, ours) }));
 	const savings = $derived(cacheSavings(requests, selected ? [selected] : null, MINUTE));
 	const saved = $derived(savings.at(-1));
 	const emptySeries = $derived(Array.from({ length: live.activity?.points ?? 60 }, () => null));
@@ -91,16 +93,16 @@
 {#if loaded.length === 0}<p class="muted nothing" role="status">{i18n.t('activity.nothing')}</p>{/if}
 
 <div class="metrics">
-	<Metric still={writing} id="write" icon="bolt" label={i18n.t('activity.writeSpeed')} value={write === null ? null : formatNumber(i18n.locale, write)} unit={i18n.t('activity.tokensPerSecond')} text={i18n.t('activity.writeSpeedText')} spark={lastKnown(series?.write ?? [], MINUTE)} />
-	<Metric still={writing} id="read" icon="file" label={i18n.t('activity.readSpeed')} value={read === null ? null : formatNumber(i18n.locale, read, read >= 100 ? 0 : 1)} unit={i18n.t('activity.tokensPerSecond')} text={i18n.t('activity.readSpeedText')} spark={lastKnown(series?.read ?? [], MINUTE)} />
+	<Metric still={writing} id="write" icon="bolt" label={i18n.t('activity.writeSpeed')} value={write === null ? null : formatNumber(i18n.locale, write)} unit={i18n.t('activity.tokensPerSecond')} help={i18n.t('activity.writeSpeedText')} spark={lastKnown(series?.write ?? [], MINUTE)} />
+	<Metric still={writing} id="read" icon="file" label={i18n.t('activity.readSpeed')} value={read === null ? null : formatNumber(i18n.locale, read, read >= 100 ? 0 : 1)} unit={i18n.t('activity.tokensPerSecond')} help={i18n.t('activity.readSpeedText')} spark={lastKnown(series?.read ?? [], MINUTE)} />
 	{#if dense}
 		<Metric still={writing} id="hits" icon="layers" label={i18n.t('activity.hits')} value={null} unit="%" tight text={i18n.t('activity.hitsDense')} spark={[]} />
 	{:else if loaded.length > 0 && !streams}
 		<Metric still={writing} id="hits" icon="layers" label={i18n.t('activity.hits')} value={percent(1)} unit="%" tight text={i18n.t('activity.hitsNone')} spark={[]} />
 	{:else}
-		<Metric still={writing} id="hits" icon="layers" label={i18n.t('activity.hits')} value={hits === null ? null : percent(hits)} unit="%" tight text={i18n.t('activity.hitsText')} spark={series ? lastKnown(shares(series.hits, series.lookups), MINUTE) : []} />
+		<Metric still={writing} id="hits" icon="layers" label={i18n.t('activity.hits')} value={hits === null ? null : percent(hits)} unit="%" tight help={i18n.t('activity.hitsText')} spark={series ? lastKnown(shares(series.hits, series.lookups), MINUTE) : []} />
 	{/if}
-	<Metric still={writing} id="drive" icon="drive" label={i18n.t('activity.drive')} value={loaded.length > 0 ? formatNumber(i18n.locale, drive / MB, 0) : null} unit="MB/s" text={driveText} spark={lastKnown(series?.drive ?? [], MINUTE)} />
+	<Metric still={writing} id="drive" icon="drive" label={i18n.t('activity.drive')} value={loaded.length > 0 ? formatNumber(i18n.locale, drive / MB, 0) : null} unit="MB/s" help={driveText} spark={lastKnown(series?.drive ?? [], MINUTE)} />
 	<Metric
 		still={writing}
 		id="memory"
@@ -108,16 +110,17 @@
 		label={i18n.t('activity.memory')}
 		value={memory ? formatGigabytes(i18n.locale, used) : null}
 		unit={memory ? i18n.t('activity.memoryOf', { total: formatGigabytes(i18n.locale, memory.total_bytes) }) : ''}
-		text={ours > 0 ? i18n.t('activity.memoryText', { size: formatBytes(i18n.locale, ours) }) : i18n.t('activity.memoryPlain')}
+		text={ours > 0 ? aboutMemory.short : i18n.t('activity.memoryPlain')}
+		help={ours > 0 ? aboutMemory.help : undefined}
 	>
 		{#if memory}<div class={['meter', usedPercent >= 70 && 'warn']} role="img" aria-label={i18n.t('activity.memoryLabel', { percent: usedPercent })}><Fill value={used / memory.total_bytes} /></div>{/if}
 	</Metric>
-	<Metric still={writing} id="saved" icon="db" label={i18n.t('activity.saved')} value={saved === undefined ? null : percent(saved)} unit="%" tight text={i18n.t('activity.savedText')} spark={savings} />
+	<Metric still={writing} id="saved" icon="db" label={i18n.t('activity.saved')} value={saved === undefined ? null : percent(saved)} unit="%" tight help={i18n.t('activity.savedText')} spark={savings} />
 </div>
 
 <div class="charts">
-	<LineChart id="chart-write" title={i18n.t('activity.chartWrite')} sub={i18n.t('activity.chartWriteSub')} unit={i18n.t('activity.tokensPerSecond')} values={series?.write ?? emptySeries} stepMs={live.activity?.step_ms ?? 5000} none={i18n.t('activity.notWriting')} />
-	<LineChart id="chart-drive" title={i18n.t('activity.chartDrive')} sub={i18n.t('activity.chartDriveSub')} unit="MB/s" values={(series?.drive ?? emptySeries).map((value) => (value === null ? null : value / MB))} stepMs={live.activity?.step_ms ?? 5000} none={i18n.t('activity.notMeasured')} />
+	<LineChart id="chart-write" title={i18n.t('activity.chartWrite')} {...explain('activity.chartWriteSub')} unit={i18n.t('activity.tokensPerSecond')} values={series?.write ?? emptySeries} stepMs={live.activity?.step_ms ?? 5000} none={i18n.t('activity.notWriting')} />
+	<LineChart id="chart-drive" title={i18n.t('activity.chartDrive')} {...explain('activity.chartDriveSub')} unit="MB/s" values={(series?.drive ?? emptySeries).map((value) => (value === null ? null : value / MB))} stepMs={live.activity?.step_ms ?? 5000} none={i18n.t('activity.notMeasured')} />
 </div>
 
 <ExpertHive model={focus} {wait} />

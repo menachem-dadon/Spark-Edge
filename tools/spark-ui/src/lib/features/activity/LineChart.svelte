@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from '$lib/design-system/components/Help.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import { fold } from '$lib/design-system/motion';
 	import { formatNumber } from '$lib/format';
@@ -10,7 +11,8 @@
 	interface Props {
 		id: string;
 		title: string;
-		sub: string;
+		short?: string;
+		help?: string;
 		unit: string;
 		values: readonly (number | null)[];
 		stepMs: number;
@@ -18,7 +20,7 @@
 		none: string;
 	}
 
-	let { id, title, sub, unit, values, stepMs, none }: Props = $props();
+	let { id, title, short, help, unit, values, stepMs, none }: Props = $props();
 	const i18n = useI18n();
 
 	let wide = $state(0);
@@ -68,7 +70,7 @@
 
 <div class="chart-card">
 	<div class="chart-top">
-		<div><h3>{title}</h3><div class="sub">{sub}</div></div>
+		<div><h3>{title}{#if help}<Help name={title} text={help} />{/if}</h3><div class="sub">{short}</div></div>
 		<LinkButton class="nowrap" aria-expanded={table} aria-controls="{id}-table" onclick={() => (table = !table)}>{i18n.t(table ? 'activity.hideTable' : 'activity.showTable')}</LinkButton>
 	</div>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->

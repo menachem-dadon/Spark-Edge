@@ -11,8 +11,10 @@
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api/client';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import Help from '$lib/design-system/components/Help.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import Page from '$lib/design-system/components/Page.svelte';
+	import ScreenTitle from '$lib/design-system/components/ScreenTitle.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { tip } from '$lib/design-system/tip';
@@ -20,7 +22,8 @@
 	import AreaTabs from '$lib/features/shell/AreaTabs.svelte';
 	import { saveFile } from '$lib/files';
 	import { useLive } from '$lib/state/live.svelte';
-	import { useI18n } from '$lib/state/ui-scope';
+	import '$lib/i18n/messages/he-help';
+	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { moment } from '$lib/time';
 	import AgentCard from './AgentCard.svelte';
 	import { changesSettings, connectionOf, filesToSave, finishOf, inputOf, problemText } from './agents';
@@ -35,6 +38,8 @@
 
 	let { tab }: Props = $props();
 	const i18n = useI18n();
+	const explain = useExplain();
+	const other = $derived(explain('agents.otherDesc'));
 	const live = useLive();
 	const toast = useToast();
 
@@ -195,8 +200,7 @@
 	{#snippet head()}
 		<div class="page-head">
 			<div>
-				<h1 class="page-title">{i18n.t('screen.agents')}</h1>
-				<div class="page-sub">{i18n.t('screen.agentsSub')}</div>
+				<ScreenTitle title={i18n.t('screen.agents')} {...explain('screen.agentsSub')} />
 			</div>
 			<div class="head-actions"><Button icon="refresh" disabled={busy !== ''} onclick={() => void recheck()}>{i18n.t('agents.recheck')}</Button></div>
 		</div>
@@ -240,7 +244,7 @@
 						<span class="app-tile" aria-hidden="true"><Icon name="plus" /></span>
 						<div class="grow"><h3 class="acard-name">{i18n.t('agents.other')}</h3><div class="acard-meta">{i18n.t('agents.otherMeta')}</div></div>
 					</div>
-					<p class="desc">{i18n.t('agents.otherDesc')}</p>
+					<p class="desc">{other.short}{' '}<Help name={i18n.t('agents.other')} text={other.help ?? ''} /></p>
 					<div class="acard-foot"><Button size="sm" icon="server" onclick={() => void goto('#/server')}>{i18n.t('agents.toDetails')}</Button></div>
 				</div>
 			</div>

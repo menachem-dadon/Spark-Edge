@@ -20,10 +20,9 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'screen.settings': 'Settings',
 	'screen.gallery': 'Component gallery',
 	'screen.modelsSub': 'Your library, new model downloads and the settings of each model.',
-	'screen.agentsSub': 'Connect coding tools and agents to your models. Spark Edge prepares the settings, starts them and checks that the connection works.',
-	'screen.toolsSub': 'Tools the model can use during a chat, such as reading files or searching. You decide what is allowed.',
-	'screen.serverSub': 'Spark Edge serves your models to other programs through a local API that is compatible with OpenAI and Anthropic.',
-	'screen.activitySub': 'What the engine is doing now, in words and numbers. The data updates live.',
+	'screen.agentsSub.always': 'Connect coding tools and agents to your models.',
+	'screen.toolsSub.always': 'Tools the model uses during a chat. What it may do is your decision.',
+	'screen.serverSub.always': 'The address that other programs use to reach your models',
 	'screen.settingsSub': 'Appearance, chat, models, engine and privacy. Every change is saved at once.',
 
 	'notFound.title': 'Screen not found',
@@ -122,6 +121,9 @@ export const enShell: { readonly [K in keyof typeof heShell]: Message } = {
 	'strip.drive': '{value} from the drive',
 	'strip.memory': 'Memory {used} of {total}',
 	'strip.more': { one: 'and one more model loaded', other: 'and {count} more models loaded' },
+	'load.left': 'About {time} left',
+	'load.leftSoon': 'Almost done',
+	'load.elapsed': '{time} so far',
 
 	'connection.connecting': 'Connecting to Spark Edge',
 	'connection.reconnecting': 'The connection to Spark Edge was lost. Reconnecting.',
