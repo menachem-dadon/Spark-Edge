@@ -7,13 +7,11 @@
 	import { waits } from '$lib/design-system/waiting.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
 	import Menu from '$lib/design-system/components/Menu.svelte';
-	import TextField from '$lib/design-system/components/TextField.svelte';
 	import { listGlide, type ListGlide } from '$lib/design-system/list-glide';
 	import { dim } from '$lib/design-system/motion';
 	import { reorder } from '$lib/design-system/reorder';
 	import { RowWindow, type ListRow } from '$lib/design-system/rows.svelte';
 	import { tip } from '$lib/design-system/tip';
-	import { useToast } from '$lib/design-system/toast.svelte';
 	import type { MessageKey } from '$lib/i18n';
 	import { useProjects } from '$lib/features/projects/projects.svelte';
 	import { useShell } from '$lib/features/shell/shell.svelte';
@@ -25,6 +23,7 @@
 	import { focusListToggle } from './focus';
 	import { groupList, type ListGroup } from './groups';
 	import { warmMarkdown } from './markdown-library';
+	import NameField from './NameField.svelte';
 	import { openNewChat } from './new-chat';
 	import { usePinnedOrder } from './pinned-order';
 	import { chatPlaces, type ChatPlace } from './places';
@@ -45,14 +44,10 @@
 	const chat = useChat();
 	const i18n = useI18n();
 	const scope = useUiScope();
-	const toast = useToast();
 	const shell = useShell();
 	const projects = useProjects();
 	const prefs = usePreferences();
 	const pinned = usePinnedOrder();
-
-	let renameText = $state('');
-	let renameField = $state<HTMLInputElement | null>(null);
 
 	// The time labels move on by themselves (now, then the hour, then yesterday).
 	let now = $state(Date.now());
@@ -71,36 +66,7 @@
 	});
 	const groupTitle: Record<ListGroup, MessageKey> = { pinned: 'chat.pinned', today: 'chat.today', yesterday: 'chat.yesterday', week: 'chat.week', older: 'chat.older' };
 
-	$effect(() => {
-		if (!renaming) return;
-		// Only once: the list can change while the user types.
-		renameText = untrack(() => chat.list.find((item) => item.id === renaming)?.name) || i18n.t('chat.untitled');
-		queueMicrotask(() => renameField?.select());
-	});
-
-	async function saveRename(id: string) {
-		const name = renameText.trim();
-		onRenamed();
-		if (!name || name === chat.list.find((item) => item.id === id)?.name) return;
-		try {
-			await chat.rename(id, name);
-		} catch (reason) {
-			toast.show(i18n.t('chat.actionFailed', { error: reason instanceof Error ? reason.message : String(reason) }), { tone: 'error' });
-		}
-		document.querySelector<HTMLElement>(`[data-conv="${CSS.escape(id)}"]`)?.focus();
-	}
-
-	function renameKey(event: KeyboardEvent, id: string) {
-		if (event.key === 'Enter') {
-			event.preventDefault();
-			void saveRename(id);
-		} else if (event.key === 'Escape') {
-			event.preventDefault();
-			event.stopPropagation();
-			onRenamed();
-			queueMicrotask(() => document.querySelector<HTMLElement>(`[data-conv="${CSS.escape(id)}"]`)?.focus());
-		}
-	}
+	const focusRow = (id: string) => document.querySelector<HTMLElement>(`[data-conv="${CSS.escape(id)}"]`)?.focus();
 
 	// The rows slide to their new places when the list changes (list-glide.ts). What the list starts with is there at once.
 	let view = $state<HTMLElement | null>(null);
@@ -207,8 +173,8 @@
 		<div class="conv-group">{i18n.t('chat.projects')}</div>
 		{#each projects.list as item (item.id)}
 			{@const count = countOf(item.id)}
-			<a class="conv-proj" href="#/chat/project/{item.id}" data-project={item.id} aria-current={project === item.id ? 'true' : undefined}
-				><Icon name="folder" /><span class="t"><bdi>{item.name}</bdi></span><span class="n" aria-hidden="true">{count}</span><span class="sr-only">{i18n.t('project.conversationCount', { count })}</span></a
+			<a class="conv-proj" href="#/chat/project/{item.id}" data-project={item.id} data-tip={item.name} aria-current={project === item.id ? 'true' : undefined}
+				><Icon name="folder" /><span class="t one-line"><bdi>{item.name}</bdi></span><span class="n" aria-hidden="true">{count}</span><span class="sr-only">{i18n.t('project.conversationCount', { count })}</span></a
 			>
 		{/each}
 		<button class="conv-proj add" aria-haspopup="dialog" onclick={() => shell.newProject()}><Icon name="plus" /><span class="t">{i18n.t('chat.newProject')}</span></button>
@@ -226,14 +192,14 @@
 						{i18n.t(groupTitle[group])}
 					{:else}
 						{#if renaming === item.id}
-							<TextField class="conv-rename" aria-label={i18n.t('chat.renameLabel')} bind:value={renameText} bind:ref={renameField} onkeydown={(event: KeyboardEvent) => renameKey(event, item.id)} onblur={() => !moving && void saveRename(item.id)} />
+							<NameField id={item.id} class="conv-rename" {moving} onDone={onRenamed} onLeave={() => focusRow(item.id)} />
 						{:else}
 							<ContextMenu label={i18n.t('chat.moreFor', { name: item.name || i18n.t('chat.untitled') })}>
 								{#snippet target({ props })}
-									<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} {...tip(moment(i18n.locale, i18n.t, item.updated_at, now))} onpointerenter={warmMarkdown} onfocus={warmMarkdown} onkeydown={(event) => rowKey(event, item)} aria-keyshortcuts={item.pinned ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} aria-current={!place && chat.current?.id === item.id ? 'true' : undefined}>
+									<a {...props} class="conv" href="#/chat/{item.id}" data-conv={item.id} data-tip-name={item.name || undefined} {...tip(moment(i18n.locale, i18n.t, item.updated_at, now))} onpointerenter={warmMarkdown} onfocus={warmMarkdown} onkeydown={(event) => rowKey(event, item)} aria-keyshortcuts={item.pinned ? 'Alt+ArrowUp Alt+ArrowDown' : undefined} aria-current={!place && chat.current?.id === item.id ? 'true' : undefined}>
 										{#if item.pinned}<Icon name="pin" class="pin" />{/if}
 										{#if item.compare}<Icon name="columns" class="pin" />{:else if item.forked_from}<Icon name="branch" class="pin" />{/if}
-										<span class="t"><bdi>{item.name || i18n.t('chat.untitled')}</bdi></span>
+										<span class="t one-line"><bdi>{item.name || i18n.t('chat.untitled')}</bdi></span>
 										{#if chat.isRunning(item.id)}<span class={['gen-dot run', chat.current?.id === item.id && 'still']} aria-hidden="true"></span>{/if}
 									</a>
 								{/snippet}
@@ -272,7 +238,9 @@
 	.conv { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: var(--h-m); padding-inline: 10px 4px; border-radius: var(--r-s); font-size: 14px; text-align: start; color: var(--text); text-decoration: none; }
 	.conv:hover, .conv-row:hover .conv { background: var(--fill-hover); }
 	.conv[aria-current="true"] { background: var(--fill); font-weight: 600; }
-	.conv .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	/* The name ends before the button of the row, which stands there when the pointer comes. */
+	.conv .t { flex: 1; min-width: 0; margin-inline-end: 27px; }
+	.conv .t:has(+ :global(.run)) { margin-inline-end: 12px; }
 	.conv :global(svg.pin) { width: 14px; height: 14px; color: var(--text-2); }
 	/* A conversation whose answer is still being written: the small working dot, which does not run across the row. */
 	.conv .run { width: 7px; height: 7px; }
@@ -285,7 +253,7 @@
 	.conv-proj[aria-current="true"] { background: var(--fill); font-weight: 600; }
 	.conv-proj:hover { background: var(--fill-hover); }
 	.conv-proj :global(svg.i) { width: 16px; height: 16px; color: var(--text-2); flex: none; }
-	.conv-proj .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.conv-proj .t { flex: 1; min-width: 0; }
 	.conv-proj .n { font-size: 12px; color: var(--text-2); font-weight: 400; }
 	.conv-proj.add { color: var(--text-2); }
 	.conv-proj.add:hover { color: var(--text); }

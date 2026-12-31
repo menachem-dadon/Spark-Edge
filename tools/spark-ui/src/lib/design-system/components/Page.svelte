@@ -4,7 +4,8 @@
 
 	// The frame of a main screen (wave UI-8.2): the head (title, buttons, tabs) stays in place, and only the body scrolls.
 	interface Props {
-		head: Snippet;
+		// None where the name of the screen stands above it, as in the chat.
+		head?: Snippet;
 		children: Snippet;
 		// A column beside the body that stays in its place while the body scrolls.
 		side?: Snippet;
@@ -19,10 +20,13 @@
 	let scrolled = $state(false);
 	const rest = bodyFollows();
 
+	let shown = untrack(() => scrollKey);
 	$effect(() => {
-		void scrollKey;
+		const next = scrollKey;
 		untrack(() => {
-			if (!body) return;
+			// At first the body may already stand where the user left it.
+			if (!body || next === shown) return;
+			shown = next;
 			body.scrollTop = 0;
 			scrolled = false;
 		});
@@ -30,7 +34,7 @@
 </script>
 
 <svelte:element this={section ? 'section' : 'div'} class="page" data-scrolled={scrolled ? '' : undefined}>
-	<div class="page-top"><div class="page-inner">{@render head()}</div></div>
+	<div class={['page-top', !head && 'bare']}><div class="page-inner">{@render head?.()}</div></div>
 	{#if side}
 		<div class="page-split beside">
 			<div class="page-inner mgrid">
@@ -46,7 +50,7 @@
 <style>
 	/* One column: the two scroll as one. */
 	@media (max-width: 1180px) {
-		.beside { overflow: auto; scrollbar-gutter: stable; }
+		.beside { overflow: auto; overscroll-behavior: none; scrollbar-gutter: stable; }
 		.beside > .page-inner { height: auto; padding-bottom: 40px; }
 		.beside > .mgrid { grid-template-columns: minmax(0, 1fr); }
 		.beside :is(.mcol, .side-col) { overflow: visible; scrollbar-gutter: auto; --end: 0px; }

@@ -1,37 +1,42 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import BackLink from '$lib/design-system/components/BackLink.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
+	import ConfirmDialog from '$lib/design-system/components/ConfirmDialog.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import IconButton from '$lib/design-system/components/IconButton.svelte';
-	import Page from '$lib/design-system/components/Page.svelte';
-	import ScreenTitle from '$lib/design-system/components/ScreenTitle.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
-	import { useShell } from '$lib/features/shell/shell.svelte';
 	import '$lib/i18n/messages/he-help';
 	import { useLive } from '$lib/state/live.svelte';
 	import { useExplain, useI18n, useUiScope } from '$lib/state/ui-scope';
 	import { ago } from '$lib/time';
 	import { useChat } from './chat.svelte';
-	import { wayBack } from './places';
+	import Place from './Place.svelte';
 	import type { ConversationSummary } from './types';
 
 	// The recycle bin: every deleted conversation, with the days it has left, to restore it or to delete it for good.
+	interface Props {
+		// The end of the head of the chat, for the explanation and the button of this screen.
+		headEnd: HTMLElement | null;
+	}
+
+	let { headEnd }: Props = $props();
 	const chat = useChat();
 	const live = useLive();
-	const shell = useShell();
 	const i18n = useI18n();
 	const explain = useExplain();
 	const scope = useUiScope();
 	const toast = useToast();
 	const DAY = 24 * 60 * 60 * 1000;
-	// The row, or the whole bin, that waits for a yes before it is deleted.
+	// The row that waits for a yes before it is deleted.
 	let asking = $state('');
+	let emptying = $state(false);
 	let busy = $state(false);
 	const now = Date.now();
 	let list = $state<HTMLElement | null>(null);
 
 	const days = $derived(live.application?.trash_days ?? 30);
+	const none = $derived(chat.trash.length === 0);
+	const words = $derived(days === 0 ? explain('bin.aboutNever') : explain('bin.about', { count: days }));
 	const nameOf = (item: ConversationSummary) => item.name || i18n.t('chat.untitled');
 
 	onMount(() => void chat.refresh());
@@ -41,7 +46,8 @@
 		if (!deleted) return i18n.t('bin.noDate');
 		const when = i18n.t('bin.deleted', { when: ago(i18n.locale, i18n.t, deleted, now) });
 		if (days === 0) return when;
-		const left = Math.max(0, Math.ceil((deleted + days * DAY - now) / DAY));
+		// One that was deleted while this screen is open has all its days.
+		const left = Math.min(days, Math.max(0, Math.ceil((deleted + days * DAY - now) / DAY)));
 		return `${when} \u00b7 ${left ? i18n.t('bin.left', { count: left }) : i18n.t('bin.leftToday')}`;
 	}
 
@@ -62,7 +68,7 @@
 		const from = asking;
 		asking = '';
 		await tick();
-		document.querySelector<HTMLElement>(from === 'all' ? '[data-bin-empty]' : `[data-bin-ask="${CSS.escape(from)}"]`)?.focus();
+		document.querySelector<HTMLElement>(`[data-bin-ask="${CSS.escape(from)}"]`)?.focus();
 	}
 
 	async function run(index: number, task: () => Promise<string>) {
@@ -99,36 +105,22 @@
 </script>
 
 <svelte:window onkeydowncapture={keydown} />
-<Page section>
-	{#snippet head()}
-		<div class="page-head">
-			<BackLink href={wayBack(shell.back, chat)} label={i18n.t('chat.goBack')} />
-			<div class="grow">
-				<ScreenTitle level={2} screen title={i18n.t('chat.bin')} {...days === 0 ? explain('bin.aboutNever') : explain('bin.about', { count: days })} />
-			</div>
-			<Button variant="danger" icon="trash" disabled={busy || chat.trash.length === 0 || asking === 'all'} data-bin-empty onclick={() => void ask('all')}>{i18n.t('bin.empty')}</Button>
-		</div>
-	{/snippet}
-	{#if asking === 'all'}
-		<div class="callout err" role="group" aria-label={i18n.t('bin.empty')}>
-			<Icon name="alert" />
+{#snippet emptyAll()}<Button variant="danger" icon="trash" disabled={busy} data-bin-empty onclick={() => (emptying = true)}>{i18n.t('bin.empty')}</Button>{/snippet}
+<Place place="bin" {headEnd} short={none ? undefined : words.short} help={words.help} action={none ? undefined : emptyAll}>
+	{#if none}
+		<div class="empty">
 			<div>
-				{i18n.t('bin.emptyAsk', { count: chat.trash.length })}
-				<div class="acts">
-					<Button size="sm" variant="danger" disabled={busy} data-bin-confirm onclick={() => void empty()}>{i18n.t('bin.emptyYes')}</Button>
-					<Button size="sm" onclick={() => void cancel()}>{i18n.t('common.cancel')}</Button>
-				</div>
+				<span class="sign"><Icon name="trash" /></span>
+				<h2>{i18n.t('bin.none')}</h2>
+				<p>{words.short}</p>
 			</div>
 		</div>
-	{/if}
-	{#if chat.trash.length === 0}
-		<p class="muted none">{i18n.t('bin.none')}</p>
 	{:else}
 		<ul class="rows" aria-label={i18n.t('chat.bin')} bind:this={list}>
 			{#each chat.trash as item, index (item.id)}
 				<li>
 					<div class="what">
-						<bdi class="t">{nameOf(item)}</bdi>
+						<div class="t one-line"><bdi>{nameOf(item)}</bdi></div>
 						<div class="sub">{about(item)}</div>
 					</div>
 					{#if asking === item.id}
@@ -147,19 +139,18 @@
 			{/each}
 		</ul>
 	{/if}
-</Page>
+</Place>
+<ConfirmDialog bind:open={emptying} title={i18n.t('bin.empty')} confirm={i18n.t('bin.emptyYes')} onConfirm={() => void empty()}><p>{i18n.t('bin.emptyAsk', { count: chat.trash.length })}</p></ConfirmDialog>
 
 <style>
-	.page-head { align-items: flex-start; gap: 12px; margin-block-end: 18px; }
-	.grow { flex: 1; min-width: 0; }
-	.callout { margin-block-end: 14px; }
 	.rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); }
 	li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 16px; }
 	li + li { border-top: 1px solid var(--line-soft); }
-	.t { display: block; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.t { font-weight: 600; font-size: 14px; }
 	.sub { font-size: 12px; color: var(--text-2); margin-top: 2px; }
 	.acts-row { display: flex; align-items: center; gap: 4px; }
 	.confirm { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--danger); }
-	.acts { display: flex; gap: 8px; margin-top: 8px; }
-	.none { margin: 0; }
+	.empty { height: auto; padding-block: 12vh 40px; }
+	.sign { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; --corner: round; background: var(--fill); color: var(--text-2); }
+	.sign :global(svg.i) { width: 24px; height: 24px; }
 </style>

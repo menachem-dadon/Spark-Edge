@@ -3,18 +3,15 @@
 	import { desktop } from '$lib/platform/desktop';
 	import { useI18n } from '$lib/state/ui-scope';
 	import BrandMark from './BrandMark.svelte';
-	import Icon from './Icon.svelte';
 
 	interface Props {
-		// Where the user is, for example the page name. Screen readers hear it from the page title, after each move.
-		crumb?: string;
 		// The middle of the bar, for example the command search.
 		center?: Snippet;
 		// Draw the window buttons. In the desktop window the page draws them, as the window has no frame.
 		caption?: boolean;
 	}
 
-	let { crumb, center, caption = desktop.framed }: Props = $props();
+	let { center, caption = desktop.framed }: Props = $props();
 	const i18n = useI18n();
 	let maximized = $state(false);
 
@@ -32,8 +29,6 @@
 <header class="titlebar">
 	<div class="tb-start">
 		<BrandMark size={24} />
-		<span class="brand-name">Spark Edge</span>
-		{#if crumb}<span class="crumb"><Icon name="next" flip /><span>{crumb}</span></span>{/if}
 	</div>
 	<div class="tb-center">{@render center?.()}</div>
 	{#if caption}
@@ -59,12 +54,8 @@
 	/* An open dialog turns off the clicks of the page. The title bar keeps them, so the window buttons always work
 	   (wave UI-8.2); a dialog stays open when the title bar is clicked. */
 	.titlebar { height: var(--title-h); background: var(--mica); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; -webkit-app-region: drag; user-select: none; pointer-events: auto; }
-	.tb-start { display: flex; align-items: center; gap: 10px; padding-inline-start: 18px; min-width: 0; }
+	.tb-start { display: flex; align-items: center; padding-inline-start: 18px; }
 	.tb-center { -webkit-app-region: no-drag; }
-	.brand-name { font-weight: 600; font-size: 13px; white-space: nowrap; flex: none; }
-	.crumb { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 13px; min-width: 0; }
-	.crumb :global(svg) { width: 14px; height: 14px; flex: none; }
-	.crumb span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.caption { grid-column: 3; justify-self: end; display: flex; height: 100%; -webkit-app-region: no-drag; }
 	.cap-btn { width: 46px; height: 100%; display: grid; place-items: center; color: var(--text); }
 	.cap-btn svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1; fill: none; }

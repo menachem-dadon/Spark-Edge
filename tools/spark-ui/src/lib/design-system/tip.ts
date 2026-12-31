@@ -6,6 +6,8 @@ export function tip(text: string | null | undefined): { 'data-tip'?: string; 'ar
 	return text ? { 'data-tip': text, 'aria-description': text } : {};
 }
 
+// data-tip-name is for an element whose tip says something else, such as a time: where its name is cut, the tip starts with it.
+
 // The sign that explains a setting ("?") shows its words sooner and longer than a tip: a press keeps them, and so does a pointer
 // that rests on them.
 export const isHelp = (node: HTMLElement): boolean => node.dataset.tipKind === 'help';
@@ -13,7 +15,7 @@ export const isHelp = (node: HTMLElement): boolean => node.dataset.tipKind === '
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 // A part of the text is cut at its end, so its words cannot all be read on the screen.
-function isCut(node: HTMLElement): boolean {
+export function isCut(node: HTMLElement): boolean {
 	const cuts = (part: Element) => part.scrollWidth > part.clientWidth + 1 || part.scrollHeight > part.clientHeight + 1;
 	return [node, ...node.querySelectorAll('*')].slice(0, 40).some((part) => part instanceof HTMLElement && part.clientWidth > 1 && getComputedStyle(part).overflow !== 'visible' && cuts(part));
 }

@@ -88,7 +88,8 @@
 		onkeydown={keydown}
 	>
 		<svg viewBox="0 0 {frame.width} {frame.height}" aria-hidden="true" focusable="false">
-			{#each [0, scale.max / 2, scale.max] as tick (tick)}
+			<!-- With nothing measured there is no scale to read. -->
+			{#each empty ? [] : [0, scale.max / 2, scale.max] as tick (tick)}
 				<line class="grid-line" x1={rtl ? frame.width - frame.end : frame.start} x2={rtl ? frame.width - frame.start : frame.end} y1={scale.y(tick)} y2={scale.y(tick)} />
 				<text class="tick" x={rtl ? frame.width - frame.start + 8 : frame.start - 8} y={scale.y(tick) + 4} text-anchor={rtl ? 'start' : 'end'}>{number(tick)}</text>
 			{/each}
@@ -102,7 +103,7 @@
 				<circle class="dot" cx={scale.x(end)} cy={scale.y(last)} r="4" />
 				<text class="endlbl" x={scale.x(end) + (rtl ? -8 : 8)} y={scale.y(last) + 4} text-anchor={rtl ? 'end' : 'start'}>{number(last)}</text>
 			{/if}
-			{#if point !== null}
+			{#if point !== null && !empty}
 				<line class="xhair" x1={scale.x(point)} x2={scale.x(point)} y1={frame.top} y2={frame.height - frame.bottom} />
 				{#if values[point] !== null && values[point] !== undefined}<circle class="dot" cx={scale.x(point)} cy={scale.y(values[point] ?? 0)} r="4" />{/if}
 			{/if}

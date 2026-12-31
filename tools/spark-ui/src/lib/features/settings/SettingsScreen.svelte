@@ -4,6 +4,7 @@
 	import { bodyFollows } from '$lib/design-system/frame-first.svelte';
 	import type { IconName } from '$lib/design-system/icons';
 	import { slidingMark } from '$lib/design-system/mark.svelte';
+	import { reducedMotion } from '$lib/design-system/motion';
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LevelBadge from '$lib/design-system/components/LevelBadge.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
@@ -37,10 +38,13 @@
 	const toast = useToast();
 	let query = $state('');
 	let nav = $state<HTMLElement | null>(null);
+	let topics = $state<HTMLElement | null>(null);
+	// In a narrow window the topics are a row that scrolls: the sides that hide some of them.
+	let hidden = $state({ start: false, end: false });
 	let content = $state<HTMLElement | null>(null);
 	const rest = bodyFollows();
 
-	slidingMark(() => nav, () => panel, '.snav-item[aria-current]');
+	slidingMark(() => topics, () => panel, '.snav-item[aria-current]');
 	const icons: Record<SettingsPanel, IconName> = {
 		general: 'settings',
 		appearance: 'palette',
@@ -64,6 +68,36 @@
 	$effect(() => {
 		void panel;
 		untrack(() => content?.scrollTo({ top: 0 }));
+	});
+
+	function lookAround() {
+		if (!topics) return;
+		const at = Math.abs(topics.scrollLeft);
+		hidden = { start: at > 1, end: at + topics.clientWidth < topics.scrollWidth - 1 };
+	}
+	// The chosen topic comes into the row, with a part of the one beside it.
+	const BESIDE = 44;
+	function showChosen(behavior: ScrollBehavior) {
+		const chosen = topics?.querySelector('.snav-item[aria-current]')?.getBoundingClientRect();
+		if (!topics || !chosen) return;
+		const row = topics.getBoundingClientRect();
+		const left = Math.min(0, chosen.left - row.left - BESIDE) || Math.max(0, chosen.right - row.right + BESIDE);
+		if (left) topics.scrollBy({ left, behavior });
+	}
+	let shownOnce = false;
+	$effect(() => {
+		void panel;
+		untrack(() => showChosen(shownOnce && !reducedMotion() ? 'smooth' : 'instant'));
+		shownOnce = true;
+	});
+	$effect(() => {
+		if (!topics) return;
+		const watch = new ResizeObserver(() => {
+			showChosen('instant');
+			lookAround();
+		});
+		watch.observe(topics);
+		return () => watch.disconnect();
 	});
 
 	function matches({ id, label, keywords }: SettingsTopic): boolean {
@@ -141,15 +175,17 @@
 	<nav class={['snav', query.trim() && 'searching']} aria-label={i18n.t('settings.topics')} bind:this={nav} onkeydown={searchKeys}>
 		<h1 class="page-title">{i18n.t('screen.settings')}</h1>
 		<TextField search placeholder={i18n.t('settings.search')} aria-label={i18n.t('settings.search')} bind:value={query} />
-		{#each shown as { topic, settings } (topic.id)}
-			<a class="snav-item" href="#/settings/{topic.id}" aria-current={topic.id === current?.id ? 'page' : undefined}><Icon name={icons[topic.id]} />{i18n.t(topic.label)}</a>
-			{#each settings as entry (entry.title)}
-				<button class="snav-hit" onclick={() => open(entry)}>
-					<span>{#each highlight(i18n.t(entry.title), query) as part, at (at)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</span>
-					{#if entry.min !== 'basic' && !level.atLeast(entry.min)}<LevelBadge level={entry.min} />{/if}
-				</button>
+		<div class={['topics', hidden.start && 'more-start', hidden.end && 'more-end']} bind:this={topics} onscroll={lookAround}>
+			{#each shown as { topic, settings } (topic.id)}
+				<a class="snav-item" href="#/settings/{topic.id}" aria-current={topic.id === current?.id ? 'page' : undefined}><Icon name={icons[topic.id]} />{i18n.t(topic.label)}</a>
+				{#each settings as entry (entry.title)}
+					<button class="snav-hit" onclick={() => open(entry)}>
+						<span>{#each highlight(i18n.t(entry.title), query) as part, at (at)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</span>
+						{#if entry.min !== 'basic' && !level.atLeast(entry.min)}<LevelBadge level={entry.min} />{/if}
+					</button>
+				{/each}
 			{/each}
-		{/each}
+		</div>
 		<div class="sr-only" role="status">{query.trim() && index ? i18n.t('settings.found', { count: found.length }) : ''}</div>
 		{#if shown.length === 0}<p class="muted none">{i18n.t('settings.noResults')}</p>{/if}
 	</nav>
@@ -209,11 +245,17 @@
 	/* A narrow window (200% zoom): the topics become a row above the panel. */
 	@media (max-width: 999px) {
 		.settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-		.snav { display: flex; align-items: center; gap: 4px; padding: 12px 16px; border-inline-end: 0; border-block-end: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; scrollbar-gutter: auto; }
+		.snav { display: flex; align-items: center; gap: 4px; padding: 12px 16px; border-inline-end: 0; border-block-end: 1px solid var(--border); overflow: hidden; scrollbar-gutter: auto; }
+		/* The row of topics scrolls by itself, and fades at a side that has more of them. */
+		.topics { --side: 90deg; --start: 0px; --end: 0px; flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding-block: 2px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(var(--side), transparent, #000 var(--start), #000 calc(100% - var(--end)), transparent); }
+		.topics:dir(rtl) { --side: -90deg; }
+		.more-start { --start: 32px; }
+		.more-end { --end: 32px; }
 		.snav .page-title { flex: none; margin-block: 0; margin-inline: 4px 12px; }
 		.snav-item { width: auto; height: var(--h-m); padding-inline: 10px; flex: none; white-space: nowrap; }
 		.snav :global(.search) { display: block; flex: none; width: 200px; margin: 0 4px; }
 		.searching { flex-wrap: wrap; max-height: 45vh; overflow-y: auto; }
+		.searching .topics { flex: 1 0 100%; flex-wrap: wrap; mask-image: none; }
 		.snav-hit { width: auto; padding-inline: 10px; }
 		.spanel :global(.spanel-inner) { padding: 0 20px 40px; }
 		.spanel :global(.spanel-head) { margin-inline: -20px; padding-block-start: 20px; padding-inline: 20px; }

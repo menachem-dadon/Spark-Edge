@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { flushSync, onMount } from 'svelte';
-	import { alreadyShown, isHelp } from '../tip';
+	import { alreadyShown, isCut, isHelp } from '../tip';
 
 	// Shows the words of every element that has data-tip: under it, after the pointer rested on it for a moment or the keyboard came
 	// to it. One host listens for the whole window, so a long list costs nothing. It stands above windows and menus (popover).
@@ -18,6 +18,7 @@
 	const PRESSABLE = 'a, button, input, select, textarea, label, summary, [tabindex]';
 
 	let node: HTMLElement;
+	let name = $state('');
 	let words = $state('');
 	let keys = $state('');
 	let open = $state(false);
@@ -43,6 +44,7 @@
 			const shown = !text || (!help && alreadyShown(from, text)) ? '' : text;
 			const shortcut = from.dataset.tipKeys ?? '';
 			if (!shown && !shortcut) return false;
+			name = from.dataset.tipName && isCut(from) ? from.dataset.tipName : '';
 			words = shown;
 			keys = shortcut;
 			return true;
@@ -56,7 +58,7 @@
 			if (!node.matches(':popover-open')) node.showPopover();
 			place(from);
 			changes.disconnect();
-			changes.observe(from, { attributes: true, attributeFilter: ['data-tip', 'data-tip-keys', 'aria-expanded'] });
+			changes.observe(from, { attributes: true, attributeFilter: ['data-tip', 'data-tip-name', 'data-tip-keys', 'aria-expanded'] });
 			clearInterval(watch);
 			// The element can leave the page under a pointer that does not move.
 			watch = setInterval(() => !from.checkVisibility() && hide(), 250);
@@ -195,13 +197,14 @@
 <!-- A screen reader has the same words from the element itself. -->
 <div bind:this={node} class={['tip', help && 'help', above && 'above']} popover="manual" aria-hidden="true" data-fades="menu">
 	{#if help}<span class="arrow" style:left="{arrow}px"></span>{/if}
-	{#if words}<span dir="auto">{words}</span>{/if}
+	{#if words}<span dir="auto">{#if name}<bdi class="whole">{name}</bdi>{/if}{words}</span>{/if}
 	{#if keys}<span class="keys">{#each keys.split('+') as key (key)}<kbd>{key}</kbd>{/each}</span>{/if}
 </div>
 
 <style>
 	.tip { position: fixed; inset: auto; margin: 0; pointer-events: none; max-width: min(320px, calc(100vw - 16px)); padding: 6px 10px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--float); color: var(--text); box-shadow: var(--float-shadow); font-size: 13px; line-height: 1.5; overflow: visible; overflow-wrap: anywhere; white-space: pre-line; }
 	.tip:popover-open { display: flex; align-items: center; gap: 8px; }
+	.whole { display: block; font-weight: 600; }
 	/* An explanation of a few lines, with an arrow to the sign it belongs to. */
 	.tip.help { max-width: min(340px, calc(100vw - 16px)); padding: 10px 14px; border-radius: var(--r-m); line-height: 1.6; }
 	.arrow { position: absolute; top: -5px; width: 10px; height: 10px; rotate: 45deg; background: inherit; }

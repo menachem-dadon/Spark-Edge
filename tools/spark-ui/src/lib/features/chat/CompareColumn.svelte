@@ -116,7 +116,7 @@
 				<div class="meter" aria-hidden="true"><Fill value={percent / 100} brief /></div>
 			</div>
 		{:else if !answer}
-			<p class="empty">{@render named('compare.empty', { model: nameOf(side.model) || i18n.t('compare.thisModel') })}</p>
+			<p class="no-answer">{@render named('compare.empty', { model: nameOf(side.model) || i18n.t('compare.thisModel') })}</p>
 		{:else}
 			<AnswerPart part={{ message: answer, results: [] }} {settings} running={side.running ?? undefined} raw={false} editing={false} followCode={false} beside={false} onEdited={() => undefined} />
 			{#if failure}<div class="cmp-wait err" role="alert"><Icon name="alert" /><span dir="auto">{failure}</span></div>{/if}
@@ -168,7 +168,7 @@
 	.cmp-now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; font-size: 13px; line-height: 1.6; color: var(--text-2); }
 	.cmp-now [data-fit="fits"] { color: var(--text); }
 	.cmp-load { display: grid; gap: 8px; font-size: 13px; color: var(--text-2); }
-	.empty { margin: 0; font-size: 13px; color: var(--text-2); }
+	.no-answer { margin: 0; font-size: 13px; color: var(--text-2); }
 	.earlier { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; }
 	.earlier summary { cursor: pointer; color: var(--text-2); }
 	.earlier .asked { margin: 12px 0 6px; font-weight: 600; white-space: pre-wrap; }

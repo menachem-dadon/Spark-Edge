@@ -135,7 +135,7 @@
 			{#each files as file, index (file.name)}
 				<div class="pfile">
 					<Icon name="file" />
-					<span class="nm"><bdi>{file.name}</bdi></span>
+					<span class="nm one-line"><bdi>{file.name}</bdi></span>
 					<span class="sub">{fileKind(file.name, i18n.t)}</span>
 					<IconButton size="sm" icon="x" label={i18n.t('project.fileRemove', { name: file.name })} data-remove-file onclick={() => void removeFile(index)} />
 				</div>
@@ -164,7 +164,7 @@
 	.lbl { font-size: 13px; font-weight: 600; }
 	.pfile { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 	.pfile > :global(svg.i) { width: 15px; height: 15px; color: var(--text-2); flex: none; }
-	.pfile .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.pfile .nm { flex: 1; min-width: 0; }
 	.pfile .sub { font-size: 12px; color: var(--text-2); }
 	.drop { display: grid; justify-items: center; gap: 6px; padding: 20px 16px; border: 1.5px dashed var(--control-border); border-radius: var(--r-m); text-align: center; font-size: 13px; color: var(--text-2); background: var(--layer); }
 	.drop > :global(svg.i) { width: 22px; height: 22px; color: var(--accent); }

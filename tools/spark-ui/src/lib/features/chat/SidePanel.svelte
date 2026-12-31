@@ -44,7 +44,7 @@
 <aside bind:this={ref} id="chat-side" class="side-panel" role={covering ? 'dialog' : undefined} aria-labelledby="{uid}-name" data-artifact={artifact} onkeydown={keydown} transition:side|global>
 	<div class="side-head">
 		<span class="at"><Icon name={icon} /></span>
-		<h2 id="{uid}-name"><bdi>{title}</bdi></h2>
+		<h2 class="one-line" id="{uid}-name" data-tip={title}><bdi>{title}</bdi></h2>
 		{#if kind}<span class="pill pill-off">{kind}</span>{/if}
 		<IconButton size="sm" icon="x" label={closeLabel} data-side-close onclick={onClose} />
 	</div>
@@ -56,5 +56,5 @@
 	.side-head { height: 52px; flex: none; display: flex; align-items: center; gap: 10px; padding-inline: 14px 8px; border-bottom: 1px solid var(--border); background: var(--surface); }
 	.at { width: 30px; height: 30px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--inner); border: 1px solid transparent; color: var(--accent); flex: none; }
 	.at :global(svg.i) { width: 16px; height: 16px; }
-	h2 { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	h2 { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; }
 </style>

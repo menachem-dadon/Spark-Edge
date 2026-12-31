@@ -1,17 +1,15 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
-	import BackLink from '$lib/design-system/components/BackLink.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
-	import Page from '$lib/design-system/components/Page.svelte';
-	import ScreenTitle from '$lib/design-system/components/ScreenTitle.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import TextField from '$lib/design-system/components/TextField.svelte';
 	import Waiting from '$lib/design-system/components/Waiting.svelte';
 	import { waits } from '$lib/design-system/waiting.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useChat } from '$lib/features/chat/chat.svelte';
+	import Place from '$lib/features/chat/Place.svelte';
 	import { wayBack } from '$lib/features/chat/places';
 	import { useShell } from '$lib/features/shell/shell.svelte';
 	import '$lib/i18n/messages/he-help';
@@ -22,6 +20,12 @@
 	import type { Prompt } from './types';
 
 	// The prompt library: texts for requests that come again, to find, to use, to write and to change.
+	interface Props {
+		// The end of the head of the chat, for the explanation and the button of this screen.
+		headEnd: HTMLElement | null;
+	}
+
+	let { headEnd }: Props = $props();
 	const chat = useChat();
 	const shell = useShell();
 	const prompts = usePrompts();
@@ -100,15 +104,9 @@
 	}
 </script>
 
-<Page section>
-	{#snippet head()}
-		<div class="page-head">
-			<BackLink href={back} label={i18n.t('chat.goBack')} />
-			<div class="grow">
-				<ScreenTitle level={2} screen title={i18n.t('chat.prompts')} {...explain('prompts.about', { example: i18n.t('prompts.variable') })} />
-			</div>
-			<Button variant="primary" icon="plus" data-new-prompt onclick={() => (editing = 'new')}>{i18n.t('prompts.new')}</Button>
-		</div>
+<Place place="prompts" {headEnd} {...explain('prompts.about', { example: i18n.t('prompts.variable') })}>
+	{#snippet action()}<Button variant="primary" icon="plus" data-new-prompt onclick={() => (editing = 'new')}>{i18n.t('prompts.new')}</Button>{/snippet}
+	{#snippet tools()}
 		<div class="tools">
 			<TextField search placeholder={i18n.t('prompts.search')} aria-label={i18n.t('prompts.search')} bind:value={query} bind:ref={search} />
 			<Segmented
@@ -144,12 +142,10 @@
 			{/each}
 		</ul>
 	{/if}
-</Page>
+</Place>
 
 <style>
-	.page-head { align-items: flex-start; gap: 12px; }
-	.grow { flex: 1; min-width: 0; }
-	.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 18px 14px; }
+	.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block-end: 14px; }
 	.tools > :global(:first-child) { flex: 1 1 260px; max-width: 420px; }
 	.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 	/* The form has more fields than a card has room for. */

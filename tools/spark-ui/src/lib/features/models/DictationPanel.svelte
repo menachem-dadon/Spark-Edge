@@ -81,6 +81,8 @@
 	.model-list { list-style: none; margin: 0; padding: 0; }
 	.who { min-width: 0; }
 	.does { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+	/* The size of the file is in the button, and every button is as wide. */
+	.does :global(.btn-primary) { min-width: 148px; }
 	@media (max-width: 760px) {
 		.result { grid-template-columns: 44px minmax(0, 1fr); }
 		.does { grid-column: 2; justify-content: flex-start; }

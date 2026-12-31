@@ -14,7 +14,7 @@
 html, body { margin: 0; height: 100%; }
 /* No area bounces at its end. Only what scrolls has "none": on a box that hides its overflow (a name cut at its end) it stops the
    wheel there, and the list under the pointer does not move. A box inside an area hands the wheel over to that area. */
-:where(html, body, textarea, pre, .msgs, .page-scroll, .page-split, .beside, .mcol, .side-col, .spanel, .snav, .inspector, .window-body, .form-pop-body, .ob-body, .onboard, .conv-scroll, .conv-tabs, .new-chat, .new-ideas, .proj, .start, .rail, .compare, .cmp-body, .art-stage, .full-stage, .pal-list, .slash-list) { overscroll-behavior: none; }
+:where(html, body, textarea, pre, .msgs, .page-scroll, .mcol, .side-col, .spanel, .snav, .inspector, .window-body, .form-pop-body, .ob-body, .onboard, .conv-scroll, .conv-tabs, .new-chat, .new-ideas, .proj, .start, .rail, .compare, .cmp-body, .art-stage, .full-stage, .pal-list, .slash-list) { overscroll-behavior: none; }
 :where(.msgs, .page-scroll, .mcol, .side-col, .spanel, .snav, .inspector, .window-body, .form-pop-body, .ob-body, .conv-scroll, .new-chat, .new-ideas, .proj, .cmp-body, .art-stage, .pal-list, .slash-list) :where(*) { overscroll-behavior: auto; }
 body { font: var(--fs-control)/1.5 var(--font); color: var(--text); background: var(--bg); overflow: hidden; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -46,6 +46,9 @@ button { cursor: pointer; background: none; border: 0; padding: 0; }
 bdi, .iso { unicode-bidi: isolate; }
 .ltr { direction: ltr; unicode-bidi: isolate; }
 .muted { color: var(--text-2); }
+/* A name on one line is cut at its own end, so an English name in a Hebrew row keeps its start. */
+.one-line { overflow: hidden; white-space: nowrap; }
+.one-line > bdi { display: block; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 /* :dir() follows the nearest dir attribute, so mixed-direction areas (the gallery frames) mirror correctly. */
 .flip-rtl:dir(rtl) { transform: scaleX(-1); }
@@ -197,9 +200,11 @@ select option::checkmark { order: 2; margin-inline-start: auto; color: var(--acc
 /* Room for the focus ring of the tabs. */
 .page-top > .page-inner { padding-bottom: 4px; }
 .page-scroll > .page-inner { padding-top: 0; }
+/* No name above it, so only the room at the start of the page is left. */
+.page-top.bare > .page-inner { padding-bottom: 0; }
 /* A page with a side column: only the main column scrolls. The side column has its place, and scrolls by itself only when it is
    longer than the window. Each column keeps the room of its scroll bar, and a little room for the focus rings. */
-.page-split { flex: 1; min-height: 0; }
+.page-split { flex: 1; min-height: 0; overflow: hidden; scrollbar-gutter: stable; }
 .page-split > .page-inner { height: 100%; padding-block: 0; }
 .mgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; }
 .mcol, .side-col { --end: 56px; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 4px 4px var(--end); margin-inline: -4px; }

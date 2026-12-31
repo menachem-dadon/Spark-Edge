@@ -111,7 +111,7 @@
 	<MenuSeparator />
 	<div class="projects" role="group" aria-label={i18n.t('chat.move')}>
 		{#each projects.list as project (project.id)}
-			<MenuItem icon="folder" end={project.id === current ? 'check' : undefined} onSelect={() => void move(project.id)}><span class="name"><bdi>{project.name}</bdi></span>{#if project.id === current}<span class="sr-only">{i18n.t('project.here')}</span>{/if}</MenuItem>
+			<MenuItem icon="folder" end={project.id === current ? 'check' : undefined} onSelect={() => void move(project.id)}><span class="name one-line"><bdi>{project.name}</bdi></span>{#if project.id === current}<span class="sr-only">{i18n.t('project.here')}</span>{/if}</MenuItem>
 		{/each}
 	</div>
 	<MenuItem icon="plus" onSelect={() => shell.newProject(id)}>{i18n.t('chat.newProject')}</MenuItem>
@@ -133,5 +133,5 @@
 
 <style>
 	.projects { max-height: 238px; overflow: auto; }
-	.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.name { min-width: 0; }
 </style>

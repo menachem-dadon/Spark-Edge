@@ -1,5 +1,6 @@
 import { getContext, setContext } from 'svelte';
 import type { OpenedFile } from '$lib/api/types';
+import { layerOpen } from '$lib/design-system/frame';
 import type { ExportTarget } from '$lib/features/export/export';
 import type { SettingEntry } from '$lib/features/settings/setting-index';
 
@@ -12,7 +13,7 @@ export class ShellState {
 	early: string | null = '';
 	// What the search window looks in: everything, or only the conversations.
 	searchIn = $state<SearchIn>('all');
-	// A screen can add its item to the title bar, such as the model name on a model page.
+	// A screen can add its item to the title of the page, such as the model name on a model page.
 	detail = $state<string | undefined>(undefined);
 	// The first-run wizard (12.7): it opens by itself on a computer with no models, and again from Settings > General.
 	onboardingOpen = $state(false);
@@ -46,6 +47,8 @@ export class ShellState {
 	}
 
 	#openPalette(searchIn: SearchIn): void {
+		// A window that is open waits for an answer, so nothing opens over it.
+		if (layerOpen('[data-dialog-content], [data-alert-dialog-content], [data-form-popover]')) return;
 		if (this.early) this.early = '';
 		this.searchIn = searchIn;
 		this.paletteOpen = true;

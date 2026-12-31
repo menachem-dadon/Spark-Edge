@@ -80,7 +80,7 @@
 			<!-- The pointer can drag a tab. The keyboard has Alt with an arrow. -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div class={['ctab', on && 'on']} in:dim onpointerdown={(event) => tabs.length > 1 && drag.press(event, event.currentTarget)}>
-				<a class="ct" href="#/chat/{tab.id}" onkeydown={(event) => key(event, at)} aria-keyshortcuts={tabs.length > 1 ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined} aria-current={on ? 'page' : undefined}><bdi>{tab.name || i18n.t('chat.untitled')}</bdi></a>
+				<a class="ct one-line" href="#/chat/{tab.id}" data-tip={tab.name || undefined} onkeydown={(event) => key(event, at)} aria-keyshortcuts={tabs.length > 1 ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined} aria-current={on ? 'page' : undefined}><bdi>{tab.name || i18n.t('chat.untitled')}</bdi></a>
 				{#if tabs.length > 1}<IconButton size="sm" icon="x" label={i18n.t('chat.closeTab', { name: tab.name || i18n.t('chat.untitled') })} onclick={() => void close(tab.id)} />{/if}
 			</div>
 		{/each}
@@ -91,7 +91,7 @@
 	.conv-tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 12px 0; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: calc(12px + var(--list-now)); background: var(--layer); border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; }
 	.ctab { display: flex; align-items: center; gap: 2px; max-width: 230px; min-width: 0; height: 34px; padding-inline: 2px 4px; border: 1px solid transparent; border-bottom: 0; border-start-start-radius: var(--r-s); border-start-end-radius: var(--r-s); color: var(--text-2); }
 	.ctab.on { background: var(--surface); border-color: var(--border); color: var(--text); height: 35px; margin-bottom: -1px; }
-	.ct { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; padding: 6px 8px; border-radius: var(--r-s); color: inherit; text-decoration: none; }
+	.ct { min-width: 0; font-size: 13px; padding: 6px 8px; border-radius: var(--r-s); color: inherit; text-decoration: none; }
 	.ct:hover { color: var(--text); }
 	.ctab :global(.icon-btn) { width: 24px; height: 24px; }
 	.ctab :global(.icon-btn svg.i) { width: 14px; height: 14px; }

@@ -56,8 +56,12 @@
 	let composer = $state<ReturnType<typeof Composer> | null>(null);
 	let dragging = $state(0);
 	let attachments = $state<readonly Attachment[]>([]);
-	// The conversation whose name is edited in the list (from the list or from the menu at the top).
-	let renaming = $state<string | null>(null);
+	// The conversation whose name is edited: in its row of the list, or in the head when the list does not show the row.
+	let renaming = $state.raw<{ id: string; inList: boolean } | null>(null);
+	const rename = (target: string) => (renaming = { id: target, inList: listShown && document.querySelector(`.conv-list [data-conv="${CSS.escape(target)}"]`) !== null });
+	const renamed = () => (renaming = null);
+	// The end of the head belongs to the prompt library and the recycle bin while one of them is open.
+	let headEnd = $state<HTMLElement | null>(null);
 
 	const settings = $derived(chat.settings);
 	const comparison = $derived(project || place ? null : chat.compare.open);
@@ -236,11 +240,10 @@
 	});
 
 	const settingsOpen = $derived(chat.inspectorOpen && !place);
-	const covered = $derived((narrow.current && chat.listOpen) || (covering.current && settingsOpen));
 
 	// The columns change at once, and then everything slides from where it was (motion.ts): the panels, and what stands in the
 	// column of the conversation.
-	const PARTS = '.conv-list, .inspector, .side-panel, .chat-title, .msgs-inner, .composer-inner, .new-chat > *, .new-ideas > *, .proj-inner, .page-inner, .conv-tabs > *, .find-bar > *, .cmp-bar, .cmp-prompt, .cmp-cols, .tools-transition';
+	const PARTS = '.conv-list, .inspector, .side-panel, .chat-title, .chat-head .back-link, .chat-head .ask, .msgs-inner, .composer-inner, .new-chat > *, .new-ideas > *, .proj-inner, .page-inner, .conv-tabs > *, .find-bar > *, .cmp-bar, .cmp-prompt, .cmp-cols, .tools-transition';
 	let screen = $state<HTMLElement | null>(null);
 	const listShown = $derived(chat.listOpen && !(beside && covering.current));
 	const sides = $derived([beside, settingsOpen, listShown]);
@@ -310,7 +313,7 @@
 		);
 	}
 
-	// The name of the conversation in the title bar, after the area.
+	// The name of the conversation in the title of the page, after the area.
 	$effect(() => {
 		if (scope.away) return;
 		shell.detail = place ? i18n.t(chatPlaces[place].title) : opened ? opened.name : chat.current ? chat.current.name || i18n.t('chat.untitled') : i18n.t('chat.new');
@@ -384,7 +387,7 @@
 			chat.listOpen = false;
 			event.preventDefault();
 			focusListToggle();
-		} else if (chat.inspectorOpen && inside('.inspector, [data-toggle="inspector"]')) {
+		} else if (chat.inspectorOpen && inside('.inspector, [data-toggle="inspector"], .composer-wrap')) {
 			chat.inspectorOpen = false;
 			event.preventDefault();
 		}
@@ -436,17 +439,17 @@
 {#snippet ideas()}<NewIdeas {attachments} onSuggest={(text) => composer?.fill(text)} />{/snippet}
 <div bind:this={screen} bind:clientWidth={room} class={['chat', !settingsOpen && 'insp-closed', !chat.listOpen && 'list-closed', beside && 'side-open', side && sized('sideShare') && 'side-sized']} style:--list-size={sized('listWidth') ? `${widths.list}px` : undefined} style:--insp-size={sized('inspectorWidth') ? `${widths.settings}px` : undefined} style:--side-size={side && sized('sideShare') ? `${side.width}px` : undefined} data-chat>
 	<!-- One head over the list, the conversation and its settings, so its buttons keep their place when a side opens. -->
-	<ChatHead project={opened?.name} {place} onRename={(target) => (renaming = target)} onToggleList={toggleList} onToggleSettings={toggleSettings} />
-	<ConversationList open={listShown} {project} {place} {renaming} onRename={(target) => (renaming = target)} onRenamed={() => (renaming = null)} />
+	<ChatHead project={opened?.name} {place} bind:placeEnd={headEnd} renaming={renaming?.inList ? null : renaming?.id} onRename={rename} onRenamed={renamed} onToggleList={toggleList} onToggleSettings={toggleSettings} />
+	<ConversationList open={listShown} {project} {place} renaming={renaming?.inList ? renaming.id : null} onRename={rename} onRenamed={renamed} />
 	<!-- The drop target is the whole conversation; the message box has its own button to choose files. -->
 	<!-- A press on an empty part is a mouse shortcut: the keyboard reaches the message box with Ctrl+L or by typing. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 	<div class="chat-main" inert={beside && narrow.current} ondragenter={dragEnter} ondragleave={dragLeave} ondragover={dragOver} ondrop={drop} onclick={mainPress} oncopy={copyDone}>
 		{#if place}
 			{#if place === 'prompts'}
-				{#await import('$lib/features/prompts/PromptLibrary.svelte') then { default: PromptLibrary }}<PromptLibrary />{/await}
+				{#await import('$lib/features/prompts/PromptLibrary.svelte') then { default: PromptLibrary }}<PromptLibrary {headEnd} />{/await}
 			{:else}
-				{#await import('./BinScreen.svelte') then { default: BinScreen }}<BinScreen />{/await}
+				{#await import('./BinScreen.svelte') then { default: BinScreen }}<BinScreen {headEnd} />{/await}
 			{/if}
 		{:else}
 			{#if settings.tabs}
@@ -484,6 +487,12 @@
 			<Composer bind:this={composer} {settings} can={comparison ? comparison.can : abilities.can} reasoning={info?.reasoning} reasoningProfile={abilities.reasoningProfile} reasoningSaved={abilities.reasoningSaved} contextSize={info?.contextSize ?? 0} {centered} onFilesChanged={(files) => (attachments = files)} />
 			{#if centered}<div class="new-ideas" in:takePlace out:yieldPlace>{@render ideas()}</div>{/if}
 		{/if}
+		{#if covering.current && settingsOpen && !(narrow.current && chat.listOpen)}
+			<!-- A press on the conversation closes the settings over it. The message box stands above this and works at once. The
+			     keyboard closes them with Esc or with their button in the head. -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<div class="cover-dim clear" aria-hidden="true" onclick={closeCovers}></div>
+		{/if}
 		{#if dragging > 0}
 			<div class="drop-overlay" aria-hidden="true">
 				<div class="drop-card"><Icon name="upload" /><b>{i18n.t(opened ? 'project.dropTitle' : 'chat.dropTitle')}</b><span>{i18n.t(opened ? 'project.dropText' : 'chat.dropText')}</span></div>
@@ -510,10 +519,10 @@
 	{#if beside && side}
 		<PanelEdge label={i18n.t('chat.sideWidth')} controls="chat-side" at="end" width={side.width} min={side.min} max={side.max} normal={side.normal} onMove={(size) => (sizing = size === null ? null : { key: 'sideShare', size: size / sideRoom })} onDone={(size) => void prefs.setPanelSize('sideShare', size === null ? null : size / sideRoom)} />
 	{/if}
-	{#if covered}
-		<!-- The keyboard closes the panels with Esc or with their button in the head. -->
+	{#if narrow.current && chat.listOpen}
+		<!-- The keyboard closes the list with Esc or with its button in the head. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class={['cover-dim', !(narrow.current && chat.listOpen) && 'clear']} aria-hidden="true" transition:dim onclick={closeCovers}></div>
+		<div class="cover-dim" aria-hidden="true" transition:dim onclick={closeCovers}></div>
 	{/if}
 </div>
 <div class="sr-only" role="status">{chat.copied ? i18n.t('chat.copied') : ''}</div>
@@ -556,14 +565,18 @@
 	.drop-card b { font-size: 16px; color: var(--text); }
 	.drop-card :global(svg.i) { width: 28px; height: 28px; color: var(--accent); }
 	.cover-dim { position: absolute; grid-area: 2 / 1 / 3 / -1; inset: 0; z-index: 4; background: color-mix(in srgb, var(--text) 18%, transparent); }
-	/* The settings lie over the conversation without a shade, so what they change stays in sight. */
-	.cover-dim.clear { background: none; }
+	/* The settings lie over the conversation without a shade, so what they change stays in sight. The message box is beside them. */
+	.cover-dim.clear { background: none; z-index: 2; }
+	/* It has no position of its own: the box measures its place in the column (growing.ts). */
+	.chat-main > :global(.composer-wrap) { z-index: 3; }
 	@media (max-width: 1180px) {
 		.chat { grid-template-columns: var(--list-now) minmax(0, 1fr); }
 		.chat.side-open { grid-template-columns: 0px minmax(0, 1fr) minmax(0, 1.15fr); --list-now: 0px; }
 		.chat > :global(.side-panel) { width: calc(100% * 1.15 / 2.15); }
 		.chat > :global(.edge[aria-controls='chat-side']) { inset-inline-end: calc(100% * 1.15 / 2.15 - 8px); }
 		.chat > :global(.inspector) { z-index: 5; box-shadow: var(--shadow); }
+		.chat:not(.insp-closed) > .chat-main { --insp-size: inherit; }
+		.chat:not(.insp-closed) > .chat-main > :global(:is(.composer-wrap, .new-chat, .new-ideas)) { --insp-size: inherit; margin-inline-end: min(var(--insp-size), 85%); }
 	}
 	@media (max-width: 999px) {
 		.chat, .chat.side-open { grid-template-columns: minmax(0, 1fr); --list-now: 0px; }

@@ -22,7 +22,11 @@ export const settingPanels: readonly SettingsTopic[] = [
 	{ id: 'about', label: 'settings.about', keywords: ['about.version', 'about.check', 'about.licenses'] }
 ];
 
-// The topic of a route, such as #/settings/storage. Without one, the screen opens on General, the first topic.
+let last: SettingsPanel = 'general';
+
+// The topic of a route, such as #/settings/storage. Without one, the screen opens on the last topic of this window, and at first
+// on General.
 export function panelOf(value: string | undefined): SettingsPanel {
-	return settingPanels.find((item) => item.id === value)?.id ?? 'general';
+	const named = settingPanels.find((item) => item.id === value)?.id;
+	return named ? (last = named) : value ? 'general' : last;
 }

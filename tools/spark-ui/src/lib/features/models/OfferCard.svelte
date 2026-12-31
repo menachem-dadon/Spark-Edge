@@ -89,8 +89,8 @@
 
 {#snippet fitTag(item: VersionView)}<span class={['fit-tag', item.view.fit]}><Icon name={fitIcon[item.view.fit]} />{i18n.t(fitText[item.view.fit])}</span>{/snippet}
 
-{#snippet downloadButton()}
-	<Button variant="primary" icon="download" class="download" disabled={busy || card.closed || !online || (Boolean(card.catalog) && !version)} aria-label={busy ? i18n.t('discover.busyFor', { model: offer.name }) : version ? i18n.t('discover.downloadFor', { model: offer.name, size: total }) : undefined} onclick={onDownload}>
+{#snippet downloadButton(away = false)}
+	<Button variant="primary" icon="download" class={['download', away && 'away']} disabled={busy || card.closed || !online || (Boolean(card.catalog) && !version)} aria-label={busy ? i18n.t('discover.busyFor', { model: offer.name }) : version ? i18n.t('discover.downloadFor', { model: offer.name, size: total }) : undefined} onclick={onDownload}>
 		{busy ? i18n.t('discover.busy') : version ? i18n.t('discover.downloadSize', { size: total }) : i18n.t('discover.download')}
 	</Button>
 {/snippet}
@@ -163,7 +163,8 @@
 	<div class="go">
 		<IconButton icon="bookmark" class={['save-btn', savedAt !== undefined && 'on']} label={i18n.t('saved.add', { model: offer.name })} tip={i18n.t(savedAt !== undefined ? 'saved.removeTip' : 'saved.addTip')} pressed={savedAt !== undefined} onclick={onSave} />
 		<div class="buttons">
-			{#if !open}{@render downloadButton()}{/if}
+			<!-- With the versions open it waits at their end. Its place stays, so the button under it does not move. -->
+			{@render downloadButton(open)}
 			{#if !card.catalog || offer.files.length > 0}
 				<Button variant="ghost" size="sm" class="versions" aria-expanded={open} aria-controls="{uid}-versions" aria-label={open ? undefined : i18n.t('discover.versionsFor', { model: offer.name })} onclick={onOpen}>{i18n.t(open ? 'discover.versionsClose' : 'discover.versions')}<Icon name="down" /></Button>
 			{/if}
@@ -209,7 +210,8 @@
 	.body { min-width: 0; display: grid; gap: 7px; align-content: start; }
 	.mname { flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
 	.owner { font-weight: 400; font-size: 13px; color: var(--text-2); }
-	.mtags { margin-top: 0; align-items: center; }
+	/* As high as the signs of the abilities, which come after the words. */
+	.mtags { margin-top: 0; align-items: center; min-height: 22px; }
 	.mtags .cap { width: 24px; height: 22px; }
 	.mtags .cap :global(svg.i) { width: 14px; height: 14px; }
 	.gated { display: inline-flex; align-items: center; gap: 4px; color: var(--warning); }
@@ -241,6 +243,8 @@
 	.buttons { --wide: 150px; display: grid; gap: 4px; justify-items: center; min-width: var(--wide); }
 	.buttons:lang(en) { --wide: 178px; }
 	.buttons :global(.download) { min-width: var(--wide); }
+	.buttons :global(.away) { visibility: hidden; }
+	.buttons :global(.versions) { min-width: var(--wide); }
 	.buttons :global(.versions svg.i) { width: 14px; height: 14px; transition: rotate var(--m-fast); }
 	.opened .buttons :global(.versions svg.i) { rotate: 180deg; }
 

@@ -741,13 +741,17 @@
 	/* Three rows of pictures at the most, and then it scrolls. */
 	.files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-height: min(306px, 40vh); overflow-y: auto; padding: 4px 4px 8px; }
 	.preparing { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); padding-inline: 6px; }
-	.composer-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+	.composer-row { container: message-row / inline-size; display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 	.depth { padding: 8px 10px 6px; }
 	.chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: var(--h-s); padding-inline: 10px; border-radius: 999px; --corner: round; font-size: 13px; color: var(--text-2); border: 1px solid transparent; transition: background var(--m-fast), color var(--m-fast); background: var(--fill); }
 	.chip:hover { background: var(--btn-hover); color: var(--text); }
 	.chip :global(svg.i) { width: 15px; height: 15px; }
 	/* One line also in a narrow message box. */
 	.chip span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	/* A narrow box beside the settings (ChatScreen): the icons stay, and a screen reader still has the words. */
+	@container message-row (max-width: 338px) {
+		.composer-row :global(.chip > span) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+	}
 	.spacer { flex: 1; }
 	.composer-row :global([data-mic][aria-pressed='true']) { background: var(--danger-soft); color: var(--danger); }
 	.send-btn { flex: none; width: var(--h-l); height: var(--h-l); border-radius: 50%; --corner: round; background: var(--strong); color: var(--on-strong); display: grid; place-items: center; transition: background var(--m-fast) var(--ease), transform var(--m-fast) var(--ease); }

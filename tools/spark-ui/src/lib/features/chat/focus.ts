@@ -42,7 +42,9 @@ export function focusComposer(leaving?: Element | null): boolean {
 	const field = composerField();
 	if (!field || field.disabled) return false;
 	if (document.activeElement === field) return true;
-	if (inOtherField(leaving) || dialogOpen() || selecting()) return false;
+	// The buttons of the box work also beside the settings that lie over the conversation.
+	const beside = document.activeElement?.closest('[data-composer-row]') != null;
+	if (inOtherField(leaving) || (dialogOpen() && !beside) || selecting()) return false;
 	field.focus({ preventScroll: true });
 	return document.activeElement === field;
 }

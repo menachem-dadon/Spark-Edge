@@ -109,13 +109,12 @@
 	// The chat stays alive behind the other screens, with the address it had. It starts with the first visit.
 	let seat: { id: string; project: string; place: ChatPlace | null } | undefined;
 	const chatSeat = $derived.by(() => (current === 'chat' ? (seat = { id: page.params.id ?? '', project: page.params.project ?? '', place: placeOf(page.route.id) }) : seat));
-	const crumb = $derived.by(() => {
+	// The page title names the screen and what is open in it: the screen reader says it after each move (SvelteKit reads the title out).
+	const title = $derived.by(() => {
 		const base = page.route.id === '/gallery' ? t('screen.gallery') : quick ? t('quick.title') : current ? t(area(current).title) : undefined;
-		return base && shell.detail ? `${base} · ${shell.detail}` : base;
+		return [base && shell.detail ? `${base} · ${shell.detail}` : base, 'Spark Edge'].filter(Boolean).join(' - ');
 	});
 	const chatHref = $derived(chat.current ? `#/chat/${chat.current.id}` : area('chat').href);
-	// The page title names the screen: the screen reader says it after each move (SvelteKit reads the title out).
-	const title = $derived(crumb ? `${crumb} - Spark Edge` : 'Spark Edge');
 	const managerPort = $derived(live.status?.manager_port ?? ((typeof location !== 'undefined' && Number(location.port)) || 7272));
 	const apiUrl = $derived(`http://127.0.0.1:${managerPort}/v1`);
 
@@ -471,7 +470,7 @@
 	{@render children()}
 {:else}
 	<div class="app" bind:this={app}>
-		<Titlebar {crumb}>
+		<Titlebar>
 			{#snippet center()}<CommandTrigger expanded={shell.paletteOpen} onsoon={paletteSoon} onclick={() => shell.togglePalette()} />{/snippet}
 		</Titlebar>
 		<NavRail current={headed} level={prefs.level} {chatHref} />

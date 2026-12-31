@@ -9,7 +9,7 @@ export interface Area {
 	id: AreaId;
 	href: `#/${string}`;
 	icon: IconName;
-	// The short name in the rail and the full name in the title bar.
+	// The short name in the rail and the full name in the title of the page.
 	label: MessageKey;
 	title: MessageKey;
 	// The lowest detail level that shows the area.

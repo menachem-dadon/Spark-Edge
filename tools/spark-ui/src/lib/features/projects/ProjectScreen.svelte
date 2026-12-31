@@ -231,7 +231,7 @@
 				<h3><span id="{uid}-conv">{i18n.t('project.conversations')}</span><span class="end">{i18n.t('project.conversationCount', { count: conversations.length })}</span></h3>
 				{#each conversations as item (item.id)}
 					<a class="sres" href="#/chat/{item.id}">
-						<span class="t"><bdi>{item.name || i18n.t('chat.untitled')}</bdi><span class="when">{whenLabel(item.updated_at, Date.now(), i18n.locale, words)}</span></span>
+						<span class="t"><span class="name one-line"><bdi>{item.name || i18n.t('chat.untitled')}</bdi></span><span class="when">{whenLabel(item.updated_at, Date.now(), i18n.locale, words)}</span></span>
 						<span class="snip">{i18n.t('project.messageCount', { count: item.messages })}</span>
 					</a>
 				{:else}
@@ -249,7 +249,7 @@
 					{#each project.files as file, index (file.id)}
 						<div class="pfile">
 							<span class="fi" aria-hidden="true"><Icon name="file" /></span>
-							<div class="what"><div class="nm"><bdi>{file.name}</bdi></div><div class="sub">{#each about(file) as part, at (at)}{#if part.param === 'kind'}<bdi>{part.text}</bdi>{:else}{part.text}{/if}{/each}</div></div>
+							<div class="what"><div class="nm one-line"><bdi>{file.name}</bdi></div><div class="sub">{#each about(file) as part, at (at)}{#if part.param === 'kind'}<bdi>{part.text}</bdi>{:else}{part.text}{/if}{/each}</div></div>
 							<IconButton size="sm" icon="x" label={i18n.t('project.fileRemove', { name: file.name })} data-remove-file onclick={() => void removeFile(file, index)} />
 						</div>
 					{:else}
@@ -285,14 +285,13 @@
 	.sres { display: grid; gap: 3px; width: calc(100% + 16px); margin-inline: -8px; padding: 8px; border-radius: var(--r-s); text-align: start; color: var(--text); text-decoration: none; }
 	.sres:hover { background: var(--fill-hover); }
 	.sres .t { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; min-width: 0; }
-	.sres .t bdi { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.sres .name { flex: 1; min-width: 0; }
 	.sres .when { font-size: 12px; color: var(--text-2); font-weight: 400; flex: none; }
 	.sres .snip { font-size: 13px; color: var(--text-2); line-height: 1.55; }
 	.pfile { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; font-size: 13px; }
 	.pfile + .pfile { border-top: 1px solid var(--line-soft); }
 	.pfile .fi { width: 30px; height: 30px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--inner); border: 1px solid transparent; color: var(--text-2); }
 	.pfile .fi :global(svg.i) { width: 15px; height: 15px; }
-	.pfile .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.pfile .sub { font-size: 12px; color: var(--text-2); }
 	.mini-empty { font-size: 13px; color: var(--text-2); padding: 6px 0; line-height: 1.6; }
 	.hint { font-size: 12px; color: var(--text-2); margin-top: 6px; line-height: 1.55; }

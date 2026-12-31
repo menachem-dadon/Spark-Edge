@@ -147,7 +147,7 @@
 			{#snippet child({ props })}
 				<div {...props} class="full" data-fades="full" dir={scope.dir} lang={scope.locale}>
 					<div class="full-head">
-						<Dialog.Title>{#snippet child({ props: titleProps })}<h2 {...titleProps}><bdi>{title}</bdi></h2>{/snippet}</Dialog.Title>
+						<Dialog.Title>{#snippet child({ props: titleProps })}<h2 {...titleProps} class="one-line"><bdi>{title}</bdi></h2>{/snippet}</Dialog.Title>
 						{#if viewer?.kind === 'diagram'}
 							<div class="zoom" role="group" aria-label={i18n.t('chat.zoomLevel', { percent: Math.round(scale * 100) })} {...tip(i18n.t('chat.zoomHint'))}>
 								<IconButton size="sm" icon="minus" label={i18n.t('chat.zoomOut')} disabled={scale <= MIN} onclick={() => zoom(scale / 1.25)} />
@@ -183,7 +183,7 @@
 	/* Under the title bar: the window buttons stay in sight and work. */
 	.full { position: fixed; inset: var(--title-h) 0 0; z-index: 75; display: flex; flex-direction: column; background: var(--layer); color: var(--text); }
 	.full-head { flex: none; height: 52px; display: flex; align-items: center; gap: 12px; padding-inline: 20px 10px; border-bottom: 1px solid var(--border); background: var(--surface); }
-	h2 { flex: 1; min-width: 0; margin: 0; font: 600 16px/1.3 var(--font-display); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	h2 { flex: 1; min-width: 0; margin: 0; font: 600 16px/1.3 var(--font-display); }
 	.zoom { display: flex; align-items: center; gap: 4px; }
 	.percent { min-width: 44px; text-align: center; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 	.net { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 20px; border-bottom: 1px solid var(--border); font-size: 13px; }
