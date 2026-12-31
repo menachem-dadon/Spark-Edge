@@ -93,7 +93,14 @@ afterEach(() => {
 
 const answerOf = (conversation: Conversation | null | undefined) => conversation?.messages.find((message) => message.id === 'a2')?.content;
 
-async function reopened(ms: number) {
+// Waits for the result and not for a fixed time, because a busy computer needs longer. Then a moment more, for what must not come.
+async function settled(check: () => void) {
+	await vi.waitFor(check, { timeout: 15_000, interval: 20 });
+	await wait(150);
+	check();
+}
+
+async function reopened(ms = 0) {
 	const state = new LiveState();
 	const chat = new ChatStore(state, { settings: { behavior: { max_rounds: 0 } } } as unknown as ToolsStore);
 	vi.spyOn(chat, 'refresh').mockResolvedValue();
@@ -103,23 +110,27 @@ async function reopened(ms: number) {
 	return chat;
 }
 
-describe('an answer that was writing when the window loaded again', () => {
+describe('an answer that was writing when the window loaded again', { timeout: 30_000 }, () => {
 	it('has its text once and is saved, also when the closed window still held it', async () => {
 		times = { lookup: [0, 40], read: [30] };
 		free = [false, true];
-		const chat = await reopened(1500);
-		expect(answerOf(chat.current)).toBe(whole);
-		expect(answerOf(saved.at(-1))).toBe(whole);
-		expect(engine.pendingAnswers()).toEqual([]);
+		const chat = await reopened();
+		await settled(() => {
+			expect(answerOf(chat.current)).toBe(whole);
+			expect(answerOf(saved.at(-1))).toBe(whole);
+			expect(engine.pendingAnswers()).toEqual([]);
+		});
 	});
 
 	it('is written in the conversation that shows, also when both parts read it at the same moment', async () => {
 		times = { lookup: [0], read: [60, 20] };
 		free = [true];
-		const chat = await reopened(400);
-		expect(answerOf(chat.current)).toBe(whole);
+		const chat = await reopened();
+		await settled(() => {
+			expect(answerOf(chat.current)).toBe(whole);
+			expect(answerOf(saved.at(-1))).toBe(whole);
+		});
 		expect(replays).toBe(1);
-		expect(answerOf(saved.at(-1))).toBe(whole);
 	});
 
 	it('has its text once when the start of the window asks while the open conversation waits for the lock', async () => {
@@ -132,17 +143,18 @@ describe('an answer that was writing when the window loaded again', () => {
 		start.resolve();
 		await wait(35);
 		lock.resolve();
-		await wait(400);
-		expect(answerOf(chat.current)).toBe(whole);
+		await settled(() => {
+			expect(answerOf(chat.current)).toBe(whole);
+			expect(answerOf(saved.at(-1))).toBe(whole);
+		});
 		expect(replays).toBe(1);
-		expect(answerOf(saved.at(-1))).toBe(whole);
 	});
 
 	it('is only read while another window writes it', async () => {
 		times = { lookup: [0], read: [10] };
 		free = [false];
-		const chat = await reopened(1500);
-		expect(answerOf(chat.current)).toBe(whole);
+		const chat = await reopened();
+		await settled(() => expect(answerOf(chat.current)).toBe(whole));
 		expect(replays).toBe(1);
 		expect(saved).toEqual([]);
 		expect(engine.pendingAnswers()).toHaveLength(1);
