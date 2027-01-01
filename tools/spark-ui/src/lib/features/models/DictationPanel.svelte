@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import type { VoiceModel } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Help from '$lib/design-system/components/Help.svelte';
 	import Icon from '$lib/design-system/components/Icon.svelte';
@@ -30,7 +31,7 @@
 	const wait = waits(() => !live.voice);
 	const languageNames = $derived(new Intl.DisplayNames([i18n.locale], { type: 'language' }));
 
-	function use(model: string) {
+	function use(model: VoiceModel) {
 		voice.save(chooseModel(voice.settings, model)).catch(() => toast.show(i18n.t('voice.notSaved'), { tone: 'error' }));
 	}
 </script>
@@ -65,7 +66,7 @@
 					</div>
 				</div>
 				<div class="does">
-					{#if model.installed && !chosen && knowsLanguage(model, voice.settings.language)}<Button size="sm" aria-label={i18n.t('kind.useFor', { model: model.name })} onclick={() => use(model.id)}>{i18n.t('kind.use')}</Button>{/if}
+					{#if model.installed && !chosen && knowsLanguage(model, voice.settings.language)}<Button size="sm" aria-label={i18n.t('kind.useFor', { model: model.name })} onclick={() => use(model)}>{i18n.t('kind.use')}</Button>{/if}
 					<SpeechModel {model} removable />
 				</div>
 			</li>

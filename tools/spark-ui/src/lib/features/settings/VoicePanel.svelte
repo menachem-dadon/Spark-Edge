@@ -40,11 +40,14 @@
 		...(settings.microphone && !microphones.some((item) => item.name && item.id === settings.microphone) ? [{ value: settings.microphone, label: i18n.t('voice.microphoneGone') }] : [])
 	]);
 	const hebrew = $derived(settings.language === 'he');
-	const modelOptions = $derived(
-		voice.models
-			.filter((model) => knowsLanguage(model, settings.language))
-			.map((model) => ({ value: model.id, label: `${model.name} (${formatBytes(i18n.locale, model.size_bytes)})` }))
-	);
+	const choices = $derived(voice.models.filter((model) => knowsLanguage(model, settings.language)));
+	const modelOptions = $derived(choices.map((model) => ({ value: model.id, label: `${model.name} (${formatBytes(i18n.locale, model.size_bytes)})` })));
+	const modelKeys = $derived<(keyof VoiceSettings)[]>(hebrew ? ['hebrewModel'] : settings.language === 'en' ? ['otherModel', 'englishModel'] : ['otherModel']);
+
+	function choose(id: string) {
+		const model = choices.find((choice) => choice.id === id);
+		if (model) void save(chooseModel(settings, model));
+	}
 
 	const marks = useRowMarks<VoiceSettings>(() => settings, () => voiceDefaults(i18n.locale), (patch) => save(patch));
 
@@ -113,12 +116,12 @@
 		<SettingRow icon="lang" title={i18n.t('voice.language')} {...explain('voice.languageDesc')} {...marks.row('language')}>
 			{#snippet control(ids)}<LanguageSelect labelledby={ids.titleId} describedby={ids.descId} onSaved={(language) => marks.saved({ language })} onFailed={(language) => marks.failed({ language }, i18n.t('voice.notSaved'))} />{/snippet}
 		</SettingRow>
-		<SettingRow icon="model" title={i18n.t('voice.model')} {...explain(hebrew ? 'voice.modelHebrew' : 'voice.modelOther')} {...marks.row(hebrew ? 'hebrewModel' : 'otherModel')}>
+		<SettingRow icon="model" title={i18n.t('voice.model')} {...explain(hebrew ? 'voice.modelHebrew' : 'voice.modelOther')} {...marks.row(...modelKeys)}>
 			{#snippet extra()}{#if voice.model}{i18n.t('voice.modelCredit', { name: voice.model.name, credit: voice.model.credit, license: voice.model.license })}{/if} <LinkButton iconEnd="next" onclick={() => void goto('#/models?kind=dictation')}>{i18n.t('kind.allDictation')}</LinkButton>{/snippet}
 			{#snippet control(ids)}
 				<div class="model">
 					<LevelGate min="advanced">
-						<Select options={modelOptions} value={voice.model?.id ?? ''} aria-labelledby={ids.titleId} aria-describedby={ids.descId} onchange={(model) => void save(chooseModel(settings, model))} />
+						<Select options={modelOptions} value={voice.model?.id ?? ''} aria-labelledby={ids.titleId} aria-describedby={ids.descId} onchange={choose} />
 					</LevelGate>
 					<SpeechModel removable />
 				</div>

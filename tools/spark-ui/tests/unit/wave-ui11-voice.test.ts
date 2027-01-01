@@ -10,7 +10,7 @@ import { openingWords } from '$lib/features/chat/tree';
 import type { ChatMessage } from '$lib/features/chat/types';
 import { clock, insertSpeech, spoken, VOICE_FILE } from '$lib/features/voice/message';
 import { MicrophoneError, problemOf, Recorder } from '$lib/features/voice/recorder';
-import { readVoice, speechModel, storedVoice, voiceDefaults } from '$lib/features/voice/settings';
+import { chooseModel, readVoice, speechModel, storedVoice, voiceDefaults } from '$lib/features/voice/settings';
 import { boosted, isSilent, levelOf, loudest, VOICE_RATE, wavOf } from '$lib/features/voice/sound';
 import { SilentError, voiceProblem, VoiceStore, type EndReason } from '$lib/features/voice/voice.svelte';
 import { translate } from '$lib/i18n';
@@ -56,6 +56,21 @@ describe('the settings of speech', () => {
 		expect(speechModel(settings)).toBe('ivrit-zipformer');
 		expect(speechModel({ ...settings, language: 'en' })).toBe('whisper-small');
 		expect(speechModel({ ...settings, language: 'auto' })).toBe('whisper-small');
+	});
+
+	it('a model that knows only English is for English, and the other languages keep theirs', () => {
+		const only = { id: 'only-english', languages: ['en'] };
+		const many = { id: 'whisper-tiny', languages: [] };
+		const english = { ...voiceDefaults('en'), otherModel: 'whisper-small' };
+		const chosen = { ...english, ...chooseModel(english, only) };
+		expect(speechModel(chosen)).toBe('only-english');
+		for (const language of ['fr', 'auto']) expect(speechModel({ ...chosen, language })).toBe('whisper-small');
+		expect(speechModel({ ...chosen, language: 'he' })).toBe('ivrit-zipformer');
+		// A model of many languages takes the place of both.
+		const back = { ...chosen, ...chooseModel(chosen, many) };
+		expect(speechModel(back)).toBe('whisper-tiny');
+		expect(speechModel({ ...back, language: 'fr' })).toBe('whisper-tiny');
+		expect(chooseModel(voiceDefaults('he'), { id: 'another-hebrew', languages: ['he'] })).toEqual({ hebrewModel: 'another-hebrew' });
 	});
 });
 

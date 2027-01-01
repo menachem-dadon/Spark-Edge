@@ -4,7 +4,7 @@
 // Speech to text for the manager, in a process of its own: its memory goes back to Windows when it ends, and a failure
 // here does not stop Spark Edge. It reads recordings from its input and writes one JSON line for each. It opens only the
 // files of its model, and never the network.
-//   spark-edge-voice --family zipformer|whisper --folder <model folder> --threads <n>
+//   spark-edge-voice --family zipformer|whisper|transducer --folder <model folder> --threads <n>
 // Input: a line {"id": 1, "samples": 16000, "language": "he"}, then the samples (16 bits, one channel, 16000 Hz).
 // Output: {"ready": true} or {"error": "..."} after the start, then {"id": 1, "text": "...", "language": "he"} for each.
 
@@ -80,6 +80,57 @@ private:
     std::unique_ptr<const SherpaOnnxOnlineRecognizer, decltype(&SherpaOnnxDestroyOnlineRecognizer)> engine{nullptr, SherpaOnnxDestroyOnlineRecognizer};
 };
 
+// What a model that gets a whole piece at once says about a recording.
+// more: what this model needs to know about a piece.
+heard listen_in_pieces(const SherpaOnnxOfflineRecognizer * engine, const std::vector<float> & samples, const std::string & language, void (*more)(const SherpaOnnxOfflineStream *)) {
+    heard all;
+    for (const auto & [start, count] : sparkmoe::voice_pieces(samples.data(), samples.size(), longest_piece)) {
+        if (!sparkmoe::has_sound(samples.data() + start, count)) continue;
+        const std::unique_ptr<const SherpaOnnxOfflineStream, decltype(&SherpaOnnxDestroyOfflineStream)> stream(
+            SherpaOnnxCreateOfflineStream(engine), SherpaOnnxDestroyOfflineStream);
+        if (more) more(stream.get());
+        SherpaOnnxAcceptWaveformOffline(stream.get(), sparkmoe::voice_rate, samples.data() + start, static_cast<int32_t>(count));
+        SherpaOnnxDecodeOfflineStream(engine, stream.get());
+        const std::unique_ptr<const SherpaOnnxOfflineRecognizerResult, decltype(&SherpaOnnxDestroyOfflineRecognizerResult)> result(
+            SherpaOnnxGetOfflineStreamResult(stream.get()), SherpaOnnxDestroyOfflineRecognizerResult);
+        if (!result || !result->text) continue;
+        std::string text = result->text;
+        text.erase(0, text.find_first_not_of(" \n\t"));
+        if (text.empty()) continue;
+        if (!all.text.empty()) all.text += ' ';
+        all.text += text;
+        if (all.language.empty()) all.language = !language.empty() ? language : result->lang ? result->lang : "";
+    }
+    return all;
+}
+
+// A transducer that gets a whole piece at once, in one language: TinyASR of Telegram.
+class transducer : public recognizer {
+public:
+    transducer(const std::string & folder, int threads) {
+        const auto encoder = folder + "/encoder.int8.onnx", decoder = folder + "/decoder.int8.onnx", joiner = folder + "/joiner.int8.onnx", tokens = folder + "/tokens.txt";
+        SherpaOnnxOfflineRecognizerConfig config{};
+        config.feat_config.sample_rate = sparkmoe::voice_rate;
+        config.feat_config.feature_dim = 80;
+        config.model_config.transducer.encoder = encoder.c_str();
+        config.model_config.transducer.decoder = decoder.c_str();
+        config.model_config.transducer.joiner = joiner.c_str();
+        config.model_config.tokens = tokens.c_str();
+        config.model_config.num_threads = threads;
+        config.model_config.provider = "cpu";
+        config.decoding_method = "greedy_search";
+        engine.reset(SherpaOnnxCreateOfflineRecognizer(&config));
+        if (!engine) throw std::runtime_error("The speech model did not load.");
+    }
+
+    heard listen(const std::vector<float> & samples, const std::string & language) override {
+        return listen_in_pieces(engine.get(), samples, language, nullptr);
+    }
+
+private:
+    std::unique_ptr<const SherpaOnnxOfflineRecognizer, decltype(&SherpaOnnxDestroyOfflineRecognizer)> engine{nullptr, SherpaOnnxDestroyOfflineRecognizer};
+};
+
 // The Whisper family: many languages, 30 seconds at a time.
 class whisper : public recognizer {
 public:
@@ -105,26 +156,8 @@ public:
             config.model_config.whisper.language = current.c_str();
             SherpaOnnxOfflineRecognizerSetConfig(engine.get(), &config);
         }
-        heard all;
-        for (const auto & [start, count] : sparkmoe::voice_pieces(samples.data(), samples.size(), longest_piece)) {
-            if (!sparkmoe::has_sound(samples.data() + start, count)) continue;
-            const std::unique_ptr<const SherpaOnnxOfflineStream, decltype(&SherpaOnnxDestroyOfflineStream)> stream(
-                SherpaOnnxCreateOfflineStream(engine.get()), SherpaOnnxDestroyOfflineStream);
-            // The default of 6 tokens for a second of speech is enough for English, and cuts sentences in Hebrew.
-            SherpaOnnxOfflineStreamSetOption(stream.get(), "max_tokens_per_second", "30");
-            SherpaOnnxAcceptWaveformOffline(stream.get(), sparkmoe::voice_rate, samples.data() + start, static_cast<int32_t>(count));
-            SherpaOnnxDecodeOfflineStream(engine.get(), stream.get());
-            const std::unique_ptr<const SherpaOnnxOfflineRecognizerResult, decltype(&SherpaOnnxDestroyOfflineRecognizerResult)> result(
-                SherpaOnnxGetOfflineStreamResult(stream.get()), SherpaOnnxDestroyOfflineRecognizerResult);
-            if (!result || !result->text) continue;
-            std::string text = result->text;
-            text.erase(0, text.find_first_not_of(" \n\t"));
-            if (text.empty()) continue;
-            if (!all.text.empty()) all.text += ' ';
-            all.text += text;
-            if (all.language.empty()) all.language = !language.empty() ? language : result->lang ? result->lang : "";
-        }
-        return all;
+        // The default of 6 tokens for a second of speech is enough for English, and cuts sentences in Hebrew.
+        return listen_in_pieces(engine.get(), samples, language, [](const SherpaOnnxOfflineStream * stream) { SherpaOnnxOfflineStreamSetOption(stream, "max_tokens_per_second", "30"); });
     }
 
 private:
@@ -159,6 +192,7 @@ int main(int argc, char ** argv) {
     try {
         if (family == "zipformer") model = std::make_unique<zipformer>(folder, threads);
         else if (family == "whisper") model = std::make_unique<whisper>(folder, threads);
+        else if (family == "transducer") model = std::make_unique<transducer>(folder, threads);
         else throw std::runtime_error("Unknown kind of speech model.");
     } catch (const std::exception & error) {
         answer({{"error", error.what()}});
