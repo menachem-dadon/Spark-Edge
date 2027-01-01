@@ -65,8 +65,8 @@ public:
     heard listen(const std::vector<float> & samples, const std::string &) override {
         const std::unique_ptr<const SherpaOnnxOnlineStream, decltype(&SherpaOnnxDestroyOnlineStream)> stream(
             SherpaOnnxCreateOnlineStream(engine.get()), SherpaOnnxDestroyOnlineStream);
-        // The last words come out only after some silence.
-        const std::vector<float> silence(sparkmoe::voice_rate * 6 / 10);
+        // The model works in pieces of 1.28 seconds, and the last words come out only when a whole piece follows them.
+        const std::vector<float> silence(sparkmoe::voice_rate * 3 / 2);
         SherpaOnnxOnlineStreamAcceptWaveform(stream.get(), sparkmoe::voice_rate, samples.data(), static_cast<int32_t>(samples.size()));
         SherpaOnnxOnlineStreamAcceptWaveform(stream.get(), sparkmoe::voice_rate, silence.data(), static_cast<int32_t>(silence.size()));
         SherpaOnnxOnlineStreamInputFinished(stream.get());
