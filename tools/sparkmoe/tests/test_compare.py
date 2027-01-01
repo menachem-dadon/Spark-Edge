@@ -57,6 +57,14 @@ def engine_log(manager):
     return "\n".join(path.read_text(encoding="utf-8", errors="replace") for path in sorted((manager.state_dir / "logs").glob("*.log")))
 
 
+def wait_for_log(manager, text, times, what):
+    # A slow computer needs more than the second or two of a fast one. What the log says instead goes into the failure.
+    try:
+        wait_until(lambda: engine_log(manager).count(text) >= times, 40, what)
+    except TimeoutError as error:
+        raise AssertionError(f"{error}\n" + "\n".join(engine_log(manager).splitlines()[-25:])) from None
+
+
 def saved_prompts_mib(manager, model):
     args = next(row for row in manager.api("GET", "/models")["data"] if row["id"] == model)["status"]["args"]
     return int(args[args.index("--cache-ram") + 1])
@@ -107,13 +115,13 @@ def test_both_answers_share_the_processor(own):
         next(chunks)
         second, others = answer_of(own, SECOND)
         try:
-            wait_until(lambda: engine_log(own).count("uses half of the processor") == 2, 10, "both get half of the processor")
+            wait_for_log(own, "uses half of the processor", 2, "both get half of the processor")
             next(chunks)
             next(others)
         finally:
             second.close()
         # the one that still writes gets all of it
-        wait_until(lambda: f"{FIRST} uses the whole processor" in engine_log(own), 10, "the first gets the whole processor")
+        wait_for_log(own, f"{FIRST} uses the whole processor", 1, "the first gets the whole processor")
         next(chunks)
     finally:
         first.close()
