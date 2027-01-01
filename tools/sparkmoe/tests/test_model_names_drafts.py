@@ -214,9 +214,10 @@ def test_a_saved_mtp_file_as_a_draft_model_becomes_mtp(own):
     own.start(own.models, models_max=1)
 
     profile = own.api("GET", "/api/model-profile?model=" + two)["profile"]
-    assert (profile["speculative_types"], profile["mtp_enabled"], Path(profile["mtp_model"])) == ("ngram-mod,draft-mtp", True, own_file)
+    assert (profile["speculative_types"], profile["mtp_enabled"], Path(profile["mtp_model"])) == ("", True, own_file)
     section = preset_section(own, two)
-    assert "spec-type = ngram-mod,draft-mtp\n" in section and "mtp-Gemma-4-Two.gguf" in section, section
+    # Two methods do not run together any more: the one with the draft stays.
+    assert "spec-type = draft-mtp\n" in section and "mtp-Gemma-4-Two.gguf" in section, section
     # The MTP file of another model does not stay, and without a file next to the model nothing guesses.
     profile = own.api("GET", "/api/model-profile?model=" + four)["profile"]
     assert (profile["speculative_types"], profile["mtp_enabled"], profile["mtp_model"]) == ("", True, "")

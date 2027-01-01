@@ -15,6 +15,7 @@
 #include "child-process.h"
 #include "pdf-printer.h"
 #include "projects.h"
+#include "reasoning-depth.h"
 #include "voice.h"
 #include "prompts.h"
 #include "sampling-profiles.h"
@@ -273,6 +274,8 @@ struct app_state {
     std::map<std::string, uint64_t> model_memory;
     // The expert cache sizes in MiB that were set while the model runs, until its next load.
     std::map<std::string, int> live_cache;
+    // One change of a running cache at a time, so the last size that was saved is the one that stays.
+    std::mutex cache_mutex;
     // Two models that the user compares side by side. Both stay loaded, also above the limit of models, while they are used.
     // loaded: the second one was loaded for this, so it leaves at the end.
     struct { std::string first, second; bool loaded = false; int64_t used_ms = 0; } pair;
@@ -781,13 +784,15 @@ struct ngram_option {
     const char * name;
     int minimum;
     int maximum;
+    // what the engine uses without the setting (common_params_speculative)
+    int usual;
 };
 
 constexpr ngram_option ngram_options[] = {
-    {"ngram-simple", "size-n", 1, 1024}, {"ngram-simple", "size-m", 1, 1024}, {"ngram-simple", "min-hits", 1, 65535},
-    {"ngram-map-k", "size-n", 1, 1024}, {"ngram-map-k", "size-m", 1, 1024}, {"ngram-map-k", "min-hits", 1, 65535},
-    {"ngram-map-k4v", "size-n", 1, 1024}, {"ngram-map-k4v", "size-m", 1, 1024}, {"ngram-map-k4v", "min-hits", 1, 65535},
-    {"ngram-mod", "n-match", 1, 1024}, {"ngram-mod", "n-min", 0, 1024}, {"ngram-mod", "n-max", 0, 1024},
+    {"ngram-simple", "size-n", 1, 1024, 12}, {"ngram-simple", "size-m", 1, 1024, 48}, {"ngram-simple", "min-hits", 1, 65535, 1},
+    {"ngram-map-k", "size-n", 1, 1024, 12}, {"ngram-map-k", "size-m", 1, 1024, 48}, {"ngram-map-k", "min-hits", 1, 65535, 1},
+    {"ngram-map-k4v", "size-n", 1, 1024, 12}, {"ngram-map-k4v", "size-m", 1, 1024, 48}, {"ngram-map-k4v", "min-hits", 1, 65535, 1},
+    {"ngram-mod", "n-match", 1, 1024, 24}, {"ngram-mod", "n-min", 0, 1024, 48}, {"ngram-mod", "n-max", 0, 1024, 64},
 };
 
 std::string ngram_key(const ngram_option & option) {
@@ -917,8 +922,8 @@ void validate_profile(const model_profile & profile, bool validate_files = true)
             }
         }
     }
-    if (profile.reasoning != "default" && profile.reasoning != "off" && profile.reasoning != "low" &&
-            profile.reasoning != "medium" && profile.reasoning != "high" && profile.reasoning != "max") {
+    // A level of the chat template has a name of its own.
+    if (!sparkmoe::valid_level(profile.reasoning)) {
         throw std::runtime_error("invalid reasoning effort");
     }
     if (validate_files && !local_gguf_is_valid(profile.mtp_model)) {
@@ -973,18 +978,8 @@ void write_profile(std::ostream & output, const model_profile & profile) {
     output << "cache-type-k = " << profile.cache_type_k << '\n';
     output << "cache-type-v = " << profile.cache_type_v << '\n';
     output << "context-shift = " << (profile.context_shift ? "true" : "false") << '\n';
-    if (profile.reasoning == "default") {
-        output << "reasoning = auto\n";
-    } else if (profile.reasoning == "off") {
-        output << "reasoning = off\n";
-    } else {
-        output << "reasoning = on\n";
-        output << "reasoning-effort = " << profile.reasoning << '\n';
-        if (profile.reasoning == "low") output << "reasoning-budget = 512\n";
-        if (profile.reasoning == "medium") output << "reasoning-budget = 2048\n";
-        if (profile.reasoning == "high") output << "reasoning-budget = 8192\n";
-        if (profile.reasoning == "max") output << "reasoning-budget = -1\n";
-    }
+    // The depth goes with each request (add_saved_depth), so a change of it needs no load.
+    output << "reasoning = auto\n";
     output << "moe-paging = " << profile.mode << '\n';
     if (profile.cache > 0) {
         output << "moe-paging-cache-mib = " << profile.cache << '\n';
@@ -1019,8 +1014,8 @@ void write_profile(std::ostream & output, const model_profile & profile) {
             output << "spec-" << key << " = " << profile.ngram_options.at(key).get<int>() << '\n';
         }
     }
-    if (speculation != "none") {
-        if (speculation.find("draft-") != std::string::npos && !profile.mtp_model.empty()) {
+    if (speculation.find("draft-") != std::string::npos) {
+        if (!profile.mtp_model.empty()) {
             output << "model-draft = " << profile.mtp_model << '\n';
         }
         if (speculation.find("draft-mtp") != std::string::npos) {
@@ -1041,6 +1036,7 @@ model_profile resolved_profile(const app_state & state, const std::string & mode
 std::filesystem::path model_engine_path(const app_state & state, const model_profile & profile);
 
 void use_mtp_method(json & recipe, const json & model);
+void use_main_method(json & recipe, const json & model);
 
 // Without saved: the settings of the model when nobody changed them.
 json recipe_locked(const app_state & state, const std::string & model, bool saved = true) {
@@ -1048,7 +1044,10 @@ json recipe_locked(const app_state & state, const std::string & model, bool save
     const auto found = state.overrides.find(model);
     if (saved && found != state.overrides.end()) recipe.update(found->second);
     const auto entry = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == model; });
-    if (entry != state.library.end()) use_mtp_method(recipe, *entry);
+    static const json unknown = json::object();
+    const json & known = entry != state.library.end() ? *entry : unknown;
+    use_mtp_method(recipe, known);
+    use_main_method(recipe, known);
     return recipe;
 }
 
@@ -1118,6 +1117,22 @@ void use_mtp_method(json & recipe, const json & model) {
     recipe["mtp_enabled"] = true;
     const json metadata = model.value("metadata", json::object());
     if (!metadata.is_object() || draft_kind(draft, metadata) != "draft-mtp") recipe["mtp_model"] = "";
+}
+
+// Older versions could run several methods together. One is left: the one that works from a draft, or the first of the others.
+void use_main_method(json & recipe, const json & model) {
+    std::string methods = recipe.value("speculative_types", std::string());
+    if (methods.find(',') == std::string::npos) return;
+    bool mtp = recipe.value("mtp_enabled", false);
+    drop_unsupported_mtp(methods, mtp, recipe.value("mtp_model", std::string()), model);
+    std::string main;
+    std::istringstream list(methods);
+    for (std::string method; std::getline(list, method, ',');) {
+        if (main.empty() || (method.rfind("draft-", 0) == 0 && main.rfind("draft-", 0) != 0)) main = method;
+    }
+    // MTP alone keeps the simple form, as the settings page saves it.
+    recipe["speculative_types"] = main == "draft-mtp" ? "" : main;
+    recipe["mtp_enabled"] = main == "draft-mtp";
 }
 
 // MTP comes from the layers in the model file, or from a separate MTP file. The folder scan pairs such a file with the
@@ -2009,17 +2024,138 @@ json applied_recipe_locked(const app_state & state, const std::string & id) {
     return recipe;
 }
 
+// The settings that go with each request. A running model follows them at once.
+constexpr const char * request_settings[] = {"reasoning", "chat_reasoning", "knowledge_cutoff", "chat_context", "cache_reuse"};
+
+// What the engine gets from the settings when it loads the model. The settings that go with the requests are not here, and neither are
+// the ones that nothing uses now, such as the settings of a method that is off. Settings that give the same here run the same.
+json load_settings_locked(const app_state & state, const std::string & id, json recipe) {
+    model_profile profile = profile_from_json(recipe, state.default_profile);
+    const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == id; });
+    const json entry = model == state.library.end() ? json::object() : *model;
+    for (const char * key : request_settings) recipe.erase(key);
+    // the plan gives these at the load
+    if (profile.context_mode == "auto") recipe.erase("ctx_size");
+    if (!fixed_cache(profile) && (profile.memory_mode == "auto" || profile.cache_mode == "auto")) recipe.erase("cache");
+    if (profile.cache_mode.empty() && profile.memory_mode == "auto") recipe["cache_mode"] = "auto";
+    const bool image_part = !entry.value("mmproj", std::string()).empty();
+    if (!image_part) recipe.erase("vision");
+    if (!image_part || !profile.vision) recipe.erase("image_max_tokens");
+    const json metadata = entry.value("metadata", json::object());
+    if (metadata.is_object() && metadata.value("streamed_bytes", json(nullptr)) == 0) recipe.erase("ple_cache_mib");
+    // the faster writing, as write_preset_locked gives it to the engine
+    use_paired_mtp_file(profile, entry);
+    drop_unsupported_mtp(profile.speculative_types, profile.mtp_enabled, profile.mtp_model, entry);
+    const auto methods = speculative_types(profile);
+    const bool draft = methods.find("draft-") != std::string::npos, mtp = methods.find("draft-mtp") != std::string::npos;
+    recipe["speculative_types"] = methods;
+    recipe.erase("mtp_enabled");
+    recipe["mtp_model"] = profile.mtp_model;
+    if (!draft) for (const char * key : {"mtp_model", "mtp_draft_tokens", "mtp_min_tokens", "mtp_p_min", "mtp_threads", "mtp_backend_sampling"}) recipe.erase(key);
+    if (!mtp) recipe.erase("mtp_cache_mib");
+    json words = json::object();
+    for (const auto & option : ngram_options) {
+        if (("," + methods + ",").find(std::string(",") + option.method + ",") != std::string::npos) words[ngram_key(option)] = profile.ngram_options.value(ngram_key(option), option.usual);
+    }
+    if (words.empty()) recipe.erase("ngram_options");
+    else recipe["ngram_options"] = words;
+    return recipe;
+}
+
+// The engine of the model got other settings than the saved ones, so the saved ones wait for the next load.
+bool load_pending_locked(const app_state & state, const std::string & id) {
+    return load_settings_locked(state, id, applied_recipe_locked(state, id)) != load_settings_locked(state, id, recipe_locked(state, id));
+}
+
+// The fewest settings to put back, so that the running model has its own settings again.
+json pending_changes_locked(const app_state & state, const std::string & id) {
+    const json applied = applied_recipe_locked(state, id), recipe = recipe_locked(state, id);
+    const json wanted = load_settings_locked(state, id, applied);
+    json changes = json::object();
+    for (const auto & [key, value] : applied.items()) {
+        if (recipe.value(key, json(nullptr)) != value && std::find(std::begin(request_settings), std::end(request_settings), key) == std::end(request_settings)) changes[key] = value;
+    }
+    const json all = changes;
+    for (const auto & [key, value] : all.items()) {
+        json fewer = changes, back = recipe;
+        fewer.erase(key);
+        back.update(fewer);
+        if (load_settings_locked(state, id, back) == wanted) changes = fewer;
+    }
+    return changes;
+}
+
+// A running model with a cache of a fixed size takes a new size before its next token. A planned cache lends its memory to saved
+// prompts, so only a load can fix its size.
+bool cache_follows_locked(const app_state & state, const std::string & id) {
+    const auto applied = state.applied_profiles.find(id);
+    return applied != state.applied_profiles.end() && fixed_cache(applied->second) && applied->second.cache_policy == "hybrid";
+}
+
+// What the chat template of a model can do with thinking, read once until its file changes. Null when it cannot be read.
+json model_thinking_locked(const app_state & state, const std::string & id, const model_profile & profile) {
+    static std::map<std::string, std::pair<std::string, json>> cache;
+    const auto model = std::find_if(state.library.begin(), state.library.end(), [&](const json & row) { return row["id"] == id; });
+    if (model == state.library.end()) return nullptr;
+    const bool own = !profile.chat_template_file.empty();
+    const auto path = own ? profile.chat_template_file : model->value("path", std::string());
+    std::error_code error;
+    const auto size = std::filesystem::file_size(native_path(path), error);
+    const auto time = error ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(native_path(path), error);
+    if (error) return nullptr;
+    const auto stamp = std::to_string(size) + "|" + std::to_string(time.time_since_epoch().count());
+    const auto found = cache.find(path);
+    if (found != cache.end() && found->second.first == stamp) return found->second.second;
+    json thinking = nullptr;
+    try {
+        std::string source;
+        if (own) {
+            std::ifstream input(native_path(path), std::ios::binary);
+            source.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+        } else {
+            source = sparkmoe::model_chat_template(native_path(path));
+        }
+        thinking = sparkmoe::template_thinking(source);
+    } catch (const std::exception &) {}
+    cache[path] = {stamp, thinking};
+    return thinking;
+}
+
+// What the saved settings add to a request of a program that says nothing about it: how deep to think, and from which length a part
+// that was already read is used again. The window sends the depth itself.
+void add_saved_settings(app_state & state, json & body, const std::string & path, const std::string & id) {
+    std::lock_guard<std::mutex> lock(state.mutex);
+    const auto profile = profile_from_json(recipe_locked(state, id), state.default_profile);
+    const bool messages = path.find("/messages") != std::string::npos;
+    const bool chat = messages || path.find("/chat/completions") != std::string::npos || path.find("/responses") != std::string::npos;
+    if (chat && path.find("/control") == std::string::npos && profile.reasoning != "default") {
+        sparkmoe::add_saved_depth(body, messages, model_thinking_locked(state, id, profile), profile.chat_reasoning, state.ui.value("chat", json::object()), profile.reasoning);
+    }
+    // The engine has the length that it loaded with.
+    const auto applied = state.applied_recipes.find(id);
+    if (applied == state.applied_recipes.end() || applied->second.value("cache_reuse", profile.cache_reuse) == profile.cache_reuse || path.find("/control") != std::string::npos) return;
+    if (messages && (!body.contains("extra_params") || !body["extra_params"].is_object())) body["extra_params"] = json::object();
+    json & target = messages ? body["extra_params"] : body;
+    if (!target.contains("n_cache_reuse")) target["n_cache_reuse"] = profile.cache_reuse;
+}
+
 json model_profile_response(app_state & state, const std::string & requested) {
     const std::string id = canonical_model(state, requested);
     const auto recipe = recipe_locked(state, id);
     const auto profile = profile_from_json(recipe, state.default_profile);
     json applied_profile = state.applied_profiles.count(id) ? profile_json(state.applied_profiles.at(id)) : json(nullptr);
     if (const auto live = state.live_cache.find(id); live != state.live_cache.end() && applied_profile.is_object()) applied_profile["cache"] = live->second;
+    const bool pending = state.applied_recipes.count(id) != 0 && load_pending_locked(state, id);
+    // What a running model takes only when it loads again, for the sign beside the setting.
+    json reload_keys = json::array();
+    const json load = load_settings_locked(state, id, recipe);
+    for (const auto & [key, value] : load.items()) if (key != "cache" || !cache_follows_locked(state, id)) reload_keys.push_back(key);
     return {{"model", id}, {"is_override", state.overrides.count(id) != 0}, {"profile", recipe},
         {"defaults", recipe_locked(state, id, false)}, {"revision", state.profile_revisions[id]}, {"recommendation", model_recommendation(state, id, profile)},
         {"speculation", speculation_options_locked(state, id, profile)},
+        {"thinking", model_thinking_locked(state, id, profile)},
         {"applied_profile", applied_profile},
-        {"pending", state.applied_recipes.count(id) != 0 && applied_recipe_locked(state, id) != recipe}};
+        {"pending", pending}, {"pending_changes", pending ? pending_changes_locked(state, id) : json::object()}, {"reload_keys", reload_keys}};
 }
 
 // A name the user gave stays; the automatic name follows the metadata. A library saved before wave UI-8.4 has no
@@ -3988,6 +4124,30 @@ void resize_running_cache(int port, const std::string & id, int mib) {
     if (result->status != 202) throw sparkmoe::upstream_error(result->status, result->body);
 }
 
+// Gives a running model the size of the expert cache that was saved for it, where it can take one. A model that cannot, or an engine
+// that does not answer, keeps its size, and the saved one waits for the next load. Call without state.mutex.
+void follow_saved_cache(app_state & state, const std::string & id) {
+    std::lock_guard<std::mutex> changing(state.cache_mutex);
+    int port, mib;
+    {
+        std::lock_guard<std::mutex> lock(state.mutex);
+        const auto saved = profile_from_json(recipe_locked(state, id), state.default_profile);
+        if (!cache_follows_locked(state, id) || !fixed_cache(saved) || saved.cache_policy != "hybrid") return;
+        const auto live = state.live_cache.find(id);
+        if ((live == state.live_cache.end() ? state.applied_profiles.at(id).cache : live->second) == saved.cache) return;
+        port = state.applied_router.port;
+        mib = saved.cache;
+    }
+    try {
+        if (!model_running(model_status(router_models(port), id))) return;
+        resize_running_cache(port, id, mib);
+        std::lock_guard<std::mutex> lock(state.mutex);
+        state.live_cache[id] = mib;
+    } catch (const std::exception & error) {
+        append_log(state, "The expert cache of " + id + " keeps its size until the next load: " + error.what());
+    }
+}
+
 // Two models of a comparison that write at the same time get half of the processor each. A model that writes alone gets all of it.
 // An engine without this address goes on as it was. Call without state.mutex.
 void share_processor(app_state & state) {
@@ -4134,7 +4294,7 @@ bool prepare_model(app_state & state, const std::string & requested, prepare_mod
             if (state.restoring || id == state.applied_router.background_model || id == state.pair.second) state.loads_asked.erase(id);
             else state.loads_asked.insert(id);
         }
-        pending = !state.applied_recipes.count(id) || applied_recipe_locked(state, id) != recipe_locked(state, id);
+        pending = !state.applied_recipes.count(id) || load_pending_locked(state, id);
         // A model that is not running loads with its measured memory plan. Only its own preset section changes, so running models are untouched.
         // The same holds for the small plan of a comparison, for a careful load, and for the full plan after them.
         if (!pending) {
@@ -4546,7 +4706,7 @@ json earlier_good_recipe_locked(const app_state & state, const std::string & id)
     if (!saved.is_object()) return nullptr;
     // a setting from a later version has its default value in the saved ones
     const json recipe = profile_json(profile_from_json(saved, state.default_profile));
-    return recipe == profile_json(profile_from_json(recipe_locked(state, id), state.default_profile)) ? json(nullptr) : recipe;
+    return load_settings_locked(state, id, recipe) == load_settings_locked(state, id, recipe_locked(state, id)) ? json(nullptr) : recipe;
 }
 
 json public_models(app_state & state, bool detailed) {
@@ -7909,7 +8069,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             const json input = reset ? json::object() : json::parse(request.body);
             const auto requested = reset ? request.get_param_value("model") : input.value("model", std::string());
             validate_model_id(requested);
-            std::lock_guard<std::mutex> lock(state.mutex);
+            std::unique_lock<std::mutex> lock(state.mutex);
             const auto model = canonical_model(state, requested);
             const json revision = reset && request.has_param("revision") ? json(std::stoull(request.get_param_value("revision"))) : input.value("revision", json(nullptr));
             if (!revision.is_null() && revision != state.profile_revisions[model]) {
@@ -7937,6 +8097,9 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             ++state.revision;
             try { save_config_locked(state); }
             catch (...) { state.overrides = previous; --state.profile_revisions[model]; --state.revision; throw; }
+            lock.unlock();
+            follow_saved_cache(state, model);
+            lock.lock();
             auto result = model_profile_response(state, model);
             result["ok"] = true;
             result["router_reloaded"] = false;
@@ -8002,7 +8165,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
         if (!authorize(request, response)) return;
         json_response(response, {{"ok", true}, {"unloaded", end_pair(state)}});
     });
-    // Changes the expert cache of a running model without a reload. The window saves the size first, so the next load has it too.
+    // Changes the expert cache of a running model without a reload and without saving the size. A size that is saved does this by itself.
     server.Post("/api/model-cache", [&](const httplib::Request & request, httplib::Response & response) {
         if (!authorize(request, response)) return;
         try {
@@ -8015,12 +8178,9 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 std::lock_guard<std::mutex> lock(state.mutex);
                 id = canonical_model(state, input.at("model").get<std::string>());
                 port = state.applied_router.port;
-                const auto applied = state.applied_profiles.find(id);
-                // a planned cache lends its memory to saved prompts, so only a reload can fix its size
-                if (applied == state.applied_profiles.end() || !fixed_cache(applied->second) || applied->second.cache_policy != "hybrid") {
-                    throw std::runtime_error("Reload the model to use a fixed expert cache size.");
-                }
+                if (!cache_follows_locked(state, id)) throw std::runtime_error("Reload the model to use a fixed expert cache size.");
             }
+            std::lock_guard<std::mutex> changing(state.cache_mutex);
             resize_running_cache(port, id, mib);
             std::lock_guard<std::mutex> lock(state.mutex);
             state.live_cache[id] = mib;
@@ -8494,6 +8654,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             options.read_timeout_seconds = generation_timeout_seconds;
             httplib::Request forwarded = request;
             body["model"] = model;
+            add_saved_settings(state, body, request.path, model);
             forwarded.body = body.dump();
             sparkmoe::proxy_request(forwarded, response, port, options);
         } catch (const sparkmoe::spark_error & error) {

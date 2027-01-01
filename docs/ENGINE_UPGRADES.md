@@ -73,7 +73,8 @@ The hybrid cache lends memory to saved prompts and takes it back when they go.
 `--moe-cache-fixed on` turns the lending off, so the cache stays at its budget. The
 manager writes it for a profile with a fixed cache size (`cache_mode: "fixed"`, or
 manual memory in a profile from before that setting). A size from the resize API
-replaces the budget until the model stops. The window uses `POST /api/model-cache`
+replaces the budget until the model stops. The manager uses it when a new fixed size
+is saved for a running model. A program can use `POST /api/model-cache`
 with `{"model": ..., "cache_mib": ...}`, which works only for a model that loaded
 with a fixed hybrid cache.
 

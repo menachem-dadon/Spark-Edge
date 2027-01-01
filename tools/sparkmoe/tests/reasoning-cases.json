@@ -1,0 +1,30 @@
+{
+  "about": "How deep a model thinks, and what its request says. The manager (test-reasoning-depth.cpp) and the window (reasoning-cases.test.ts) both read this file, so they cannot give two answers.",
+  "models": {
+    "switch": { "supports_thinking": true, "supports_thinking_toggle": true, "reasoning_effort_levels": [], "reasoning_effort_rejected": [], "reasoning_effort_default": "" },
+    "always": { "supports_thinking": true, "supports_thinking_toggle": false, "reasoning_effort_levels": [], "reasoning_effort_rejected": [], "reasoning_effort_default": "" },
+    "three": { "supports_thinking": true, "supports_thinking_toggle": false, "reasoning_effort_levels": ["low", "medium", "high"], "reasoning_effort_rejected": [], "reasoning_effort_default": "medium" },
+    "wide": { "supports_thinking": true, "supports_thinking_toggle": true, "reasoning_effort_levels": ["none", "low", "high", "xhigh", "odd"], "reasoning_effort_rejected": ["odd"], "reasoning_effort_default": "none" },
+    "ends": { "supports_thinking": true, "supports_thinking_toggle": true, "reasoning_effort_levels": ["low", "high"], "reasoning_effort_rejected": [], "reasoning_effort_default": "" },
+    "plain": { "supports_thinking": false, "supports_thinking_toggle": false, "reasoning_effort_levels": [], "reasoning_effort_rejected": [], "reasoning_effort_default": "" }
+  },
+  "cases": [
+    { "model": "switch", "saved": "high", "level": "high", "body": { "chat_template_kwargs": { "enable_thinking": true }, "thinking_budget_tokens": 8192 } },
+    { "model": "switch", "saved": "max", "level": "max", "body": { "chat_template_kwargs": { "enable_thinking": true }, "thinking_budget_tokens": -1 } },
+    { "model": "switch", "saved": "xhigh", "level": "high", "body": { "chat_template_kwargs": { "enable_thinking": true }, "thinking_budget_tokens": 8192 } },
+    { "model": "switch", "saved": "medium", "general": { "reasoningMedium": 3000 }, "level": "medium", "body": { "chat_template_kwargs": { "enable_thinking": true }, "thinking_budget_tokens": 3000 } },
+    { "model": "switch", "saved": "medium", "general": { "reasoningMedium": 3000 }, "own": { "tokens": { "medium": 700 } }, "level": "medium", "body": { "chat_template_kwargs": { "enable_thinking": true }, "thinking_budget_tokens": 700 } },
+    { "model": "switch", "saved": "off", "level": "off", "body": { "chat_template_kwargs": { "enable_thinking": false } } },
+    { "model": "always", "saved": "low", "level": "low", "body": { "chat_template_kwargs": { "enable_thinking": true }, "thinking_budget_tokens": 512 } },
+    { "model": "always", "saved": "off", "level": "off", "body": { "thinking_budget_tokens": 0 } },
+    { "model": "three", "saved": "high", "level": "high", "body": { "reasoning_effort": "high" } },
+    { "model": "three", "saved": "max", "level": "high", "body": { "reasoning_effort": "high" } },
+    { "model": "three", "saved": "off", "own": { "off": "none" }, "level": "off", "body": { "reasoning_effort": "none" } },
+    { "model": "three", "saved": "deep", "own": { "levels": ["deep", "deeper"] }, "level": "deep", "body": { "reasoning_effort": "deep" } },
+    { "model": "three", "saved": "high", "own": { "levels": ["deep", "deeper"] }, "level": "deeper", "body": { "reasoning_effort": "deeper" } },
+    { "model": "wide", "saved": "max", "level": "xhigh", "body": { "reasoning_effort": "xhigh" } },
+    { "model": "wide", "saved": "odd", "level": "xhigh", "body": { "reasoning_effort": "xhigh" } },
+    { "model": "ends", "saved": "medium", "level": "low", "body": { "reasoning_effort": "low" } },
+    { "model": "plain", "saved": "high", "level": "", "body": {} }
+  ]
+}

@@ -165,19 +165,43 @@ def test_automatic_size_lends_memory_to_saved_chats(cache):
     assert response.status_code == 400
 
 
+def process(manager, model):
+    args = next(row for row in manager.api("GET", "/models")["data"] if row["id"] == model)["status"]["args"]
+    return args[args.index("--port") + 1]
+
+
 def test_size_changes_while_the_model_runs(cache):
     load(cache.manager, cache.small, cache_mode="fixed", cache=200)
-    assert save(cache.manager, cache.small, cache=300)["pending"] is True
-    applied = cache.manager.api("POST", "/api/model-cache", {"model": cache.small, "cache_mib": 300})
-    assert applied["pending"] is False and applied["applied_profile"]["cache"] == 300
+    loaded = process(cache.manager, cache.small)
+    # the size itself works at once. The change to the automatic size needs a load, so it has the sign
+    keys = state_of(cache.manager, cache.small)["reload_keys"]
+    assert "cache" not in keys and "cache_mode" in keys
+    saved = save(cache.manager, cache.small, cache=300)
+    assert saved["pending"] is False and saved["applied_profile"]["cache"] == 300
     chat(cache.manager, cache.small)
     chat(cache.manager, cache.small, OTHER_SYSTEM)
     assert engine(cache.manager, cache.small, "paging")["cache_limit_bytes"] == 300 * MIB
-    # back to the size of the load: "reload now" puts it back although the preset did not change
-    assert save(cache.manager, cache.small, cache=200)["pending"] is True
-    assert cache.manager.api("POST", "/api/model-apply", {"model": cache.small})["pending"] is False
+    # back to the size of the load
+    saved = save(cache.manager, cache.small, cache=200)
+    assert saved["pending"] is False and saved["applied_profile"]["cache"] == 200
     chat(cache.manager, cache.small)
     assert engine(cache.manager, cache.small, "paging")["cache_limit_bytes"] == 200 * MIB
+    assert process(cache.manager, cache.small) == loaded
+    # the size changes also beside a change that waits
+    saved = save(cache.manager, cache.small, cache=250, ctx_size=128)
+    assert saved["pending"] is True and saved["pending_changes"] == {"ctx_size": 256} and saved["applied_profile"]["cache"] == 250
+    save(cache.manager, cache.small, ctx_size=256)
+    # a size that was set without saving it waits for its save, and "reload now" puts the saved one back
+    assert cache.manager.api("POST", "/api/model-cache", {"model": cache.small, "cache_mib": 300})["pending"] is True
+    assert cache.manager.api("POST", "/api/model-apply", {"model": cache.small})["pending"] is False
+    chat(cache.manager, cache.small)
+    assert engine(cache.manager, cache.small, "paging")["cache_limit_bytes"] == 250 * MIB
+
+
+def test_automatic_size_is_fixed_only_by_a_load(cache):
+    load(cache.manager, cache.small, memory_mode="auto")
+    assert save(cache.manager, cache.small, cache_mode="fixed", cache=100)["pending"] is True
+    assert "cache" in state_of(cache.manager, cache.small)["reload_keys"]
 
 
 def test_plan_counts_the_memory_of_the_running_model_as_its_own(cache):
