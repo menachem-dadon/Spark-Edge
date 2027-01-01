@@ -147,16 +147,17 @@ test('the signs of a model keep their size at every width', async ({ page }) => 
 });
 
 for (const locale of ['he', 'en'] as const) {
-	test(`the word of a loading model is where the language starts, and the picture stays, ${locale}`, async ({ page }) => {
+	test(`the picture and the name of a model stay where they are while it loads, ${locale}`, async ({ page }) => {
 		await open(page, { locale });
 		const chip = page.locator('.model-chip');
 		const picture = () => chip.locator('.face').evaluate((face) => face.getBoundingClientRect().left - face.closest('.model-chip')!.getBoundingClientRect().left);
-		const at = await picture();
+		const name = () => chip.locator('bdi').evaluate((text) => text.getBoundingClientRect().left);
+		await page.request.post('/api/test/live', { data: { models: { data: [{ id: 'qwen3-30b-a3b', status: { value: 'loaded' } }], stale: false } } });
+		await expect(chip).toContainText('Qwen3 30B A3B');
+		const at = [await picture(), await name()];
 		await page.request.post('/api/test/live', { data: { models: { data: [{ id: 'qwen3-30b-a3b', status: { value: 'loading' } }], stale: false } } });
-		await expect(chip.locator('.chip-word')).toBeVisible();
-		const [word, name] = await Promise.all([chip.locator('.chip-word').boundingBox(), chip.locator('bdi').boundingBox()]);
-		expect(word!.x > name!.x).toBe(locale === 'he');
-		expect(Math.abs((await picture()) - at)).toBeLessThan(1);
+		await expect(chip).toContainText('0%');
+		expect([await picture(), await name()]).toEqual(at);
 	});
 }
 

@@ -14,7 +14,12 @@ export interface EngineView {
 	// Seconds since the load began, and seconds that are left when earlier loads of this model were measured.
 	elapsed?: number;
 	left?: number;
+	// The speed of the answer that is written now, else of the last one since the model loaded.
 	tokensPerSecond?: number;
+	// The average of the earlier answers of this model, also from before it loaded.
+	usualTokensPerSecond?: number;
+	// It writes words now: it is past reading the message.
+	writing?: boolean;
 	driveBytesPerSecond?: number;
 	// Memory of the whole computer.
 	memoryUsedBytes?: number;
@@ -107,6 +112,8 @@ export function engineView(input: {
 		elapsed: chosen.status.elapsed_s,
 		left: chosen.status.left_s,
 		tokensPerSecond: live && live.tokens_per_second > 0 ? live.tokens_per_second : undefined,
+		usualTokensPerSecond: row?.speed && row.speed.samples > 0 && row.speed.tokens_per_second > 0 ? row.speed.tokens_per_second : undefined,
+		writing: state === 'generating' && live?.writing !== false,
 		driveBytesPerSecond: live?.paging?.enabled ? live.drive_bytes_per_second : undefined,
 		tier: state === 'failed' ? undefined : tierOf(row, live),
 		otherLoaded: loaded.filter((model) => model !== chosen).length,

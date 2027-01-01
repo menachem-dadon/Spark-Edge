@@ -148,12 +148,11 @@ html:not([data-level="basic"]) [data-only="basic"] { display: none; }
 .es-link { display: flex; align-items: center; gap: 4px; height: 24px; padding-inline: 8px; border-radius: var(--r-s); color: var(--text-2); font-size: 13px; }
 .es-link:hover { background: var(--fill); color: var(--text); }
 .es-link svg.i { width: 14px; height: 14px; }
-.es-slots { display: flex; flex: none; margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.es-item { font-variant-numeric: tabular-nums; }
+.es-item.far { margin-inline-start: auto; border: 0; }
 .engine-strip .version { flex: none; padding-inline: 8px 4px; font-size: 12px; color: var(--text-2); }
 /* ---------- signature: working dot, hive, tiers ---------- */
-/* No spark line runs across the screen (wave UI-8.2, note 20). A load shows a thin bar of one color, with its percent. */
-.engine-strip .strip-progress { position: absolute; inset-inline: 0; top: 0; height: 2px; background: var(--fill); }
-.engine-strip .strip-progress > i { display: block; height: 100%; background: var(--accent); transition: width .25s linear; }
+/* No spark line runs across the screen (wave UI-8.2, note 20). The strip says a load in words, and the button of the model fills with color. */
 .gen-dot { width: 8px; height: 8px; border-radius: 50%; --corner: round; flex: none; background: linear-gradient(135deg, var(--spark-a), var(--spark-b)); animation: pulse 1.2s ease-in-out infinite; }
 .gen-dot.still { animation: none; }
 @keyframes pulse { 50% { opacity: .35; transform: scale(.75); } }
@@ -2787,13 +2786,10 @@ reply = client.chat.completions.create(
   </main>
 
   <footer class="engine-strip" id="strip" aria-label="פס המנוע">
-    <span class="es-item"><span class="live-dot" id="stripDot"></span><b><bdi>Qwen4-35B-A3B</bdi></b><span id="stripState" class="sr-only">טעון</span></span>
-    <span class="es-slots">
-      <span class="es-item"><svg class="i"><use href="#i-bolt"/></svg><span><b id="stripSpeed">3.1</b> טוקנים/שנ׳</span></span>
-      <span class="es-item" data-min="advanced"><svg class="i"><use href="#i-drive"/></svg><span><b id="stripSsd">182MB/s</b> מהכונן</span></span>
-      <span class="es-item" title="56% בזיכרון, 44% ב-SSD"><span class="tier mini"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></span>דרך SSD</span>
-      <span class="es-item"><svg class="i"><use href="#i-cpu"/></svg><span>זיכרון <b>11.2</b> מתוך 16GB</span></span>
-    </span>
+    <span class="es-item"><span class="live-dot" id="stripDot"></span><b><bdi>Qwen4-35B-A3B</bdi></b><span id="stripState">טעון</span></span>
+    <span class="es-item"><svg class="i"><use href="#i-bolt"/></svg><span><b id="stripSpeed">3.1</b> טוקנים/שנ׳</span></span>
+    <span class="es-item" title="56% בזיכרון, 44% ב-SSD"><span class="tier mini"><span class="ram" style="flex:9.8"></span><span class="ssd" style="flex:7.8"></span></span><span>דרך SSD<span data-min="advanced">, <bdi id="stripSsd">182MB/s</bdi></span></span></span>
+    <span class="es-item far"><svg class="i"><use href="#i-cpu"/></svg><span>זיכרון <b>11.2</b> מתוך 16GB</span></span>
     <span class="version"><bdi>0.9.0</bdi></span>
   </footer>
 </div>
@@ -3412,9 +3408,7 @@ api-server/   local API experiments</pre>
     $('#screen-model').scrollTop = 0;
     $('#reloadBtn').disabled = true;
     $('#stateCard').hidden = true; $('#loadCard').hidden = false; $('#dirtyBanner').hidden = true;
-    $('#stripState').textContent = 'טוען 0%'; $('#stripState').classList.remove('sr-only'); $('#stripDot').style.background = 'var(--accent)';
-    $('#stripProgress')?.remove();
-    strip.insertAdjacentHTML('afterbegin', '<span class="strip-progress" id="stripProgress" role="progressbar" aria-label="נטען" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i style="width:0"></i></span>');
+    $('#stripState').textContent = 'טוען 0%'; $('#stripDot').style.background = 'var(--accent)';
     const stages = $$('#stages li'), bounds = [0, 6, 18, 74, 92, 100];
     let v = 0;
     clearInterval(loadTimer);
@@ -3424,7 +3418,6 @@ api-server/   local API experiments</pre>
       $('#loadPct').textContent = Math.floor(v) + '%';
       $('#loadEta').textContent = v >= 100 ? 'מוכן' : 'כ-' + Math.max(1, Math.ceil((100 - v) / 100 * 13)) + ' שניות';
       $('#stripState').textContent = 'טוען ' + Math.floor(v) + '%';
-      $('#stripProgress i').style.width = Math.floor(v) + '%'; $('#stripProgress').setAttribute('aria-valuenow', Math.floor(v));
       lightHive($('#loadHive'), v / 100);
       stages.forEach((li, i) => {
         li.classList.toggle('done', v >= bounds[i + 1]);
@@ -3438,7 +3431,7 @@ api-server/   local API experiments</pre>
     clearInterval(loadTimer);
     $('#reloadBtn').disabled = false;
     $('#loadCard').hidden = true; $('#stateCard').hidden = false;
-    $('#stripState').textContent = 'טעון'; $('#stripState').classList.add('sr-only'); $('#stripDot').style.background = ''; $('#stripProgress')?.remove();
+    $('#stripState').textContent = 'טעון'; $('#stripDot').style.background = '';
     if (ok) toast('המודל נטען מחדש תוך 12.7 שניות. ההגדרות החדשות פעילות.');
     else { $('#dirtyBanner').hidden = false; toast('הטעינה בוטלה. המודל הקודם נשאר טעון.'); }
   }

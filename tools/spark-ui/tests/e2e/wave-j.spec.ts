@@ -235,9 +235,9 @@ test.describe('the frame', () => {
 		await expect(page).toHaveURL(/#\/settings\/about$/);
 	});
 
-	test('the load bar follows the whole load, not only the weights', async ({ page }) => {
+	test('the button of the model fills by the whole load, not only the weights', async ({ page }) => {
 		await openApp(page, 'chat');
-		const bar = page.locator('.engine-strip').getByRole('progressbar');
+		const bar = page.locator('.chat-head').getByRole('progressbar');
 		const progress = { stages: ['text_model'], current: 'text_model', value: 1 };
 		for (const load of [0.08, 0.55, 0.93]) {
 			await pushLive(page, { models: { data: [{ id: 'gemma-3-12b', status: { value: 'loading', progress, load } }], stale: false } });

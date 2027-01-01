@@ -357,14 +357,15 @@ test.describe('the memory bar', () => {
 		await expect(it.locator('.fit')).toContainText('מתוך 12GB');
 		await expect(it.locator('.fit')).not.toContainText('SSD');
 		await expect(it.locator('.mem .past')).toHaveCount(0);
-		// The strip has no bar for it, only the word, while it works and after the engine told that it reads nothing from the drive.
+		// The strip says how it runs only for a model that reads from the drive.
 		await it.getByRole('button', { name: 'טעינה', exact: true }).click();
 		await expect(it.locator('.pill')).toHaveText('טעון');
 		const tier = page.locator('.engine-strip [data-strip="tier"]');
-		await expect(tier).not.toHaveText('בזיכרון');
+		await expect(page.locator('.engine-strip [data-strip="speed"]')).toBeVisible();
+		await expect(tier).toHaveCount(0);
 		await pushLive(page, { metrics: { models: { 'small-moe': { generating: true, tokens_per_second: 9, engine: true, paging: { enabled: false } } }, memory: { total_bytes: 16 * GB, available_bytes: 6 * GB } } });
-		await expect(tier).toHaveText('בזיכרון');
-		await expect(tier.locator('.tier')).toBeHidden();
+		await expect(page.locator('.engine-strip [data-strip="speed"]')).toContainText('9.0');
+		await expect(tier).toHaveCount(0);
 	});
 
 	test('a model that does not fit says what is missing, and loads only after a question', async ({ page }) => {

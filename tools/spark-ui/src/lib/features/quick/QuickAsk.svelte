@@ -12,6 +12,7 @@
 	import { focusComposer } from '$lib/features/chat/focus';
 	import MessageList from '$lib/features/chat/MessageList.svelte';
 	import { useModelAbilities } from '$lib/features/chat/model-abilities.svelte';
+	import LoadFill from '$lib/features/chat/LoadFill.svelte';
 	import ModelPicker from '$lib/features/chat/ModelPicker.svelte';
 	import { forChat } from '$lib/features/models/model-info';
 	import { desktop } from '$lib/platform/desktop';
@@ -113,7 +114,7 @@
 		<BrandMark size={22} />
 		<h1><bdi>{chat.current?.name || i18n.t('quick.title')}</bdi></h1>
 		<div class="acts">
-			<div class="model"><ModelPicker /></div>
+			<div class={['model', chat.active.state === 'loading' && 'loads']}><LoadFill /><ModelPicker /></div>
 			<IconButton icon="compose" size="sm" label={i18n.t('quick.new')} keys="Ctrl+N" disabled={!chat.current} onclick={startNew} />
 			<IconButton icon="external" flip size="sm" label={i18n.t('quick.openApp')} onclick={openApp} />
 			{#if desktop.native}<IconButton icon="x" size="sm" label={i18n.t('quick.hide')} keys="Esc" onclick={() => desktop.send('window:close')} />{/if}
@@ -151,8 +152,11 @@
 	/* The name has its own direction, so a long English one is cut at its end. */
 	.quick-head h1 bdi { overflow: hidden; text-overflow: ellipsis; }
 	.acts { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
-	.model { display: grid; width: 230px; margin-inline-end: 4px; }
-	.model :global(.model-chip) { height: var(--h-s); min-width: 0; }
+	.model { position: relative; display: grid; width: 230px; margin-inline-end: 4px; border-radius: 999px; --corner: round; background: var(--btn); }
+	.model :global(.model-chip) { position: relative; height: var(--h-s); min-width: 0; background: none; }
+	.model :global(.model-chip:hover) { background: var(--btn-hover); }
+	.model.loads { --btn-hover: var(--fill-hover); }
+	.model :global(.load-fill) { inset: 0; }
 	.start { flex: 1; min-height: 0; overflow: auto; display: grid; place-content: center; justify-items: center; text-align: center; padding: 16px; }
 	.start h2 { font: 600 20px/1.3 var(--font-display); margin: 10px 0 4px; }
 	.start p { color: var(--text-2); font-size: 13px; margin: 0 0 8px; }

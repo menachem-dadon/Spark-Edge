@@ -92,11 +92,11 @@ test('the bar at the bottom comes and goes over the page', async ({ page }) => {
 	expect(await shifts(page)).toEqual([]);
 });
 
-test('the numbers of the strip show and dim, and the memory stays in its place', async ({ page }) => {
-	const engine = (value: string, speed = 0) => ({
+test('the speed in the strip changes its color and nothing else, and what is beside it stays in its place', async ({ page }) => {
+	const engine = (value: string, speed = 0, writes = false) => ({
 		models: { data: [{ id: QWEN, status: { value } }], stale: false },
 		metrics: {
-			models: { [QWEN]: { generating: speed > 0, tokens_per_second: speed, prompt_tokens_per_second: 40, drive_bytes_per_second: 0, engine: true, paging: { enabled: true, process_rss_bytes: 8.2 * GB, cache_hit_rate: 0.8, cache_committed_bytes: 6 * GB, cache_limit_bytes: 6 * GB, resident_experts: 900, bytes_read: 1 } } },
+			models: { [QWEN]: { generating: writes, writing: writes, tokens_per_second: speed, prompt_tokens_per_second: 40, drive_bytes_per_second: 0, engine: true, paging: { enabled: true, process_rss_bytes: 8.2 * GB, cache_hit_rate: 0.8, cache_committed_bytes: 6 * GB, cache_limit_bytes: 6 * GB, resident_experts: 900, bytes_read: 1 } } },
 			memory: { total_bytes: 16 * GB, available_bytes: 4.8 * GB }
 		}
 	});
@@ -105,14 +105,19 @@ test('the numbers of the strip show and dim, and the memory stays in its place',
 	const slot = (name: string) => page.locator(`.engine-strip [data-strip="${name}"]`);
 	await expect(slot('memory')).toBeVisible();
 	await page.waitForTimeout(500);
-	const looks = await watch(page, '.engine-strip [data-strip="speed"]', '.engine-strip [data-strip="memory"], .engine-strip [data-strip="tier"], .engine-strip [data-strip="state"] b');
-	for (const speed of [3.1, 0, 104.8, 0]) {
-		await pushLive(page, engine('loaded', speed));
-		await expect(slot('speed')).toHaveText(speed ? new RegExp(String(speed)) : '');
+	const looks = await watch(page, '.engine-strip [data-strip="speed"]', '.engine-strip [data-strip="speed"], .engine-strip [data-strip="memory"], .engine-strip .tier, .engine-strip [data-strip="state"] b');
+	const colors: string[] = [];
+	for (const [speed, writes] of [[3.1, true], [3.1, false], [104.8, true], [104.8, false]] as const) {
+		await pushLive(page, engine('loaded', speed, writes));
+		await expect(slot('speed')).toHaveText(speed < 100 ? /3\.1/ : /105/);
+		await expect.poll(() => slot('speed').getAttribute('data-tip')).toBe(writes ? null : 'המהירות בתשובה האחרונה');
 		await page.waitForTimeout(450);
+		colors.push(await slot('speed').locator('b').evaluate((node) => getComputedStyle(node).color));
 	}
 	const seen = await looks();
-	expect(between(seen)).toBeGreaterThan(3);
-	expect(Math.max(...seen.map(({ opacity }) => opacity))).toBe(1);
+	expect(colors[0]).toBe(colors[2]);
+	expect(colors[1]).toBe(colors[3]);
+	expect(colors[0]).not.toBe(colors[1]);
+	expect(Math.min(...seen.map(({ opacity }) => opacity))).toBe(1);
 	expect(places(seen)).toBe(1);
 });

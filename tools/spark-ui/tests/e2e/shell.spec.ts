@@ -299,25 +299,20 @@ test.describe('engine strip', () => {
 		await expect(strip(page)).toHaveAttribute('data-state', 'idle');
 		await expect(strip(page).locator('[data-strip="state"]')).toHaveText('אין מודל טעון');
 		await expect(strip(page).locator('[data-strip="memory"]')).toHaveText('זיכרון 6.4 מתוך 16GB');
-		// The numbers of a model keep their places, and show nothing until it works (wave UI-19).
-		for (const name of ['tier', 'speed', 'drive', 'time']) {
-			await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveText('');
-			await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveCSS('opacity', '0');
-			await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveAttribute('aria-hidden', 'true');
-		}
+		// What does not show takes no room.
+		for (const name of ['tier', 'speed', 'drive', 'time']) await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveCount(0);
 	});
 
-	test('shows the loaded model and how it runs, and its speed and the drive reads only while it writes', async ({ page }) => {
+	test('shows the loaded model, its speed and how it runs, and the drive reads only while it writes', async ({ page }) => {
 		await openApp(page, 'chat', { level: 'advanced', live: loadedMoe() });
 		await expect(strip(page)).toHaveAttribute('data-state', 'loaded');
-		// The dot says "loaded" to the eye, and the word is for a screen reader (wave UI-19).
 		await expect(strip(page).locator('[data-strip="state"]')).toHaveText(/Qwen3 30B A3B\s*טעון/);
-		await expect(strip(page).locator('[data-strip="state"] .text')).toHaveClass(/sr-only/);
 		await expect(strip(page).locator('[data-strip="tier"]')).toHaveText('דרך SSD');
-		for (const name of ['speed', 'drive']) await expect(strip(page).locator(`[data-strip="${name}"]`)).toHaveAttribute('aria-hidden', 'true');
+		await expect(strip(page).locator('[data-strip="speed"]')).toBeVisible();
+		await expect(strip(page).locator('[data-strip="drive"]')).toHaveCount(0);
 		await pushLive(page, { metrics: loadedMoe({ generating: true }).metrics });
 		await expect(strip(page).locator('[data-strip="speed"]')).toHaveText('3.1 טוקנים/שנ׳');
-		await expect(strip(page).locator('[data-strip="drive"]')).toHaveText('182MB/s מהכונן');
+		await expect(strip(page).locator('[data-strip="tier"]')).toHaveText('דרך SSD, 182MB/s');
 		await expect(strip(page).locator('[data-strip="memory"]')).toHaveText('זיכרון 11.2 מתוך 16GB');
 		await expect(strip(page).getByRole('progressbar')).toHaveCount(0);
 		// No link to Activity in the strip: the rail has one (wave UI-8.2, note 58).
@@ -337,17 +332,19 @@ test.describe('engine strip', () => {
 		await pushLive(page, { metrics: loadedMoe({ generating: true, tokensPerSecond: 3 }).metrics });
 		await expect(strip(page)).toHaveAttribute('data-state', 'generating');
 		await expect(strip(page).locator('[data-strip="state"]')).toContainText('מייצר');
-		await expect(strip(page).locator('[data-strip="speed"]')).toHaveText('3 טוקנים/שנ׳');
+		await expect(strip(page).locator('[data-strip="speed"]')).toHaveText('3.0 טוקנים/שנ׳');
 		await expect(strip(page).getByRole('progressbar')).toHaveCount(0);
 		await expect(page.locator('.spark-line')).toHaveCount(0);
 	});
 
-	test('shows the load progress as a thin bar of one color, with the percent (wave UI-8.2)', async ({ page }) => {
+	test('a load shows in the button of the model, as a fill of one color with the percent, and the strip says it in words', async ({ page }) => {
 		await openApp(page, 'chat');
 		await pushLive(page, { models: { data: [{ id: 'gemma-3-12b', status: { value: 'loading', progress: { stages: ['text_model'], current: 'text_model', value: 0.42 } } }], stale: false } });
 		await expect(strip(page)).toHaveAttribute('data-state', 'loading');
 		await expect(strip(page).locator('[data-strip="state"]')).toHaveText(/Gemma 3 12B\s*טוען 42%/);
-		const bar = strip(page).getByRole('progressbar');
+		await expect(strip(page).getByRole('progressbar')).toHaveCount(0);
+		const bar = page.locator('.chat-head').getByRole('progressbar', { name: 'טעינת Gemma 3 12B' });
+		await expect(page.locator('.model-chip')).toContainText('42%');
 		await expect(bar).toHaveAttribute('aria-valuenow', '42');
 		const fill = bar.locator('i');
 		// The part of the bar that the fill covers: it is as long as the bar, and slides in from its start.
@@ -362,9 +359,9 @@ test.describe('engine strip', () => {
 		// One color, not a gradient, and no animation that runs.
 		await expect(fill).toHaveCSS('background-image', 'none');
 		await expect(fill).toHaveCSS('animation-name', 'none');
-		expect(await bar.evaluate((element) => element.getBoundingClientRect().height)).toBeLessThanOrEqual(3);
 		await pushLive(page, { models: { data: [{ id: 'gemma-3-12b', status: { value: 'loaded' } }], stale: false } });
-		await expect(strip(page).getByRole('progressbar')).toHaveCount(0);
+		await expect(page.locator('.chat-head').getByRole('progressbar')).toHaveCount(0);
+		await expect(page.locator('.model-chip')).not.toContainText('%');
 	});
 
 	test('a stopped model server can be started from the strip', async ({ page }) => {

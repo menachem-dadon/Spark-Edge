@@ -17,8 +17,8 @@ const eject = (page: Page) => page.locator('.chat-head [data-action="unload"]');
 const picker = (page: Page) => page.getByRole('dialog', { name: 'בחירת מודל לשיחה' });
 const rail = (page: Page, area: string) => page.locator(`.rail [data-area="${area}"]`);
 
-// Where the arrow of the picker and the unload button are.
-const place = (page: Page) => page.locator('.chat-head').evaluate((head) => ['.model-chip > svg:last-child', '.eject'].map((part) => Math.round(head.querySelector(part)!.getBoundingClientRect().x)));
+// Where the button of the model and the unload button are.
+const place = (page: Page) => page.locator('.chat-head').evaluate((head) => ['.model-chip', '.eject'].map((part) => Math.round(head.querySelector(part)!.getBoundingClientRect().x)));
 
 async function script(page: Page, value: Record<string, unknown>) {
 	await page.request.post('/api/test/chat', { data: value });

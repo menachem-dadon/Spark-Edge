@@ -10,6 +10,7 @@
 	import { useChat } from './chat.svelte';
 	import ConversationMenu from './ConversationMenu.svelte';
 	import { focusComposer, menuClosed } from './focus';
+	import LoadFill from './LoadFill.svelte';
 	import ModelPicker from './ModelPicker.svelte';
 	import NameField from './NameField.svelte';
 	import { openCompare, openNewChat } from './new-chat';
@@ -79,7 +80,8 @@
 		<div class="place-end" bind:this={placeEnd}></div>
 	{:else}
 	<!-- Names of models are English, so this part reads from left to right in every language. -->
-	<div bind:this={modelRow} class="model-actions" dir="ltr">
+	<div bind:this={modelRow} class={['model-actions', loading && 'loads']} dir="ltr">
+		<LoadFill />
 		<ModelPicker anchor={modelRow} />
 		<button type="button" class={['eject', unloading && 'busy']} data-action="unload" aria-label={unloadLabel} data-tip={unloadLabel} disabled={!loaded && !loading} aria-disabled={unloading} onclick={() => void unload()}><Icon name={unloading ? 'refresh' : loading ? 'x' : 'eject'} /></button>
 	</div>
@@ -109,7 +111,10 @@
 	.place-end { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
 	/* One frame for the name of the model and the button that unloads it, with a thin line between them. Its width does not
 	   follow the name, so the arrow and the unload button keep their place when a model loads or leaves. */
-	.model-actions { flex: 0 1 280px; display: flex; align-items: stretch; min-width: 0; height: var(--h-m); margin-inline-end: 4px; border: 1px solid transparent; border-radius: 999px; --corner: round; background: var(--btn); }
+	.model-actions { position: relative; flex: 0 1 280px; display: flex; align-items: stretch; min-width: 0; height: var(--h-m); margin-inline-end: 4px; border: 1px solid transparent; border-radius: 999px; --corner: round; background: var(--btn); }
+	.model-actions :global(:is(.model-chip, .eject)) { position: relative; }
+	/* The color of the load shows also through a button that the pointer is on. */
+	.loads { --btn-hover: var(--fill-hover); }
 	.model-actions :global(.model-chip) { flex: 1; min-width: 0; height: 100%; border: 0; background: none; }
 	.model-actions :global(.model-chip) { border-start-end-radius: 0; border-end-end-radius: 0; }
 	.model-actions :global(.model-chip:hover), .eject:hover:enabled { background: var(--btn-hover); }

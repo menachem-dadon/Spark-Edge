@@ -16,6 +16,7 @@
 	import ModelTags from '$lib/features/models/ModelTags.svelte';
 	import { readAppearance } from '$lib/state/appearance';
 	import { formatNumber } from '$lib/format';
+	import { loadFraction } from '$lib/state/engine';
 	import { useLive } from '$lib/state/live.svelte';
 	import { usePreferences } from '$lib/state/preferences.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
@@ -43,6 +44,7 @@
 	const active = $derived(chat.active);
 	const current = $derived(active.id);
 	const entry = $derived(live.library?.models.find((model) => model.id === current));
+	const percent = $derived(Math.floor(loadFraction(live.models.find((model) => model.id === current)?.status) * 100));
 	const choices = $derived.by(() => {
 		const models = (live.library?.models ?? []).filter((model) => forChat(model) && (model.available || model.id === current));
 		const states = new Map(models.map((model) => [model.id, runtimeStatus(live.models, model.id)]));
@@ -145,12 +147,13 @@
 
 <Popover label={i18n.t('chat.modelMenu')} align="center" {anchor} width={390} bind:open={chat.pickerOpen} onCloseFocus={menuClosed} onOpenFocus={openFocus}>
 	{#snippet trigger({ props })}
-		<!-- Names of models are English, so the picture is at the left in every language. The words in the middle follow the language. The name is in the middle, and the tags are only in the list. -->
+		<!-- Names of models are English, so the picture is at the left in every language. The words in the middle follow the language. The name is in the middle, and the tags are only in the list.
+		     While the model loads, the percent stands where the arrow was, so the name does not move. The color behind it is LoadFill.svelte. -->
 		<button {...props} class="model-chip" dir="ltr" {...tip(i18n.t('chat.modelChip'))}>
 			<span class={['face', entry && 'known']} aria-hidden="true">
 				{#if entry}<VendorMark vendor={vendorOf(entry)} image={makerImage(entry)} custom={userImage(entry)} />{/if}
 			</span>
-			<span class="chip-label" dir={i18n.dir}>{#if active.state === 'loading'}<span class="chip-word">{i18n.t('chat.chipLoading')}</span>{/if}<bdi>{current ? (entry ? nameOf(entry) : current) : i18n.t(active.state === 'none' ? 'chat.noModel' : 'chat.modelChecking')}</bdi></span><Icon name="down" />
+			<span class="chip-label" dir={i18n.dir}>{#if active.state === 'loading'}<span class="sr-only">{i18n.t('chat.chipLoading')}</span>{/if}<bdi>{current ? (entry ? nameOf(entry) : current) : i18n.t(active.state === 'none' ? 'chat.noModel' : 'chat.modelChecking')}</bdi></span>{#if active.state === 'loading'}<span class="chip-part">{percent}%</span>{:else}<Icon name="down" />{/if}
 		</button>
 	{/snippet}
 	{#if chat.needsModel && choices.length > 0}
@@ -227,7 +230,8 @@
 	.menu-act { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: calc(var(--r-m) - 6px); font-size: 13px; text-align: start; color: var(--text); }
 	.menu-act:hover, .menu-act:focus-visible { background: var(--fill-hover); }
 	.menu-act :global(svg.i) { width: 16px; height: 16px; color: var(--accent); }
-	.chip-word { flex: none; color: var(--text-2); }
+	/* It may use a little of the room at the edge, so two digits need no more place than the arrow. */
+	.chip-part { justify-self: end; margin-inline-end: -5px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 	.ask { display: flex; align-items: flex-start; gap: 8px; margin: 2px 2px 6px; padding: 8px 10px; border-radius: var(--r-s); background: var(--accent-soft); font-size: 13px; line-height: 1.55; max-width: 340px; }
 	.ask :global(svg.i) { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--accent); }
 	.none { margin: 8px 10px; font-size: 13px; color: var(--text-2); line-height: 1.6; }

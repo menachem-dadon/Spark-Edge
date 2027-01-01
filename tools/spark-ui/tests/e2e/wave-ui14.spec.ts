@@ -291,34 +291,35 @@ for (const locale of ['he', 'en'] as const) {
 	});
 }
 
-test('the numbers of the engine strip keep their places while a model loads, waits and writes', async ({ page }) => {
+test('the numbers of the engine strip keep their places while a loaded model waits and writes', async ({ page }) => {
 	await openApp(page, 'chat', { level: 'advanced' });
 	const strip = page.locator('.engine-strip');
 	const places = () =>
-		strip.evaluate((element) => [...element.querySelectorAll<HTMLElement>('.slots [data-strip]')].map((slot) => [slot.dataset.strip, Math.round(slot.getBoundingClientRect().x), Math.round(slot.getBoundingClientRect().width)]));
-	const first = await places();
-	expect(first.map(([name]) => name)).toEqual(['speed', 'drive', 'time', 'tier', 'memory']);
+		strip.evaluate((element) => [...element.querySelectorAll<HTMLElement>('.es-item[data-strip]')].map((slot) => [slot.dataset.strip, slot.getBoundingClientRect().x, slot.dataset.strip === 'tier' ? 0 : slot.getBoundingClientRect().width]));
 	const model = (value: string, extra = {}) => ({ models: { data: [{ id: 'qwen3-30b-a3b', status: { value }, ...extra }], stale: false } });
 	const metrics = (speed: number | undefined, drive: number, generating: boolean) => ({
 		metrics: { models: { 'qwen3-30b-a3b': { generating, tokens_per_second: speed, drive_bytes_per_second: drive, engine: true, paging: { enabled: true, process_rss_bytes: 8 * GB } } }, memory: { total_bytes: 16 * GB, available_bytes: 0.8 * GB } }
 	});
 	const states: [string, Record<string, unknown>][] = [
-		['loading', { metrics: { models: {}, memory: { total_bytes: 16 * GB, available_bytes: 0.8 * GB } }, ...model('loading') }],
 		['loaded', { ...model('loaded'), ...metrics(3, 0, false) }],
 		['generating', { ...model('loaded'), ...metrics(128.4, 812 * 2 ** 20, true) }],
 		['generating', { ...model('loaded'), ...metrics(2.7, 3 * 2 ** 20, true) }],
-		['idle', model('unloaded')]
+		['loaded', { ...model('loaded'), ...metrics(2.7, 0, false) }]
 	];
+	let first: unknown;
 	for (const [state, topics] of states) {
 		await pushLive(page, topics);
 		await expect(strip).toHaveAttribute('data-state', state);
-		// They stand at the end of the strip, so not even the name of the model moves them (wave UI-19).
-		expect(await places(), state).toEqual(first);
+		await expect(strip.locator('[data-strip="drive"]')).toHaveCount(state === 'generating' ? 1 : 0);
+		// What the model reads from the drive comes and goes at the very end of its words, so only the width of them changes.
+		const now = (await places()).map(([name, x, width]) => [name, name === 'tier' ? 0 : x, width]);
+		first ??= now;
+		expect(now, state).toEqual(first);
 	}
 });
 
 for (const locale of ['he', 'en'] as const) {
-	test(`the numbers of the engine strip stand beside the version, at the far end, ${locale}`, async ({ page }) => {
+	test(`the speed stands right after the model, and the memory beside the version at the far end, ${locale}`, async ({ page }) => {
 		await openApp(page, 'chat', { locale, level: 'advanced', live: { models: { data: [{ id: 'qwen3-30b-a3b', status: { value: 'loaded' } }], stale: false } } });
 		const strip = page.locator('.engine-strip');
 		await expect(strip).toHaveAttribute('data-state', 'loaded');
@@ -329,7 +330,7 @@ for (const locale of ['he', 'en'] as const) {
 			const between = (first: DOMRect, second: DOMRect) => Math.round(rtl ? first.left - second.right : second.left - first.right);
 			return { model: between(state, speed), rest: between(memory, version), end: Math.round(rtl ? version.left - whole.left : whole.right - version.right) };
 		}, locale === 'he');
-		expect(gaps.model).toBeGreaterThan(100);
+		expect(gaps.model).toBe(0);
 		expect(gaps.rest).toBe(0);
 		expect(gaps.end).toBeLessThanOrEqual(8);
 	});

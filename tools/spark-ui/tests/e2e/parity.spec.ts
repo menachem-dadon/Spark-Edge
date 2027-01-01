@@ -241,7 +241,7 @@ const frameCases: FrameCase[] = [
 	{ name: 'current rail item mark', theirs: '.nav-item[aria-current="page"]', ours: '.nav-item[aria-current="page"]', pseudo: '::before', props: ['position', 'width', 'height', 'inset-inline-start', 'top', 'translate', 'border-top-left-radius', 'background-color'] },
 	{ name: 'content pane', theirs: '#content', ours: '.content', props: ['background-color', 'border-start-start-radius', 'border-top-width', 'border-top-color', 'border-inline-start-width', 'overflow-x'] },
 	{ name: 'engine strip', theirs: '#strip', ours: '.engine-strip', props: ['height', 'display', 'align-items', 'padding-inline-start', 'padding-inline-end', 'font-size', 'color'] },
-	{ name: 'engine strip item', theirs: '#strip .es-item + .es-item', ours: '.engine-strip [data-strip="memory"]', props: ['height', 'padding-inline-start', 'padding-inline-end', 'column-gap', 'border-inline-start-width', 'border-inline-start-color', 'white-space'] },
+	{ name: 'engine strip item', theirs: '#strip .es-item + .es-item', ours: '.engine-strip [data-strip="speed"]', props: ['height', 'padding-inline-start', 'padding-inline-end', 'column-gap', 'border-inline-start-width', 'border-inline-start-color', 'white-space'] },
 	{ name: 'engine strip value', theirs: '#strip .es-item b', ours: '.engine-strip .es-item b', props: ['color', 'font-weight'] },
 	{ name: 'version', theirs: '#strip .version', ours: '.engine-strip .version', props: ['font-size', 'color', 'padding-inline-end'] },
 	{ name: 'live dot', theirs: '#stripDot', ours: '.engine-strip .live-dot', props: ['width', 'height', 'border-top-left-radius', 'background-color', 'box-shadow'] }

@@ -205,6 +205,7 @@ export const heChat = {
 	'chat.noModel': 'אין מודל טעון',
 	'chat.modelChecking': 'בודק מה טעון...',
 	'chat.chipLoading': 'טוען:',
+	'chat.loadOf': 'טעינת {model}',
 	'chat.needsModel': 'כדי לשלוח צריך מודל טעון. בחר מודל מהרשימה, והוא ייטען. ההודעה מחכה בתיבה.',
 	'chat.unload': 'פריקת {model}',
 	'chat.unloadNone': 'אין מודל טעון',

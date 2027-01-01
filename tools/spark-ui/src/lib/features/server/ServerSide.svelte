@@ -89,7 +89,7 @@
 				<div>
 					<div class="mname small"><bdi>{model.name}</bdi>{#if model.helper}<span class="pill pill-helper">{i18n.t('server.helperPill')}</span>{/if}</div>
 					{#if model.loading}
-						<div class="muted state" role="status">{i18n.t('strip.loading', { percent: model.percent })}</div>
+						<div class="muted state" role="status">{i18n.t('strip.loading', { percent: `${model.percent}%` })}</div>
 					{:else}
 						{#if model.fit}<div class="bar"><MemoryBar fit={model.fit} now={1} /></div>{/if}
 					{/if}

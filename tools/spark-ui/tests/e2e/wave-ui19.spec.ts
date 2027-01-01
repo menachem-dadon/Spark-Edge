@@ -15,7 +15,7 @@ const levels: Level[] = ['basic', 'advanced', 'developer'];
 const row = (page: Page, title: string) => page.locator('.srow').filter({ has: page.locator('.srow-title > span:first-child, .srow-title > bdi').filter({ hasText: new RegExp(`^${title}$`) }) });
 
 // What the engine does now: the state of one model, and its numbers while it writes.
-function engine(id: string, status: Record<string, unknown>, writes?: { speed: number; drive?: number }) {
+function engine(id: string, status: Record<string, unknown>, writes?: { speed: number; drive?: number; rests?: boolean }) {
 	const other = id === QWEN ? GEMMA : QWEN;
 	return {
 		models: { data: [{ id, status }, { id: other, status: { value: 'unloaded' } }], stale: false },
@@ -24,7 +24,7 @@ function engine(id: string, status: Record<string, unknown>, writes?: { speed: n
 				status.value === 'loaded'
 					? {
 							[id]: {
-								generating: Boolean(writes),
+								generating: Boolean(writes && !writes.rests),
 								tokens_per_second: writes?.speed ?? 0,
 								prompt_tokens_per_second: 40,
 								drive_bytes_per_second: writes?.drive ?? 0,
@@ -262,8 +262,9 @@ test.describe('the strip at the bottom is quiet, and nothing in it jumps', () =>
 					await expect(slot(page, 'memory')).toBeVisible();
 					await expect(slot(page, 'version')).toBeVisible();
 					await page.waitForTimeout(300);
-					// The words beside the name change with the state. Everything after them stays.
-					const words = '[data-strip="state"], .fit > span, .tier, .strip-progress, .fill';
+					// The words beside the name change with the state. The speed and what comes after it are there while the model is loaded,
+					// and stay in their places. So does the memory, always.
+					const words = '[data-strip="state"], [data-strip="tier"], .tier, .fill';
 					await remember(page);
 					await watchShifts(page, words);
 					const step = async (topics: Record<string, unknown>, check: () => Promise<void>) => {
@@ -273,36 +274,39 @@ test.describe('the strip at the bottom is quiet, and nothing in it jumps', () =>
 					};
 					const loading = (part: number, left?: number) => engine(QWEN, { value: 'loading', load: part, progress: { stages: ['text_model'], current: 'text_model', value: part }, elapsed_s: 3, ...(left === undefined ? {} : { left_s: left }) });
 					await step(loading(0), async () => void (await expect(slot(page, 'state')).toContainText(locale === 'he' ? 'טוען 0%' : '0%')));
-					await step(loading(0.42, 20), async () => void (width > 800 && (await expect(slot(page, 'time')).toHaveText(locale === 'he' ? 'עוד כ-20 שניות' : /20/))));
+					await step(loading(0.42, 20), async () => void (width > 800 && (await expect(slot(page, 'time')).toHaveText(locale === 'he' ? ', עוד כ-20 שניות' : /20/))));
 					await step(loading(0.97, 1), async () => void (await expect(slot(page, 'state')).toContainText('97%')));
 					await step(engine(QWEN, { value: 'loaded' }), async () => {
 						await expect(slot(page, 'tier')).toContainText(locale === 'he' ? 'דרך SSD' : 'SSD');
-						await expect(slot(page, 'time')).toHaveText('');
-						await expect(slot(page, 'speed')).toHaveText('');
+						await expect(slot(page, 'time')).toHaveCount(0);
+						await expect(slot(page, 'speed')).toContainText('–');
 					});
+					await remember(page);
 					await step(engine(QWEN, { value: 'loaded' }, { speed: 3.1, drive: 182 * MB }), async () => void (await expect(slot(page, 'speed')).toContainText('3.1')));
-					await step(engine(QWEN, { value: 'loaded' }, { speed: 104.8, drive: 9 * MB }), async () => void (await expect(slot(page, 'speed')).toContainText('104.8')));
-					await step(engine(QWEN, { value: 'loaded' }), async () => {
-						await expect(slot(page, 'speed')).toHaveText('');
+					await step(engine(QWEN, { value: 'loaded' }, { speed: 104.8, drive: 9 * MB }), async () => void (await expect(slot(page, 'speed')).toContainText('105')));
+					// The speed of the last answer stays, in a quiet color.
+					await step(engine(QWEN, { value: 'loaded' }, { speed: 104.8, rests: true }), async () => {
+						await expect(slot(page, 'speed')).toContainText('105');
+						await expect(slot(page, 'speed')).toHaveClass(/rests/);
 						await expect(slot(page, 'tier')).toContainText('SSD');
 						await expect(slot(page, 'memory')).toContainText('11.2');
 					});
-					await step(engine(QWEN, { value: 'unloaded' }), async () => void (await expect(slot(page, 'tier')).toHaveText('')));
+					await step(engine(QWEN, { value: 'unloaded' }), async () => void (await expect(slot(page, 'tier')).toHaveCount(0)));
 					expect(await shifts(page)).toEqual([]);
 				});
 			}
 		}
 	}
 
-	test('at rest it is a name, a dot and the memory, at every level', async ({ page }) => {
+	test('at rest it is a name, a dot, the word, the speed of the last answer and the memory, at every level', async ({ page }) => {
 		for (const level of levels) {
-			await openApp(page, 'settings/general', { level, live: engine(GEMMA, { value: 'loaded' }) });
+			await openApp(page, 'settings/general', { level, live: engine(GEMMA, { value: 'loaded' }, { speed: 14.2, rests: true }) });
 			await expect(slot(page, 'state').locator('bdi')).toHaveText('Gemma 3 12B');
+			await expect(slot(page, 'speed')).toHaveText('14.2 טוקנים/שנ׳');
+			await expect(slot(page, 'speed')).toHaveAttribute('data-tip', 'המהירות בתשובה האחרונה');
 			await expect(slot(page, 'memory')).toContainText('זיכרון 11.2 מתוך 16GB');
-			for (const name of ['speed', 'tier', 'time', ...(level === 'basic' ? [] : ['drive'])]) await expect(slot(page, name)).toHaveCSS('opacity', '0');
-			// The word is there for a screen reader, and on hover.
+			for (const name of ['tier', 'time', 'drive']) await expect(slot(page, name)).toHaveCount(0);
 			await expect(slot(page, 'state')).toContainText('טעון');
-			await expect(slot(page, 'state').locator('.sr-only')).toHaveText('טעון');
 		}
 	});
 
@@ -318,7 +322,7 @@ test.describe('the strip at the bottom is quiet, and nothing in it jumps', () =>
 test.describe('a model that loads and an answer do not move the screen', () => {
 	// What says the state itself, and moves nothing: the strip, the card of the state and the state beside the name on the model page, the name of the model at the
 	// head of the chat with the room beside it, and the last group of the settings of the conversation.
-	const changes = '[data-strip="state"], .fit > span, .tier, .strip-progress, .fill, .model-chip, .composer-row .spacer, .hint, .insp-section[data-group="model"], .side > .card:last-child, .mhead .pill';
+	const changes = '[data-strip="state"], .tier, .fill, .model-chip, .composer-row .spacer, .hint, .insp-section[data-group="model"], .side > .card:last-child, .mhead .pill';
 	const grows = /^div\.(side|insp-inner)\b[^"]*"[^"]*" height \S+ > \S+$/;
 	for (const [name, route, level] of [
 		['library', 'models', 'basic'],

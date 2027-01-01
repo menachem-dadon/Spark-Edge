@@ -208,6 +208,7 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'chat.noModel': 'No model loaded',
 	'chat.modelChecking': 'Checking what is loaded...',
 	'chat.chipLoading': 'Loading:',
+	'chat.loadOf': 'Loading {model}',
 	'chat.needsModel': 'A message needs a loaded model. Choose one from the list and it loads. Your message waits in the box.',
 	'chat.unload': 'Unload {model}',
 	'chat.unloadNone': 'No model is loaded',
