@@ -19,6 +19,8 @@ export interface ToolKit {
 	// The longest result that the model gets, in characters.
 	maxText: number;
 	reasoning?: ReasoningProfile;
+	// The thinking depth on the page of the model.
+	depth?: string;
 	knowledgeCutoff?: string;
 	// The app adds the time and its short instructions.
 	context: boolean;

@@ -95,6 +95,8 @@ test.describe('the profile of the model', () => {
 		await expect(floats(other).locator('.unsaved')).toHaveCount(0);
 		await expect(box(page, 'Temperature')).toHaveValue('0.35');
 		await expect(box(page, 'Top K')).toHaveValue('7');
+		// From the top, where the head that stays covers no part of a row.
+		await other.locator('.page-scroll').evaluate((area) => (area.scrollTop = 0));
 		expect(await axe(other)).toEqual([]);
 		await other.close();
 	});

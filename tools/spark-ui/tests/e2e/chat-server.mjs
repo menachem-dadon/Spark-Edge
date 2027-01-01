@@ -36,7 +36,9 @@ export function createChat({ publish, status, load, helper }) {
 		revision = 1;
 		sessions = new Map();
 		requests = [];
-		script = { reply: 'שלום! זו תשובה לדוגמה.', reasoning: '', delayMs: 15, chunk: 4, error: null, status: 200, firstDelayMs: 0, nCtx: 32768, turns: [], title: '', holdAt: null, replies: {}, holds: {}, summary: '## Goal\nThe summary of the test.', summaryFinish: 'stop', overflow: 0, tokens: null, audio: false };
+		script = { reply: 'שלום! זו תשובה לדוגמה.', reasoning: '', delayMs: 15, chunk: 4, error: null, status: 200, firstDelayMs: 0, nCtx: 32768, turns: [], title: '', holdAt: null, replies: {}, holds: {}, summary: '## Goal\nThe summary of the test.', summaryFinish: 'stop', overflow: 0, tokens: null, audio: false,
+			// What the chat template of every model can do with thinking.
+			caps: { supports_thinking: true, supports_thinking_toggle: true } };
 	}
 
 	function changed() {
@@ -398,7 +400,7 @@ export function createChat({ publish, status, load, helper }) {
 			return 'sent';
 		}
 		// The values a model file recommends, as the engine reports them (Qwen3 asks for these).
-		if (route === 'GET /props') return [200, { default_generation_settings: { n_ctx: script.nCtx, params: { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, repeat_penalty: 1, presence_penalty: 1.5, frequency_penalty: 0, seed: -1 } }, modalities: { vision: true, audio: script.audio }, chat_template_caps: { supports_thinking: true, supports_thinking_toggle: true } }];
+		if (route === 'GET /props') return [200, { default_generation_settings: { n_ctx: script.nCtx, params: { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0, repeat_penalty: 1, presence_penalty: 1.5, frequency_penalty: 0, seed: -1 } }, modalities: { vision: true, audio: script.audio }, chat_template_caps: script.caps }];
 		return null;
 	}
 
@@ -406,6 +408,7 @@ export function createChat({ publish, status, load, helper }) {
 	return {
 		reset,
 		handle,
+		caps: () => script.caps,
 		busy: (model) => writing(model).length > 0,
 		stop: (model) => writing(model).forEach((session) => (session.cancelled = true)),
 		revision: () => revision,

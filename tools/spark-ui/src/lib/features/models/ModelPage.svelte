@@ -37,7 +37,6 @@
 	import { isLoaded, measuredSpeed, runtimeStatus } from './model-info';
 	import { partsOfHead } from './model-way';
 	import { vendorOf } from './vendors';
-	import { profileChanges } from './profile';
 
 	interface Props {
 		id: string;
@@ -173,8 +172,8 @@
 	}
 
 	async function discard() {
-		if (!profile?.applied_profile) return;
-		if (await save(profileChanges(profile.profile, profile.applied_profile))) toast.say(i18n.t('page.discarded'));
+		if (!profile?.pending_changes) return;
+		if (await save(profile.pending_changes)) toast.say(i18n.t('page.discarded'));
 	}
 
 	async function reloadNow() {
@@ -205,24 +204,12 @@
 			actions.error(reason);
 		}
 	}
-
-	async function applyCache(mib: number) {
-		// The size is saved first, so the next load has it too. A save that did not go through said so already.
-		await queue;
-		if (profile?.profile.cache !== mib) return;
-		try {
-			profile = await api.resizeExpertCache(id, mib);
-			toast.say(i18n.t('row.cacheApplied'));
-		} catch (reason) {
-			actions.error(reason);
-		}
-	}
 </script>
 
 {#snippet settingsOf(part: 'main' | 'more')}
 	{#if model && profile && fit}
 		{#key settingsKey}
-			<ModelSettings {model} {part} settings={profile} {loaded} paging={metrics?.paging} fit={fit.fit} {engines} {lost} onSave={(changes) => save(changes, true)} onApplyCache={(mib) => void applyCache(mib)} onError={actions.error} />
+			<ModelSettings {model} {part} settings={profile} {loaded} paging={metrics?.paging} fit={fit.fit} {engines} {lost} onSave={(changes) => save(changes, true)} onError={actions.error} />
 		{/key}
 	{/if}
 {/snippet}

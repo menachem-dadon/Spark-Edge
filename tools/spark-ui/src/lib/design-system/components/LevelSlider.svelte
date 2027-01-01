@@ -8,54 +8,53 @@
 </script>
 
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { useUiScope } from '$lib/state/ui-scope';
 	import { FADE_MS, Mover, reducedMotion, springs } from '../motion';
 	import IconButton from './IconButton.svelte';
 
 	// A slider between named levels, from the lowest to the highest: the name of the level in the middle, what it means under it,
-	// and a thick track with a point for every level. The thumb follows the pointer, a point pulls it a little, and it settles on
-	// the closest one when it is let go. Only then the level is saved.
+	// and a thick track with a point for every level. While it is dragged the thumb goes from point to point, so it has nowhere to
+	// jump when it is let go. Only then the level is saved, and the thumb stays where it was put until the answer comes.
 	interface Props {
 		// The name for screen readers.
 		label: string;
 		stops: readonly LevelStop[];
 		// Nothing to choose here: it is dim, keeps its place, and the names say why.
 		disabled?: boolean;
-		// The chosen level. Null: nobody chose one, so the slider is pale and stands at `rest`.
-		value: string | null;
-		// The level that "default" gives now, when it is known. Without it the thumb hides until a level is chosen.
-		rest?: string;
-		defaultLabel: string;
-		defaultHint?: string;
-		resetLabel: string;
-		// False hides the arrow, when there is nothing to go back from.
+		// The level it stands at. Without one, as for a model that does not think, there is no thumb, and the next two say why.
+		value?: string;
+		emptyLabel?: string;
+		emptyHint?: string;
+		// In a setting row: the level and what it means are one quiet line, as the words of the other settings.
+		quiet?: boolean;
+		resetLabel?: string;
+		// True shows the arrow back to the default.
 		canReset?: boolean;
 		describedby?: string;
-		onChange: (value: string) => void;
-		onReset: () => void;
+		// False when the level was not saved: the thumb goes back.
+		onChange: (value: string) => void | Promise<boolean | void>;
+		onReset?: () => void;
 	}
 
-	let { label, stops, disabled = false, value, rest, defaultLabel, defaultHint = '', resetLabel, canReset = value !== null, describedby, onChange, onReset }: Props = $props();
+	let { label, stops, disabled = false, value, emptyLabel = '', emptyHint = '', quiet = false, resetLabel = '', canReset = false, describedby, onChange, onReset }: Props = $props();
 	const scope = useUiScope();
 	const uid = $props.id();
 
 	const THUMB = 32;
 	const SHIFT = 16;
+	const STAY = 0.06;
 	const last = $derived(Math.max(1, stops.length - 1));
-	const indexOf = (name: string | null | undefined) => (name == null ? -1 : stops.findIndex((stop) => stop.value === name));
 
-	// The level under the thumb while it is dragged. It is saved when the pointer lets go.
+	// The level that the thumb was put on: while it is dragged, and after that until the answer of the save.
 	let held = $state<number | null>(null);
 	let dragging = $state(false);
-	const saved = $derived(indexOf(value));
-	const chosen = $derived(held ?? saved);
-	const restAt = $derived(indexOf(rest));
-	const isDefault = $derived(chosen < 0);
-	const at = $derived(isDefault ? restAt : chosen);
-	const name = $derived(isDefault ? defaultLabel : (stops[chosen]?.label ?? ''));
-	const hint = $derived(isDefault ? defaultHint : (stops[chosen]?.hint ?? ''));
+	let saves = 0;
+	const saved = $derived(stops.findIndex((stop) => stop.value === value));
+	const at = $derived(held ?? saved);
+	const name = $derived(stops[at]?.label ?? emptyLabel);
+	const hint = $derived(stops[at]?.hint ?? (at < 0 ? emptyHint : ''));
 
 	let width = $state(0);
 	let track = $state<HTMLElement | null>(null);
@@ -77,7 +76,7 @@
 		untrack(() => {
 			if (now !== before) way = now > before ? 1 : -1;
 			before = now;
-			if (!dragging && now >= 0) mover.settle(now / count);
+			if (now >= 0) mover.settle(now / count);
 		});
 	});
 	onDestroy(() => mover.stop());
@@ -87,11 +86,8 @@
 		const box = track.getBoundingClientRect();
 		const from = scope.dir === 'rtl' ? box.right - event.clientX : event.clientX - box.left;
 		const exact = Math.min(1, Math.max(0, (from - THUMB / 2) / (box.width - THUMB))) * last;
-		const near = Math.round(exact);
-		const off = exact - near;
-		held = near;
-		// A point pulls the thumb: close to it the thumb moves less than the pointer.
-		mover.follow((near + Math.sign(off) * Math.min(0.5, 2 * off * off)) / last);
+		// It leaves a point a little after the middle, so a hand that is not steady there does not move it back and forth.
+		if (held === null || Math.abs(exact - held) > 0.5 + STAY) held = Math.round(exact);
 	}
 
 	function press(event: PointerEvent) {
@@ -106,15 +102,29 @@
 	function release(keep: boolean) {
 		if (!dragging) return;
 		dragging = false;
-		const level = held;
-		if (keep && level !== null && level !== saved) onChange(stops[level]!.value);
-		held = null;
-		mover.settle(Math.max(0, at) / last);
+		if (keep && held !== null) void put(held);
+		else held = null;
+	}
+
+	// The thumb stays there while it is saved. Then the saved level is the one that counts: the new one, or the old one after an error.
+	async function put(level: number) {
+		if (level === saved) {
+			held = null;
+			return;
+		}
+		held = level;
+		const save = ++saves;
+		try {
+			await onChange(stops[level]!.value);
+			await tick();
+		} finally {
+			if (save === saves && !dragging) held = null;
+		}
 	}
 
 	function choose(level: number) {
 		const next = Math.min(last, Math.max(0, level));
-		if (next !== saved) onChange(stops[next]!.value);
+		if (next !== at) void put(next);
 	}
 
 	function key(event: KeyboardEvent) {
@@ -128,7 +138,7 @@
 	}
 
 	function reset() {
-		onReset();
+		onReset?.();
 		input?.focus({ preventScroll: true });
 	}
 
@@ -140,14 +150,18 @@
 	const under = (index: number) => at >= 0 && Math.abs(index / last - place) * (width - THUMB) < THUMB / 2;
 </script>
 
-<div class={['level', disabled && 'disabled', isDefault && 'default', dragging && 'drag']} data-level={isDefault ? '' : stops[chosen]?.value}>
-	<div class="top">
-		<div class="name" aria-hidden="true">
-			{#key name}<bdi in:fly={motion(1)} out:fly={motion(-1)}>{name}</bdi>{/key}
+<div class={['level', disabled && 'disabled', dragging && 'drag', quiet && 'quiet']} data-level={stops[at]?.value ?? ''}>
+	{#if quiet}
+		<div class="line" aria-hidden="true"><b>{name}</b>{#if hint}<span>{hint}</span>{/if}</div>
+	{:else}
+		<div class="top">
+			<div class="name" aria-hidden="true">
+				{#key name}<bdi in:fly={motion(1)} out:fly={motion(-1)}>{name}</bdi>{/key}
+			</div>
+			{#if canReset}<IconButton size="sm" icon="undo" flip class="reset" label={resetLabel} onclick={reset} />{/if}
 		</div>
-		{#if canReset}<IconButton size="sm" icon="undo" flip class="reset" label={resetLabel} onclick={reset} />{/if}
-	</div>
-	<div class="hint" aria-hidden="true">{hint}</div>
+		<div class="hint" aria-hidden="true">{hint}</div>
+	{/if}
 	<!-- The pointer moves the thumb here; the keyboard and screen readers use the input inside. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="slide" bind:this={track} bind:clientWidth={width} style:--place={drawn} onpointerdown={press} onpointermove={(event) => dragging && follow(event)} onpointerup={() => release(true)} onpointercancel={() => release(false)}>
@@ -182,6 +196,11 @@
 	.name > bdi { position: absolute; inset: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	.top > :global(.reset) { position: absolute; inset-inline-end: 0; }
 	.hint { min-height: 20px; font-size: 13px; line-height: 20px; color: var(--text-2); }
+	.quiet { text-align: start; }
+	.line { display: flex; align-items: baseline; gap: 8px; min-height: 20px; font-size: 13px; line-height: 20px; color: var(--text-2); white-space: nowrap; }
+	.line > b { font-weight: 600; color: var(--text); }
+	.line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+	.quiet .slide { margin-top: 0; margin-bottom: -6px; }
 	/* A drag along the track moves the thumb; one across it still scrolls the panel on a touch screen. */
 	.slide { position: relative; height: 44px; margin-top: 6px; touch-action: pan-y; cursor: pointer; user-select: none; container-type: inline-size; --dir: 1; }
 	.slide:dir(rtl) { --dir: -1; }
@@ -191,7 +210,7 @@
 	   they stay in place while the round end of the fill moves over them, and a higher level shows more of them. */
 	.mask, .fill { overflow: hidden; }
 	.fill, .paint { position: absolute; inset: 0; will-change: translate; --left: calc((1 - var(--place)) * (100cqw - 32px) * var(--dir)); }
-	.fill { border-radius: 999px; --corner: round; translate: calc(-1 * var(--left)) 0; transition: opacity var(--m-fast) var(--ease); }
+	.fill { border-radius: 999px; --corner: round; translate: calc(-1 * var(--left)) 0; }
 	.paint { translate: var(--left) 0; background: linear-gradient(90deg, var(--action), var(--brand)); }
 	.paint:dir(rtl) { background: linear-gradient(270deg, var(--action), var(--brand)); }
 	.thumb { position: absolute; top: 6px; inset-inline-start: 0; translate: calc(var(--place) * (100cqw - 32px) * var(--dir)) 0; will-change: translate; width: 32px; height: 32px; border-radius: 50%; --corner: round; background: #fff; border: 1px solid rgba(15, 23, 42, .16); box-shadow: 0 1px 4px rgba(15, 23, 42, .28); transition: scale var(--m-fast) cubic-bezier(.3, 1.6, .5, 1); }
@@ -200,11 +219,8 @@
 	.dot { position: absolute; top: 20px; inset-inline-start: calc(14px + var(--at) * (100% - 32px)); width: 4px; height: 4px; border-radius: 50%; --corner: round; background: var(--text-2); opacity: .55; transition: background var(--m-fast), opacity var(--m-fast); }
 	.dot.on { background: #fff; opacity: .8; }
 	.dot.under { opacity: 0; }
-	.default .fill { opacity: .3; }
 	.disabled .name { color: var(--text-2); }
 	.disabled .slide { cursor: default; opacity: .5; }
-	.default .dot.on { background: var(--text-2); opacity: .55; }
-	.default .dot.under { opacity: 0; }
 	input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 	.slide:has(input:focus-visible) .track { outline: 2px solid var(--focus); outline-offset: 3px; }
 	@media (forced-colors: active) {

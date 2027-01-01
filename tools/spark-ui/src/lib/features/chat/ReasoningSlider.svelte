@@ -2,7 +2,7 @@
 	import Icon from '$lib/design-system/components/Icon.svelte';
 	import LevelSlider from '$lib/design-system/components/LevelSlider.svelte';
 	import { useI18n } from '$lib/state/ui-scope';
-	import { reasoningMenu, reasoningName, reasoningStops, restingLevel, type ReasoningCapabilities, type ReasoningProfile } from './reasoning';
+	import { levelOf, reasoningMenu, reasoningStops, type ReasoningCapabilities, type ReasoningProfile } from './reasoning';
 	import type { ChatSettings } from './settings';
 
 	// How much the model of the conversation thinks before it answers: over the message box, and in the settings of the conversation.
@@ -10,13 +10,13 @@
 		settings: ChatSettings;
 		caps: ReasoningCapabilities | undefined;
 		profile: ReasoningProfile;
-		// The depth on the page of the model.
+		// The depth on the page of the model, when it was read.
 		saved: string | undefined;
 		// The conversation chose its own level, so the arrow gives back the default.
 		own: boolean;
 		// The conversation has messages: a level of the model itself makes it read them again.
 		started: boolean;
-		onChange: (level: string) => void;
+		onChange: (level: string) => void | Promise<void>;
 		onReset: () => void;
 	}
 
@@ -26,9 +26,7 @@
 
 	const menu = $derived(reasoningMenu(caps, profile));
 	const stops = $derived(reasoningStops(menu, settings, profile, i18n.t));
-	const value = $derived(stops.some((stop) => stop.value === settings.reasoning) ? settings.reasoning : null);
-	const rest = $derived(restingLevel(menu, caps, saved));
-	const standing = $derived(stops.find((stop) => stop.value === rest));
+	const value = $derived(saved === undefined ? undefined : levelOf(menu, caps, saved, settings.reasoning));
 
 	export function focus() {
 		slider?.focus();
@@ -40,11 +38,8 @@
 	label={i18n.t('chat.reasoningMenu')}
 	{stops}
 	{value}
-	{rest}
-	defaultLabel={reasoningName('model', i18n.t)}
-	defaultHint={standing ? i18n.t('chat.reasonNow', { level: standing.label }) : i18n.t('chat.reasonModelHint')}
 	resetLabel={i18n.t('chat.reasonReset')}
-	canReset={own && value !== null}
+	canReset={own}
 	{onChange}
 	{onReset}
 />

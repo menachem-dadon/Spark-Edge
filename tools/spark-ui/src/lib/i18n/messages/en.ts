@@ -35,6 +35,7 @@ export const en: Messages = {
 	'common.save': 'Save',
 	'common.saved': 'Saved',
 	'common.notSaved': 'Not saved',
+	'common.afterReload': 'A change here takes effect after the model loads again',
 	'common.explain': 'What {name} means',
 	'common.toDefault': 'Set "{name}" back to the default',
 	'field.off': 'Off',

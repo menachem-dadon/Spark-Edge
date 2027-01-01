@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { formatNumber } from '$lib/format';
 import { isOldContext, messageMeta, sparkInstructions } from '$lib/features/chat/message-meta';
-import { readReasoningCapabilities, ReasoningTimer, reasoningMenu, reasoningRequest, reasoningStops, restingLevel } from '$lib/features/chat/reasoning';
+import { levelOf, readReasoningCapabilities, ReasoningTimer, reasoningMenu, reasoningRequest, reasoningStops, type ReasoningProfile } from '$lib/features/chat/reasoning';
 import { translate, type MessageKey, type Params } from '$lib/i18n';
 import { buildPreEncode, buildRequest } from '$lib/features/chat/request';
 import { chatDefaults } from '$lib/features/chat/settings';
@@ -105,7 +105,9 @@ describe('Wave C reasoning requests', () => {
 		const unsupported = readReasoningCapabilities({});
 		expect(reasoningMenu(unsupported).choices).toEqual([]);
 		expect(await request('high', unsupported)).not.toHaveProperty('thinking_budget_tokens');
-		expect(await request('model')).not.toHaveProperty('reasoning_effort');
+		// Nobody chose, so the request says our own default.
+		expect(await request('model')).toMatchObject({ reasoning_effort: 'high' });
+		expect(await request('model', toggle)).toMatchObject({ thinking_budget_tokens: 8192, chat_template_kwargs: { enable_thinking: true } });
 	});
 
 	it('gives the slider a point for every level, and says what each one means', () => {
@@ -125,17 +127,38 @@ describe('Wave C reasoning requests', () => {
 		expect(reasoningStops(reasoningMenu(native, { levels: ['deep'] }), chatDefaults, {}, t).at(-1)).toMatchObject({ value: 'deep', label: 'deep' });
 	});
 
-	it('knows where the default of a model stands, or that nobody knows', () => {
+	it('has one default: what was saved for the model, then the level in its file, then high', () => {
 		const budget = reasoningMenu(toggle);
-		expect(restingLevel(budget, toggle, 'default')).toBe('max');
-		expect(restingLevel(budget, toggle, 'off')).toBe('off');
-		expect(restingLevel(budget, toggle, 'low')).toBe('low');
-		expect(restingLevel(budget, toggle, undefined)).toBeUndefined();
-		expect(restingLevel(reasoningMenu(native), native, 'default')).toBeUndefined();
+		expect(levelOf(budget, toggle, 'default')).toBe('high');
+		expect(levelOf(budget, toggle, undefined)).toBe('high');
+		expect(levelOf(budget, toggle, 'off')).toBe('off');
+		expect(levelOf(budget, toggle, 'low')).toBe('low');
+		// What the conversation chose comes before all of them.
+		expect(levelOf(budget, toggle, 'low', 'max')).toBe('max');
+		expect(levelOf(reasoningMenu(native), native, 'default')).toBe('high');
 		const known = readReasoningCapabilities({ supports_thinking: true, reasoning_effort_levels: ['low', 'high'], reasoning_effort_default: 'high' });
-		expect(restingLevel(reasoningMenu(known), known, 'default')).toBe('high');
-		expect(restingLevel(reasoningMenu(known), known, 'medium')).toBeUndefined();
-		expect(restingLevel(reasoningMenu(readReasoningCapabilities({})), undefined, 'default')).toBeUndefined();
+		expect(levelOf(reasoningMenu(known), known, 'default')).toBe('high');
+		// A level that the model does not have gives the closest one.
+		expect(levelOf(reasoningMenu(known), known, 'medium')).toBe('low');
+		expect(levelOf(reasoningMenu(known), known, 'max')).toBe('high');
+		// The maker of the model chose to have no thinking.
+		const quiet = readReasoningCapabilities({ supports_thinking: true, supports_thinking_toggle: true, reasoning_effort_levels: ['none', 'low', 'high'], reasoning_effort_default: 'none' });
+		expect(levelOf(reasoningMenu(quiet), quiet, 'default')).toBe('off');
+		expect(levelOf(reasoningMenu(readReasoningCapabilities({})), undefined, 'high')).toBeUndefined();
+	});
+
+	// The manager gives the same answers from the same file (test-reasoning-depth.cpp).
+	const shared = JSON.parse(readFileSync('../sparkmoe/tests/reasoning-cases.json', 'utf8')) as {
+		models: Record<string, unknown>;
+		cases: { model: string; saved: string; level: string; own?: ReasoningProfile; general?: Partial<typeof chatDefaults>; body: Record<string, unknown> }[];
+	};
+	it.each(shared.cases)('gives the depth $saved of the model "$model" as the manager does', async ({ model, saved, level, own, general, body }) => {
+		const caps = readReasoningCapabilities(shared.models[model]);
+		expect(levelOf(reasoningMenu(caps, own), caps, saved) ?? '').toBe(level);
+		const settings = { ...chatDefaults, ...general };
+		const sent = await buildRequest([user('u', 'Hello')], settings, { model: 'm', vision: false, reasoning: reasoningRequest(settings, caps, own, {}, saved) }, read);
+		const depth = ['chat_template_kwargs', 'reasoning_effort', 'thinking_budget_tokens'].filter((key) => key in sent).map((key) => [key, sent[key]]);
+		expect(Object.fromEntries(depth)).toEqual(body);
 	});
 
 	it('uses the native off toggle first, the profile next and a zero budget last', async () => {
@@ -219,8 +242,9 @@ it.skipIf(!matrixPath)('uses the real engine capabilities of the Wave C template
 			const reasoning = reasoningRequest(settings, caps, {}, { reasoning_effort: 'high' });
 			const body = await buildRequest([user('u', 'One turn')], settings, { model, vision: false, reasoning }, read);
 			if (choice === 'model') {
-				expect(body, model).not.toHaveProperty('thinking_budget_tokens');
-				expect(body, model).not.toHaveProperty('reasoning_effort');
+				// The same as the level where its default stands.
+				const standing = { ...chatDefaults, reasoning: levelOf(reasoningMenu(caps), caps, 'default')! };
+				expect(body, model).toEqual(await buildRequest([user('u', 'One turn')], standing, { model, vision: false, reasoning: reasoningRequest(standing, caps, {}, { reasoning_effort: 'high' }) }, read));
 			} else if (choice === 'off') {
 				if (expected.toggle) expect(body, model).toMatchObject({ chat_template_kwargs: { enable_thinking: false } });
 				else expect(body, model).toMatchObject({ reasoning_effort: 'high', thinking_budget_tokens: 0 });

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { ModelProfile, ModelProfileState, PagingMetrics } from '$lib/api/types';
-	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
 	import Range from '$lib/design-system/components/Range.svelte';
 	import Segmented from '$lib/design-system/components/Segmented.svelte';
 	import SettingRow from '$lib/design-system/components/SettingRow.svelte';
@@ -15,12 +14,11 @@
 		settings: ModelProfileState;
 		// The counters of the running model.
 		paging: PagingMetrics | null | undefined;
-		mark: Partial<RowMark>;
+		mark: Partial<RowMark> & { reload?: boolean | string };
 		onSave: (changes: Partial<ModelProfile>) => void;
-		onApply: (mib: number) => void;
 	}
 
-	let { settings, paging, mark, onSave, onApply }: Props = $props();
+	let { settings, paging, mark, onSave }: Props = $props();
 	const i18n = useI18n();
 	const explain = useExplain();
 	const uid = $props.id();
@@ -43,7 +41,6 @@
 
 	const size = (mib: number) => formatBytes(i18n.locale, mib * MIB);
 	const gigabytes = (value: number) => formatNumber(i18n.locale, value) + i18n.t('page.gb');
-	const live = $derived(fixed && running && applied && cacheFixed(applied) && applied.cache_policy === 'hybrid' && applied.cache !== toMib(shown));
 
 	const planned = $derived(profile.mode === 'os' || profile.mode === 'off' || fixed || plan.fits_in_ram ? undefined : explain('row.cachePlanned', { size: size(running && applied ? applied.cache : plan.cache_mib) }));
 
@@ -72,7 +69,6 @@
 			{/if}
 			{#if running}<p>{i18n.t('row.cacheUsed', { used: formatBytes(i18n.locale, running.cache_committed_bytes), limit: formatBytes(i18n.locale, running.cache_limit_bytes) })}</p>{/if}
 		</div>
-		{#if live}<LinkButton onclick={() => onApply(toMib(shown))}>{i18n.t('row.cacheApply')}</LinkButton>{/if}
 	{/snippet}
 	{#snippet control({ titleId })}
 		<div class="cache-ctl">

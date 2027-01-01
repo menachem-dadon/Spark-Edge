@@ -714,7 +714,7 @@ test.describe('settings of the conversation and of the chat', () => {
 
 	test('the thinking depth is a choice of each conversation', async ({ page }) => {
 		await openChat(page);
-		await page.getByRole('button', { name: 'חשיבה: ברירת המחדל' }).click();
+		await page.getByRole('button', { name: 'חשיבה: גבוה' }).click();
 		const depth = page.getByRole('dialog').getByRole('slider', { name: 'עומק חשיבה' });
 		await expect(depth).toBeFocused();
 		await depth.press('Home');

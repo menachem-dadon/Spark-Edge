@@ -29,6 +29,7 @@ export const he = {
 	'common.save': 'שמירה',
 	'common.saved': 'נשמר',
 	'common.notSaved': 'לא נשמר',
+	'common.afterReload': 'שינוי כאן ייכנס לתוקף אחרי טעינה מחדש של המודל',
 	'common.explain': 'הסבר על {name}',
 	'common.toDefault': 'החזרת "{name}" לברירת המחדל',
 	'field.off': 'כבוי',

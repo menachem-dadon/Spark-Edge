@@ -460,7 +460,8 @@ export interface SettingsPreview {
 
 // GET /api/model-profile: the saved settings of one model, and the plan the manager works out for them.
 export type PagingMode = 'auto' | 'explicit' | 'os' | 'off';
-export type ReasoningLevel = 'default' | 'off' | 'low' | 'medium' | 'high' | 'max';
+// A level of the chat template itself has its own name.
+export type ReasoningLevel = 'default' | 'off' | 'low' | 'medium' | 'high' | 'max' | (string & {});
 
 export interface ModelProfile {
 	context_mode: 'auto' | 'manual';
@@ -569,9 +570,15 @@ export interface ModelProfileState {
 	revision: number;
 	recommendation: ModelRecommendation;
 	speculation?: SpeculationOptions;
+	// What the chat template of the model can do with thinking, as the engine says it in /props. null when it cannot be read.
+	thinking?: Record<string, unknown> | null;
 	applied_profile: ModelProfile | null;
-	// The saved settings differ from the ones the loaded model runs with.
+	// The engine got other settings when the model was loaded, so the saved ones wait for the next load.
 	pending: boolean;
+	// What brings back the settings that the model was loaded with.
+	pending_changes?: Partial<ModelProfile>;
+	// The settings that a running model takes only when it loads again. The others work at once, or nothing uses them now.
+	reload_keys?: (keyof ModelProfile)[];
 }
 
 export interface DownloadSettings {

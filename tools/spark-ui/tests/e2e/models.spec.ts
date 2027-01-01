@@ -553,11 +553,11 @@ test.describe('discover and downloads', () => {
 });
 
 test.describe('model page', () => {
-	test('speculative decoding is one menu: MTP from a file, a checked draft model, and n-gram kinds (wave UI-8.4)', async ({ page }) => {
+	test('speculative decoding is one menu: MTP from a file, a checked draft model, and the repeats in the text (wave UI-8.4)', async ({ page }) => {
 		await openApp(page, 'models/qwen3-30b-a3b');
 		await moreSettings(page);
 		const menu = page.getByRole('combobox', { name: 'האצת הכתיבה' });
-		await expect(menu.locator('option')).toHaveText(['כבוי', 'MTP (קובץ נפרד)', 'מודל טיוטה (Draft model)', 'EAGLE-3', 'DFlash', 'DFlash 2', 'DSpark', 'LiliCorr', 'N-gram (בלי מודל נוסף)']);
+		await expect(menu.locator('option')).toHaveText(['כבוי', 'MTP (קובץ נפרד)', 'מודל טיוטה (Draft model)', 'EAGLE-3', 'DFlash', 'DFlash 2', 'DSpark', 'LiliCorr', 'לפי חזרות בטקסט (N-gram)']);
 		// The old switches and the "draft-" names are gone from the basic level.
 		await expect(page.getByText('draft-mtp')).toHaveCount(0);
 
@@ -574,18 +574,20 @@ test.describe('model page', () => {
 		expect(mtp.speculative_types).toBe('');
 		expect(mtp.mtp_model).toBe('C:/Models/mtp-Qwen3-30B-A3B.gguf');
 
-		await menu.selectOption({ label: 'N-gram (בלי מודל נוסף)' });
+		// One choice, with no kinds under it and no file.
+		await menu.selectOption({ label: 'לפי חזרות בטקסט (N-gram)' });
 		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.speculative_types).toBe('ngram-simple');
-		await page.getByRole('combobox', { name: 'סוג ה-N-gram' }).selectOption({ label: 'N-gram משתנה (mod)' });
-		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.speculative_types).toBe('ngram-mod');
-		await expect(page.getByText('טוב לעריכת קוד ולהעתקה')).toBeVisible();
+		await expect(page.getByRole('combobox', { name: 'קובץ הטיוטה' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'בחירת קובץ...' })).toHaveCount(0);
 
-		// EAGLE-3 needs its own file: with no file and the picker closed, nothing changes.
+		// EAGLE-3 needs its own file: until it has one, the method that was saved stays.
 		await menu.selectOption({ label: 'EAGLE-3' });
-		await expect(menu).toHaveValue('ngram');
-		expect((await profileOf(page, 'qwen3-30b-a3b')).profile.speculative_types).toBe('ngram-mod');
+		await expect(page.getByText('השיטה תופעל אחרי בחירת הקובץ שלה.')).toBeVisible();
+		await page.getByRole('button', { name: 'בחירת קובץ...' }).click();
+		await expect(menu).toHaveValue('eagle3');
+		expect((await profileOf(page, 'qwen3-30b-a3b')).profile.speculative_types).toBe('ngram-simple');
 		await nextPick(page, 'D:/Drafts/eagle3-qwen3.gguf');
-		await menu.selectOption({ label: 'EAGLE-3' });
+		await page.getByRole('button', { name: 'בחירת קובץ...' }).click();
 		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.speculative_types).toBe('draft-eagle3');
 		expect((await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_model).toBe('D:/Drafts/eagle3-qwen3.gguf');
 	});
@@ -608,10 +610,10 @@ test.describe('model page', () => {
 		await source.selectOption({ index: 0 });
 		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).profile.mtp_model).toBe('');
 
-		// A model with no MTP and no draft file does not offer them.
+		// A model with no MTP does not offer it. A draft model is always there, as the user can choose its file.
 		await go(page, 'models/gemma-3-12b');
 		await expect(page.getByRole('combobox', { name: 'האצת הכתיבה' }).locator('option', { hasText: 'MTP' })).toHaveCount(0);
-		await expect(page.getByRole('combobox', { name: 'האצת הכתיבה' }).locator('option', { hasText: 'מודל טיוטה' })).toHaveCount(0);
+		await expect(page.getByRole('combobox', { name: 'האצת הכתיבה' }).locator('option', { hasText: 'מודל טיוטה' })).toHaveCount(1);
 	});
 
 	test('opens from the library with its details, fit and state', async ({ page }) => {
@@ -702,16 +704,15 @@ test.describe('model page', () => {
 		await headMenu(page);
 		await expect(page.getByRole('menuitem', { name: 'טעינה מחדש' })).toBeVisible();
 		await page.keyboard.press('Escape');
-		await page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' }).press('End')
-		await page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' }).press('ArrowRight');
+		const context = page.getByRole('combobox', { name: 'אורך הקשר' });
+		await context.selectOption('32768');
 		await expect(page.locator('.banner')).toContainText('הם ייכנסו לתוקף בטעינה הבאה');
 		await page.getByRole('button', { name: 'ביטול השינויים' }).click();
 		await expect(said(page)).toContainText('השינויים בוטלו');
 		await expect(page.locator('.banner')).toHaveCount(0);
-		await expect(page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' })).toHaveAttribute('aria-valuetext', /^ברירת המחדל/);
+		await expect(context).toHaveValue('auto');
 
-		await page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' }).press('Home');
-		await page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' }).press('ArrowLeft');
+		await context.selectOption('16384');
 		await page.getByRole('button', { name: 'לטעון מחדש עכשיו' }).click();
 		await expect(said(page)).toContainText('ההגדרות החדשות פעילות');
 		await expect(page.locator('.banner')).toHaveCount(0);
@@ -795,31 +796,26 @@ test.describe('model page', () => {
 		await openApp(page, 'models/qwen3-30b-a3b', { level: 'advanced', live: { metrics: loaded().metrics } });
 		await moreSettings(page);
 		const cache = page.locator('.srow').filter({ hasText: 'מטמון מומחים בזיכרון' });
-		const apply = cache.getByRole('button', { name: 'להחיל עכשיו, בלי טעינה מחדש' });
 		await cache.getByRole('button', { name: 'גודל קבוע' }).click();
 		await page.locator('.side').getByRole('button', { name: 'טעינה', exact: true }).click();
 		await expect(cache).toContainText('בשימוש 6GB מתוך 6GB');
-		await expect(apply).toHaveCount(0);
 		await cache.getByRole('textbox').fill('3.5');
 		await cache.getByRole('textbox').press('Enter');
-		await expect(page.locator('.banner')).toBeVisible();
-		await apply.click();
-		await expect(said(page)).toContainText('הגודל החדש של המטמון ייכנס לתוקף לפני המילה הבאה');
+		await expect.poll(async () => (await profileOf(page, 'qwen3-30b-a3b')).applied_profile.cache).toBe(3584);
+		await expect(cache.locator('.saved.on')).toHaveText('נשמר');
 		await expect(page.locator('.banner')).toHaveCount(0);
-		await expect(apply).toHaveCount(0);
-		expect((await profileOf(page, 'qwen3-30b-a3b')).applied_profile.cache).toBe(3584);
 	});
 
 	test('a change from another window is loaded instead of overwritten', async ({ page }) => {
 		await openApp(page, 'models/gemma-3-12b', { level: 'advanced' });
-		await expect(page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' })).toHaveAttribute('aria-valuetext', /^ברירת המחדל/);
+		await expect(page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' })).toHaveAttribute('aria-valuetext', /^גבוה/);
 		const before = await profileOf(page, 'gemma-3-12b');
-		await page.request.post('/api/model-profile', { data: { model: 'gemma-3-12b', profile: { reasoning: 'high' }, revision: before.revision } });
+		await page.request.post('/api/model-profile', { data: { model: 'gemma-3-12b', profile: { reasoning: 'low' }, revision: before.revision } });
 		await page.getByRole('combobox', { name: 'אורך הקשר' }).selectOption('16384');
 		// The row that was changed says that nothing was saved, and why.
 		const lost = page.locator('.srow').filter({ has: page.getByRole('combobox', { name: 'אורך הקשר' }) }).getByRole('button', { name: 'לא נשמר' });
 		await expect(lost).toHaveAttribute('data-tip', /ההגדרות השתנו בחלון אחר/);
-		await expect(page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' })).toHaveAttribute('aria-valuetext', /^גבוה/);
+		await expect(page.getByRole('slider', { name: 'עומק חשיבה כברירת מחדל' })).toHaveAttribute('aria-valuetext', /^נמוך/);
 		expect((await profileOf(page, 'gemma-3-12b')).profile.ctx_size).toBe(8192);
 	});
 

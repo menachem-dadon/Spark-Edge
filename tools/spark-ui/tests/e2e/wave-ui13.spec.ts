@@ -200,7 +200,7 @@ async function openDepth(page: Page) {
 
 test.describe('the thinking slider', () => {
 	for (const locale of ['he', 'en'] as const) {
-		test(`a drag follows the pointer, settles on a level and saves once, ${locale}`, async ({ page }) => {
+		test(`a drag goes from level to level, and saves once when it ends, ${locale}`, async ({ page }) => {
 			await open(page, { locale });
 			await go(page, `chat/${await store(page, 'depth', ['a', 'b'])}`);
 			await expect(page.locator('.msg-ai')).toBeVisible();
@@ -214,34 +214,36 @@ test.describe('the thinking slider', () => {
 			};
 			let writes = 0;
 			page.on('request', (request) => (writes += request.method() !== 'GET' && request.url().includes('/api/conversations') ? 1 : 0));
-			// Nobody chose yet: pale, with no arrow. The model thinks without a limit, so it stands at the end.
-			await expect(page.locator('.menu .level')).toHaveClass(/default/);
+			// Nobody chose yet: no arrow, and the thumb stands at the default, "High".
+			await expect(page.locator('.menu .level')).toHaveAttribute('data-level', 'high');
 			await expect(page.locator('.menu .level .reset')).toHaveCount(0);
-			expect(await thumb()).toBeCloseTo(1, 1);
+			expect(await thumb()).toBeCloseTo(0.75, 1);
 			const height = (await page.locator('.menu').boundingBox())!.height;
 
 			await page.mouse.move(across(0.05), box.y + box.height / 2);
 			await page.mouse.down();
 			await expect(page.locator('.menu .level')).toHaveAttribute('data-level', 'off');
-			// Between two levels the thumb is between them too, and nothing is saved.
+			// Between two levels the thumb stands on the closer one, so it has nowhere to jump when it is let go. Nothing is saved yet.
 			await page.mouse.move(across(0.36), box.y + box.height / 2, { steps: 6 });
-			await expect.poll(thumb).toBeGreaterThan(0.27);
-			expect(await thumb()).toBeLessThan(0.45);
 			await expect(page.locator('.menu .level')).toHaveAttribute('data-level', 'low');
+			await expect.poll(async () => Math.abs((await thumb()) - 0.25)).toBeLessThan(0.01);
 			await page.mouse.move(across(0.8), box.y + box.height / 2, { steps: 6 });
 			await expect(page.locator('.menu .level')).toHaveAttribute('data-level', 'high');
 			expect(writes).toBe(0);
+			await page.mouse.move(across(0.45), box.y + box.height / 2, { steps: 6 });
+			await expect(page.locator('.menu .level')).toHaveAttribute('data-level', 'medium');
+			await expect.poll(async () => Math.abs((await thumb()) - 0.5)).toBeLessThan(0.01);
 			await page.mouse.up();
-			await expect.poll(async () => Math.abs((await thumb()) - 0.75)).toBeLessThan(0.01);
-			await expect.poll(() => savedDepth(page)).toBe('high');
+			await expect.poll(() => savedDepth(page)).toBe('medium');
+			expect(Math.abs((await thumb()) - 0.5)).toBeLessThan(0.01);
 			await page.waitForTimeout(300);
 			expect(writes).toBe(1);
 			expect(Math.abs((await page.locator('.menu').boundingBox())!.height - height)).toBeLessThan(1);
-			await expect(depth(page)).toHaveAttribute('aria-valuetext', /8,192/);
+			await expect(depth(page)).toHaveAttribute('aria-valuetext', /2,048/);
 
 			// The arrow goes back to the default, and leaves.
 			await page.locator('.menu .level .reset').click();
-			await expect(page.locator('.menu .level')).toHaveClass(/default/);
+			await expect(depth(page)).toHaveAttribute('aria-valuetext', /8,192/);
 			await expect(page.locator('.menu .level .reset')).toHaveCount(0);
 			await expect.poll(() => savedDepth(page)).toBeUndefined();
 			await expect(depth(page)).toBeFocused();
@@ -277,7 +279,7 @@ test.describe('the thinking slider', () => {
 		await expect(page.locator('.msg-ai')).toBeVisible();
 		await openDepth(page);
 		await expect(page.locator('.menu .level .dot')).toHaveCount(6);
-		await expect(depth(page)).toHaveAttribute('aria-valuetext', 'Default, For this model: Medium');
+		await expect(depth(page)).toHaveAttribute('aria-valuetext', /^Medium/);
 		await expect(page.locator('.menu .notes p')).toHaveCount(2);
 		await depth(page).press('End');
 		await expect(depth(page)).toHaveAttribute('aria-valuetext', /^Very high/);

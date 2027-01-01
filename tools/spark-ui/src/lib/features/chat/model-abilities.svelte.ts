@@ -13,7 +13,7 @@ const profiles = new Map<string, { levels?: ReasoningProfile; saved: string }>()
 export class ModelAbilities {
 	info = $state<engine.ModelProps | null>(null);
 	reasoningProfile = $state<ReasoningProfile>();
-	// The thinking depth on the page of the model: "default", "off" or a level.
+	// The thinking depth on the page of the model: "default", "off" or a level. Nothing until it was read.
 	reasoningSaved = $state<string>();
 	readonly can: Capability = $derived.by(() => {
 		const model = this.chat.model;
@@ -71,7 +71,9 @@ export function useModelAbilities(chat: ChatStore, live: LiveState): ModelAbilit
 				profiles.set(name, { levels: value.profile.chat_reasoning, saved: value.profile.reasoning });
 				if (current) show();
 			})
-			.catch(() => {});
+			.catch(() => {
+				if (current) abilities.reasoningSaved ??= 'default';
+			});
 		return () => (current = false);
 	});
 	return abilities;

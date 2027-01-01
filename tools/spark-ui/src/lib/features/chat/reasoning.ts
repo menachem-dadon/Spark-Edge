@@ -74,7 +74,7 @@ export function budgetText(limit: number, unit: ChatSettings['reasoningUnit'], t
 	return limit >= 60 && limit % 60 === 0 ? t('chat.reasonMinutes', { count: limit / 60 }) : t('chat.reasonSeconds', { count: limit });
 }
 
-// The points of the slider. "Model" is not one of them: it is the state in which nobody chose.
+// The points of the slider. "Model" is not one of them: it says that nobody chose, and then levelOf gives the point.
 export function reasoningStops(menu: Menu, settings: ChatSettings, profile: ReasoningProfile, t: Translate) {
 	return menu.choices
 		.filter((level) => level !== 'model')
@@ -85,20 +85,36 @@ export function reasoningStops(menu: Menu, settings: ChatSettings, profile: Reas
 		}));
 }
 
-// The level that the model works at when the conversation chooses none. "saved" is the depth on the page of the model.
-export function restingLevel(menu: Menu, caps: ReasoningCapabilities | undefined, saved: string | undefined): string | undefined {
-	if (!saved || !menu.choices.length) return undefined;
-	const level = saved !== 'default' ? saved : menu.native.length ? caps?.standard : 'max';
-	return level && menu.choices.includes(level) ? level : undefined;
+// Our own default, for a model whose file names none.
+const OUR_LEVEL = 'high';
+const order = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+// A level that this model does not have gives the closest one that it has, and the lower one of two that are as close.
+function closest(menu: Menu, level: string): string {
+	if (['off', 'none', 'no_think'].includes(level)) return 'off';
+	const levels = menu.choices.filter((item) => item !== 'model' && item !== 'off');
+	if (levels.includes(level)) return level;
+	const far = (item: string) => Math.abs(order.indexOf(item) - order.indexOf(level));
+	const known = order.includes(level) ? order.filter((item) => levels.includes(item)).sort((a, b) => far(a) - far(b)) : [];
+	return known[0] ?? levels.at(-1) ?? 'off';
 }
 
-export function reasoningRequest(settings: ChatSettings, caps: ReasoningCapabilities | undefined, profile: ReasoningProfile = {}, previous: TemplateReasoning = {}) {
-	const { choices, native, forcedOff } = reasoningMenu(caps, profile);
-	const choice = settings.reasoning;
+// The one place that says how deep a model thinks, for the message box, the page of the model and every request: what the
+// conversation chose, then the depth on the page of the model ("saved"), then what the maker set in the file, then ours.
+// Nothing for a model that does not think.
+export function levelOf(menu: Menu, caps: ReasoningCapabilities | undefined, saved: string | undefined, chosen = 'model'): string | undefined {
+	if (!menu.choices.length) return undefined;
+	return closest(menu, [chosen, saved].find((level) => level && level !== 'model' && level !== 'default') ?? caps?.standard ?? OUR_LEVEL);
+}
+
+export function reasoningRequest(settings: ChatSettings, caps: ReasoningCapabilities | undefined, profile: ReasoningProfile = {}, previous: TemplateReasoning = {}, saved?: string) {
+	const menu = reasoningMenu(caps, profile);
+	const { choices, native, forcedOff } = menu;
+	const choice = levelOf(menu, caps, saved, settings.reasoning);
 	let template: TemplateReasoning = {};
 	let budget: number | undefined;
 	let seconds: number | undefined;
-	if (choices.includes(choice) && choice !== 'model') {
+	if (choice) {
 		if (choice === 'off') {
 			if (forcedOff) {
 				template = previous;

@@ -40,7 +40,7 @@
 	{#each cards as card (card.name)}
 		<SpringCard name={card.name} title={i18n.t(card.title)} description={i18n.t(card.description)} maxStiffness={card.max}>
 			{#if card.name === 'thumb'}
-				<LevelSlider label={i18n.t('gallery.springTry')} {stops} value={level} defaultLabel="" resetLabel="" canReset={false} onChange={(value) => (level = value)} onReset={() => undefined} />
+				<LevelSlider label={i18n.t('gallery.springTry')} {stops} value={level} onChange={(value) => void (level = value)} />
 			{/if}
 		</SpringCard>
 	{/each}

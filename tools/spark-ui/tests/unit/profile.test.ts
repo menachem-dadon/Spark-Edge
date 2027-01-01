@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DraftFile, ModelProfile, SpeculationOptions } from '$lib/api/types';
-import { contextLabel, contextOptions, ngramValue, ngramWrite, profileChanges, specChoiceOf, specChoices, specFiles, specMethodOf, speculativeList, speculativeSave } from '$lib/features/models/profile';
+import { contextLabel, contextOptions, ngramFieldsOf, ngramValue, ngramWrite, specChoiceOf, specChoices, specFiles, specMethodOf, speculativeList, speculativeSave } from '$lib/features/models/profile';
 
 describe('context length', () => {
 	it('writes sizes in K', () => {
@@ -45,9 +45,14 @@ describe('the speculative decoding menu (wave UI-8.4)', () => {
 		expect(specChoiceOf(['draft-eagle3'])).toBe('eagle3');
 		expect(specChoiceOf(['draft-dspark'])).toBe('draft-dspark');
 		expect(specChoiceOf(['ngram-mod'])).toBe('ngram');
-		expect(specChoiceOf(['draft-mtp', 'ngram-simple'])).toBe('combined');
+		expect(specChoiceOf(['ngram-cache'])).toBe('ngram');
+		// Several methods together were a choice of older versions: the one with a draft is the main one.
+		expect(specChoiceOf(['draft-mtp', 'ngram-simple'])).toBe('mtp');
+		expect(specChoiceOf(['ngram-simple', 'draft-eagle3'])).toBe('eagle3');
+		expect(specChoiceOf(['ngram-simple', 'ngram-mod'])).toBe('ngram');
 		expect(specMethodOf('draft')).toBe('draft-simple');
-		expect(specMethodOf('ngram')).toBeUndefined();
+		expect(specMethodOf('ngram')).toBe('ngram-simple');
+		expect(specMethodOf('ngram', ['draft-mtp', 'ngram-mod'])).toBe('ngram-mod');
 	});
 
 	it('offers MTP for layers in the model and for a separate MTP file', () => {
@@ -58,19 +63,18 @@ describe('the speculative decoding menu (wave UI-8.4)', () => {
 		expect(specChoices(options(all, []), 'mtp')).toContain('mtp');
 	});
 
-	it('offers a draft model only when one with the same vocabulary is there', () => {
+	it('always offers a draft model, also when the library has none that fits', () => {
 		expect(specChoices(options(all, [file('draft-simple')]), 'off')).toContain('draft');
-		expect(specChoices(options(all, []), 'off')).not.toContain('draft');
+		expect(specChoices(options(all, []), 'off')).toContain('draft');
 	});
 
 	it('offers EAGLE-3 and the DFlash family only when the engine knows them', () => {
 		const known = specChoices(options(all, []), 'off');
 		expect(known).toEqual(expect.arrayContaining(['eagle3', 'draft-dflash', 'draft-dflash2', 'draft-dspark', 'draft-lilicorr', 'ngram']));
 		const upstream = specChoices(options(['draft-simple', 'draft-mtp', 'ngram-simple'], []), 'off');
-		expect(upstream).toEqual(['off', 'ngram']);
+		expect(upstream).toEqual(['off', 'draft', 'ngram']);
 		// An engine the manager cannot read hides nothing that has a file.
-		expect(specChoices(options([], [file('draft-eagle3')]), 'off')).toEqual(['off', 'eagle3', 'ngram']);
-		expect(specChoices(undefined, 'combined')).toEqual(['off', 'ngram', 'combined']);
+		expect(specChoices(options([], [file('draft-eagle3')]), 'off')).toEqual(['off', 'draft', 'eagle3', 'ngram']);
 	});
 
 	it('lists the files a method runs with', () => {
@@ -90,12 +94,10 @@ describe('n-gram settings', () => {
 		expect(ngramWrite({ ngram_options: { other: 1 } }, 'min-hits', 2)).toEqual({ other: 1, 'ngram-simple-min-hits': 2, 'ngram-map-k-min-hits': 2, 'ngram-map-k4v-min-hits': 2 });
 		expect(ngramWrite({ ngram_options: {} }, 'n-max', 80)).toEqual({ 'ngram-mod-n-max': 80 });
 	});
-});
 
-describe('profile changes', () => {
-	it('lists only the fields that differ', () => {
-		const base = { ctx_size: 8192, vision: true, ngram_options: { a: 1 } } as unknown as ModelProfile;
-		const next = { ctx_size: 16384, vision: true, ngram_options: { a: 2 } } as unknown as ModelProfile;
-		expect(profileChanges(base, next)).toEqual({ ctx_size: 16384, ngram_options: { a: 2 } });
+	it('shows only the values that the method works with', () => {
+		expect(ngramFieldsOf('ngram-simple')).toEqual(['size-n', 'size-m', 'min-hits']);
+		expect(ngramFieldsOf('ngram-mod')).toEqual(['n-match', 'n-min', 'n-max']);
+		expect(ngramFieldsOf('ngram-cache')).toEqual([]);
 	});
 });

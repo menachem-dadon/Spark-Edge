@@ -20,12 +20,15 @@
 		icon: IconName;
 		// The lowest detail level that shows the row. The group title carries the level tag, not the row.
 		min?: Level;
-		// "stack" puts a wide control (a text area, a long field) under the text.
-		layout?: 'inline' | 'stack';
+		// "stack" puts a wide control (a text area, a long field) under the text. "beside" is for a control that is wide and still
+		// stands beside the title; where there is no room for both it goes under the text, so nothing is cut.
+		layout?: 'inline' | 'stack' | 'beside';
 		// Content after the description, for example a link button.
 		extra?: Snippet;
 		// Extra content in the title line, for example a warning chip.
 		titleExtra?: Snippet;
+		// What opens under the whole row, such as a preview.
+		below?: Snippet;
 		// The title is a path or code: monospace and always left to right.
 		mono?: boolean;
 		// With onReset the row keeps a place for the arrow back to the default, which shows while the value is another one, and for
@@ -35,11 +38,15 @@
 		// Why the last change was not saved. "Not saved" has the place of "Saved", and says why as a "?" does.
 		problem?: string;
 		onReset?: () => void;
+		// A change here works only after the model loads again. A small sign says so before the change; false keeps its place, and a
+		// text says it in other words.
+		reload?: boolean | string;
 		control: Snippet<[SettingRowIds]>;
 	}
 
-	let { title, short, help, description, icon, min = 'basic', layout = 'inline', extra, titleExtra, mono = false, changed = false, saved = false, problem, onReset, control }: Props = $props();
+	let { title, short, help, description, icon, min = 'basic', layout = 'inline', extra, titleExtra, below, mono = false, changed = false, saved = false, problem, onReset, reload, control }: Props = $props();
 	const i18n = useI18n();
+	const reloadText = $derived(typeof reload === 'string' ? reload : i18n.t('common.afterReload'));
 	const uid = $props.id();
 	const described = $derived([help ? `${uid}-help` : short ? `${uid}-short` : '', description ? `${uid}-desc` : ''].filter(Boolean).join(' '));
 	const ids: SettingRowIds = $derived({ controlId: `${uid}-control`, titleId: `${uid}-title`, descId: described || undefined });
@@ -65,16 +72,19 @@
 {/snippet}
 
 <LevelGate {min}>
-	<div class={['srow', layout === 'stack' && 'stack-row']} bind:this={row}>
+	<div class={['srow', layout === 'stack' && 'stack-row', layout === 'beside' && 'beside-row']} bind:this={row}>
 		<span class="srow-icon" aria-hidden="true"><Icon name={icon} /></span>
-		<div class="srow-text">
-			<div class="srow-title">{#if mono}<bdi class="mono-in" id={ids.titleId}>{title}</bdi>{:else}<span id={ids.titleId}>{title}</span>{/if}{#if help}<Help name={title} text={help} />{/if}{@render titleExtra?.()}{#if layout === 'stack'}{@render marks()}{/if}</div>
-			{#if help}<span class="sr-only" id="{uid}-help">{help}</span>{/if}
-			{#if short}<div class="srow-desc" id="{uid}-short">{short}</div>{/if}
-			{#if description}<div class="srow-desc" id="{uid}-desc">{description}</div>{/if}
-			{#if extra}<div class="srow-desc">{@render extra()}</div>{/if}
+		<div class="srow-body">
+			<div class="srow-text">
+				<div class="srow-title">{#if mono}<bdi class="mono-in" id={ids.titleId}>{title}</bdi>{:else}<span id={ids.titleId}>{title}</span>{/if}{#if help}<Help name={title} text={help} />{/if}{#if reload !== undefined}<span class={['srow-reload', reload && 'on']} role="img" aria-hidden={!reload} aria-label={reloadText} data-tip={reload ? reloadText : undefined}><Icon name="refresh" /></span>{/if}{@render titleExtra?.()}{#if layout !== 'inline'}{@render marks()}{/if}</div>
+				{#if help}<span class="sr-only" id="{uid}-help">{help}</span>{/if}
+				{#if short}<div class="srow-desc" id="{uid}-short">{short}</div>{/if}
+				{#if description}<div class="srow-desc" id="{uid}-desc">{description}</div>{/if}
+				{#if extra}<div class="srow-desc">{@render extra()}</div>{/if}
+			</div>
+			<div class="srow-ctrl">{#if layout === 'inline'}{@render marks()}{/if}{@render control(ids)}</div>
 		</div>
-		<div class="srow-ctrl">{#if layout === 'inline'}{@render marks()}{/if}{@render control(ids)}</div>
+		{#if below}<div class="srow-below">{@render below()}</div>{/if}
 	</div>
 </LevelGate>
 
@@ -90,11 +100,23 @@
 	.srow-ctrl { display: flex; align-items: center; gap: 10px; }
 	.srow-ctrl :global(.range-wrap) { width: 220px; }
 	.srow-desc :global(.link-btn) { font-size: 13px; margin-top: 4px; }
+	/* The text and the control are parts of the row itself. Only a row with a wide control has a line of its own for the two. */
+	.srow-body { display: contents; }
+	/* The first line is as tall as a row that is alone in its panel, so what opens under it does not move it. */
+	.srow.beside-row { grid-template: minmax(38px, auto) / 32px minmax(0, 1fr); row-gap: 0; }
+	.srow-below { grid-column: 2 / -1; min-width: 0; }
+	.srow-below > :global(*) { margin-top: 12px; }
+	.beside-row > .srow-body { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0; }
+	.beside-row .srow-text { flex: 1 1 280px; min-width: 0; }
+	.beside-row .srow-ctrl { max-width: 100%; }
 	.srow.stack-row { grid-template-columns: 32px minmax(0, 1fr); }
 	.srow.stack-row .srow-ctrl { grid-column: 2; }
 	.srow.stack-row .srow-ctrl > :global(*) { flex: 1; }
 	.srow-marks { flex: none; display: flex; align-items: center; gap: 4px; margin-block: -5px; }
-	.stack-row .srow-marks { margin-inline-start: auto; }
+	:is(.stack-row, .beside-row) .srow-marks { margin-inline-start: auto; }
+	.srow-reload { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-inline-start: -6px; color: var(--text-2); cursor: help; visibility: hidden; opacity: 0; transition: opacity var(--m-fast), visibility var(--m-fast); }
+	.srow-reload.on { visibility: visible; opacity: .8; }
+	.srow-reload :global(svg.i) { width: 14px; height: 14px; }
 	.says { display: grid; justify-items: end; align-items: center; }
 	.says > * { grid-area: 1 / 1; }
 	.srow-marks :global(:is(.saved, .back)) { visibility: hidden; opacity: 0; transition: opacity var(--m-fast), visibility var(--m-fast); }

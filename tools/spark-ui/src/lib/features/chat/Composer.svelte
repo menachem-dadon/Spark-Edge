@@ -40,7 +40,7 @@
 	import SuggestMenu, { type Suggestion } from './SuggestMenu.svelte';
 	import ToolsPopover from './ToolsPopover.svelte';
 	import type { Attachment } from './types';
-	import { reasoningMenu, reasoningName, type ReasoningCapabilities, type ReasoningProfile } from './reasoning';
+	import { levelOf, reasoningMenu, reasoningName, type ReasoningCapabilities, type ReasoningProfile } from './reasoning';
 	import ReasoningSlider from './ReasoningSlider.svelte';
 
 	// The message box (3.12 to 3.18, 15.2, 15.3): text, attached files, files of the working folder after "@", prompts of the
@@ -119,8 +119,8 @@
 	const used = $derived(running && running.prompt > 0 ? running.prompt + running.tokens : (usedTokens(chat.path) ?? 0));
 	// The project that the first message of a new conversation goes into.
 	const project = $derived(chat.current ? undefined : projects.find(chat.draft.project));
-	const menuReasoning = $derived(reasoningMenu(reasoning, reasoningProfile));
-	const chosenReasoning = $derived(menuReasoning.choices.includes(settings.reasoning) ? settings.reasoning : 'model');
+	// How deep the model thinks in the next answer. Nothing for a model that does not think, and until its page was read.
+	const thinking = $derived(reasoningSaved === undefined ? undefined : levelOf(reasoningMenu(reasoning, reasoningProfile), reasoning, reasoningSaved, settings.reasoning));
 	// Only a model that is known to use tools gets them, so only then there is a button.
 	const usesTools = $derived(chat.supportsTools(chat.model || chat.standby) === true);
 	let depthOpen = $state(false);
@@ -673,10 +673,10 @@
 					<IconButton icon="book" label={i18n.t('chat.prompts')} onclick={() => void goto(chatPlaces.prompts.href)} />
 					{#if !comparison && usesTools}<LevelGate min="advanced"><ToolsPopover /></LevelGate>{/if}
 				{/if}
-				{#if menuReasoning.choices.length}
+				{#if thinking}
 					<!-- From the edge that stays in place, as the name of the level in the button changes its width. -->
 					<Popover label={i18n.t('chat.reasoningMenu')} side="top" align="start" width={300} bind:open={depthOpen} onCloseFocus={menuClosed} onOpenFocus={() => depth?.focus()}>
-						{#snippet trigger({ props })}<button {...props} class="chip"><Icon name="brain" /><span>{i18n.t('chat.reasoning', { value: reasoningName(chosenReasoning, i18n.t) })}</span></button>{/snippet}
+						{#snippet trigger({ props })}<button {...props} class="chip"><Icon name="brain" /><span>{i18n.t('chat.reasoning', { value: reasoningName(thinking, i18n.t) })}</span></button>{/snippet}
 						<div class="depth">
 							<ReasoningSlider
 								bind:this={depth}
@@ -686,7 +686,7 @@
 								saved={reasoningSaved}
 								own={ownReasoning}
 								started={chat.path.length > 0}
-								onChange={(level) => void chat.setConversationSettings({ reasoning: level })}
+								onChange={(level) => chat.setConversationSettings({ reasoning: level })}
 								onReset={() => void chat.resetConversationSettings(['reasoning'])}
 							/>
 						</div>

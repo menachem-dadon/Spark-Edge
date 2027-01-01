@@ -9,7 +9,7 @@ export function defaultProfile() {
 		ple_cache_mib: 64, slots: 0, io_threads: 4, io_mode: 'buffered', cache_policy: 'hybrid', overlap: 'off', prefetch: 'off',
 		dense_residency: 'auto', paged_layers: 0, inference_threads: 0, cpu_repack: 'auto', ctx_size: 8192, batch_size: 1024, ubatch_size: 512,
 		parallel: 1, ctx_checkpoints: 32, cache_ram_mib: 8192, cache_reuse: 256, cache_type_k: 'f16', cache_type_v: 'f16', context_shift: false,
-		reasoning: 'default', chat_context: 'auto', speculative_types: '', mtp_enabled: false, mtp_model: '', chat_template_file: '', mtp_cache_mib: 512,
+		reasoning: 'default', chat_reasoning: {}, knowledge_cutoff: '', chat_context: 'auto', speculative_types: '', mtp_enabled: false, mtp_model: '', chat_template_file: '', mtp_cache_mib: 512,
 		mtp_draft_tokens: 3, mtp_min_tokens: 0, mtp_p_min: 0, mtp_threads: 0, mtp_backend_sampling: true, ngram_options: {}, vision: true, image_max_tokens: 0
 	};
 }
@@ -38,6 +38,22 @@ export function speculation(model, library = []) {
 		mtp_builtin: Boolean(model?.metadata?.supports_mtp),
 		drafts
 	};
+}
+
+// What the engine gets from the settings at a load, as the manager works it out. The settings that go with each request are not here,
+// and neither are the ones that nothing uses now.
+function loadSettings(profile, model) {
+	const { reasoning, chat_reasoning, knowledge_cutoff, chat_context, cache_reuse, mtp_enabled, ...rest } = profile;
+	const method = profile.speculative_types || (mtp_enabled ? 'draft-mtp' : '');
+	rest.speculative_types = method;
+	if (profile.context_mode === 'auto') delete rest.ctx_size;
+	if (profile.cache_mode !== 'fixed') delete rest.cache;
+	if (!model?.metadata?.streamed_bytes) delete rest.ple_cache_mib;
+	if (!model?.mmproj) for (const key of ['vision', 'image_max_tokens']) delete rest[key];
+	if (!method.startsWith('draft-')) for (const key of ['mtp_model', 'mtp_draft_tokens', 'mtp_min_tokens', 'mtp_p_min', 'mtp_threads', 'mtp_backend_sampling']) delete rest[key];
+	if (method !== 'draft-mtp') delete rest.mtp_cache_mib;
+	if (!method.startsWith('ngram-')) delete rest.ngram_options;
+	return rest;
 }
 
 // The library id of a file, made from its name as the manager makes it.
@@ -106,6 +122,10 @@ export function createModels({ live, publish, chat }) {
 		if (!profiles.has(id)) profiles.set(id, { profile: defaultProfile(), revision: 1, applied: null, override: false });
 		const entry = profiles.get(id);
 		const loaded = live().models.data.some((item) => item.id === id && item.status.value === 'loaded');
+		const wanted = loadSettings(entry.profile, model);
+		const given = loaded && entry.applied ? loadSettings(entry.applied, model) : null;
+		const pending = given !== null && JSON.stringify(given) !== JSON.stringify(wanted);
+		const changed = pending ? Object.keys(entry.applied).filter((key) => JSON.stringify(given[key]) !== JSON.stringify(wanted[key]) && JSON.stringify(entry.applied[key]) !== JSON.stringify(entry.profile[key])) : [];
 		return {
 			model: id,
 			is_override: entry.override,
@@ -114,8 +134,12 @@ export function createModels({ live, publish, chat }) {
 			revision: entry.revision,
 			recommendation: { ...recommendation(model), ...plan },
 			speculation: speculation(model, live().library.models),
+			thinking: chat().caps(),
 			applied_profile: loaded ? entry.applied : null,
-			pending: loaded && entry.applied !== null && JSON.stringify(entry.applied) !== JSON.stringify(entry.profile)
+			pending,
+			pending_changes: Object.fromEntries(changed.map((key) => [key, entry.applied[key]])),
+			// A fixed cache of a running model follows the saved size.
+			reload_keys: Object.keys(wanted).filter((key) => key !== 'cache' || entry.applied?.cache_mode !== 'fixed')
 		};
 	}
 
@@ -295,6 +319,7 @@ export function createModels({ live, publish, chat }) {
 					for (const key of Object.keys(body.profile ?? {})) if (!(key in entry.profile)) return [400, { error: `Unknown model setting: ${key}` }];
 					if (body.profile.parallel > 1 && entry.profile.mode !== 'off') return [400, { error: 'expert paging currently requires one parallel chat slot' }];
 					Object.assign(entry, { profile: { ...entry.profile, ...body.profile }, override: true });
+					if (entry.applied?.cache_mode === 'fixed' && entry.profile.cache_mode === 'fixed') entry.applied.cache = entry.profile.cache;
 				}
 				entry.revision++;
 				return [200, { ...profileState(id), ok: true, router_reloaded: false }];
@@ -349,12 +374,6 @@ export function createModels({ live, publish, chat }) {
 				pair = null;
 				if (second) setRuntime(second, { value: 'unloaded' });
 				return [200, { ok: true, unloaded: second }];
-			}
-			case 'POST /api/model-cache': {
-				const entry = profiles.get(body?.model);
-				if (!entry?.applied || entry.applied.cache_mode !== 'fixed') return [400, { error: 'Reload the model to use a fixed expert cache size.' }];
-				Object.assign(entry.applied, { cache: body.cache_mib });
-				return [200, profileState(body.model)];
 			}
 			case 'POST /api/test/plan':
 				plan = body ?? {};

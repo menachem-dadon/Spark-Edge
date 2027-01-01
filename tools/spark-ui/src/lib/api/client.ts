@@ -211,8 +211,6 @@ export const api = {
 	// Asks Hugging Face, in the background, for the parts and the recommended values that the models of the library miss. With a
 	// model: forgets what is known about it and searches again.
 	findParts: (model?: string) => post<{ searching: number }>('/api/library/parts', model ? { model } : {}),
-	// Changes the expert cache of a model that runs with a fixed size, before its next token and without loading it again.
-	resizeExpertCache: (model: string, cacheMib: number) => post<ModelProfileState>('/api/model-cache', { model, cache_mib: cacheMib }),
 	getModelTemplate: (model: string) => request<ModelTemplate>('/api/model-template?' + query({ model })),
 	// check asks GitHub for the engines there. The answer is kept, so without check the last list comes back.
 	getEngines: (check = false) => request<EnginesState>(check ? '/api/engines?check=1' : '/api/engines'),

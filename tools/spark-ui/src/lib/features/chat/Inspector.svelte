@@ -179,11 +179,11 @@
 						saved={reasoningSaved}
 						own={own('reasoning')}
 						started={chat.path.length > 0}
-						onChange={(value) => void chat.setConversationSettings({ reasoning: value })}
+						onChange={(value) => chat.setConversationSettings({ reasoning: value })}
 						onReset={() => reset('reasoning')}
 					/>
 				{:else}
-					<LevelSlider disabled label={i18n.t('chat.reasoningMenu')} stops={[]} value={null} defaultLabel={i18n.t(entry ? 'chat.reasonNone' : 'chat.reasonModel')} defaultHint={i18n.t(entry ? 'chat.reasonNoneHint' : 'smp.byModelHint')} resetLabel="" onChange={() => undefined} onReset={() => undefined} />
+					<LevelSlider disabled label={i18n.t('chat.reasoningMenu')} stops={[]} emptyLabel={i18n.t(entry ? 'chat.reasonNone' : 'chat.reasonModel')} emptyHint={i18n.t(entry ? 'chat.reasonNoneHint' : 'smp.byModelHint')} onChange={() => undefined} />
 				{/if}
 			</div>
 		</PanelGroup>

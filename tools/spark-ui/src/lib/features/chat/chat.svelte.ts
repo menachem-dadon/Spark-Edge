@@ -1132,7 +1132,7 @@ export class ChatStore {
 	// What the model may use in this answer. Without tools in its template it gets none.
 	async #kit(conversation: Conversation, model: string, signal: AbortSignal, withTools = true): Promise<ToolKit> {
 		const [props, profile, project] = await Promise.all([engine.modelProps(model), api.getModelProfile(model).catch(() => null), conversation.project ? this.projects?.context(conversation.project) : undefined]);
-		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), math: false, vision: this.#vision(model, props), audio: this.#hears(model, props), maxText: longestResult(props?.contextSize ?? 0), reasoning: profile?.profile.chat_reasoning, knowledgeCutoff: profile?.profile.knowledge_cutoff, context: this.#addsContext(model, profile?.profile.chat_context), project };
+		const kit: ToolKit = { entries: [], definitions: [], revoked: new Set(), math: false, vision: this.#vision(model, props), audio: this.#hears(model, props), maxText: longestResult(props?.contextSize ?? 0), reasoning: profile?.profile.chat_reasoning, depth: profile?.profile.reasoning, knowledgeCutoff: profile?.profile.knowledge_cutoff, context: this.#addsContext(model, profile?.profile.chat_context), project };
 		const supported = withTools && this.supportsTools(model);
 		if (supported !== true) return kit;
 		const prefs = await api.getUiPreferences().catch(() => null);
@@ -1288,7 +1288,7 @@ export class ChatStore {
 			const path = pathTo(conversation.messages, step.continueLast ? message.id : message.parent);
 			const props = await engine.modelProps(model);
 			const previous = this.#lastTemplateReasoning(conversation, model);
-			const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous);
+			const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous, kit.depth);
 			const sparkContext = this.#sparkContext(conversation, path, model, kit, settings);
 			const body = await buildRequest(path, settings, { model, vision: this.#vision(model, props), hears: this.#hears(model, props), continueLast: step.continueLast, tools: kit.definitions, answerNow, sparkContext, project: kit.project, reasoning }, this.readFile);
 			const template = body.chat_template_kwargs as { enable_thinking?: unknown } | undefined;
@@ -1315,7 +1315,7 @@ export class ChatStore {
 		const kit = await this.#kit(conversation, model, signal, false);
 		const props = await engine.modelProps(model);
 		const path = pathTo(conversation.messages, message.parent);
-		const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, this.#lastTemplateReasoning(conversation, model));
+		const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, this.#lastTemplateReasoning(conversation, model), kit.depth);
 		const body = await buildRequest(path, settings, { model, vision: kit.vision, hears: kit.audio, tools: [], sparkContext: this.#sparkContext(conversation, path, model, kit, settings), project: kit.project, reasoning }, this.readFile);
 		return { body, seconds: reasoning.seconds };
 	}
@@ -1776,7 +1776,7 @@ export class ChatStore {
 			const path = pathTo(conversation.messages, conversation.current);
 			const props = await engine.modelProps(model);
 			const previous = this.#lastTemplateReasoning(conversation, model);
-			const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous);
+			const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous, kit.depth);
 			const sparkContext = this.#sparkContext(conversation, path, model, kit, settings);
 			const body = await buildPreEncode(path, settings, { model, vision: kit.vision, hears: kit.audio, tools: kit.definitions, sparkContext, project: kit.project, reasoning }, this.readFile);
 			await engine.preEncode(body, conversation.id, controller.signal);
