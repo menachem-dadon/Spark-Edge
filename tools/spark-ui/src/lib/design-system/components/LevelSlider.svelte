@@ -11,7 +11,7 @@
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { useUiScope } from '$lib/state/ui-scope';
-	import { FADE_MS, Mover, reducedMotion, springs } from '../motion';
+	import { dim, Mover, reducedMotion, springs } from '../motion';
 	import IconButton from './IconButton.svelte';
 
 	// A slider between named levels, from the lowest to the highest: the name of the level in the middle, what it means under it,
@@ -146,7 +146,7 @@
 		input?.focus({ preventScroll: true });
 	}
 
-	const motion = (from: number) => (!way ? { duration: 0 } : reducedMotion() ? { x: 0, duration: FADE_MS } : { x: from * SHIFT * way * (scope.dir === 'rtl' ? -1 : 1), duration: 150 });
+	const pass = (node: Element, from: number) => (!way ? { duration: 0 } : reducedMotion() ? dim() : fly(node, { x: from * SHIFT * way * (scope.dir === 'rtl' ? -1 : 1), duration: 150 }));
 	const under = (index: number) => at >= 0 && Math.abs(index / last - place) * (width - THUMB) < THUMB / 2;
 </script>
 
@@ -156,7 +156,7 @@
 	{:else}
 		<div class="top">
 			<div class="name" aria-hidden="true">
-				{#key name}<bdi in:fly={motion(1)} out:fly={motion(-1)}>{name}</bdi>{/key}
+				{#key name}<bdi in:pass={1} out:pass={-1}>{name}</bdi>{/key}
 			</div>
 			{#if canReset}<IconButton size="sm" icon="undo" flip class="reset" label={resetLabel} onclick={reset} />{/if}
 		</div>

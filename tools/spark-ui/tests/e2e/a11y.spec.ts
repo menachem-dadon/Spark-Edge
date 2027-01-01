@@ -162,6 +162,16 @@ test('the mark of a new chat stands still, in the colors of the theme', async ({
 for (const way of ['the setting of the app', 'the choice of Windows'] as const) {
 	test(`less motion stops every animation and the floating mark: ${way}`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion: way === 'the choice of Windows' ? 'reduce' : 'no-preference' });
+		// Every movement that the code starts is written down, so a short one is not missed between two looks.
+		await page.addInitScript(() => {
+			const moves: string[] = ((window as unknown as { moves: string[] }).moves = []);
+			const animate = Element.prototype.animate;
+			Element.prototype.animate = function (frames, options) {
+				const text = JSON.stringify(frames) ?? '';
+				if (/"(transform|translate|scale|rotate)"/.test(text)) moves.push(`${this.outerHTML.slice(0, 120)} ${text.slice(0, 200)}`);
+				return animate.call(this, frames, options);
+			};
+		});
 		await openApp(page, 'settings/appearance', { level: 'developer', live: busyEngine() });
 		if (way === 'the setting of the app') {
 			const saved = page.waitForResponse((response) => response.url().includes('/api/ui-preferences') && response.request().method() !== 'GET');
@@ -169,6 +179,8 @@ for (const way of ['the setting of the app', 'the choice of Windows'] as const) 
 			await saved;
 			await expect(page.locator('html')).toHaveClass(/reduce-motion/);
 		}
+		const moves = () => page.evaluate(() => (window as unknown as { moves: string[] }).moves.splice(0));
+		await moves();
 		// A short fade in place is what less motion has instead of a movement (wave UI-14).
 		const running = () =>
 			page.evaluate(() => {
@@ -205,5 +217,6 @@ for (const way of ['the setting of the app', 'the choice of Windows'] as const) 
 		await go(page, 'activity');
 		await expect(page.locator('#activity-tab-engine[aria-selected="true"]')).toBeVisible();
 		expect(await running()).toBe(0);
+		expect(await moves()).toEqual([]);
 	});
 }

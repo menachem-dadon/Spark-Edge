@@ -270,10 +270,12 @@ test.describe('writing and answers', () => {
 		const request = page.waitForRequest((next) => next.url().endsWith('/v1/chat/completions') && next.method() === 'POST');
 		await send(page, 'חשוב ואז תענה');
 		const body = (await request).postDataJSON();
+		const asked = Date.now();
 		expect(body).toMatchObject({ reasoning_control: true, thinking_budget_tokens: -1 });
 		await expect(page.locator('.gen-status')).toContainText('חושב');
-		expect(control).toHaveLength(0);
 		await expect.poll(() => control.length).toBe(1);
+		// The second of the budget begins with the first token, which comes after 3.4 seconds, and not with the request.
+		expect(control[0]! - asked).toBeGreaterThan(3400);
 		await expect(sendButton(page)).toHaveAccessibleName('הקלטת קול');
 		expect(control).toHaveLength(1);
 	});
