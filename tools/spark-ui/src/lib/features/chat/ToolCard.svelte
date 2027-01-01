@@ -152,7 +152,7 @@
 	.tool-body { padding: 10px 12px; border-top: 1px solid var(--line-soft); background: transparent; color: var(--text-2); line-height: 1.6; }
 	.part + .part { margin-top: 10px; }
 	.part-name { font-size: 12px; font-weight: 600; margin-bottom: 2px; }
-	pre { margin: 0; font: 12px/1.6 var(--font-mono); direction: ltr; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
+	pre { margin: 0; font: 12px/1.6 var(--font-mono); direction: ltr; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; scrollbar-gutter: stable; }
 	pre[dir="auto"] { direction: inherit; }
 	pre.full { max-height: none; }
 	.plain { margin: 0; font-size: 13px; }

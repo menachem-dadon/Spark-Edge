@@ -7,7 +7,8 @@
 		// None where the name of the screen stands above it, as in the chat.
 		head?: Snippet;
 		children: Snippet;
-		// A column beside the body that stays in its place while the body scrolls.
+		// A column beside the body that stays in its place while the body scrolls. Then no line stands under the head: it would cross
+		// the column that does not scroll.
 		side?: Snippet;
 		// When this value changes (for example the tab), the body goes back to its top.
 		scrollKey?: unknown;
@@ -33,7 +34,7 @@
 	});
 </script>
 
-<svelte:element this={section ? 'section' : 'div'} class="page" data-scrolled={scrolled ? '' : undefined}>
+<svelte:element this={section ? 'section' : 'div'} class="page" data-scrolled={scrolled && !side ? '' : undefined}>
 	<div class={['page-top', !head && 'bare']}><div class="page-inner">{@render head?.()}</div></div>
 	{#if side}
 		<div class="page-split beside">

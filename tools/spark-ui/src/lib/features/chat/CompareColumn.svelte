@@ -159,7 +159,7 @@
 	.cmp-head :global(.cmp-model) { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; }
 	.cmp-head :global(.cmp-model .field) { height: var(--h-m); min-width: 0; }
 	.cmp-head .pill { flex: none; }
-	.cmp-body { flex: 1; overflow: auto; padding: 14px 16px; line-height: 1.8; font-size: calc(var(--fs-body) * var(--chat-scale) * .96); }
+	.cmp-body { flex: 1; overflow: auto; padding-block: 14px; padding-inline: 16px calc(16px - var(--bar, 0px)); line-height: 1.8; font-size: calc(var(--fs-body) * var(--chat-scale) * .96); }
 	.cmp-body:focus-visible { outline-offset: -3px; }
 	.cmp-wait { display: flex; align-items: flex-start; gap: 8px; color: var(--text-2); font-size: 13px; line-height: 1.6; }
 	.cmp-wait :global(svg.i) { width: 16px; height: 16px; margin-top: 3px; flex: none; }

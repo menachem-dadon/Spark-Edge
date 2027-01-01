@@ -192,7 +192,7 @@
 	.res-text { min-width: 0; }
 	.rn { font-weight: 600; font-size: 14px; }
 	.rd { font-size: 12px; color: var(--text-2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.res-prev { max-height: 320px; overflow: auto; overflow-wrap: anywhere; border-top: 1px solid var(--line-soft); background: transparent; }
+	.res-prev { max-height: 320px; overflow: auto; scrollbar-gutter: stable; overflow-wrap: anywhere; border-top: 1px solid var(--line-soft); background: transparent; }
 	.res-tpl { display: grid; gap: 8px; padding: 12px 14px; }
 	.res-tpl:not(:first-child) { border-top: 1px solid var(--line-soft); }
 </style>

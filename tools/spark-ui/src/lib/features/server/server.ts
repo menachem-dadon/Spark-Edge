@@ -124,7 +124,7 @@ export function helperModels(models: readonly LibraryModel[]): LibraryModel[] {
 	return models.filter((model) => model.available && !model.missing && forChat(model)).sort((a, b) => a.size_bytes - b.size_bytes);
 }
 
-const kinds: Record<RequestSource['kind'], MessageKey | ''> = { chat: 'requests.fromChat', helper: 'requests.fromHelper', agent: '', api: 'requests.fromOther' };
+const kinds: Record<RequestSource['kind'], MessageKey | ''> = { chat: 'requests.fromChat', helper: 'requests.fromHelper', prepare: 'requests.fromPrepare', agent: '', api: 'requests.fromOther' };
 
 export function sourceName(source: RequestSource, t: Translate): string {
 	const name = source.name || t(kinds[source.kind] || 'requests.fromOther');

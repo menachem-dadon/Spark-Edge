@@ -343,7 +343,7 @@
 		</SettingRow>
 		<SettingRow icon="db" min="developer" title={i18n.t('row.ple')} {...explain(ple ? 'row.pleDesc' : 'row.pleNone')} {...marks.row('ple_cache_mib')}>
 			{#snippet control({ titleId, descId })}
-				<NumberInput value={profile.ple_cache_mib} min={1} max={4096} disabled={!ple} labelledby={titleId} describedby={descId} onCommit={(value) => put({ ple_cache_mib: value })} /><span class="muted">{i18n.t('page.mib')}</span>
+				<NumberInput value={profile.ple_cache_mib} min={1} max={4096} disabled={!ple} labelledby={titleId} describedby={descId} unit={i18n.t('page.mib')} onCommit={(value) => put({ ple_cache_mib: value })} />
 			{/snippet}
 		</SettingRow>
 		<SettingRow icon="drive" min="developer" title={i18n.t('row.direct')} {...explain('row.directDesc')} {...marks.row('io_mode')}>
@@ -387,7 +387,7 @@
 	</SettingRow>
 	<SettingRow icon="db" min="developer" title={i18n.t('row.gpuCache')} {...explain('row.gpuCacheDesc')} {...marks.row('gpu_expert_cache_mib')}>
 		{#snippet control({ titleId, descId })}
-			<NumberInput value={profile.gpu_expert_cache_mib} min={0} max={262144} says={{ 0: i18n.t('field.off') }} labelledby={titleId} describedby={descId} onCommit={(value) => put({ gpu_expert_cache_mib: value })} /><span class="muted">{i18n.t('page.mib')}</span>
+			<NumberInput value={profile.gpu_expert_cache_mib} min={0} max={262144} says={{ 0: i18n.t('field.off') }} labelledby={titleId} describedby={descId} unit={i18n.t('page.mib')} onCommit={(value) => put({ gpu_expert_cache_mib: value })} />
 		{/snippet}
 	</SettingRow>
 	<SettingRow icon="cpu" min="developer" title={i18n.t('row.repack')} {...explain('row.repackDesc')} {...marks.row('cpu_repack')}>
@@ -421,7 +421,7 @@
 	</SettingRow>
 	<SettingRow icon="db" min="developer" title={i18n.t('row.promptCache')} {...explain('row.promptCacheDesc')} {...marks.row('cache_ram_mib')}>
 		{#snippet control({ titleId, descId })}
-			<NumberInput value={profile.cache_ram_mib} min={-1} max={1048576} says={{ [-1]: i18n.t('field.noLimit'), 0: i18n.t('field.off') }} labelledby={titleId} describedby={descId} onCommit={(value) => put({ cache_ram_mib: value })} /><span class="muted">{i18n.t('page.mib')}</span>
+			<NumberInput value={profile.cache_ram_mib} min={-1} max={1048576} says={{ [-1]: i18n.t('field.noLimit'), 0: i18n.t('field.off') }} labelledby={titleId} describedby={descId} unit={i18n.t('page.mib')} onCommit={(value) => put({ cache_ram_mib: value })} />
 		{/snippet}
 	</SettingRow>
 	<SettingRow icon="next" min="developer" title={i18n.t('row.shift')} {...explain('row.shiftDesc')} {...marks.row('context_shift')}>

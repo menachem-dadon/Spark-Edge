@@ -1,7 +1,7 @@
 // Wave UI-4 screens next to the approved prototype: the chat (list, head, messages, message box, inspector), the new
 // chat and Settings > Chat. Each case reads the same element in both pages and compares the computed styles.
 import { expect, test, type Page } from '@playwright/test';
-import { compareFrame, openPrototype, readFrame, type FrameCase } from './compare';
+import { compareFrame, openPrototype, plainRoom, readFrame, type FrameCase } from './compare';
 import { openApp } from './helpers';
 
 const GB = 1024 ** 3;
@@ -187,7 +187,7 @@ for (const theme of ['light', 'dark'] as const) {
 		// A new address reloads the page, so the style goes in only after the screen is there.
 		await expect(page.locator('.msg-ai .engine-card')).toBeVisible();
 		await expect(page.locator('.conv[aria-current="true"]')).toBeVisible();
-		await page.addStyleTag({ content: still });
+		await page.addStyleTag({ content: still + plainRoom });
 		await rest(page);
 		const prototype = await openPrototype(context, theme);
 		await expect(prototype.locator(`${C} .msg-ai .engine-card`).first()).toBeVisible();
@@ -197,7 +197,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(prototype.locator('#newChatView')).toBeVisible();
 		await page.goto('/#/chat');
 		await expect(page.locator('.new-ideas .suggest').first()).toBeVisible();
-		await page.addStyleTag({ content: still });
+		await page.addStyleTag({ content: still + plainRoom });
 		await rest(page);
 		problems.push(...(await compare(prototype, page, newChatCases)), ...(await compareSpots(prototype, page, newChatSpots)));
 		expect(problems).toEqual([]);

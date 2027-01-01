@@ -96,10 +96,11 @@ export async function countTokens(body: Record<string, unknown>, signal?: AbortS
 	}
 }
 
-// After an answer, the engine reads the conversation ahead, so the next message starts faster. Errors are quiet.
-export async function preEncode(body: Record<string, unknown>, signal: AbortSignal): Promise<void> {
+// After an answer, the engine reads the conversation ahead, so the next message starts faster. Errors are quiet. The list of
+// requests shows it under that answer.
+export async function preEncode(body: Record<string, unknown>, conversation: string, signal: AbortSignal): Promise<void> {
 	try {
-		await fetch('/v1/chat/completions', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-Spark-Priority': 'background', ...runningOnly }, signal });
+		await fetch('/v1/chat/completions', { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-Spark-Priority': 'background', 'X-Spark-Work': 'prepare', 'X-Spark-Conversation': conversation, ...runningOnly }, signal });
 	} catch {
 		// Only a speed-up.
 	}

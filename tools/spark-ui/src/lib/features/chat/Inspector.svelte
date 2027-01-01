@@ -266,9 +266,9 @@
 
 <style>
 	.inspector { outline: none; background: var(--layer); border-inline-start: 1px solid var(--border); overflow-x: hidden; overflow-y: auto; min-width: 0; will-change: transform; }
-	.insp-inner { padding: 12px 18px 56px; }
+	.insp-inner { --end: calc(18px - var(--bar, 0px)); padding-block: 12px 56px; padding-inline: 18px var(--end); }
 	/* The title stays in sight while the settings scroll. */
-	.insp-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; height: 40px; margin: -12px -18px 0; padding: 12px 18px 0; box-sizing: content-box; background: var(--layer); }
+	.insp-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; height: 40px; margin-block: -12px 0; margin-inline: -18px calc(-1 * var(--end)); padding-block: 12px 0; padding-inline: 18px var(--end); box-sizing: content-box; background: var(--layer); }
 	.insp-head h2 { font-size: 14px; margin: 0; }
 	.insp-model { display: grid; gap: 10px; }
 	.model-link { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }

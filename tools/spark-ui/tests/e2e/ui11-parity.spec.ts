@@ -2,7 +2,7 @@
 // conversation, the recycle bin and the prompt library. Then projects and the summary of a long conversation, and the artifacts
 // with the export, and the comparison of two models.
 import { expect, test, type Page } from '@playwright/test';
-import { compareFrame, openPrototype, readFrame, type FrameCase } from './compare';
+import { compareFrame, openPrototype, plainRoom, readFrame, type FrameCase } from './compare';
 import { go, openApp } from './helpers';
 import { addProject, loaded, menuOf, openProject, script, store as storeIn } from './ui11-helpers';
 
@@ -311,6 +311,7 @@ for (const theme of ['light', 'dark'] as const) {
 for (const theme of ['light', 'dark'] as const) {
 	test(`the comparison of two models has the styles of the prototype, ${theme}`, async ({ page, context }) => {
 		await openApp(page, 'chat', { theme, level: 'advanced', live: loaded });
+		await page.addStyleTag({ content: plainRoom });
 		await script(page, { holdAt: 2 });
 		await page.locator('[data-action="compare"]').click();
 		await page.locator('[data-composer]').fill('hello');

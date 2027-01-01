@@ -173,7 +173,7 @@ test.describe('the message box', () => {
 	});
 });
 
-test('a copied message shows a check mark for three seconds, and no message over the screen', async ({ page, context }) => {
+test('a copied message shows a check mark for two seconds, and no message over the screen', async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	await openApp(page, 'models', { live: loaded });
 	const id = await seed(page, 'תשובה להעתקה');
@@ -191,7 +191,7 @@ test('a copied message shows a check mark for three seconds, and no message over
 	await expect(page.locator('.toast')).toHaveCount(0);
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('תשובה להעתקה');
 	await expect(page.locator('.msg-ai .copied')).toHaveCount(0, { timeout: 5000 });
-	expect(Date.now() - started).toBeGreaterThan(2700);
+	expect(Date.now() - started).toBeGreaterThan(1700);
 	await expect.poll(icon).toBe(before);
 });
 

@@ -121,7 +121,7 @@
 	.find:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 	.find :global(svg.i) { width: 15px; height: 15px; color: var(--text-2); flex: none; }
 	.find input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font-size: 14px; outline: none; }
-	.list { max-height: min(320px, max(120px, calc(var(--bits-floating-available-height, 100dvh) - 70px))); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 4px; }
+	.list { max-height: min(320px, max(120px, calc(var(--bits-floating-available-height, 100dvh) - 70px))); overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; scroll-padding-block: 4px; }
 	.list:focus { outline: none; }
 	.list:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-s); }
 	.option { display: flex; align-items: center; gap: 10px; min-height: var(--h-m); padding: 6px 10px; border-radius: calc(var(--r-m) - 6px); font-size: 14px; cursor: pointer; }

@@ -19,10 +19,12 @@
 		wide?: boolean;
 		// What some of the values mean. The field is as wide as its longest words, also while it shows another value.
 		says?: Readonly<Record<number, string>>;
+		// What the number counts, such as GB.
+		unit?: string;
 		onCommit: (value: number) => void;
 	}
 
-	let { value, min, max, auto, autoText, decimal = false, label, labelledby, describedby, disabled = false, wide = false, says, onCommit }: Props = $props();
+	let { value, min, max, auto, autoText, decimal = false, label, labelledby, describedby, disabled = false, wide = false, says, unit, onCommit }: Props = $props();
 	const i18n = useI18n();
 	let text = $state('');
 
@@ -51,6 +53,7 @@
 	variant="num"
 	class={[wide && 'wide', says && 'says']}
 	says={says?.[value]}
+	{unit}
 	inputmode={decimal ? 'decimal' : 'numeric'}
 	placeholder={auto !== undefined ? (autoText ?? i18n.t('page.auto')) : undefined}
 	aria-label={label}

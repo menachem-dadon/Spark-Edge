@@ -42,6 +42,10 @@ export function compareFrame(items: FrameCase[], theirs: Record<string, string>[
 	);
 }
 
+// The chat of the prototype has the room of a scroll bar beside the space at its end. The app takes the bar out of that space, so its
+// parts are wider by one bar. With this style the two are measured alike.
+export const plainRoom = ':root { --bar: 0px !important; }';
+
 // Opens the prototype in a new tab, in the given theme, with animations stopped so the values are final.
 export async function openPrototype(context: BrowserContext, theme: 'light' | 'dark'): Promise<Page> {
 	const prototype = await context.newPage();

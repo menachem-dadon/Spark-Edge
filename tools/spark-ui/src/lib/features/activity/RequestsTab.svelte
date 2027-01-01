@@ -13,17 +13,18 @@
 	import { useLive } from '$lib/state/live.svelte';
 	import { useExplain, useI18n } from '$lib/state/ui-scope';
 	import { clock, day, daysBetween, stopwatch } from '$lib/time';
-	import { filterRequests, isRunning, phasesOf, pillOf, protocolName, type RequestFilter } from './requests';
+	import { filterRequests, isRunning, phasesOf, pillOf, protocolName, underAnswers, type RequestsLook } from './requests';
 
 	// The last requests: who asked, which model, how long each part took. Never the text of a message.
 	interface Props {
 		requests: readonly RequestRow[];
 		loading: boolean;
 		error: string;
+		look: RequestsLook;
 		onEvents: (id: string) => void;
 	}
 
-	let { requests, loading, error, onEvents }: Props = $props();
+	let { requests, loading, error, look = $bindable(), onEvents }: Props = $props();
 	const i18n = useI18n();
 	const explain = useExplain();
 	const none = $derived(explain('requests.none'));
@@ -31,15 +32,13 @@
 	const live = useLive();
 	const chat = useChat();
 
-	let query = $state('');
-	let filter = $state<RequestFilter>('all');
-	let open = $state<number | null>(null);
 	let now = $state(Date.now());
 
 	const modelName = (id: string) => live.library?.models.find((model) => model.id === id)?.display_name ?? id;
 	// Background work for a conversation is its title, the only work of this kind that names one.
 	const nameOf = (row: RequestRow) => (row.source.kind === 'helper' && row.conversation ? i18n.t('requests.fromTitle') : sourceName(row.source, i18n.t));
-	const shown = $derived(filterRequests(requests, filter, query, (row) => [nameOf(row), row.source.name, modelName(row.model), row.model, row.request_id ?? '']));
+	const list = $derived(underAnswers(requests));
+	const shown = $derived(filterRequests(list.rows, look.filter, look.query, (row) => [nameOf(row), row.source.name, modelName(row.model), row.model, row.request_id ?? '']));
 	const running = $derived(requests.some((row) => isRunning(row.state)));
 	const filters = [
 		{ id: 'all', label: 'requests.all' },
@@ -64,9 +63,9 @@
 </script>
 
 <div class="toolbar">
-	<div class="find"><TextField search bind:value={query} placeholder={i18n.t('requests.searchPlaceholder')} aria-label={i18n.t('requests.search')} /></div>
+	<div class="find"><TextField search bind:value={look.query} placeholder={i18n.t('requests.searchPlaceholder')} aria-label={i18n.t('requests.search')} /></div>
 	<div class="filters" role="group" aria-label={i18n.t('requests.filters')}>
-		{#each filters as item (item.id)}<button type="button" class="filter" aria-pressed={filter === item.id} onclick={() => (filter = item.id)}>{i18n.t(item.label)}</button>{/each}
+		{#each filters as item (item.id)}<button type="button" class="filter" aria-pressed={look.filter === item.id} onclick={() => (look.filter = item.id)}>{i18n.t(item.label)}</button>{/each}
 	</div>
 </div>
 {#if error}
@@ -90,7 +89,7 @@
 					{@const phases = phasesOf(row, now)}
 					{@const live = isRunning(row.state)}
 					<tr data-request={row.id}>
-						<td><button type="button" class="row-btn" aria-expanded={open === row.id} aria-controls="request-{row.id}" aria-label={i18n.t('requests.details', { time: time(row) })} onclick={() => (open = open === row.id ? null : row.id)}><Icon name="down" />{time(row)}</button></td>
+						<td><button type="button" class="row-btn" aria-expanded={look.open === row.id} aria-controls="request-{row.id}" aria-label={i18n.t('requests.details', { time: time(row) })} onclick={() => (look.open = look.open === row.id ? null : row.id)}><Icon name="down" />{time(row)}</button></td>
 						<td>{nameOf(row)}</td>
 						<td><bdi>{modelName(row.model)}</bdi></td>
 						<td class="n">{tokens(row.input_tokens)}</td>
@@ -99,7 +98,8 @@
 						<td class="n">{stopwatch(phases.total)}</td>
 						<td><span class="pill {pill.tone}">{#if live}<span class="gen-dot small"></span>{/if}{i18n.t(pill.key)}</span></td>
 					</tr>
-					{#if open === row.id}
+					{#if look.open === row.id}
+						{@const ahead = list.prepared.get(row.id)}
 						<tr class="detail" id="request-{row.id}">
 							<td colspan="8">
 								<div class="about" transition:fold>
@@ -125,6 +125,7 @@
 										{#if row.tool_calls > 0}<span>{i18n.t('requests.partTools', { count: row.tool_calls })}</span>{/if}
 										{#if row.protocol}<span>{i18n.t('requests.partProtocol', { name: protocolName(row.protocol) })}</span>{/if}
 									</div>
+									{#if ahead}<div class="legend-row muted" data-prepared>{isRunning(ahead.state) ? i18n.t('requests.preparing') : i18n.t(ahead.state === 'done' ? 'requests.prepared' : 'requests.prepareStopped', { time: seconds(ahead.duration_ms), tokens: tokens(Math.max(0, ahead.input_tokens - ahead.cached_tokens)) })}</div>{/if}
 									{#if row.request_id}
 										<div class="legend-row">
 											<span>{i18n.t('requests.id')} <bdi class="rid">{row.request_id}</bdi></span>

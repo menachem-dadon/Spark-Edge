@@ -1,6 +1,7 @@
 import { onDestroy } from 'svelte';
 
-const COPIED_MS = 3000;
+// How long the check mark of a copy stays, everywhere.
+export const COPIED_MS = 2000;
 
 // What was copied a moment ago: its button shows a check mark instead of a notice over the screen. Call while a component starts.
 export function useCopied() {

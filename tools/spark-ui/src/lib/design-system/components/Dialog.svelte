@@ -86,7 +86,7 @@
 	.window:focus { outline: none; }
 	.window-head { flex: none; display: flex; align-items: center; gap: 12px; padding-block: 16px 12px; padding-inline: 20px 14px; }
 	.window-head h2 { flex: 1; min-width: 0; margin: 0; font: 600 20px/1.3 var(--font-display); overflow-wrap: anywhere; }
-	.window-body { flex: 0 1 auto; min-height: 0; overflow: auto; padding: 4px 20px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; }
+	.window-body { flex: 0 1 auto; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding-block: 4px 20px; padding-inline: 20px calc(20px - var(--bar, 0px)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; }
 	.window-foot { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
 	.window-foot :global(.grow) { flex: 1; }
 	/* A low window, for example at 200% zoom, needs its whole height for the form. */

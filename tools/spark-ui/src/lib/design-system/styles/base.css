@@ -55,8 +55,7 @@ svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none;
 * { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
-/* These areas keep the room of their scroll bar, so their content does not move when a bar comes or goes. In the window of the
-   program the bars float over the content and take no room (desktop-window.cpp). */
+/* These areas keep the room of their scroll bar, so their content does not move when a bar comes or goes. */
 :where(.msgs, .conv-scroll, .inspector, .proj, .cmp-body) { scrollbar-gutter: stable; }
 kbd { font: 12px/1.4 var(--font); padding: 2px 7px; border-radius: var(--r-s); border: 0; background: var(--fill); color: var(--text-2); }
 /* On a shade of its own, a key takes the color of the page, so its letters stay clear. */

@@ -123,6 +123,45 @@ describe('a list that draws only the rows in sight', () => {
 		probe.stop();
 	});
 
+	it('tells the first card after the ones that are not drawn to start a line of its own', () => {
+		const rows = [{ key: 't', kind: 'title' }, ...rowsOf(300, 'card')];
+		const { probe, scroll, keys } = make(rows, { columns: () => 3, gap: 0 });
+		free();
+		scroll(1500);
+		const part = keys();
+		const jumps = part.filter((key, at) => at > 0 && rows.findIndex((row) => row.key === key) !== rows.findIndex((row) => row.key === part[at - 1]) + 1);
+		expect(jumps.length).toBeGreaterThan(0);
+		expect(part.filter((key) => probe.part.startsLine(key))).toEqual(jumps);
+		// The whole line of cards stands under the space, and only its first one starts it.
+		const at = part.indexOf(jumps[0]!);
+		expect(new Set(part.slice(at, at + 3).map((key) => probe.part.space(key))).size).toBe(1);
+		probe.stop();
+	});
+
+	it('keeps every row of a list that is not very long, and draws the rest of it when the list stands still', () => {
+		vi.useFakeTimers({ toFake: ['performance'] });
+		const { probe, scroll, keys } = make(rowsOf(200), { whole: 300 });
+		expect(keys().length).toBeLessThan(14);
+		free();
+		const first = keys();
+		scroll(3000);
+		expect(keys()).toEqual(expect.arrayContaining([...first, 'r100']));
+		scroll(0);
+		expect(keys()).toContain('r100');
+		// Not while it still moves.
+		const moving = keys().length;
+		free();
+		expect(keys()).toHaveLength(moving);
+		vi.advanceTimersByTime(400);
+		for (let round = 0; round < 10; round++) free();
+		expect(keys()).toHaveLength(200);
+		probe.rows = rowsOf(400);
+		free();
+		expect(keys().length).toBeLessThan(60);
+		probe.stop();
+		vi.useRealTimers();
+	});
+
 	it('does nothing behind another screen', () => {
 		const { state, probe, scroll, keys } = make(rowsOf(2000));
 		const before = keys();

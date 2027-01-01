@@ -64,7 +64,7 @@
 </SidePanel>
 
 <style>
-	.stage { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 14px; align-content: start; padding: 14px; }
+	.stage { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; display: grid; gap: 14px; align-content: start; padding-block: 14px; padding-inline: 14px calc(14px - var(--bar, 0px)); }
 	p { margin: 0; }
 	.image { max-width: 100%; border-radius: var(--r-s); border: 1px solid var(--border); }
 	.page-image { width: 100%; border-radius: var(--r-s); border: 1px solid var(--border); }

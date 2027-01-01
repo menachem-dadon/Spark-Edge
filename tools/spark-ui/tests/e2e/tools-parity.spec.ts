@@ -1,7 +1,7 @@
 // Wave UI-5 next to the approved prototype: the three tabs of the Tools screen, the window of an MCP server and the form of its
 // resources, a tool card in an answer, the "/" menu, and the export of conversations in Settings > Privacy.
 import { expect, test, type Page } from '@playwright/test';
-import { compareFrame, openPrototype, readFrame, type FrameCase } from './compare';
+import { compareFrame, openPrototype, plainRoom, readFrame, type FrameCase } from './compare';
 import { answers, composer, open, send, turns } from './tools-helpers';
 
 const box = ['padding-top', 'padding-bottom', 'padding-inline-start', 'padding-inline-end', 'border-top-left-radius', 'border-top-width', 'border-top-color'];
@@ -177,7 +177,7 @@ for (const theme of ['light', 'dark'] as const) {
 	test(`a tool in an answer, the "/" menu and the export match the prototype, ${theme} theme`, async ({ page, context }) => {
 		test.setTimeout(60_000);
 		await open(page, 'chat', { theme, servers });
-		await page.addStyleTag({ content: still });
+		await page.addStyleTag({ content: still + plainRoom });
 		await turns(page, { calls: [{ name: 'computer_status' }] }, { reply: 'OK' });
 		await send(page, 'check');
 		await expect(answers(page)).toContainText('OK');

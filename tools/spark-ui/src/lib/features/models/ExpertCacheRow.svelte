@@ -88,7 +88,7 @@
 			/>
 			{#if fixed}
 				<div class="size">
-					<NumberInput decimal value={shown} min={scale.min} max={scale.max} labelledby={titleId} describedby="{uid}-notes" onCommit={commit} /><span class="muted">{i18n.t('page.gb')}</span>
+					<NumberInput decimal value={shown} min={scale.min} max={scale.max} labelledby={titleId} describedby="{uid}-notes" unit={i18n.t('page.gb')} onCommit={commit} />
 				</div>
 				{#if scale.max > scale.min}
 					<Range

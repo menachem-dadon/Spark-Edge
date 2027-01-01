@@ -107,10 +107,10 @@ test.describe('a long list of conversations', () => {
 
 test.describe('a long list of models', () => {
 	test('has only the rows in sight, as rows and as cards', async ({ page }) => {
-		await openModels(page, 300);
+		await openModels(page, 340);
 		await page.waitForTimeout(600);
 		expect(await page.locator('.mrow').count()).toBeLessThan(60);
-		await expect(page.locator('.mrow').first()).toHaveAttribute('aria-setsize', '300');
+		await expect(page.locator('.mrow').first()).toHaveAttribute('aria-setsize', '340');
 		for (const part of [0.5, 1, 0.2, 0]) {
 			await scroll(page, '.page-scroll').evaluate((node, to) => (node.scrollTop = to * node.scrollHeight), part);
 			await whole(page, '.page-scroll', '.mrow');
@@ -126,6 +126,30 @@ test.describe('a long list of models', () => {
 			for (const line of [...lines.values()].slice(0, -1)) expect(line.length).toBe([...lines.values()][0]!.length);
 		}
 		expect(await page.locator('.mcard').count()).toBeLessThan(120);
+	});
+
+	// A title of a group that was no longer drawn let the cards after it flow into the line above, and the list threw the screen back.
+	test('the cards go down to the end with no step back, also under titles', async ({ page }) => {
+		for (const count of [38, 340]) {
+			await openModels(page, count);
+			await pushLive(page, { models: { data: [{ id: 'model-1', status: { value: 'loaded' } }], stale: false } });
+			await page.locator('.toolbar').getByText('רשת').or(page.getByLabel('רשת', { exact: true })).first().click();
+			await expect(page.locator('.mcard').first()).toBeVisible();
+			const places = await scroll(page, '.page-scroll').evaluate(async (node) => {
+				const places = [0];
+				for (let step = 0; step < 400; step++) {
+					node.scrollTop += 300;
+					await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+					places.push(Math.round(node.scrollTop - 0));
+					if (node.scrollTop + node.clientHeight >= node.scrollHeight - 2) break;
+				}
+				return { places, left: node.scrollHeight - node.clientHeight - node.scrollTop };
+			});
+			expect(places.left).toBeLessThan(3);
+			const back = places.places.filter((place, at) => at > 0 && place < places.places[at - 1]!);
+			expect(back).toEqual([]);
+			await whole(page, '.page-scroll', '.mcard');
+		}
 	});
 });
 

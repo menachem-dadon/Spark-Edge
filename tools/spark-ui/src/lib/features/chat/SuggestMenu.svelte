@@ -88,7 +88,7 @@
 
 <style>
 	.slash { display: flex; flex-direction: column; position: absolute; bottom: calc(100% + 8px); inset-inline: 0; z-index: 20; padding: 6px; background: var(--float); border: 1px solid transparent; border-radius: var(--r-m); box-shadow: var(--float-shadow); transform-origin: 50% 100%; }
-	.slash-list { min-height: 0; overflow: auto; }
+	.slash-list { min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 	.slash-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 	.slash-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: calc(var(--r-m) - 6px); text-align: start; cursor: pointer; }
 	.slash-item[aria-selected="true"], .slash-item:hover { background: var(--fill); }

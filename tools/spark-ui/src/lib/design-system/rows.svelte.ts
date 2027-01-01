@@ -1,7 +1,7 @@
 // A long list draws only the rows in sight, and a few more around them (windowing). The next drawn row carries the space of the
 // rows before it that are not drawn, as a margin, so the scroll bar stays true and no row ever moves in the page while the list
 // scrolls. The first two rows (the first can be a heading), the last one, and the one that was used last are always drawn: the Tab key
-// goes on from them.
+// goes on from them. A list that is not very long keeps every row it drew (the option "whole").
 import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 
@@ -25,6 +25,9 @@ interface Options<Row extends ListRow> {
 	columns?: (width: number) => number;
 	wide?: (kind: string) => boolean;
 	gap?: () => number;
+	// A list of up to this many rows keeps every row it drew, and draws the others in idle moments. So no row is built again when the
+	// list scrolls back to it.
+	whole?: number;
 }
 
 // How far above and below the visible part rows are drawn, in heights of that part. The first picture has none of them, and they
@@ -34,6 +37,9 @@ const STEP = 0.25;
 // A step that would hold a frame back waits, but not for long.
 const STEP_MS = 8;
 const STEP_WAIT = 120;
+// What is far from the part in sight comes when the list stood still for a moment, and waits longer for a free frame.
+const FAR_STILL = 300;
+const FAR_WAIT = 500;
 
 class Heights {
 	readonly rows = new Map<string, { kind: string; height: number }>();
@@ -100,9 +106,12 @@ export class RowWindow<Row extends ListRow> {
 	#version = $state(0);
 	#used = $state('');
 	readonly #held = new SvelteSet<string>();
+	// What a list that stays whole drew until now. Only #shown uses it, and it only grows, so it is no state.
+	readonly #stay = new Set<string>();
 	#release = 0;
 	#idle = 0;
 	#idleBy = 0;
+	#movedAt = -Infinity;
 	#frame = 0;
 	#scroller: HTMLElement | null = null;
 
@@ -129,8 +138,10 @@ export class RowWindow<Row extends ListRow> {
 		this.#lines.forEach((start, line) => (tops[line + 1] = tops[line]! + this.#heights.of(this.#rows[start]!, guess) + between));
 		return tops;
 	});
-	readonly #first = $derived(Math.max(0, firstOver(this.#tops, this.#top - this.#over * this.#tall) - 1));
-	readonly #end = $derived(Math.min(this.#lines.length, Math.max(this.#first + 1, firstOver(this.#tops, this.#top + (1 + this.#over) * this.#tall))));
+	readonly #whole = $derived.by(() => this.#rows.length <= (this.#options.whole ?? 0));
+	readonly #around = $derived((this.#whole ? this.#over : Math.min(OVERSCAN, this.#over)) * this.#tall);
+	readonly #first = $derived(Math.max(0, firstOver(this.#tops, this.#top - this.#around) - 1));
+	readonly #end = $derived(Math.min(this.#lines.length, Math.max(this.#first + 1, firstOver(this.#tops, this.#top + this.#tall + this.#around))));
 	readonly #lineOf = $derived.by(() => {
 		const lines = new Map<string, number>();
 		this.#lines.forEach((start, line) => {
@@ -150,16 +161,23 @@ export class RowWindow<Row extends ListRow> {
 		}
 		const used = this.#lineOf.get(this.#used);
 		if (used !== undefined) for (const line of [used - 1, used, used + 1]) if (line >= 0 && line < count) lines.add(line);
+		if (this.#whole) {
+			for (const key of this.#stay) {
+				const line = this.#lineOf.get(key);
+				if (line !== undefined) lines.add(line);
+			}
+			for (const line of lines) this.#stay.add(this.#rows[this.#lines[line]!]!.key);
+		}
 		return [...lines].sort((a, b) => a - b);
 	});
 	// The rows to draw, in their order.
 	readonly drawn: readonly Row[] = $derived.by(() => this.#shown.flatMap((line) => this.#rows.slice(this.#lines[line], this.#lines[line + 1] ?? this.#rows.length)));
 	readonly #spaces = $derived.by(() => {
-		const spaces = new Map<string, number>();
+		const spaces = new Map<string, { height: number; first: boolean }>();
 		this.#shown.forEach((line, at) => {
 			const next = at ? this.#shown[at - 1]! + 1 : 0;
 			if (line === next) return;
-			for (let index = this.#lines[line]!; index < (this.#lines[line + 1] ?? this.#rows.length); index++) spaces.set(this.#rows[index]!.key, this.#tops[line]! - this.#tops[next]!);
+			for (let index = this.#lines[line]!; index < (this.#lines[line + 1] ?? this.#rows.length); index++) spaces.set(this.#rows[index]!.key, { height: this.#tops[line]! - this.#tops[next]!, first: index === this.#lines[line] });
 		});
 		return spaces;
 	});
@@ -180,7 +198,13 @@ export class RowWindow<Row extends ListRow> {
 	// The space above a row for the ones before it that are not drawn, as a CSS length.
 	space(key: string): string | undefined {
 		const space = this.#spaces.get(key);
-		return space ? `${space.toFixed(2)}px` : undefined;
+		return space ? `${space.height.toFixed(2)}px` : undefined;
+	}
+
+	// In a grid: the row comes after ones that are not drawn, so it has to start a line by itself. Without this the cards would flow
+	// into the free places of the last drawn line.
+	startsLine(key: string): boolean {
+		return this.#spaces.get(key)?.first ?? false;
 	}
 
 	// Where a row stands, from the top of the list.
@@ -217,6 +241,7 @@ export class RowWindow<Row extends ListRow> {
 		const tall = this.#scroller.clientHeight;
 		// Far from the drawn rows: first only what is in sight, for a quick picture.
 		if (top + tall < this.#tops[this.#first]! || top > this.#tops[this.#end]!) this.#over = 0;
+		if (Math.abs(top - this.#top) > 1) this.#movedAt = performance.now();
 		this.#top = top;
 		this.#tall = this.#heights.seen = tall;
 		this.#fill();
@@ -294,14 +319,16 @@ export class RowWindow<Row extends ListRow> {
 	}
 
 	#fill(): void {
-		if (this.#idle || this.#over >= OVERSCAN || (this.#first === 0 && this.#end >= this.#lines.length)) return;
-		this.#idleBy ||= performance.now() + STEP_WAIT;
+		const more = this.#over >= OVERSCAN;
+		if (this.#idle || (more && !this.#whole) || (this.#first === 0 && this.#end >= this.#lines.length)) return;
+		this.#idleBy ||= performance.now() + (more ? FAR_WAIT : STEP_WAIT);
 		this.#idle = requestIdleCallback(
 			(deadline) => {
 				this.#idle = 0;
-				if (deadline.timeRemaining() < STEP_MS && performance.now() < this.#idleBy) return this.#fill();
+				const now = performance.now();
+				if ((more && now - this.#movedAt < FAR_STILL) || (deadline.timeRemaining() < STEP_MS && now < this.#idleBy)) return this.#fill();
 				this.#idleBy = 0;
-				this.#over = Math.min(OVERSCAN, this.#over + STEP);
+				this.#over = more ? this.#over + STEP : Math.min(OVERSCAN, this.#over + STEP);
 				this.#fill();
 			},
 			{ timeout: STEP_WAIT }

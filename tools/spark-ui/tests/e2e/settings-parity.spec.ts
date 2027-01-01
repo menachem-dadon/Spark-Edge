@@ -43,7 +43,7 @@ const engineCases: FrameCase[] = [
 	{ name: 'active', theirs: `${S} [data-panel="engine"] .srow-title .pill-live`, ours: '[data-panel="engine"] .srow-title .pill-live', props: ['height', ...box, ...paint, 'font-size', 'font-weight', 'column-gap'] },
 	{ name: 'does not fit', theirs: `${S} [data-panel="engine"] .srow-ctrl .pill-off`, ours: '[data-panel="engine"] .srow-ctrl .pill-off', props: ['height', ...box, ...paint, 'font-size', 'font-weight'] },
 	{ name: 'download', theirs: `${S} [data-panel="engine"] .srow-ctrl .btn`, ours: '[data-panel="engine"] .srow-ctrl .btn', props: ['height', ...box, ...paint, ...text] },
-	{ name: 'memory', theirs: `${S} [data-panel="engine"] input.field.num`, ours: '[data-panel="engine"] input.field.num', props: ['width', 'height', ...box, 'font-size', 'text-align'] }
+	{ name: 'memory', theirs: `${S} [data-panel="engine"] input.field.num`, ours: '[data-panel="engine"] .field.num', props: ['width', 'height', ...box, 'font-size', 'text-align'] }
 ];
 
 const keysCases: FrameCase[] = [

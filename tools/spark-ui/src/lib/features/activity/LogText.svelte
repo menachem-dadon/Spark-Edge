@@ -177,7 +177,7 @@
 	.find :global(.field) { height: var(--h-m); }
 	.check { align-items: center; }
 	.earlier { margin: 0 2px 8px; font-size: 13px; }
-	.logview { direction: ltr; text-align: start; font: 13px/1.75 var(--font-mono); background: var(--inner); border: 1px solid transparent; border-radius: var(--r-s); padding: 10px 0; max-height: 470px; overflow: auto; }
+	.logview { direction: ltr; text-align: start; font: 13px/1.75 var(--font-mono); background: var(--inner); border: 1px solid transparent; border-radius: var(--r-s); padding: 10px 0; max-height: 470px; overflow: auto; scrollbar-gutter: stable; }
 	.ll { display: grid; grid-template-columns: 104px 58px minmax(0, 1fr); gap: 10px; padding-inline: 14px; content-visibility: auto; contain-intrinsic-size: auto 22px; }
 	.ll:hover { background: var(--fill-hover); }
 	.lm { overflow-wrap: anywhere; }

@@ -75,7 +75,8 @@
 	/* An open dialog turns off the clicks of the page. The title bar keeps them, so the window buttons always work
 	   (wave UI-8.2); a dialog stays open when the title bar is clicked. */
 	.titlebar { height: var(--title-h); background: var(--mica); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; -webkit-app-region: drag; user-select: none; pointer-events: auto; }
-	.tb-start { display: flex; align-items: center; padding-inline-start: 18px; }
+	/* As wide as the rail under it, so the mark stands on one line with the buttons of the screens. */
+	.tb-start { width: var(--rail-w); display: grid; place-items: center; }
 	.tb-center { -webkit-app-region: no-drag; }
 	.caption { grid-column: 3; justify-self: end; display: flex; height: 100%; -webkit-app-region: no-drag; }
 	.cap-btn { width: 46px; height: 100%; display: grid; place-items: center; color: var(--text); }

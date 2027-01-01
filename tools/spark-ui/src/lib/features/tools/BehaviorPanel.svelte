@@ -64,7 +64,7 @@
 	</SettingRow>
 	<SettingRow icon="clock" title={i18n.t('behavior.timeout')} {...explain('behavior.timeoutDesc')} {...marks.row('timeout')}>
 		{#snippet control(ids)}
-			<NumberInput value={behavior.timeout} min={toolLimits.timeout[0]} max={toolLimits.timeout[1]} auto={0} autoText={i18n.t('behavior.unlimited')} label={i18n.t('behavior.timeoutLabel')} describedby={ids.descId} onCommit={(value) => save({ timeout: value })} /><span class="muted">{i18n.t('behavior.seconds')}</span>
+			<NumberInput value={behavior.timeout} min={toolLimits.timeout[0]} max={toolLimits.timeout[1]} auto={0} autoText={i18n.t('behavior.unlimited')} label={i18n.t('behavior.timeoutLabel')} describedby={ids.descId} unit={i18n.t('behavior.seconds')} onCommit={(value) => save({ timeout: value })} />
 		{/snippet}
 	</SettingRow>
 	<SettingRow icon="tool" title={i18n.t('behavior.showContent')} {...explain('behavior.showContentDesc')} {...marks.row('show_content')}>

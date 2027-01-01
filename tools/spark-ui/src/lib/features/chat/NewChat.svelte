@@ -43,7 +43,7 @@
 
 <style>
 	/* The message box under it, with one line of text, has its middle in the middle of the column. */
-	.new-chat { flex: 0 1 auto; min-height: calc(50% - 80px); overflow: auto; display: grid; place-items: end center; padding: 24px 24px 0; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: calc(24px + var(--list-now)); }
+	.new-chat { flex: 0 1 auto; min-height: calc(50% - 80px); overflow: auto; scrollbar-gutter: stable; display: grid; place-items: end center; padding-block: 24px 0; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline: calc(24px + var(--list-now)) calc(24px - var(--bar, 0px)); }
 	.new-chat, .offer :global(.offer) { text-align: center; }
 	.new-chat.low { flex: 1; min-height: 0; place-items: center; padding-bottom: 24px; }
 	.new-chat h2 { font: 600 26px/1.3 var(--font-display); margin: 14px 0 6px; }

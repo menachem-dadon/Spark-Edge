@@ -1,5 +1,6 @@
 // The numbers of the engine board, worked out from the live state. Plain functions, so the tests can check every case.
 import type { ActivityLive, ActivitySeries, LiveMetrics, ModelMetrics, RequestRow } from '$lib/api/types';
+import { inBackground } from './requests';
 
 type Values = readonly (number | null)[];
 
@@ -65,7 +66,7 @@ export function writeSpeed(ids: readonly string[], metrics: LiveMetrics | null, 
 // How much of the message came from the cache, for the last messages of the chat and the agents. Oldest first.
 export function cacheSavings(requests: readonly RequestRow[], ids: readonly string[] | null, count: number): number[] {
 	return requests
-		.filter((row) => row.source.kind !== 'helper' && row.input_tokens > 0 && row.state !== 'queued' && row.state !== 'loading' && (!ids || ids.includes(row.model)))
+		.filter((row) => !inBackground(row) && row.input_tokens > 0 && row.state !== 'queued' && row.state !== 'loading' && (!ids || ids.includes(row.model)))
 		.slice(0, count)
 		.map((row) => Math.min(1, row.cached_tokens / row.input_tokens))
 		.reverse();

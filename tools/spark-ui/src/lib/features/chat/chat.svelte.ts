@@ -7,6 +7,7 @@ import { activeModel, type ActiveModel } from './active-model';
 import { StarterDeck } from './starters';
 import { getContext, setContext } from 'svelte';
 import { api, ApiError, attachmentUrl } from '$lib/api/client';
+import { COPIED_MS } from '$lib/design-system/copied.svelte';
 import { allTools, canAlwaysAllow, folderGroup, globalSources, sourceOf, sourceOff, toolsFor } from '$lib/features/tools/catalog';
 import { conversationOff, FOLLOW_GLOBAL_KEY, readToolSettings } from '$lib/features/tools/settings';
 import type { ToolEntry } from '$lib/features/tools/types';
@@ -103,8 +104,6 @@ const RESUME_TOOLS_MS = 10 * 60_000;
 
 // Parameters. A smaller model gets no time and no instructions of the app, unless the settings of the model say so.
 const SMALLEST_WITH_CONTEXT = 500_000_000;
-// How long the button of a copied message shows its check mark.
-const COPIED_MS = 3000;
 
 const SAVE_KEYS = ['name', 'created_at', 'updated_at', 'pinned', 'model', 'settings', 'current', 'messages'] as const;
 
@@ -1780,7 +1779,7 @@ export class ChatStore {
 			const reasoning = reasoningRequest(settings, props?.reasoning, kit.reasoning, previous);
 			const sparkContext = this.#sparkContext(conversation, path, model, kit, settings);
 			const body = await buildPreEncode(path, settings, { model, vision: kit.vision, hears: kit.audio, tools: kit.definitions, sparkContext, project: kit.project, reasoning }, this.readFile);
-			await engine.preEncode(body, controller.signal);
+			await engine.preEncode(body, conversation.id, controller.signal);
 		} finally {
 			this.#background.delete(controller);
 		}

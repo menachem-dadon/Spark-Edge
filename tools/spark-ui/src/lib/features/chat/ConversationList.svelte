@@ -229,7 +229,7 @@
 	.conv-new :global(.btn-primary) { flex: 1; min-width: 0; }
 	.conv-new :global(.list-close) { display: none; flex: none; }
 	@media (max-width: 999px) { .conv-new :global(.list-close) { display: inline-grid; } }
-	.conv-scroll { flex: 1; overflow: auto; padding: 0 8px 16px; }
+	.conv-scroll { flex: 1; overflow: auto; padding-block: 0 16px; padding-inline: 8px max(0px, 8px - var(--bar, 0px)); }
 	.conv-group { font-size: 12px; font-weight: 600; color: var(--text-2); padding: 14px 10px 4px; }
 	.convs { position: relative; }
 	.conv-row { position: relative; border-radius: var(--r-s); }

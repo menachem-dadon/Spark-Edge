@@ -251,8 +251,7 @@
 				<div class="meter cache-meter"><Fill value={storage && storage.prompt_cache_bytes / cacheMax} /></div>
 			{/snippet}
 			{#snippet control()}
-				<NumberInput value={config?.prompt_disk_cache_gib ?? 16} min={1} max={1024} label={i18n.t('storage.diskCacheMaxLabel')} disabled={!config} onCommit={(value) => void setCache({ prompt_disk_cache_gib: value })} />
-				<span class="muted">{i18n.t('storage.gb')}</span>
+				<NumberInput value={config?.prompt_disk_cache_gib ?? 16} min={1} max={1024} label={i18n.t('storage.diskCacheMaxLabel')} disabled={!config} unit={i18n.t('storage.gb')} onCommit={(value) => void setCache({ prompt_disk_cache_gib: value })} />
 				<Button size="sm" disabled={busy || !storage?.prompt_cache_entries} onclick={() => void clearCache()}>{i18n.t('storage.clear')}</Button>
 			{/snippet}
 		</SettingRow>

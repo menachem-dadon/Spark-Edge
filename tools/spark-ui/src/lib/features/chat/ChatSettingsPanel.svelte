@@ -177,7 +177,7 @@
 		</SettingRow>
 		<SettingRow icon="file" min="advanced" title={i18n.t('cs.pdfDpi')} {...explain('cs.pdfDpiDesc')} {...marks.row('pdfDpi')}>
 			{#snippet control(ids)}
-				<NumberInput value={s.pdfDpi} min={36} max={600} labelledby={ids.titleId} describedby={ids.descId} onCommit={(value) => void save({ pdfDpi: value })} /><span class="muted">{'DPI'}</span>
+				<NumberInput value={s.pdfDpi} min={36} max={600} labelledby={ids.titleId} describedby={ids.descId} unit="DPI" onCommit={(value) => void save({ pdfDpi: value })} />
 			{/snippet}
 		</SettingRow>
 		<SettingRow icon="edit" min="advanced" title={i18n.t('cs.liveMarkdown')} {...explain('cs.liveMarkdownDesc')} {...marks.row('liveMarkdown')}>
@@ -233,7 +233,7 @@
 			{#snippet control(ids)}{@render toggle('autoCompact', ids)}{/snippet}
 		</SettingRow>
 		<SettingRow icon="gauge" min="advanced" title={i18n.t('cs.compactAt')} {...explain('cs.compactAtDesc')} {...marks.row('compactPercent')}>
-			{#snippet control(ids)}<NumberInput labelledby={ids.titleId} describedby={ids.descId} disabled={!s.autoCompact} value={s.compactPercent} min={10} max={100} onCommit={(value) => void save({ compactPercent: value })} /><span class="muted">%</span>{/snippet}
+			{#snippet control(ids)}<NumberInput labelledby={ids.titleId} describedby={ids.descId} disabled={!s.autoCompact} value={s.compactPercent} min={10} max={100} unit="%" onCommit={(value) => void save({ compactPercent: value })} />{/snippet}
 		</SettingRow>
 		<SettingRow icon="pin" min="developer" title={i18n.t('cs.compactKeep')} {...explain('cs.compactKeepDesc')} {...marks.row('compactKeep')}>
 			{#snippet control(ids)}<NumberInput labelledby={ids.titleId} describedby={ids.descId} value={s.compactKeep} min={0} max={100} onCommit={(value) => void save({ compactKeep: value })} />{/snippet}

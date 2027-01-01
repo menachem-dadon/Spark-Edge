@@ -46,9 +46,11 @@
 		// What the list says about the row (rows.svelte.ts), and the space above it for the rows that are not drawn.
 		row?: Record<string, unknown>;
 		space?: string;
+		// The card starts a line, whatever stands before it (RowWindow.startsLine).
+		startsLine?: boolean;
 	}
 
-	let { model, status, failure, crashes, metrics, loading = 0, memoryBytes, helper, view, names, actions, onRename, row = {}, space }: Props = $props();
+	let { model, status, failure, crashes, metrics, loading = 0, memoryBytes, helper, view, names, actions, onRename, row = {}, space, startsLine = false }: Props = $props();
 	const i18n = useI18n();
 
 	const href = $derived(`#/models/${encodeURIComponent(model.id)}`);
@@ -89,7 +91,7 @@
 
 <ContextMenu label={i18n.t('model.moreFor', { model: model.display_name })} focusable={false}>
 {#snippet target({ props })}
-<div {...props} {...row} class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id} style:margin-block-start={space}>
+<div {...props} {...row} class={view === 'list' ? 'mrow' : 'mcard'} data-model={model.id} style:margin-block-start={space} style:grid-column-start={startsLine ? 1 : undefined}>
 	<span class="hex-tile" {...tip(makerName(model, vendor))} aria-hidden="true"><VendorMark {vendor} image={makerImage(model)} custom={userImage(model)} /></span>
 	<div class="who">
 		<div class="mname" data-model-name>
@@ -166,8 +168,8 @@
 
 <style>
 	.mrow { position: relative; display: grid; grid-template-columns: 44px minmax(200px, 1fr) 164px minmax(170px, 1.25fr) 104px auto; align-items: center; gap: 16px; padding-block: 12px; padding-inline: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-block-start: 1px solid var(--line-soft); border-block-end: 0; text-align: start; width: 100%; transition: background var(--m-fast); }
-	.mrow:hover { background: var(--inner); }
-	.mcard:hover { border-color: var(--control-border); }
+	:global(:where(:not([data-scrolls]))) > .mrow:hover { background: var(--inner); }
+	:global(:where(:not([data-scrolls]))) > .mcard:hover { border-color: var(--control-border); }
 	/* The whole row opens the model page through its name link (one interactive target, no nested buttons). */
 	.row-link { font: inherit; color: inherit; text-align: start; text-decoration: none; }
 	.row-link::after { content: ""; position: absolute; inset: 0; cursor: pointer; }

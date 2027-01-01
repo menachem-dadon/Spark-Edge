@@ -1,13 +1,13 @@
 <script lang="ts">
 	import Help from '$lib/design-system/components/Help.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
-	import { fold } from '$lib/design-system/motion';
 	import { formatNumber } from '$lib/format';
 	import { useI18n } from '$lib/state/ui-scope';
 	import { stopwatch } from '$lib/time';
 	import { frameOf, nearest, paths, scaleOf } from './chart';
 
-	// One line over the last five minutes: the pointer or the arrow keys show the value of each moment, and a table has all of them.
+	// One line over the last five minutes: the pointer or the arrow keys show the value of each moment. A table with all of them
+	// takes the place of the chart, in the same size.
 	interface Props {
 		id: string;
 		title: string;
@@ -71,55 +71,11 @@
 <div class="chart-card">
 	<div class="chart-top">
 		<div><h3>{title}{#if help}<Help name={title} text={help} />{/if}</h3><div class="sub">{short}</div></div>
-		<LinkButton class="nowrap" aria-expanded={table} aria-controls="{id}-table" onclick={() => (table = !table)}>{i18n.t(table ? 'activity.hideTable' : 'activity.showTable')}</LinkButton>
+		<LinkButton class="nowrap" onclick={() => (table = !table)}>{i18n.t(table ? 'activity.showChart' : 'activity.showTable')}</LinkButton>
 	</div>
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-	<div
-		class="chart-wrap"
-		{id}
-		role="img"
-		tabindex="0"
-		aria-label={label}
-		bind:clientWidth={wide}
-		onpointermove={move}
-		onpointerleave={() => (point = focused ? point : null)}
-		onfocus={() => ([focused, point] = [true, end])}
-		onblur={() => ([focused, point, said] = [false, null, ''])}
-		onkeydown={keydown}
-	>
-		<svg viewBox="0 0 {frame.width} {frame.height}" aria-hidden="true" focusable="false">
-			<!-- With nothing measured there is no scale to read. -->
-			{#each empty ? [] : [0, scale.max / 2, scale.max] as tick (tick)}
-				<line class="grid-line" x1={rtl ? frame.width - frame.end : frame.start} x2={rtl ? frame.width - frame.start : frame.end} y1={scale.y(tick)} y2={scale.y(tick)} />
-				<text class="tick" x={rtl ? frame.width - frame.start + 8 : frame.start - 8} y={scale.y(tick) + 4} text-anchor={rtl ? 'start' : 'end'}>{number(tick)}</text>
-			{/each}
-			{#each ticks as tick (tick.index)}
-				<text class="tick" x={scale.x(tick.index) + (rtl ? -tick.inset : tick.inset)} y={frame.height - 6} text-anchor="middle" style:direction={i18n.dir} style:unicode-bidi="embed">{when(tick.index)}</text>
-			{/each}
-			<path class="area" d={drawn.area} />
-			<path class="line" d={drawn.line} />
-			{#each drawn.alone as index (index)}<circle class="alone" cx={scale.x(index)} cy={scale.y(values[index] ?? 0)} r="1.5" />{/each}
-			{#if last !== null}
-				<circle class="dot" cx={scale.x(end)} cy={scale.y(last)} r="4" />
-				<text class="endlbl" x={scale.x(end) + (rtl ? -8 : 8)} y={scale.y(last) + 4} text-anchor={rtl ? 'end' : 'start'}>{number(last)}</text>
-			{/if}
-			{#if point !== null && !empty}
-				<line class="xhair" x1={scale.x(point)} x2={scale.x(point)} y1={frame.top} y2={frame.height - frame.bottom} />
-				{#if values[point] !== null && values[point] !== undefined}<circle class="dot" cx={scale.x(point)} cy={scale.y(values[point] ?? 0)} r="4" />{/if}
-			{/if}
-		</svg>
-		{#if empty}<p class="empty">{i18n.t('activity.chartEmpty')}</p>{/if}
-		{#if point !== null}
-			{@const value = values[point] ?? null}
-			<div class="chart-tip" aria-hidden="true" bind:offsetWidth={tipWide} style:inset-inline-start="{tipStart}px">
-				<span class="key"></span><b>{value === null ? none : number(value)}</b>{#if value !== null}{unit}{' · '}{/if}{when(point)}
-			</div>
-		{/if}
-	</div>
-	<div class="sr-only" aria-live="polite">{said}</div>
 	{#if table}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div class="chart-table table-card" id="{id}-table" role="region" tabindex="0" aria-label={title} transition:fold>
+		<div class="chart-table" id="{id}-table" role="region" tabindex="0" aria-label={title}>
 			<table class="tbl">
 				<thead><tr><th scope="col">{i18n.t('activity.time')}</th><th scope="col" class="n">{unit}</th></tr></thead>
 				<tbody>
@@ -129,7 +85,52 @@
 				</tbody>
 			</table>
 		</div>
+	{:else}
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+		<div
+			class="chart-wrap"
+			{id}
+			role="img"
+			tabindex="0"
+			aria-label={label}
+			bind:clientWidth={wide}
+			onpointermove={move}
+			onpointerleave={() => (point = focused ? point : null)}
+			onfocus={() => ([focused, point] = [true, end])}
+			onblur={() => ([focused, point, said] = [false, null, ''])}
+			onkeydown={keydown}
+		>
+			<svg viewBox="0 0 {frame.width} {frame.height}" aria-hidden="true" focusable="false">
+				<!-- With nothing measured there is no scale to read. -->
+				{#each empty ? [] : [0, scale.max / 2, scale.max] as tick (tick)}
+					<line class="grid-line" x1={rtl ? frame.width - frame.end : frame.start} x2={rtl ? frame.width - frame.start : frame.end} y1={scale.y(tick)} y2={scale.y(tick)} />
+					<text class="tick" x={rtl ? frame.width - frame.start + 8 : frame.start - 8} y={scale.y(tick) + 4} text-anchor={rtl ? 'start' : 'end'}>{number(tick)}</text>
+				{/each}
+				{#each ticks as tick (tick.index)}
+					<text class="tick" x={scale.x(tick.index) + (rtl ? -tick.inset : tick.inset)} y={frame.height - 6} text-anchor="middle" style:direction={i18n.dir} style:unicode-bidi="embed">{when(tick.index)}</text>
+				{/each}
+				<path class="area" d={drawn.area} />
+				<path class="line" d={drawn.line} />
+				{#each drawn.alone as index (index)}<circle class="alone" cx={scale.x(index)} cy={scale.y(values[index] ?? 0)} r="1.5" />{/each}
+				{#if last !== null}
+					<circle class="dot" cx={scale.x(end)} cy={scale.y(last)} r="4" />
+					<text class="endlbl" x={scale.x(end) + (rtl ? -8 : 8)} y={scale.y(last) + 4} text-anchor={rtl ? 'end' : 'start'}>{number(last)}</text>
+				{/if}
+				{#if point !== null && !empty}
+					<line class="xhair" x1={scale.x(point)} x2={scale.x(point)} y1={frame.top} y2={frame.height - frame.bottom} />
+					{#if values[point] !== null && values[point] !== undefined}<circle class="dot" cx={scale.x(point)} cy={scale.y(values[point] ?? 0)} r="4" />{/if}
+				{/if}
+			</svg>
+			{#if empty}<p class="empty">{i18n.t('activity.chartEmpty')}</p>{/if}
+			{#if point !== null}
+				{@const value = values[point] ?? null}
+				<div class="chart-tip" aria-hidden="true" bind:offsetWidth={tipWide} style:inset-inline-start="{tipStart}px">
+					<span class="key"></span><b>{value === null ? none : number(value)}</b>{#if value !== null}{unit}{' · '}{/if}{when(point)}
+				</div>
+			{/if}
+		</div>
 	{/if}
+	<div class="sr-only" aria-live="polite">{said}</div>
 </div>
 
 <style>
@@ -139,7 +140,8 @@
 	.chart-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 	.chart-top :global(.nowrap) { white-space: nowrap; flex: none; }
 	.chart-wrap { position: relative; border-radius: var(--r-s); }
-	svg { display: block; width: 100%; height: 170px; direction: ltr; }
+	.chart-card { --plot: 170px; }
+	svg { display: block; width: 100%; height: var(--plot); direction: ltr; }
 	.grid-line { stroke: var(--border); stroke-width: 1; }
 	.tick { fill: var(--text-2); font: 12px var(--font); font-variant-numeric: tabular-nums; }
 	.endlbl { fill: var(--text); font: 600 12px var(--font); }
@@ -152,7 +154,7 @@
 	.chart-tip { position: absolute; top: 4px; pointer-events: none; background: var(--float); border: 1px solid transparent; border-radius: var(--r-s); box-shadow: var(--float-shadow); padding: 6px 10px; font-size: 12px; color: var(--text-2); white-space: nowrap; display: flex; align-items: center; gap: 8px; }
 	.chart-tip b { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
 	.chart-tip .key { width: 12px; height: 2px; border-radius: 2px; background: var(--accent); }
-	.chart-table { margin-top: 8px; max-height: 400px; }
+	.chart-table { height: var(--plot); overflow: auto; border-radius: var(--r-s); }
 	.chart-table .tbl td, .chart-table .tbl th { padding: 6px 10px; }
 	.chart-table thead th { position: sticky; top: 0; }
 </style>

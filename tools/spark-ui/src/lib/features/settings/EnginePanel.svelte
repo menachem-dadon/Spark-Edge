@@ -298,9 +298,9 @@
 					labelledby={ids.titleId}
 					describedby={ids.descId}
 					disabled={!app}
+					unit={i18n.t('storage.gb')}
 					onCommit={(value) => void save({ memory_reserve_mib: Math.round(value * GIB) })}
 				/>
-				<span class="muted">{i18n.t('storage.gb')}</span>
 			{/snippet}
 		</SettingRow>
 	</SettingGroup>

@@ -9,13 +9,14 @@ export interface ProbeOptions {
 	keep?: () => Iterable<string>;
 	columns?: (width: number) => number;
 	gap?: number;
+	whole?: number;
 }
 
-export function rowsProbe({ name, rows: first, list, keep, columns, gap = 0 }: ProbeOptions) {
+export function rowsProbe({ name, rows: first, list, keep, columns, gap = 0, whole }: ProbeOptions) {
 	let rows = $state.raw(first);
 	let part!: RowWindow<ListRow>;
 	const stop = $effect.root(() => {
-		part = new RowWindow<ListRow>({ name, rows: () => rows, list: () => list, guess: () => 30, keep, columns, wide: (kind) => kind === 'title', gap: () => gap });
+		part = new RowWindow<ListRow>({ name, rows: () => rows, list: () => list, guess: () => 30, keep, columns, wide: (kind) => kind === 'title', gap: () => gap, whole });
 	});
 	flushSync();
 	return {

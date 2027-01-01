@@ -78,7 +78,7 @@
 	.form-pop { display: flex; flex-direction: column; max-width: var(--bits-floating-available-width, 100vw); max-height: var(--bits-floating-available-height, none); background: var(--float); color: var(--text); border: 1px solid transparent; border-radius: var(--r-m); box-shadow: var(--float-shadow); }
 	.form-pop:focus { outline: none; }
 	h2 { flex: none; margin: 0; padding: 14px 16px 10px; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-	.form-pop-body { min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; padding: 2px 16px 14px; }
+	.form-pop-body { min-height: 0; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; padding-block: 2px 14px; padding-inline: 16px calc(16px - var(--bar, 0px)); }
 	.form-pop-foot { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); }
 	.form-pop-foot :global(.grow) { flex: 1; }
 </style>

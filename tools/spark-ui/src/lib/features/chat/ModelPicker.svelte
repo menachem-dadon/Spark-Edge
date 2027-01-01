@@ -232,7 +232,7 @@
 	.ask :global(svg.i) { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--accent); }
 	.none { margin: 8px 10px; font-size: 13px; color: var(--text-2); line-height: 1.6; }
 	/* A long library scrolls inside the panel; the search, the compare row and the links stay in place. */
-	.list { max-height: min(420px, max(120px, calc(var(--bits-floating-available-height, 100dvh) - 180px))); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 4px; }
+	.list { max-height: min(420px, max(120px, calc(var(--bits-floating-available-height, 100dvh) - 180px))); overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; scroll-padding-block: 4px; }
 	.tools { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 2px 2px 6px; }
 	.only { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: var(--h-m); height: var(--h-m); padding-inline: 8px; border-radius: var(--r-s); font-size: 13px; color: var(--text-2); }
 	.only:hover { background: var(--fill-hover); }

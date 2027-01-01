@@ -273,7 +273,7 @@
 	.pal-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
 	.pal-input :global(svg.i) { color: var(--text-2); }
 	.pal-input input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 16px; }
-	.pal-list { max-height: 400px; overflow: auto; padding: 6px; }
+	.pal-list { max-height: 400px; overflow: auto; scrollbar-gutter: stable; padding-block: 6px; padding-inline: 6px max(0px, 6px - var(--bar, 0px)); }
 	/* A short window (200% zoom): the list ends inside the window. */
 	/* A short window (200% zoom): the list takes what is left between the field and the keys line, so the whole palette fits. */
 	@media (max-height: 560px) {

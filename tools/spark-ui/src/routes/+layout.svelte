@@ -2,7 +2,7 @@
 	import 'virtual:spark-tokens.css';
 	import '$lib/design-system/styles/base.css';
 	import '$lib/design-system/styles/screens.css';
-	import { untrack, type Snippet } from 'svelte';
+	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { api, diagnosticsUrl } from '$lib/api/client';
@@ -44,6 +44,7 @@
 	import { restartServer } from '$lib/features/server/restart';
 	import { provideShell, ShellState } from '$lib/features/shell/shell.svelte';
 	import { setTools, ToolsStore } from '$lib/features/tools/tools.svelte';
+	import { watchBar } from '$lib/design-system/scroll-bar';
 	import { localeInfo, translate, type MessageKey, type Params } from '$lib/i18n';
 	import { desktop } from '$lib/platform/desktop';
 	import { readAppearance } from '$lib/state/appearance';
@@ -81,6 +82,7 @@
 		},
 		portal: undefined
 	});
+	onDestroy(watchBar());
 	const toaster = provideToaster();
 	const swap = provideSwapAsk();
 	const tools = setTools(new ToolsStore(live));
@@ -319,11 +321,12 @@
 		// Alt and the arrow that points back follow the back arrow of an inner page: the right arrow in Hebrew. With no back
 		// arrow on the screen, or with the other arrow, the window goes through its history as usual.
 		if (event.altKey && !ctrl && !event.shiftKey && (event.code === 'ArrowLeft' || event.code === 'ArrowRight')) {
-			const back = [...document.querySelectorAll<HTMLAnchorElement>('main a[data-back]')].find((link) => link.checkVisibility());
+			const back = [...document.querySelectorAll<HTMLElement>('main [data-back]')].find((link) => link.checkVisibility());
 			const toward = localeInfo[prefs.locale].dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
 			if (back && event.code === toward && !layerOpen('[role="dialog"], [role="alertdialog"]')) {
 				event.preventDefault();
-				void goto(back.getAttribute('href') ?? '#/');
+				if (back instanceof HTMLAnchorElement) void goto(back.getAttribute('href') ?? '#/');
+				else back.click();
 			}
 			return;
 		}

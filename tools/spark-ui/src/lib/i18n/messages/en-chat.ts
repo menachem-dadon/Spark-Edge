@@ -596,7 +596,7 @@ export const enChat: { readonly [K in keyof typeof heChat]: Message } = {
 	'cs.titles': 'Conversation titles',
 	'cs.titleMode': 'How the title is made',
 	'cs.titleFirstLine': 'First line',
-	'cs.titleHelper': 'A model writes it',
+	'cs.titleHelper': 'By the model',
 	'cs.developer': 'Developer',
 	'cs.rawOutput': 'Do not split the thinking from the answer',
 	'cs.preEncode': 'Prepare the cache after an answer',

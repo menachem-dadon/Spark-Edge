@@ -38,12 +38,17 @@ test.describe('the engine board', () => {
 		await page.keyboard.press('Home');
 		await expect(page.locator('.chart-tip').first()).toContainText('4:55');
 		expect(await axe(page)).toEqual([]);
+		const card = page.locator('.chart-card').first();
+		const before = await card.boundingBox();
 		await page.getByRole('button', { name: 'הצגה כטבלה' }).first().click();
+		await expect(card.locator('.chart-wrap')).toHaveCount(0);
+		expect(await card.boundingBox()).toEqual(before);
 		await expect(page.locator('#chart-write-table tbody tr')).toHaveCount(60);
 		await expect(page.locator('#chart-write-table')).toContainText('לא כתב');
 		expect(await axe(page)).toEqual([]);
-		await page.getByRole('button', { name: 'הסתרת הטבלה' }).click();
+		await page.getByRole('button', { name: 'הצגה כגרף' }).click();
 		await expect(page.locator('#chart-write-table')).toHaveCount(0);
+		await expect(card.locator('.chart-wrap')).toBeVisible();
 	});
 
 	test('shows one model, and says in one sentence that the experts do not apply to a dense model (8.3.14)', async ({ page }) => {
@@ -120,6 +125,18 @@ test.describe('the requests', () => {
 		await expect(page.locator('#request-6')).toContainText('הסיבה:');
 		await expect(page.locator('#request-6')).not.toContainText('SE-CTX');
 		await expect(detail).toHaveCount(0);
+	});
+
+	test('the preparation of the cache stands in the details of its answer', async ({ page }) => {
+		const answer = requests().requests[0]!;
+		const ahead = { ...answer, id: 20, started_ms: answer.started_ms + answer.duration_ms + 40, source: { kind: 'prepare', id: '', name: '', network: false }, duration_ms: 1400, input_tokens: 1452, cached_tokens: 1284, output_tokens: 1 };
+		await open(page, 'activity/requests', { manager: { active: [], requests: [ahead, answer] } });
+		await expect(page.locator('tr[data-request]')).toHaveCount(1);
+		await request(page, 8).getByRole('button').click();
+		await expect(page.locator('#request-8 [data-prepared]')).toHaveText('המטמון הוכן להודעה הבאה: 1.4 שנ׳, 168 טוקנים חדשים נקראו');
+		// Without its answer it has a row and a name of its own.
+		await open(page, 'activity/requests', { manager: { active: [], requests: [ahead] } });
+		await expect(request(page, 20)).toContainText('הכנת המטמון');
 	});
 
 	test('are filtered by who asked, by errors and by text', async ({ page }) => {
@@ -203,10 +220,25 @@ test.describe('the events of the log', () => {
 		await expect(list(page).locator('[data-event]')).toContainText('בקשה נכשלה');
 		await expect(page.locator('[data-request-filter]')).toContainText('req_00000000000000a6');
 		expect(await axe(page)).toEqual([]);
+		// The arrow goes back to the same request, still open.
+		await page.getByRole('link', { name: 'חזרה לבקשה' }).click();
+		await expect(page).toHaveURL(/#\/activity\/requests$/);
+		await expect(detail).toContainText('req_00000000000000a6');
+		await detail.getByRole('button', { name: 'לאירועים שלה ביומן' }).click();
+		await expect(page.locator('[data-request-filter]')).toBeVisible();
+		await page.keyboard.press('Alt+ArrowRight');
+		await expect(detail).toContainText('req_00000000000000a6');
+		await detail.getByRole('button', { name: 'לאירועים שלה ביומן' }).click();
 		await page.getByRole('button', { name: 'להציג את כולם' }).click();
 		await expect(list(page).locator('[data-event]')).toHaveCount(5);
-		await list(page).getByRole('button', { name: 'req_00000000000000a8' }).click();
-		await expect(list(page).locator('[data-event]')).toHaveCount(1);
+		// A request chosen in the log itself: the arrow goes back to all the events.
+		for (const back of [() => page.getByRole('button', { name: 'חזרה לכל האירועים' }).click(), () => page.keyboard.press('Alt+ArrowRight')]) {
+			await list(page).getByRole('button', { name: 'req_00000000000000a8' }).click();
+			await expect(list(page).locator('[data-event]')).toHaveCount(1);
+			await back();
+			await expect(page.locator('[data-request-filter]')).toHaveCount(0);
+			await expect(list(page).locator('[data-event]')).toHaveCount(5);
+		}
 	});
 });
 

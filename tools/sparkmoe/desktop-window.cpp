@@ -1057,8 +1057,8 @@ struct desktop_window::implementation {
         auto environment_options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
         if (!environment_options) { fail("environment options", E_OUTOFMEMORY); return; }
         environment_options->put_ReleaseChannels(COREWEBVIEW2_RELEASE_CHANNELS_STABLE);
-        // Thin scroll bars that float over the page, so a bar that comes or goes moves nothing. An older WebView2 keeps its own.
-        environment_options->put_ScrollBarStyle(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY);
+        // Scroll bars that always stand in their place. The ones that float over the page cannot be dragged while they rest.
+        environment_options->put_ScrollBarStyle(COREWEBVIEW2_SCROLLBAR_STYLE_DEFAULT);
         page_ready = false;
         // Before that the manager still starts, which takes as long as it takes.
         if (!url.empty()) SetTimer(window.load(), startup_timer, 20000, nullptr);

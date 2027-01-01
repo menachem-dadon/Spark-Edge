@@ -593,7 +593,7 @@ export const heChat = {
 	'cs.titles': 'כותרות לשיחות',
 	'cs.titleMode': 'איך נוצרת הכותרת',
 	'cs.titleFirstLine': 'השורה הראשונה',
-	'cs.titleHelper': 'מודל כותב אותה',
+	'cs.titleHelper': 'ע"י המודל',
 	'cs.developer': 'מפתח',
 	'cs.rawOutput': 'לא להפריד את החשיבה מהתשובה',
 	'cs.preEncode': 'הכנת המטמון אחרי תשובה',

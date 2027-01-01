@@ -8,9 +8,11 @@
 	interface Props {
 		// Only the events of this request.
 		request: string;
+		// The user came here from the list of requests, so the way back leads there.
+		fromList: boolean;
 	}
 
-	let { request = $bindable() }: Props = $props();
+	let { request = $bindable(), fromList }: Props = $props();
 	const i18n = useI18n();
 	let view = $state<'events' | 'text'>('events');
 	const options = $derived([
@@ -20,4 +22,4 @@
 </script>
 
 {#snippet views()}<Segmented size="sm" {options} bind:value={view} label={i18n.t('logs.viewAs')} />{/snippet}
-{#if view === 'events'}<LogEvents {views} bind:request />{:else}<LogText {views} />{/if}
+{#if view === 'events'}<LogEvents {views} {fromList} bind:request />{:else}<LogText {views} />{/if}

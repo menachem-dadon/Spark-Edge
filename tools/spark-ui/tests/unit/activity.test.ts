@@ -7,7 +7,7 @@ import { frameOf, nearest, niceMax, paths, scaleOf, sparkPoints } from '$lib/fea
 import { counterGroups, counterText, engineCounters, numbersOf } from '$lib/features/activity/counters';
 import { componentKey, components, detailsOf, eventKey } from '$lib/features/activity/log-events';
 import { filterLog, LogReader, sessionTime } from '$lib/features/activity/logs';
-import { filterRequests, headline, merged, phasesOf, pillOf, protocolName, type RequestFilter } from '$lib/features/activity/requests';
+import { filterRequests, headline, isPreparation, merged, phasesOf, pillOf, protocolName, underAnswers, type RequestFilter } from '$lib/features/activity/requests';
 import { translate, type MessageKey, type Params } from '$lib/i18n';
 
 const t = (key: MessageKey, params?: Params) => translate('en', key, params);
@@ -119,13 +119,29 @@ describe('the list of requests', () => {
 	});
 
 	it('filters by who asked, by errors and by text', () => {
-		const rows = [row(1), row(2, { source: source('helper') }), row(3, { source: source('agent', 'Codex'), state: 'error' }), row(4, { source: source('api', 'curl') })];
+		const rows = [row(1), row(2, { source: source('prepare') }), row(3, { source: source('agent', 'Codex'), state: 'error' }), row(4, { source: source('api', 'curl') })];
 		const ids = (filter: RequestFilter, query = '') => filterRequests(rows, filter, query, (item) => [item.source.name, item.model]).map((item) => item.id);
 		expect(ids('all')).toEqual([1, 2, 3, 4]);
 		expect(ids('chats')).toEqual([1, 2]);
 		expect(ids('agents')).toEqual([3, 4]);
 		expect(ids('errors')).toEqual([3]);
 		expect(ids('all', ' CODEX ')).toEqual([3]);
+	});
+
+	it('puts the preparation of the cache under the answer before it', () => {
+		const answer = row(1, { started_ms: 1000, duration_ms: 5000, conversation: 'a', model: 'big' });
+		const ahead = row(2, { started_ms: 6100, source: source('prepare'), conversation: 'a', model: 'big', output_tokens: 1 });
+		const title = row(3, { started_ms: 6200, source: source('helper'), conversation: 'a', model: 'small', output_tokens: 9 });
+		const split = underAnswers([title, ahead, answer]);
+		expect(split.rows.map((item) => item.id)).toEqual([3, 1]);
+		expect(split.prepared.get(1)?.id).toBe(2);
+		// The answer of another conversation, of another model, or of long ago is not its answer.
+		for (const other of [{ conversation: 'b' }, { model: 'small' }, { duration_ms: 1, started_ms: -60_000 }]) expect(underAnswers([ahead, { ...answer, ...other }]).rows).toHaveLength(2);
+	});
+
+	it('knows the preparation in the rows of older versions', () => {
+		const old = (extra: Partial<RequestRow>) => isPreparation(row(1, { source: source('helper'), conversation: '', output_tokens: 1, ...extra }));
+		expect([old({}), old({ output_tokens: 9 }), old({ conversation: 'a' }), old({ source: source('chat') }), old({ state: 'error' })]).toEqual([true, false, false, false, false]);
 	});
 
 	it('lets the current part of a running request grow', () => {

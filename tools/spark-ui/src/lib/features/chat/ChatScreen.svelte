@@ -556,7 +556,7 @@
 	   the list opens or closes: only their content does, and it comes out from under the list. */
 	.chat-main { grid-area: 2 / 1 / 3 / 3; position: relative; z-index: 0; --list-now: inherit; padding-inline-start: var(--list-now); display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
 	.opening { flex: 1; }
-	.new-ideas { flex: 1 1 0; min-height: 60px; overflow: auto; padding: 0 24px 16px; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: calc(24px + var(--list-now)); }
+	.new-ideas { flex: 1 1 0; min-height: 60px; overflow: auto; scrollbar-gutter: stable; padding-block: 0 16px; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); padding-inline: calc(24px + var(--list-now)) calc(24px - var(--bar, 0px)); }
 	.loading { flex: 1; margin: 0; padding: 26px 24px; font-size: 13px; color: var(--text-2); }
 	.chat-main :global(:is(.page, .page-top, .page-scroll)) { --list-now: inherit; }
 	.chat-main :global(:is(.page-top, .page-scroll)) { margin-inline-start: calc(-1 * var(--list-now)); padding-inline-start: var(--list-now); }

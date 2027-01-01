@@ -66,7 +66,7 @@
 
 <style>
 	.offers { flex: 1; min-width: 0; }
-	.list { position: fixed; inset: auto; inset-block-start: anchor(end); inset-inline-start: anchor(start); width: anchor-size(width); max-height: 220px; margin: 4px 0; padding: 6px; border: 1px solid transparent; border-radius: var(--r-m); background: var(--float); color: var(--text); box-shadow: var(--float-shadow); overflow-y: auto; overscroll-behavior: contain; position-try-fallbacks: flip-block; font-size: 14px; }
+	.list { position: fixed; inset: auto; inset-block-start: anchor(end); inset-inline-start: anchor(start); width: anchor-size(width); max-height: 220px; margin: 4px 0; padding-block: 6px; padding-inline: 6px max(0px, 6px - var(--bar, 0px)); border: 1px solid transparent; border-radius: var(--r-m); background: var(--float); color: var(--text); box-shadow: var(--float-shadow); overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; position-try-fallbacks: flip-block; font-size: 14px; }
 	.list > div { padding: 7px 10px; border-radius: var(--r-s); cursor: pointer; overflow-wrap: anywhere; }
 	.list > div:hover, .list > [aria-selected='true'] { background: var(--fill); }
 	.list > [aria-selected='true'] { outline: 2px solid var(--focus); outline-offset: -2px; }

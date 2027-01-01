@@ -163,7 +163,7 @@
 	.art-ver :global(.icon-btn svg.i) { width: 14px; height: 14px; }
 	.net { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
 	.net .grow { min-width: 160px; }
-	.art-stage { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+	.art-stage { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding-block: 14px; padding-inline: 14px calc(14px - var(--bar, 0px)); }
 	.art-stage :global(.codeblock pre) { white-space: pre; }
 	.art-frame { height: 100%; min-height: 460px; border: 1px solid var(--border); border-radius: var(--r-s); background: #FFFFFF; overflow: hidden; }
 	.art-frame :global(iframe) { display: block; width: 100%; height: 100%; border: 0; }

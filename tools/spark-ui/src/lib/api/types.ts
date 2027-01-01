@@ -673,9 +673,10 @@ export interface RouterConfig {
 	prompt_disk_cache_gib: number;
 }
 
-// Who sent a request: the chat of the app, its background work (helper), a connected agent or another program.
+// Who sent a request: the chat of the app, its background work (helper), the model of a chat that reads its answer ahead (prepare),
+// a connected agent or another program.
 export interface RequestSource {
-	kind: 'chat' | 'helper' | 'agent' | 'api';
+	kind: 'chat' | 'helper' | 'prepare' | 'agent' | 'api';
 	id: string;
 	name: string;
 	// It came from another computer of the network.

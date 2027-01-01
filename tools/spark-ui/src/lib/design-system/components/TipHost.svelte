@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { flushSync, onMount } from 'svelte';
 	import { alreadyShown, isCut, isHelp } from '../tip';
+	import { layerOpen } from '../frame';
 
 	// Shows the words of every element that has data-tip: under it, after the pointer rested on it for a moment or the keyboard came
 	// to it. One host listens for the whole window, so a long list costs nothing. It stands above windows and menus (popover).
@@ -36,6 +37,10 @@
 		let closedAt = -Infinity;
 		let byKeyboard = false;
 		let pointer = { x: 0, y: 0 };
+		// What the pointer stands over. When an area scrolls under a pointer that stands still, or a press opens a menu there, other
+		// elements come under it by themselves: nobody asked for their words, so no tip opens until the pointer moves.
+		let under: EventTarget | null = null;
+		let waits = false;
 		const changes = new MutationObserver(() => owner && (read(owner) ? place(owner) : hide()));
 
 		function read(from: HTMLElement): boolean {
@@ -53,6 +58,8 @@
 		function show(from: HTMLElement) {
 			next = null;
 			if (!from.isConnected || from.getAttribute('aria-expanded') === 'true' || !read(from)) return hide();
+			// Beside an open menu a tip would take the Escape that closes the menu.
+			if (!from.closest('[role="menu"]') && layerOpen('[role="menu"]')) return hide();
 			owner = from;
 			flushSync(() => (open = true));
 			if (!node.matches(':popover-open')) node.showPopover();
@@ -94,6 +101,15 @@
 			if (node.matches(':popover-open')) node.hidePopover();
 		}
 
+		function still() {
+			waits = true;
+			closedAt = -Infinity;
+			if (next && !byKeyboard) {
+				clearTimeout(timer);
+				next = null;
+			}
+		}
+
 		function plan(from: HTMLElement) {
 			if (from === owner || from === next) return void (from === owner && clearTimeout(timer));
 			clearTimeout(timer);
@@ -121,7 +137,13 @@
 			return pointer.x >= box.left && pointer.x <= box.right && pointer.y >= box.top && pointer.y <= box.bottom;
 		}
 		on('pointermove', (event) => {
+			const moved = event.clientX !== pointer.x || event.clientY !== pointer.y;
 			pointer = { x: event.clientX, y: event.clientY };
+			if (waits && moved) {
+				waits = false;
+				const from = event.pointerType === 'touch' || event.buttons ? null : ownerOf(event.target);
+				if (from && from !== pressed) plan(from);
+			}
 			if (!owner) return void (resting = false);
 			const was = resting;
 			resting = onTip(event.target);
@@ -134,7 +156,10 @@
 			}
 		});
 		on('pointerover', (event) => {
+			under = event.target;
 			if (event.pointerType === 'touch' || event.buttons) return;
+			if (waits && event.clientX === pointer.x && event.clientY === pointer.y) return;
+			waits = false;
 			pointer = { x: event.clientX, y: event.clientY };
 			const from = ownerOf(event.target);
 			if (from !== pressed) pressed = null;
@@ -156,7 +181,9 @@
 				return;
 			}
 			pressed = from;
+			pointer = { x: event.clientX, y: event.clientY };
 			hide();
+			waits = true;
 		});
 		on('focusin', (event) => {
 			const from = ownerOf(event.target);
@@ -164,7 +191,9 @@
 		});
 		on('focusout', () => byKeyboard && leave());
 		on('scroll', (event) => {
-			if (owner && event.target instanceof Node && event.target.contains(owner)) hide();
+			if (!(event.target instanceof Node)) return;
+			if (owner && event.target.contains(owner)) hide();
+			if (under instanceof Node && event.target.contains(under)) still();
 		});
 		on('wheel', () => owner && hide());
 		on('blur', (event) => event.target === window && hide());

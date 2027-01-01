@@ -93,7 +93,7 @@
 	.chip :global(svg.i) { width: 15px; height: 15px; }
 	.chip span { white-space: nowrap; }
 	.head { padding: 6px 10px 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
-	.rows { max-height: 320px; overflow: auto; }
+	.rows { max-height: 320px; overflow: auto; scrollbar-gutter: stable; }
 	.row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; font-size: 14px; }
 	.row :global(svg.i) { width: 16px; height: 16px; flex: none; color: var(--text-2); }
 	.detail { display: block; font-size: 12px; color: var(--text-2); white-space: normal; }

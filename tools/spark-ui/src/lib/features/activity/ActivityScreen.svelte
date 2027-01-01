@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api, diagnosticsUrl } from '$lib/api/client';
 	import { describeError, errorText } from '$lib/api/errors';
 	import type { RequestRow } from '$lib/api/types';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import LevelGate from '$lib/design-system/components/LevelGate.svelte';
+	import { scrollerOf } from '$lib/design-system/rows.svelte';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { sourceName } from '$lib/features/server/server';
 	import AreaTabs from '$lib/features/shell/AreaTabs.svelte';
@@ -16,7 +17,7 @@
 	import { useI18n } from '$lib/state/ui-scope';
 	import EngineBoard from './EngineBoard.svelte';
 	import LogsTab from './LogsTab.svelte';
-	import { headline, merged, nowKey } from './requests';
+	import { headline, merged, nowKey, type RequestsLook } from './requests';
 	import RequestsTab from './RequestsTab.svelte';
 
 	// Activity (11.x): what the engine does now, who asked for it, and the logs.
@@ -73,12 +74,29 @@
 		}
 	}
 
-	// From a request to its events in the log.
+	// From a request to its events in the log, and back to the same request: open, and at the same place of the list.
+	let look = $state<RequestsLook>({ query: '', filter: 'all', open: null });
+	let panel = $state<HTMLElement | null>(null);
 	let logRequest = $state('');
+	let cameFrom = $state.raw<{ top: number } | null>(null);
 	function showEvents(id: string) {
+		cameFrom = { top: panel ? scrollerOf(panel).scrollTop : 0 };
 		logRequest = id;
 		void goto('#/activity/logs');
 	}
+	// All the events show again, so the way back to the request ends.
+	$effect(() => {
+		if (!logRequest) cameFrom = null;
+	});
+	$effect(() => {
+		if (tab !== 'requests') return;
+		untrack(() => {
+			const was = cameFrom;
+			logRequest = '';
+			// The page goes to its top with every tab, and only then to its place.
+			if (was) void tick().then(() => panel && (scrollerOf(panel).scrollTop = was.top));
+		});
+	});
 
 	function diagnostics() {
 		saveLink(diagnosticsUrl);
@@ -109,8 +127,8 @@
 		</AreaTabs>
 	{/snippet}
 
-	<div id="activity-panel" role="tabpanel" aria-labelledby="activity-tab-{tab}">
-		{#if tab === 'requests'}<RequestsTab {requests} {loading} {error} onEvents={showEvents} />{:else if tab === 'logs'}<LogsTab bind:request={logRequest} />{:else}<EngineBoard {requests} />{/if}
+	<div id="activity-panel" bind:this={panel} role="tabpanel" aria-labelledby="activity-tab-{tab}">
+		{#if tab === 'requests'}<RequestsTab {requests} {loading} {error} bind:look onEvents={showEvents} />{:else if tab === 'logs'}<LogsTab bind:request={logRequest} fromList={cameFrom !== null} />{:else}<EngineBoard {requests} />{/if}
 	</div>
 </Page>
 

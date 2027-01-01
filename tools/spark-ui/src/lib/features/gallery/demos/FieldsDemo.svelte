@@ -12,6 +12,7 @@
 	let folder = $state('D:\\Projects\\spark-site');
 	let model = $state('qwen4');
 	let paste = $state(2000);
+	let cache = $state('16');
 	let prompt = $state(i18n.t('gallery.systemPromptValue'));
 	let size = $state(15);
 </script>
@@ -40,6 +41,9 @@
 		</FormField>
 		<FormField label={i18n.t('gallery.pasteLength')}>
 			{#snippet children({ id })}<TextField {id} variant="num" type="number" min={0} step={100} bind:value={paste} />{/snippet}
+		</FormField>
+		<FormField label={i18n.t('storage.diskCacheMax')}>
+			{#snippet children({ id })}<TextField {id} variant="num" inputmode="numeric" unit={i18n.t('storage.gb')} bind:value={cache} />{/snippet}
 		</FormField>
 	</div>
 	<FormField label={i18n.t('gallery.systemPrompt')}>

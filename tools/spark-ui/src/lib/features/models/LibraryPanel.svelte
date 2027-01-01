@@ -110,8 +110,15 @@
 		guess: (kind) => ({ list: 68, grid: 212, title: 46 })[kind] ?? 28,
 		columns: (width) => (view === 'grid' ? Math.floor((width + GAP) / (CARD + GAP)) : 1),
 		wide: (kind) => kind.endsWith('title'),
-		gap: () => (view === 'grid' ? GAP : 0)
+		gap: () => (view === 'grid' ? GAP : 0),
+		whole: 300
 	});
+
+	// While the list scrolls, the rows that pass under a pointer that stands still are not marked.
+	// It ends a moment after the last move, so the steps of a wheel are one scroll.
+	const SCROLLS_MS = 250;
+	let scrolls = $state(false);
+	let calm = 0;
 
 	// The place in the list comes back in the same picture as the list, and is kept while the user scrolls.
 	let opening = same && look.top > 0;
@@ -126,7 +133,12 @@
 			}
 			opening = false;
 			look.top = scroller.scrollTop;
-			const keep = () => (look.top = scroller.scrollTop);
+			const keep = () => {
+				look.top = scroller.scrollTop;
+				scrolls = true;
+				clearTimeout(calm);
+				calm = window.setTimeout(() => (scrolls = false), SCROLLS_MS);
+			};
 			scroller.addEventListener('scroll', keep, { passive: true });
 			return () => scroller.removeEventListener('scroll', keep);
 		});
@@ -180,6 +192,7 @@
 		});
 	});
 	onDestroy(() => {
+		clearTimeout(calm);
 		stopWay?.();
 		glide?.end();
 	});
@@ -280,7 +293,7 @@
 {:else if shown.length === 0}
 	<p class="muted">{i18n.t('library.noMatch')}</p>
 {:else}
-	<div class={view === 'list' ? 'model-list' : 'model-grid'} role="list" bind:this={list}>
+	<div class={view === 'list' ? 'model-list' : 'model-grid'} role="list" data-scrolls={scrolls ? '' : undefined} bind:this={list}>
 		{#each part.drawn as { key, kind, title, model, place } (key)}
 			{#if title}
 				<div class="family-line" role="listitem" data-row={key} data-kind={kind} style:margin-block-start={part.space(key)}>
@@ -304,6 +317,7 @@
 					onRename={(target) => (renaming = target)}
 					row={{ role: 'listitem', 'aria-setsize': shown.length, 'aria-posinset': place, 'data-row': key, 'data-kind': kind, 'data-arrived': model.id === marked ? '' : undefined }}
 					space={part.space(key)}
+					startsLine={part.startsLine(key)}
 				/>
 			{/if}
 		{/each}

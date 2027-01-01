@@ -274,8 +274,7 @@
 	.unsaved > span { flex: 1; font-weight: 600; white-space: nowrap; }
 	.form { display: grid; }
 	.form label:not(.check) { font-weight: 600; }
-	.check { display: flex; align-items: flex-start; gap: 8px; }
-	.check input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }
+	.check { gap: 8px; }
 	.check span { display: grid; }
 	.check small { font-size: 12px; color: var(--text-2); }
 	.actions { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { onDestroy, untrack, type Snippet } from 'svelte';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { api } from '$lib/api/client';
 	import { describeError, errorText } from '$lib/api/errors';
 	import type { LogEvent } from '$lib/api/types';
+	import BackLink from '$lib/design-system/components/BackLink.svelte';
 	import Button from '$lib/design-system/components/Button.svelte';
 	import Help from '$lib/design-system/components/Help.svelte';
 	import LinkButton from '$lib/design-system/components/LinkButton.svelte';
@@ -22,9 +23,10 @@
 	interface Props {
 		views: Snippet;
 		request: string;
+		fromList: boolean;
 	}
 
-	let { views, request = $bindable() }: Props = $props();
+	let { views, request = $bindable(), fromList }: Props = $props();
 	const i18n = useI18n();
 	const explain = useExplain();
 	const note = $derived(explain('logs.eventsNote'));
@@ -105,6 +107,23 @@
 		if (revision !== undefined) untrack(() => void read());
 	});
 
+	// One request was chosen in the list of all the events. The way back shows that list at once, at the same place.
+	let box = $state<HTMLElement | null>(null);
+	let before: { asked: string; events: LogEvent[]; complete: boolean; top: number } | null = null;
+	const asked = () => JSON.stringify([level, component, model, searched, limit]);
+	function onlyOf(id: string) {
+		before = { asked: asked(), events, complete, top: box?.scrollTop ?? 0 };
+		request = id;
+	}
+	function all() {
+		const was = before?.asked === asked() ? before : null;
+		before = null;
+		request = '';
+		if (!was) return;
+		({ events, complete } = was);
+		void tick().then(() => box && (box.scrollTop = was.top));
+	}
+
 	function search(value: string) {
 		query = value;
 		clearTimeout(timer);
@@ -131,13 +150,14 @@
 </div>
 {#if request}
 	<div class="only" data-request-filter>
+		{#if fromList}<BackLink href="#/activity/requests" label={i18n.t('logs.backToRequest')} />{:else}<BackLink label={i18n.t('logs.backToAll')} onclick={all} />{/if}
 		<span>{i18n.t('logs.onlyRequest')} <bdi class="code">{request}</bdi></span>
-		<LinkButton onclick={() => (request = '')}>{i18n.t('logs.everyRequest')}</LinkButton>
+		{#if fromList}<LinkButton onclick={all}>{i18n.t('logs.everyRequest')}</LinkButton>{/if}
 	</div>
 {/if}
 <!-- The list scrolls inside, and the keyboard must reach it. New events are not read aloud one by one. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="events" role="log" aria-live="off" aria-label={i18n.t('logs.eventsView')} tabindex="0">
+<div class="events" role="log" aria-live="off" aria-label={i18n.t('logs.eventsView')} tabindex="0" bind:this={box}>
 	{#each events as event, index (event.ts + event.evt + index)}
 		{@const title = eventKey(event.evt)}
 		{@const details = detailsOf(event)}
@@ -154,7 +174,7 @@
 				{#if details.length > 0 || (event.rid && !request)}
 					<div class="more">
 						{#each details as detail (detail)}<bdi class="code">{detail}</bdi>{/each}
-						{#if event.rid && !request}<LinkButton {...tip(i18n.t('logs.toRequest'))} onclick={() => (request = event.rid ?? '')}><bdi class="code">{event.rid}</bdi></LinkButton>{/if}
+						{#if event.rid && !request}<LinkButton {...tip(i18n.t('logs.toRequest'))} onclick={() => onlyOf(event.rid ?? '')}><bdi class="code">{event.rid}</bdi></LinkButton>{/if}
 					</div>
 				{/if}
 			</div>
@@ -177,8 +197,8 @@
 	.toolbar :global(.pick .field) { height: var(--h-m); min-width: 130px; }
 	.find { width: 200px; }
 	.find :global(.field) { height: var(--h-m); }
-	.only { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; padding: 8px 14px; border-radius: var(--r-s); background: var(--accent-soft); font-size: 13px; }
-	.events { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); max-height: 520px; overflow: auto; }
+	.only { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; padding-block: 4px; padding-inline: 6px 14px; border-radius: var(--r-s); background: var(--accent-soft); font-size: 13px; }
+	.events { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); max-height: 520px; overflow: auto; scrollbar-gutter: stable; }
 	.ev { display: grid; grid-template-columns: 118px 96px minmax(0, 1fr); gap: 12px; padding: 9px 14px; font-size: 13px; border-block-end: 1px solid var(--line-soft); content-visibility: auto; contain-intrinsic-size: auto 56px; }
 	.ev:last-child { border-block-end: 0; }
 	.ev.error { background: color-mix(in srgb, var(--danger-soft) 60%, transparent); }

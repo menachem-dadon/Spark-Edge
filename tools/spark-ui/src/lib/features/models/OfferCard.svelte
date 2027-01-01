@@ -256,7 +256,17 @@
 	tbody tr { cursor: pointer; }
 	tbody tr:hover { background: var(--fill); }
 	tbody tr.on { background: var(--accent-soft); }
-	td input { display: block; width: 16px; height: 16px; margin: 0; scroll-margin-block: 64px; accent-color: var(--strong); cursor: pointer; }
+	/* A round sister of the check box (screens.css): one version of the file is chosen. */
+	td input { appearance: none; display: grid; place-items: center; width: 18px; height: 18px; margin: 0; scroll-margin-block: 64px; border: 1.5px solid var(--control-border); border-radius: 50%; --corner: round; background: var(--surface); cursor: pointer; transition: background var(--m-fast) var(--ease), border-color var(--m-fast) var(--ease); }
+	td input::before { content: ''; width: 8px; height: 8px; border-radius: 50%; --corner: round; background: var(--on-accent); scale: 0; transition: scale var(--m-fast) var(--ease); }
+	td input:hover { border-color: var(--accent); }
+	td input:checked { background: var(--accent); border-color: var(--accent); }
+	td input:checked::before { scale: 1; }
+	@media (forced-colors: active) {
+		td input { border-color: ButtonText; }
+		td input:checked { forced-color-adjust: none; background: Highlight; border-color: Highlight; }
+		td input::before { background: HighlightText; }
+	}
 	.quality { font-weight: 600; }
 	.quality + .pill { margin-inline-start: 8px; }
 	.code { font: 12px var(--font-mono); color: var(--text-2); }

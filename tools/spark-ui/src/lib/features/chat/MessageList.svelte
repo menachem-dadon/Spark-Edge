@@ -645,7 +645,7 @@
 	/* The area that scrolls goes on under the open list (ChatScreen), so only the messages in it move when the list opens. */
 	.msgs-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; --list-now: inherit; margin-inline-start: calc(-1 * var(--list-now)); }
 	/* The answer to the last question takes its height from the height of the list (AssistantMessage). */
-	.msgs { flex: 1; overflow: auto; container-type: size; padding: 28px 24px 12px; --list-now: inherit; padding-inline-start: calc(24px + var(--list-now)); }
+	.msgs { flex: 1; overflow: auto; container-type: size; padding: 28px 24px 12px; --list-now: inherit; padding-inline: calc(24px + var(--list-now)) calc(24px - var(--bar, 0px)); }
 	/* Text that goes under the head or the message box fades there. The two layers leave the scroll bar free and take no press. */
 	.msgs-wrap::before, .msgs-wrap::after { content: ''; position: absolute; z-index: 1; inset-inline: 0 14px; height: 18px; pointer-events: none; }
 	.msgs-wrap::before { top: 0; background: linear-gradient(var(--surface), transparent); opacity: 0; transition: opacity var(--m-fast); }

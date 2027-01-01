@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { stretch } from '$lib/design-system/column';
+	import { COPIED_MS } from '$lib/design-system/copied.svelte';
 	import { icons } from '$lib/design-system/icons';
 	import { useToast } from '$lib/design-system/toast.svelte';
 	import { useI18n, useUiScope } from '$lib/state/ui-scope';
@@ -43,7 +44,6 @@
 	const PAGE_MAX = 640;
 	const CODE = '.codeblock, .mermaid-block';
 	const CODE_MAX = 480;
-	const COPIED_MS = 3000;
 	let root = $state<HTMLElement | null>(null);
 	type Block = { source: string; nodes: ChildNode[] };
 	let drawn = new Map<number, Block>();

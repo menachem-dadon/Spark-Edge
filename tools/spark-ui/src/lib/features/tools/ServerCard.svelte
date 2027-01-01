@@ -247,6 +247,6 @@
 	.srv-note :global(svg.i) { width: 14px; height: 14px; }
 	.srv-foot { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-top: 1px solid var(--line-soft); background: transparent; font-size: 13px; color: var(--text-2); }
 	.srv-foot .grow { flex: 1; }
-	.log { margin: 0; padding: 12px 14px; border-radius: var(--r-s); background: var(--code-bg); font: 12px/1.6 var(--font-mono); direction: ltr; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; }
+	.log { margin: 0; padding: 12px 14px; border-radius: var(--r-s); background: var(--code-bg); font: 12px/1.6 var(--font-mono); direction: ltr; text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; scrollbar-gutter: stable; }
 	.log .bad { color: var(--danger); }
 </style>
