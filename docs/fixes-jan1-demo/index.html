@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הדגמה: תיקוני 1 בינואר 2027</title>
+<style>
+:root { --bg:#0F1218; --surface:#181C24; --surface2:#222833; --surface3:#2B3240; --text:#EDF0F7; --text2:#A5AFC0; --border:#2D3442; --btn:#262C38; --btnh:#2F3645; --accent:#67E8F9; --soft:#13303A; --ssd:#A78BFA; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.6 "Segoe UI",system-ui,sans-serif; padding:28px 16px 80px; }
+main { max-width:920px; margin:0 auto; display:grid; gap:22px; }
+h1 { font-size:24px; margin:0; } h2 { font-size:18px; margin:0 0 4px; } h3 { font-size:14px; margin:0; font-weight:600; }
+p { margin:0 0 12px; color:var(--text2); }
+section { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:20px; min-width:0; }
+button { font:inherit; color:inherit; background:var(--btn); border:0; border-radius:10px; padding:7px 14px; cursor:pointer; }
+button:hover { background:var(--btnh); } button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+button[aria-pressed="true"] { background:var(--soft); color:var(--accent); }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+.tag { display:inline-block; font-size:12px; border-radius:999px; padding:1px 10px; background:var(--surface2); color:var(--text2); }
+.tag.rec { background:var(--soft); color:var(--accent); }
+.case { border-top:1px solid var(--border); padding:14px 0; } .case:first-of-type { border-top:0; }
+.case > .cap { display:flex; gap:10px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
+/* 1. opening */
+.win { position:relative; height:380px; border-radius:12px; border:1px solid var(--border); overflow:hidden; background:var(--bg); }
+.app { position:absolute; inset:0; display:grid; grid-template:40px 1fr / 76px 1fr; opacity:0; }
+.app .bar { grid-column:1/-1; background:var(--surface); border-bottom:1px solid var(--border); display:flex; align-items:center; font-size:13px; }
+.app .bar span { padding-inline-start:76px; color:var(--text2); }
+.app .rail { background:var(--surface); border-inline-end:1px solid var(--border); display:grid; justify-items:center; align-content:start; gap:14px; padding-top:18px; }
+.app .rail i { width:26px; height:26px; border-radius:8px; background:var(--surface3); } .app .rail i:first-child { background:var(--soft); }
+.app .body { display:grid; place-items:center; align-content:center; gap:14px; color:var(--text2); }
+.app .box { width:min(420px,80%); height:46px; border-radius:16px; background:var(--surface2); }
+.mark { position:absolute; width:112px; height:112px; inset-inline-start:calc(50% - 56px); top:134px; }
+.mark svg { width:100%; height:100%; display:block; }
+.mark.cut [class*="flow"] { display:none; }
+/* 2. model button */
+.pill { position:relative; width:290px; max-width:100%; height:36px; border-radius:999px; background:var(--btn); display:grid; grid-template-columns:34px 1fr 34px; align-items:center; overflow:hidden; direction:ltr; font-size:13px; }
+.pill > * { position:relative; } .pill .name { text-align:center; white-space:nowrap; } .pill .end { text-align:center; color:var(--text2); }
+.pill .fill { position:absolute; inset:0; background:linear-gradient(90deg,#155E6E,#1B7F92); transform-origin:left; transform:scaleX(0); transition:transform .25s linear, opacity .4s; }
+.pill .logo { width:20px; height:20px; border-radius:6px; background:linear-gradient(135deg,#60A5FA,#A78BFA); margin-inline-start:9px; }
+.pill .ring { position:absolute; left:5px; top:4px; width:28px; height:28px; transform:rotate(-90deg); } .ring circle { fill:none; stroke:var(--accent); stroke-width:2.5; stroke-linecap:round; stroke-dasharray:76; stroke-dashoffset:76; transition:stroke-dashoffset .25s linear, opacity .4s; }
+.pill .pct { position:absolute; right:38px; top:0; line-height:36px; color:var(--accent); font-variant-numeric:tabular-nums; } .under { font-size:12px; color:var(--text2); margin-top:6px; }
+.thin { height:2px; background:var(--accent); width:0; transition:width .25s linear; }
+/* 3. strip */
+.strip { display:flex; align-items:center; height:32px; border-radius:8px; background:var(--surface2); padding-inline:12px; font-size:13px; white-space:nowrap; overflow:hidden; font-variant-numeric:tabular-nums; }
+.strip .dot { width:8px; height:8px; border-radius:50%; background:#34D399; margin-inline-end:8px; flex:none; } .strip .dot.on { animation:p 1s infinite alternate; } @keyframes p { to { opacity:.35; } }
+.strip .s { padding-inline-start:14px; } .strip .end { margin-inline-start:auto; color:var(--text2); } .strip .soft { color:var(--text2); }
+.strip .hole { visibility:hidden; } .strip .violet { color:var(--ssd); }
+/* 4. slider */
+.track { position:relative; height:30px; touch-action:none; cursor:pointer; max-width:420px; margin:4px 10px; }
+.track::before { content:""; position:absolute; inset:12px -8px; border-radius:9px; background:var(--surface3); }
+.track .bar2 { position:absolute; top:12px; height:6px; inset-inline-start:-8px; border-radius:9px; background:var(--accent); }
+.track i { position:absolute; top:13px; width:4px; height:4px; border-radius:50%; background:var(--text2); margin-inline-start:-2px; }
+.track b { position:absolute; top:4px; width:22px; height:22px; border-radius:50%; background:#fff; margin-inline-start:-11px; box-shadow:0 2px 8px #0008; }
+.val { color:var(--text2); font-size:13px; }
+</style>
+</head>
+<body><main>
+<header><h1>הדגמה לתוכנית התיקונים</h1><p>רק הרעיון. בתוכנה עצמה העיצוב הקיים נשאר, והמספרים כאן הם לדוגמה.</p></header>
+
+<section><h2>1. הפתיחה (סעיף 11)</h2><p>בהצעה הברק רץ עד הסוף, והסמל נוסע למקומו בפינה בזמן שהמסך מופיע.</p>
+<div class="row"><button data-open="today">היום</button><button data-open="next">ההצעה</button></div>
+<div class="win" id="win"><div class="app"><div class="bar"><span>Spark Edge</span></div><div class="rail"><i></i><i></i><i></i><i></i></div><div class="body"><div>במה אפשר לעזור?</div><div class="box"></div></div></div></div></section>
+
+<section><h2>2. טעינת מודל בתוך בורר המודלים (סעיף 10)</h2><p>לחיצה על הכפתור מריצה טעינה בכל הגרסאות יחד.</p>
+<div class="row"><button id="load">להריץ טעינה</button></div>
+<div class="case"><div class="cap"><span class="tag">היום</span><h3>פס דק בתחתית המסך</h3></div><div class="pill"><span class="logo"></span><span class="name">Gemma 4 E4B</span><span class="end">⏏</span></div><div style="margin-top:10px;background:var(--surface2);height:2px"><div class="thin"></div></div></div>
+<div class="case"><div class="cap"><span class="tag rec">מומלץ</span><h3>א. הכפתור עצמו מתמלא</h3></div><div class="pill" data-kind="fill"><span class="fill"></span><span class="logo"></span><span class="name">Gemma 4 E4B</span><span class="pct"></span><span class="end">⏏</span></div></div>
+<div class="case"><div class="cap"><span class="tag">אפשרות</span><h3>ב. טבעת סביב סמל המודל</h3></div><div class="pill" data-kind="ring"><svg class="ring" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12"/></svg><span class="logo"></span><span class="name">Gemma 4 E4B</span><span class="pct"></span><span class="end">⏏</span></div></div></section>
+
+<section><h2>3. הפס התחתון (סעיף 3)</h2><p>בוחרים מצב, ורואים את היום מול ההצעה.</p>
+<div class="row" id="states"><button data-state="load">טוען</button><button data-state="write">כותב</button><button data-state="idle">נח</button><button data-state="ssdw">SSD, כותב</button><button data-state="ssdi">SSD, נח</button></div>
+<div class="case"><div class="cap"><span class="tag">היום</span></div><div class="strip" id="old"></div></div>
+<div class="case"><div class="cap"><span class="tag rec">ההצעה</span></div><div class="strip" id="new"></div><div class="under" id="why"></div></div></section>
+
+<section><h2>4. סליידר החשיבה (סעיף 4)</h2><p>גרור את הידית ועזוב אותה בין שתי תחנות.</p>
+<div class="case"><div class="cap"><span class="tag">היום</span><h3>הידית הולכת עם העכבר, וקופצת בעזיבה</h3></div><div class="track" data-mode="today"></div><div class="val"></div></div>
+<div class="case"><div class="cap"><span class="tag rec">מומלץ</span><h3>א. הידית עוברת מתחנה לתחנה כבר בזמן הגרירה</h3></div><div class="track" data-mode="step"></div><div class="val"></div></div>
+<div class="case"><div class="cap"><span class="tag">אפשרות</span><h3>ב. גרירה חופשית, ונחיתה איטית ורכה</h3></div><div class="track" data-mode="soft"></div><div class="val"></div></div></section>
+</main>
+<template id="glyph"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <style>
+    .se-btg-flow-t, .se-btg-flow-m, .se-btg-flow-b { opacity: 0; }
+    .se-btg-ut { transform: translate(248px, -102.7px); animation: se-btg-unfold-t 0.40s cubic-bezier(0.32, 0, 0.22, 1) 0.06s forwards; }
+    .se-btg-um { transform: translate(-248px, -102.7px); animation: se-btg-unfold-m 0.40s cubic-bezier(0.28, 0, 0.24, 1) 0.42s forwards; }
+    .se-btg-ub { transform: translate(248px, -102.7px); animation: se-btg-unfold-b 0.44s cubic-bezier(0.22, 0.06, 0.16, 1) 0.78s forwards; }
+    .se-btg-bot-sh { opacity: 0; animation: se-btg-crease 0.24s ease-out 0.79s forwards; }
+    .se-btg-flow-t { animation: se-btg-ft 1.35s cubic-bezier(0.4, 0, 0.2, 1) 1.24s 1 forwards; }
+    .se-btg-flow-m { animation: se-btg-fm 1.35s cubic-bezier(0.4, 0, 0.2, 1) 1.24s 1 forwards; }
+    .se-btg-flow-b { animation: se-btg-fb 1.35s cubic-bezier(0.4, 0, 0.2, 1) 1.24s 1 forwards; }
+    @keyframes se-btg-unfold-t { from { transform: translate(248px, -102.7px); } to { transform: translate(0, 0); } }
+    @keyframes se-btg-unfold-m { from { transform: translate(-248px, -102.7px); } to { transform: translate(0, 0); } }
+    @keyframes se-btg-unfold-b { from { transform: translate(248px, -102.7px); } to { transform: translate(0, 0); } }
+    @keyframes se-btg-crease { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes se-btg-ft {
+      0% { opacity: 0; transform: translate(155px, -64px); }
+      12% { opacity: 0.78; }
+      38% { opacity: 0.58; transform: translate(-115px, 48px); }
+      46%, 100% { opacity: 0; transform: translate(-160px, 66px); }
+    }
+    @keyframes se-btg-fm {
+      0%, 28% { opacity: 0; transform: translate(-165px, -68px); }
+      42% { opacity: 0.88; }
+      68% { opacity: 0.78; transform: translate(140px, 58px); }
+      76%, 100% { opacity: 0; transform: translate(185px, 76px); }
+    }
+    @keyframes se-btg-fb {
+      0%, 56% { opacity: 0; transform: translate(155px, -64px); }
+      70% { opacity: 0.80; }
+      94% { opacity: 0.38; transform: translate(-130px, 54px); }
+      100% { opacity: 0; transform: translate(-175px, 72px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .se-btg-ut, .se-btg-um, .se-btg-ub { animation: none !important; transform: translate(0, 0) !important; }
+      .se-btg-bot-sh { animation: none !important; opacity: 1 !important; }
+      .se-btg-flow-t, .se-btg-flow-m, .se-btg-flow-b { animation: none !important; opacity: 0 !important; }
+    }
+  </style>
+  <defs>
+    <mask id="se-btg-mut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <path class="se-btg-ut" d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="#FFFFFF"/>
+    </mask>
+    <mask id="se-btg-mum" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <path class="se-btg-um" d="M 154.35 176.49 L 361.65 265.13 A 20 20 0 0 1 374.00 283.60 L 357.65 335.51 L 150.35 246.87 A 20 20 0 0 1 138.00 228.40 Z" fill="#FFFFFF"/>
+    </mask>
+    <mask id="se-btg-mub" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <path class="se-btg-ub" d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="#FFFFFF"/>
+    </mask>
+    <clipPath id="se-btg-tc"><path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z"/></clipPath>
+    <clipPath id="se-btg-mc"><path d="M 154.35 176.49 L 361.65 265.13 A 20 20 0 0 1 374.00 283.60 L 357.65 335.51 L 150.35 246.87 A 20 20 0 0 1 138.00 228.40 Z"/></clipPath>
+    <clipPath id="se-btg-bc"><path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z"/></clipPath>
+    <linearGradient id="se-btg-gt" x1="94%" y1="6%" x2="6%" y2="94%">
+      <stop offset="0%" stop-color="#C4F1FE"/>
+      <stop offset="30%" stop-color="#38BDF8"/>
+      <stop offset="76%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="se-btg-gm" x1="4%" y1="22%" x2="96%" y2="78%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="34%" stop-color="#2563EB"/>
+      <stop offset="68%" stop-color="#6D28D9"/>
+      <stop offset="100%" stop-color="#5B21B6"/>
+    </linearGradient>
+    <linearGradient id="se-btg-gb" x1="6%" y1="94%" x2="94%" y2="6%">
+      <stop offset="0%" stop-color="#DDD6FE"/>
+      <stop offset="34%" stop-color="#A78BFA"/>
+      <stop offset="76%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </linearGradient>
+    <linearGradient id="se-btg-st" x1="45%" y1="0%" x2="55%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="22%" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="se-btg-sb" x1="45%" y1="0%" x2="55%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.44"/>
+      <stop offset="22%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="se-btg-ms" cx="50%" cy="50%" r="44%">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#818CF8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="se-btg-fc" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.52"/>
+      <stop offset="56%" stop-color="#E0F7FF" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="se-btg-wc" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.86"/>
+      <stop offset="48%" stop-color="#BAE6FD" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="se-btg-wv" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.84"/>
+      <stop offset="48%" stop-color="#E9D5FF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#A78BFA" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="se-btg-sh" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="8.5"/></filter>
+    <filter id="se-btg-sht" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="3.2"/></filter>
+  </defs>
+  <g>
+    <g transform="translate(256 256) scale(1.24) translate(-256 -256)">
+      <g class="se-btg-all">
+        <g class="se-btg-mid" mask="url(#se-btg-mum)">
+          <path d="M 154.35 176.49 L 361.65 265.13 A 20 20 0 0 1 374.00 283.60 L 357.65 335.51 L 150.35 246.87 A 20 20 0 0 1 138.00 228.40 Z" fill="url(#se-btg-gm)"/>
+          <g clip-path="url(#se-btg-mc)">
+            <rect width="512" height="512" fill="url(#se-btg-ms)"/>
+            <rect class="se-btg-facet" x="120" y="-120" width="96" height="760" transform="rotate(32 256 256)" fill="url(#se-btg-fc)"/>
+            <circle class="se-btg-flow-m" cx="256" cy="256" r="94" fill="url(#se-btg-wc)"/>
+            <path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="#020617" opacity="0.56" transform="translate(8,13)" filter="url(#se-btg-sh)"/>
+            <path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="#020617" opacity="0.44" transform="translate(2,4)" filter="url(#se-btg-sht)"/>
+            <g class="se-btg-bot-sh">
+              <path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="#020617" opacity="0.56" transform="translate(-8,-13)" filter="url(#se-btg-sh)"/>
+              <path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="#020617" opacity="0.44" transform="translate(-2,-4)" filter="url(#se-btg-sht)"/>
+            </g>
+          </g>
+        </g>
+        <g class="se-btg-top" mask="url(#se-btg-mut)">
+          <path d="M 331.75 92.23 A 32 32 0 0 1 356.25 151.36 L 141.83 240.17 A 20 20 0 0 1 138.00 228.40 L 138.00 185.85 A 20 20 0 0 1 150.35 167.37 Z" fill="url(#se-btg-gt)"/>
+          <g clip-path="url(#se-btg-tc)">
+            <rect class="se-btg-facet" x="120" y="-120" width="96" height="760" transform="rotate(32 256 256)" fill="url(#se-btg-fc)"/>
+            <circle class="se-btg-flow-t" cx="256" cy="166" r="88" fill="url(#se-btg-wc)"/>
+          </g>
+          <path d="M 138.00 185.85 A 20 20 0 0 1 150.35 167.37 L 331.75 92.23 A 32 32 0 0 1 356.25 151.36" fill="none" stroke="url(#se-btg-st)" stroke-width="2.6" stroke-linecap="round" clip-path="url(#se-btg-tc)"/>
+        </g>
+        <g class="se-btg-bot" mask="url(#se-btg-mub)">
+          <path d="M 180.25 419.77 A 32 32 0 0 1 155.75 360.64 L 370.17 271.83 A 20 20 0 0 1 374.00 283.60 L 374.00 326.15 A 20 20 0 0 1 361.65 344.63 Z" fill="url(#se-btg-gb)"/>
+          <g clip-path="url(#se-btg-bc)">
+            <circle class="se-btg-flow-b" cx="256" cy="346" r="88" fill="url(#se-btg-wv)"/>
+          </g>
+          <path d="M 370.17 271.83 L 155.75 360.64 A 32 32 0 0 0 180.25 419.77" fill="none" stroke="url(#se-btg-sb)" stroke-width="2.4" stroke-linecap="round" clip-path="url(#se-btg-bc)"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg></template>
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+// 1
+let timers = [];
+function open(kind) {
+  timers.forEach(clearTimeout); timers = []; const win = $('#win'), app = $('.app', win);
+  $('.mark', win)?.remove(); app.getAnimations().forEach((a) => a.cancel()); app.style.opacity = 0;
+  const mark = document.createElement('div'); mark.className = 'mark' + (kind === 'today' ? ' cut' : ''); mark.append($('#glyph').content.cloneNode(true)); win.append(mark);
+  if (kind === 'today') { timers.push(setTimeout(() => { app.style.opacity = 1; app.animate([{ opacity: 0 }, { opacity: 1 }], 280); mark.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 280, fill: 'forwards' }); timers.push(setTimeout(() => { mark.style.cssText = 'opacity:0'; small(win); }, 280)); }, 1230)); return; }
+  timers.push(setTimeout(() => {
+    const w = win.getBoundingClientRect(), m = mark.getBoundingClientRect(), x = w.right - 38 - (m.left + m.width / 2), y = w.top + 20 - (m.top + m.height / 2);
+    mark.animate([{ transform: 'none' }, { transform: `translate(${x}px,${y}px) scale(.214)` }], { duration: 520, easing: 'cubic-bezier(.3,0,.1,1)', fill: 'forwards' });
+    app.style.opacity = 1; app.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, delay: 120, fill: 'backwards' });
+  }, 2600));
+}
+function small(win) { const m = $('.mark', win); m.getAnimations().forEach((a) => a.cancel()); const w = win.getBoundingClientRect(); m.style.cssText = `transition:none;width:24px;height:24px;top:8px;inset-inline-start:18px`; }
+$$('[data-open]').forEach((b) => b.onclick = () => open(b.dataset.open)); open('next');
+// 2
+let run = 0;
+$('#load').onclick = () => { clearInterval(run); let p = 0; const show = () => {
+  $('.thin').style.width = p + '%'; $('.fill').style.opacity = 1; $('.fill').style.transform = `scaleX(${p / 100})`; const c = $('.ring circle'); c.style.opacity = 1; c.style.strokeDashoffset = 76 - 0.76 * p;
+  $$('.pill .pct').forEach((n) => n.textContent = p < 100 ? p + '%' : ''); $$('.pill .end').forEach((n) => n.textContent = p < 100 ? '✕' : '⏏');
+  if (p >= 100) { clearInterval(run); setTimeout(() => { $('.fill').style.opacity = 0; c.style.opacity = 0; $('.thin').style.width = 0; }, 350); } };
+  show(); run = setInterval(() => { p = Math.min(100, p + 4); show(); }, 160); };
+// 3
+const S = {
+  load: ['<span class="s">טוען 45%</span><span class="s hole">14.2 טוקנים/שנ׳</span><span class="s hole">1.24GB/s מהכונן</span><span class="s">בעוד כ-12 שניות</span>', '<span class="s">טוען 45%, בעוד כ-12 שניות</span>', 'הכתוב צמוד לשם המודל, בלי חורים.'],
+  write: ['<span class="s">מייצר</span><span class="s">14.2 טוקנים/שנ׳</span><span class="s hole">1.24GB/s מהכונן</span><span class="s">בזיכרון</span>', '<span class="s">מייצר</span><span class="s">14.2 טוקנים/שנ׳</span>', 'המהירות של עכשיו, בצבע רגיל.'],
+  idle: ['<span class="s">טעון</span><span class="s hole">14.2 טוקנים/שנ׳</span><span class="s hole">1.24GB/s מהכונן</span><span class="s">בזיכרון</span>', '<span class="s">טעון</span><span class="s soft" title="המהירות בתשובה האחרונה">14.2 טוקנים/שנ׳</span>', 'המהירות של התשובה האחרונה, בצבע שקט. בריחוף כתוב "המהירות בתשובה האחרונה".'],
+  ssdw: ['<span class="s">מייצר</span><span class="s">6.8 טוקנים/שנ׳</span><span class="s">1.24GB/s מהכונן</span><span class="s">דרך SSD</span>', '<span class="s">מייצר</span><span class="s">6.8 טוקנים/שנ׳</span><span class="s violet">דרך SSD, 1.24GB/s</span>', 'במודל דרך SSD מופיע גם כמה הוא קורא מהכונן.'],
+  ssdi: ['<span class="s">טעון</span><span class="s hole">6.8 טוקנים/שנ׳</span><span class="s hole">1.24GB/s מהכונן</span><span class="s">דרך SSD</span>', '<span class="s">טעון</span><span class="s soft">6.8 טוקנים/שנ׳</span><span class="s violet">דרך SSD</span>', 'המספר שמשתנה הכי הרבה עומד אחרון, ולכן שום דבר לא זז בגללו.'] };
+function state(k) { const on = k === 'write' || k === 'ssdw' || k === 'load'; const a = `<span class="dot ${on ? 'on' : ''}"></span><span dir="ltr">${k.startsWith('ssd') ? 'Qwen4 35B-A3B' : 'Gemma 4 E4B'}</span>`, z = '<span class="end">זיכרון 9.1 מתוך 15.7GB</span>'; $('#old').innerHTML = a + S[k][0] + z; $('#new').innerHTML = a + S[k][1] + z; $('#why').textContent = S[k][2]; $$('#states button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.state === k)); }
+$$('#states button').forEach((b) => b.onclick = () => state(b.dataset.state)); state('idle');
+// 4
+const names = ['כבוי', 'נמוך', 'בינוני', 'גבוה', 'מקסימום'];
+$$('.track').forEach((t) => {
+  const mode = t.dataset.mode, last = names.length - 1; let at = 3, pos = 3, to = 3, speed = 0, frame = 0, held = false;
+  t.innerHTML = '<span class="bar2"></span>' + names.map((_, i) => `<i style="inset-inline-start:${i / last * 100}%"></i>`).join('') + '<b></b>'; const thumb = $('b', t), bar = $('.bar2', t), val = t.nextElementSibling;
+  const draw = () => { thumb.style.insetInlineStart = pos / last * 100 + '%'; bar.style.width = `calc(${pos / last * 100}% + 8px)`; val.textContent = names[at]; };
+  const go = (target, k, c) => { to = target; if (frame) cancelAnimationFrame(frame); let was = performance.now(); const tick = (now) => { let dt = Math.min(.032, (now - was) / 1000); was = now; for (let n = 0; n < 4; n++) { speed += ((to - pos) * k - speed * c) * dt / 4; pos += speed * dt / 4; } draw(); frame = Math.abs(to - pos) > .002 || Math.abs(speed) > .01 ? requestAnimationFrame(tick) : (pos = to, speed = 0, draw(), 0); }; frame = requestAnimationFrame(tick); };
+  const move = (e) => { const b = t.getBoundingClientRect(), raw = Math.max(0, Math.min(last, (b.right - e.clientX) / b.width * last)); at = Math.round(raw); if (mode === 'step') { if (to !== at) go(at, 900, 56); else draw(); } else { cancelAnimationFrame(frame); frame = 0; pos = raw; draw(); } };
+  t.onpointerdown = (e) => { held = true; t.setPointerCapture(e.pointerId); move(e); }; t.onpointermove = (e) => held && move(e);
+  t.onpointerup = t.onpointercancel = () => { if (!held) return; held = false; if (mode === 'today') go(at, 1400, 48); if (mode === 'soft') { speed = 0; go(at, 130, 23); } }; draw();
+});
+</script></body></html>
