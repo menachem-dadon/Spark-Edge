@@ -152,9 +152,11 @@ request_log::request_log(std::filesystem::path path) : file(std::move(path)) {
         ++lines;
         auto row = json::parse(line, nullptr, false);
         if (!row.is_object() || !row.contains("source") || !row["source"].is_object() || number(row, "started_ms") < static_cast<double>(oldest)) continue;
-        // An answer that the app connected to again has two rows. The newer one counts.
+        // An answer that the app connected to again has two rows. The newer one counts. Other work of the conversation can start in the
+        // same millisecond, but it has another source.
         const auto again = std::find_if(entries.begin(), entries.end(), [&](const auto & other) {
-            return number(other->saved, "started_ms") == number(row, "started_ms") && !text(row, "conversation").empty() && text(other->saved, "conversation") == text(row, "conversation");
+            return number(other->saved, "started_ms") == number(row, "started_ms") && !text(row, "conversation").empty() &&
+                text(other->saved, "conversation") == text(row, "conversation") && member(other->saved, "source") == member(row, "source");
         });
         if (again != entries.end()) entries.erase(again);
         auto item = std::make_shared<entry>();

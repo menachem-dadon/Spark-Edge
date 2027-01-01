@@ -185,6 +185,18 @@ static void test_requests(const std::filesystem::path & folder) {
     CHECK(reopened.live()["active"].empty());
     // Bad, old and repeated rows left the file.
     CHECK(read_file(file).find("not json") == std::string::npos);
+
+    // On a fast computer an answer and the preparation after it start in the same millisecond. Both stay, and only a repeated answer goes.
+    const auto together = folder / "together.jsonl";
+    const json answer = {{"started_ms", rows[0]["started_ms"]}, {"conversation", "conversation-3"}, {"source", {{"kind", "chat"}}}, {"state", "stopped"}};
+    json whole = answer, prepared = answer;
+    whole["state"] = "done";
+    prepared["source"]["kind"] = "prepare";
+    { std::ofstream(together, std::ios::binary) << answer << '\n' << whole << '\n' << prepared << '\n'; }
+    const auto kept = sparkmoe::request_log(together).list(10)["requests"];
+    CHECK(kept.size() == 2);
+    CHECK(kept[0]["source"]["kind"] == "prepare");
+    CHECK(kept[1]["state"] == "done");
 }
 
 static void test_history() {
