@@ -25,16 +25,22 @@
 		return () => observer.disconnect();
 	});
 
-	// The window has to know where the button is, and it marks the page with data-maximize-hover while the mouse is over it.
+	// The window has to know where the button is, and it marks the page with data-maximize-hover while the mouse is over it. It also has
+	// to know where the mark is: the one of the start goes there, and until it arrives the window marks the page with data-mark-comes.
 	let button = $state<HTMLButtonElement | null>(null);
+	let mark = $state<HTMLElement | null>(null);
 	$effect(() => {
-		if (!button) return;
-		// The buttons change sides with the language.
+		if (!button || !mark) return;
+		// The buttons and the mark change sides with the language.
 		void i18n.locale;
-		const node = button;
+		const [node, sign] = [button, mark];
+		const place = (part: HTMLElement) => {
+			const { left, top, right, bottom } = part.getBoundingClientRect();
+			return [left, top, right, bottom].map((edge) => Math.round(edge * devicePixelRatio)).join(',');
+		};
 		const tell = () => {
-			const { left, top, right, bottom } = node.getBoundingClientRect();
-			desktop.send(`window:maximize-at:${[left, top, right, bottom].map((edge) => Math.round(edge * devicePixelRatio)).join(',')}`);
+			desktop.send(`window:maximize-at:${place(node)}`);
+			desktop.send(`window:mark-at:${place(sign)}`);
 		};
 		tell();
 		const drawn = requestAnimationFrame(tell);
@@ -49,7 +55,7 @@
 
 <header class="titlebar">
 	<div class="tb-start">
-		<BrandMark size={24} />
+		<span class="mark" bind:this={mark}><BrandMark size={24} /></span>
 	</div>
 	<div class="tb-center">{@render center?.()}</div>
 	{#if caption}
@@ -77,6 +83,8 @@
 	.titlebar { height: var(--title-h); background: var(--mica); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; -webkit-app-region: drag; user-select: none; pointer-events: auto; }
 	/* As wide as the rail under it, so the mark stands on one line with the buttons of the screens. */
 	.tb-start { width: var(--rail-w); display: grid; place-items: center; }
+	.mark { display: grid; }
+	:global([data-mark-comes]) .mark { visibility: hidden; }
 	.tb-center { -webkit-app-region: no-drag; }
 	.caption { grid-column: 3; justify-self: end; display: flex; height: 100%; -webkit-app-region: no-drag; }
 	.cap-btn { width: 46px; height: 100%; display: grid; place-items: center; color: var(--text); }

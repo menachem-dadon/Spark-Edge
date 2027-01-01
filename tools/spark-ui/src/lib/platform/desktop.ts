@@ -17,9 +17,11 @@ export type WindowCommand =
 	// Where the maximize button is, in pixels of the screen: left, top, right, bottom. The window lays a part of its own over it, so
 	// Windows opens its window layouts there.
 	| `window:maximize-at:${string}`
+	// Where the page draws the mark of the program, the same way. The mark of the start goes there.
+	| `window:mark-at:${string}`
 	// The first picture is ready, so the page takes the place of the mark that the window shows until then.
 	| 'window:drawn'
-	// The page is on the screen, under the last picture of the start. The window clears that picture now.
+	// The page is on the screen, under the cover of the start. The window takes it away when its mark has drawn itself.
 	| 'window:shown'
 	| 'window:backdrop:mica'
 	| 'window:backdrop:none'

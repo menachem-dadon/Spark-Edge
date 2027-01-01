@@ -48,13 +48,20 @@ struct desktop_window::implementation {
     static constexpr UINT_PTR away_timer = 2;
     static constexpr UINT_PTR picture_timer = 3;
     static constexpr UINT_PTR clear_timer = 4;
+    static constexpr UINT_PTR cleared_timer = 5;
     // The title bar and its three buttons, as the page draws them (Titlebar.svelte), in points.
     static constexpr int title_height = 44;
     static constexpr int button_width = 46;
     static constexpr std::wstring_view maximize_at = L"window:maximize-at:";
+    static constexpr std::wstring_view mark_at = L"window:mark-at:";
     // The square that the mark is drawn in, in points. The mark itself is 4/5 of its height.
     static constexpr int mark_width = 112;
-    // The page comes through the picture of the start in this time, in milliseconds. With less motion it only fades, shortly.
+    // The start ends when the mark has drawn itself and the page is on the screen. Then the mark gets smaller on its way to its place in
+    // the page, and the page comes around it a little later. In milliseconds.
+    static constexpr int move_ms = 520;
+    static constexpr int page_delay_ms = 120;
+    static constexpr int page_ms = 380;
+    // Without a place in the page the mark and the cover only clear. With less motion too, and shortly.
     static constexpr int clear_ms = 280;
     static constexpr int short_clear_ms = 100;
     static constexpr const wchar_t * main_class_name = L"SparkMoE.Desktop";
@@ -97,7 +104,7 @@ struct desktop_window::implementation {
     // The window shows before its page, with the mark in the middle. page_drawn: the page took its place.
     std::atomic<bool> early{false};
     bool page_drawn = false;
-    // The mark that draws itself, and then the last picture of the start, which clears over the page. Each is a layer over the window
+    // The mark that draws itself, and under it a cover, which hides the page until the mark is done. Each is a layer over the window
     // with a transparency of its own. A thread draws them: this one is busy with WebView2 just then.
     HWND mark = nullptr;
     HWND cover = nullptr;
@@ -107,6 +114,11 @@ struct desktop_window::implementation {
     bool painter_ends = false;    // guarded by painter_mutex
     int mark_size = 0;            // guarded by painter_mutex, in pixels
     bool mark_dark = false;       // guarded by painter_mutex
+    RECT mark_goal{};             // guarded by painter_mutex: where the page draws the mark, in pixels. Empty: nowhere.
+    bool page_shown = false;      // guarded by painter_mutex: the page is on the screen, under the cover
+    bool start_ends = false;      // guarded by painter_mutex: the mark is on its way
+    // The page hides its own mark until the one of the start stands there.
+    bool mark_hidden = false;
     std::chrono::steady_clock::time_point mark_start;
     // WebView2 waits for the address of the page.
     bool page_ready = false;
@@ -371,13 +383,20 @@ struct desktop_window::implementation {
         if (!mark) return;
         const int size = MulDiv(mark_width, GetDpiForWindow(window.load()), 96);
         const RECT place = mark_place(size);
-        SetWindowPos(mark, HWND_TOP, place.left, place.top, size, size, SWP_NOACTIVATE);
         {
             std::lock_guard<std::mutex> lock(painter_mutex);
+            if (start_ends) return;
+            SetWindowPos(mark, HWND_TOP, place.left, place.top, size, size, SWP_NOACTIVATE);
             mark_size = size;
             mark_dark = background == dark_background;
         }
         painter_wakeup.notify_all();
+        if (cover) paint_cover();
+    }
+
+    bool start_is_ending() {
+        std::lock_guard<std::mutex> lock(painter_mutex);
+        return start_ends;
     }
 
     double mark_seconds() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - mark_start).count(); }
@@ -406,7 +425,7 @@ struct desktop_window::implementation {
             {
                 std::unique_lock<std::mutex> lock(painter_mutex);
                 const auto changed = [&]() { return !drawing || drawing->size() != mark_size || dark != mark_dark; };
-                if (whole) painter_wakeup.wait(lock, [&]() { return painter_ends || changed(); });
+                if (whole) painter_wakeup.wait(lock, [&]() { return painter_ends || page_shown || changed(); });
                 if (painter_ends) return;
                 if (changed()) {
                     dark = mark_dark;
@@ -422,8 +441,73 @@ struct desktop_window::implementation {
             std::copy(pixels.begin(), pixels.end(), picture->pixels);
             picture->put_on(mark);
             whole = seconds >= startup_mark::duration;
-            if (!whole) clock.wait();
+            if (!whole) {
+                clock.wait();
+                continue;
+            }
+            {
+                std::lock_guard<std::mutex> lock(painter_mutex);
+                if (painter_ends) return;
+                // Another size or color came in the middle of this picture, or the page is not there yet.
+                if (drawing->size() != mark_size || dark != mark_dark || !page_shown) continue;
+                start_ends = true;
+            }
+            end_start(pixels, drawing->size(), clock);
+            return;
         }
+    }
+
+    static BLENDFUNCTION blend_of(double part) {
+        return {AC_SRC_OVER, 0, static_cast<BYTE>(std::clamp(part, 0.0, 1.0) * 255 + 0.5), AC_SRC_ALPHA};
+    }
+
+    // The mark goes to its place in the page, and the page comes around it. On the painter's thread.
+    void end_start(const std::vector<uint32_t> & picture, int size, const screen_clock & clock) {
+        RECT goal{};
+        {
+            std::lock_guard<std::mutex> lock(painter_mutex);
+            goal = mark_goal;
+        }
+        const bool still = less_motion();
+        const bool moves = !still && !IsRectEmpty(&goal);
+        const double time = moves ? move_ms : still ? short_clear_ms : clear_ms;
+        const double page_start = moves ? page_delay_ms : 0;
+        const double page_time = moves ? page_ms : time;
+        const RECT from = mark_place(size);
+        const bitmap field(size + 2, size + 2);
+        std::vector<uint32_t> pixels;
+        const auto start = std::chrono::steady_clock::now();
+        double passed = 0;
+        while (passed < time) {
+            {
+                std::lock_guard<std::mutex> lock(painter_mutex);
+                if (painter_ends) return;
+            }
+            passed = std::min(time, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+            // Slow at both ends.
+            const double seen = std::clamp((passed - page_start) / page_time, 0.0, 1.0);
+            BLENDFUNCTION covered = blend_of(1 - seen * seen * (3 - 2 * seen));
+            UpdateLayeredWindow(cover, nullptr, nullptr, nullptr, nullptr, nullptr, 0, &covered, ULW_ALPHA);
+            if (moves && field.pixels) {
+                const double part = movement(0.3, 0, 0.1, 1, passed / time);
+                const double side = size + (goal.right - goal.left - size) * part;
+                const double left = from.left + (goal.left - from.left) * part;
+                const double top = from.top + (goal.top - from.top) * part;
+                // The layer stands on whole pixels, and the picture in it between them.
+                POINT corner{static_cast<LONG>(std::floor(left)), static_cast<LONG>(std::floor(top))};
+                SIZE room{static_cast<LONG>(std::ceil(side)) + 1, static_cast<LONG>(std::ceil(side)) + 1};
+                room.cx = room.cy = std::min<LONG>(room.cx, field.width);
+                draw_resized(picture, size, left - corner.x, top - corner.y, side, pixels, room.cx);
+                for (int y = 0; y < room.cy; ++y) std::copy_n(&pixels[static_cast<size_t>(y) * room.cx], room.cx, &field.pixels[static_cast<size_t>(y) * field.width]);
+                POINT origin{};
+                BLENDFUNCTION whole = blend_of(1);
+                UpdateLayeredWindow(mark, nullptr, &corner, &room, field.context, &origin, 0, &whole, ULW_ALPHA);
+            } else {
+                UpdateLayeredWindow(mark, nullptr, nullptr, nullptr, nullptr, nullptr, 0, &covered, ULW_ALPHA);
+            }
+            if (passed < time) clock.wait();
+        }
+        PostMessageW(window.load(), cleared_message, 0, 0);
     }
 
     void stop_painter() {
@@ -432,92 +516,93 @@ struct desktop_window::implementation {
             painter_ends = true;
         }
         painter_wakeup.notify_all();
+        if (painter.joinable()) {
+            // A layer belongs to this thread, and Windows can ask it something while the painter moves that layer. So it answers as it waits.
+            const HANDLE thread = painter.native_handle();
+            MSG message{};
+            while (MsgWaitForMultipleObjects(1, &thread, FALSE, INFINITE, QS_SENDMESSAGE) == WAIT_OBJECT_0 + 1) PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+        }
         if (painter.joinable()) painter.join();
-        painter_ends = false;
+        painter_ends = page_shown = start_ends = false;
     }
 
     // Nothing of the start is left over the window.
     void end_pictures() {
         stop_painter();
+        KillTimer(window.load(), clear_timer);
+        KillTimer(window.load(), cleared_timer);
+        show_page_mark(false);
         for (HWND * layer : {&mark, &cover}) {
             if (*layer) DestroyWindow(*layer);
             *layer = nullptr;
         }
     }
 
-    // The last picture of the start, over all of the window. The page comes under it, and then it clears.
+    // The page comes under a cover that looks like the window before it. The mark goes on over the cover.
     void cover_window() {
         const HWND hwnd = window.load();
-        const double seconds = mark_seconds();
-        const bool drawn = mark != nullptr;
-        stop_painter();
         RECT client{};
         GetClientRect(hwnd, &client);
-        if (drawn && IsWindowVisible(hwnd) && !IsIconic(hwnd) && client.right > 0 && client.bottom > 0) {
-            const bitmap picture(client.right, client.bottom);
-            if (picture.pixels) {
-                FillRect(picture.context, &client, background_brush);
-                paint_early(picture.context);
-                GdiFlush();
-                // GDI knows nothing of transparency.
-                const size_t count = static_cast<size_t>(client.right) * client.bottom;
-                for (size_t index = 0; index < count; ++index) picture.pixels[index] |= 0xFF000000;
-                add_mark(picture, seconds);
-                cover = create_layer(client);
-                if (cover && picture.put_on(cover)) {
-                    ShowWindow(cover, SW_SHOWNOACTIVATE);
-                } else if (cover) {
-                    DestroyWindow(cover);
-                    cover = nullptr;
-                }
+        if (mark && IsWindowVisible(hwnd) && !IsIconic(hwnd) && client.right > 0 && client.bottom > 0) {
+            cover = create_layer(client);
+            if (cover) SetWindowPos(cover, mark, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if (cover && paint_cover()) {
+                ShowWindow(cover, SW_SHOWNOACTIVATE);
+                return;
             }
         }
-        if (mark) DestroyWindow(mark);
-        mark = nullptr;
+        end_pictures();
     }
 
-    void add_mark(const bitmap & picture, double seconds) const {
-        const int size = MulDiv(mark_width, GetDpiForWindow(window.load()), 96);
-        const RECT place = mark_place(size);
-        std::vector<uint32_t> pixels;
-        startup_mark(size, background == dark_background).draw(seconds, pixels);
-        for (int y = std::max<int>(0, -place.top); y < size && place.top + y < picture.height; ++y) {
-            for (int x = std::max<int>(0, -place.left); x < size && place.left + x < picture.width; ++x) {
-                const uint32_t own = pixels[static_cast<size_t>(y) * size + x];
-                uint32_t & under = picture.pixels[static_cast<size_t>(place.top + y) * picture.width + place.left + x];
-                const uint32_t rest = 255 - (own >> 24);
-                uint32_t sum = 0xFF000000;
-                for (const int shift : {0, 8, 16}) sum |= std::min<uint32_t>(255, (own >> shift & 255) + ((under >> shift & 255) * rest + 127) / 255) << shift;
-                under = sum;
-            }
-        }
+    bool paint_cover() {
+        RECT client{};
+        GetClientRect(window.load(), &client);
+        const bitmap picture(client.right, client.bottom);
+        if (!picture.pixels) return false;
+        FillRect(picture.context, &client, background_brush);
+        paint_early(picture.context);
+        GdiFlush();
+        // GDI knows nothing of transparency.
+        const size_t count = static_cast<size_t>(client.right) * client.bottom;
+        for (size_t index = 0; index < count; ++index) picture.pixels[index] |= 0xFF000000;
+        return picture.put_on(cover);
     }
 
-    // The page under the last picture is ready to show.
+    // The page under the cover is on the screen. The start ends as soon as the mark has drawn itself.
     void clear_cover() {
-        const HWND hwnd = window.load();
-        KillTimer(hwnd, clear_timer);
-        if (!cover || painter.joinable()) return;
-        const int time = less_motion() ? short_clear_ms : clear_ms;
-        painter = std::thread([this, hwnd, time]() {
-            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
-            const screen_clock clock;
-            const auto start = std::chrono::steady_clock::now();
-            double part = 0;
-            while (part < 1) {
-                {
-                    std::lock_guard<std::mutex> lock(painter_mutex);
-                    if (painter_ends) return;
-                }
-                part = std::min(1.0, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / time);
-                // Slow at both ends.
-                const double left = 1 - part * part * (3 - 2 * part);
-                BLENDFUNCTION blend{AC_SRC_OVER, 0, static_cast<BYTE>(left * 255 + 0.5), AC_SRC_ALPHA};
-                UpdateLayeredWindow(cover, nullptr, nullptr, nullptr, nullptr, nullptr, 0, &blend, ULW_ALPHA);
-                if (part < 1) clock.wait();
-            }
-            PostMessageW(hwnd, cleared_message, 0, 0);
-        });
+        KillTimer(window.load(), clear_timer);
+        if (!cover) return;
+        {
+            std::lock_guard<std::mutex> lock(painter_mutex);
+            page_shown = true;
+        }
+        painter_wakeup.notify_all();
+    }
+
+    // The mark of the start stands where the page has its own, so the page shows it. The page answers when it is on the screen, and only
+    // then the one of the start goes.
+    void hand_over_mark() {
+        if (mark_hidden) {
+            SetTimer(window.load(), cleared_timer, 300, nullptr);
+            show_page_mark(true);
+        } else {
+            end_pictures();
+        }
+    }
+
+    void show_page_mark(bool answers) {
+        if (!std::exchange(mark_hidden, false) || !webview) return;
+        std::wstring script = L"delete document.documentElement.dataset.markComes;";
+        if (answers) script += L"requestAnimationFrame(() => requestAnimationFrame(() => chrome.webview.postMessage('window:mark-shown')));";
+        webview->ExecuteScript(script.c_str(), nullptr);
+    }
+
+    // Where the page draws the mark, as "left,top,right,bottom".
+    void read_mark_place(const std::wstring & text) {
+        RECT place{};
+        if (swscanf_s(text.c_str(), L"%ld,%ld,%ld,%ld", &place.left, &place.top, &place.right, &place.bottom) != 4) place = {};
+        std::lock_guard<std::mutex> lock(painter_mutex);
+        mark_goal = place;
     }
 
     // The strip answers as the top border of the window and hands the clicks to the window, which then resizes as usual.
@@ -572,7 +657,11 @@ struct desktop_window::implementation {
         const HWND hwnd = window.load();
         if (!reveal_pending || !webview || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return;
         std::wstring script = IsZoomed(hwnd) ? L"document.documentElement.dataset.maximized = 'true';" : L"";
-        // Under the last picture of the start the page is there at once. Without it the page comes by itself.
+        // Under the cover of the start the page is there at once. Without it the page comes by itself.
+        if (cover && !less_motion()) {
+            mark_hidden = true;
+            script += L"document.documentElement.dataset.markComes = '';";
+        }
         script += cover ? L"window.dispatchEvent(new CustomEvent('spark-edge-visible', {detail: 'covered'}));" : L"window.dispatchEvent(new CustomEvent('spark-edge-visible'));";
         if (SUCCEEDED(webview->ExecuteScript(script.c_str(), nullptr))) reveal_pending = false;
     }
@@ -635,7 +724,7 @@ struct desktop_window::implementation {
         if (controller) controller->put_IsVisible(IsWindowVisible(hwnd) && !IsIconic(hwnd));
     }
 
-    // The page takes its place under the last picture of the start.
+    // The page takes its place under the cover.
     void page_took_over() {
         if (!waits_for_page()) return;
         const HWND hwnd = window.load();
@@ -878,7 +967,9 @@ struct desktop_window::implementation {
                                 reveal_when_visible();
                             }
                         }
+                        if (command.rfind(mark_at, 0) == 0) read_mark_place(command.substr(mark_at.size()));
                         if (command == L"window:shown") clear_cover();
+                        if (command == L"window:mark-shown") end_pictures();
                         if (command == L"window:backdrop:mica") {
                             if (waits_for_page()) mica_due = true;
                             else backdrop(true);
@@ -1212,8 +1303,9 @@ struct desktop_window::implementation {
                     InvalidateRect(hwnd, nullptr, TRUE);
                     if (wparam != SIZE_MINIMIZED) self->place_mark();
                 } else if (self->cover) {
-                    // The picture has the old size.
-                    self->end_pictures();
+                    // While the mark is on its way, the pictures have the old size and the page is there already.
+                    if (wparam == SIZE_MINIMIZED || self->start_is_ending()) self->end_pictures();
+                    else self->place_mark();
                 }
                 self->reveal_when_visible();
                 if (self->custom_frame && self->webview && self->ever_ready && wparam != SIZE_MINIMIZED) {
@@ -1272,6 +1364,7 @@ struct desktop_window::implementation {
                 if (wparam == startup_timer) { self->fail("startup timeout", HRESULT_FROM_WIN32(ERROR_TIMEOUT)); }
                 if (wparam == picture_timer) { self->page_took_over(); }
                 if (wparam == clear_timer) { self->clear_cover(); }
+                if (wparam == cleared_timer) { self->end_pictures(); }
                 if (wparam == away_timer) {
                     KillTimer(hwnd, away_timer);
                     // A dialog that chooses a file belongs to this window.
@@ -1279,7 +1372,7 @@ struct desktop_window::implementation {
                 }
                 return 0;
             case cleared_message:
-                self->end_pictures();
+                self->hand_over_mark();
                 return 0;
             case recover_message:
                 self->close_webview();

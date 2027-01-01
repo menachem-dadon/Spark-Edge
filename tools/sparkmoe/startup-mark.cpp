@@ -243,8 +243,64 @@ struct canvas {
     }
 };
 
-// A CSS curve: cubic-bezier(x1, y1, x2, y2).
-double curve(double x1, double y1, double x2, double y2, double part) {
+// The light that runs over a ribbon: a round spot, white in its middle, that fades toward its edge.
+struct spot {
+    point center;
+    double radius;
+    std::vector<stop> stops;
+};
+const spot top_spot{{256, 166}, 88, {{0, 0xFFFFFF, 0.86}, {0.48, 0xBAE6FD, 0.34}, {1, 0x38BDF8, 0}}};
+const spot middle_spot{{256, 256}, 94, {{0, 0xFFFFFF, 0.86}, {0.48, 0xBAE6FD, 0.34}, {1, 0x38BDF8, 0}}};
+const spot bottom_spot{{256, 346}, 88, {{0, 0xFFFFFF, 0.84}, {0.48, 0xE9D5FF, 0.34}, {1, 0xA78BFA, 0}}};
+
+// The three lights start and end together, and each waits for its turn inside that time.
+constexpr double light_start = 1.24;
+constexpr double light_time = 1.35;
+
+struct key { double at, value; };
+
+// Between two keys the value moves by the curve of the drawing.
+double value_at(std::initializer_list<key> keys, double part) {
+    const key * before = keys.begin();
+    for (const key & next : keys) {
+        if (part < next.at) return before->value + (next.value - before->value) * movement(0.4, 0, 0.2, 1, (part - before->at) / (next.at - before->at));
+        before = &next;
+    }
+    return before->value;
+}
+
+struct light {
+    const spot * shape;
+    point center;
+    double strength;
+
+    bool on() const { return strength > 0; }
+    tint at(point where) const {
+        const double far = std::hypot(where.x - center.x, where.y - center.y) / shape->radius;
+        if (far >= 1) return {0, 0, 0, 0};
+        tint value = color_at(shape->stops, far);
+        value.a *= strength;
+        return value;
+    }
+};
+
+light light_at(const spot & shape, std::initializer_list<key> across, std::initializer_list<key> down, std::initializer_list<key> strength, double part) {
+    if (part <= 0 || part >= 1) return {&shape, shape.center, 0};
+    return {&shape, {shape.center.x + value_at(across, part), shape.center.y + value_at(down, part)}, value_at(strength, part)};
+}
+
+float sample(const plane & source, int side, double x, double y) {
+    const int left = static_cast<int>(std::floor(x));
+    const int up = static_cast<int>(std::floor(y));
+    const auto at = [&](int column, int row) { return column < 0 || row < 0 || column >= side || row >= side ? 0.0f : source[static_cast<size_t>(row) * side + column]; };
+    const float right = static_cast<float>(x - left);
+    const float down = static_cast<float>(y - up);
+    return (at(left, up) * (1 - right) + at(left + 1, up) * right) * (1 - down) + (at(left, up + 1) * (1 - right) + at(left + 1, up + 1) * right) * down;
+}
+
+}
+
+double movement(double x1, double y1, double x2, double y2, double part) {
     part = std::clamp(part, 0.0, 1.0);
     const auto at = [](double one, double two, double t) { return ((1 - 3 * two + 3 * one) * t + (3 * two - 6 * one)) * t * t + 3 * one * t; };
     double low = 0;
@@ -257,15 +313,52 @@ double curve(double x1, double y1, double x2, double y2, double part) {
     return at(y1, y2, (low + high) / 2);
 }
 
-float sample(const plane & source, int side, double x, double y) {
-    const int left = static_cast<int>(std::floor(x));
-    const int up = static_cast<int>(std::floor(y));
-    const auto at = [&](int column, int row) { return column < 0 || row < 0 || column >= side || row >= side ? 0.0f : source[static_cast<size_t>(row) * side + column]; };
-    const float right = static_cast<float>(x - left);
-    const float down = static_cast<float>(y - up);
-    return (at(left, up) * (1 - right) + at(left + 1, up) * right) * (1 - down) + (at(left, up + 1) * (1 - right) + at(left + 1, up + 1) * right) * down;
-}
-
+void draw_resized(const std::vector<uint32_t> & picture, int side, double left, double top, double size, std::vector<uint32_t> & field, int width) {
+    field.assign(static_cast<size_t>(width) * width, 0);
+    if (size <= 0) return;
+    // The pixels of the picture that one pixel of the field covers, along one side. A picture that grows mixes its two nearest.
+    struct part { int first; std::vector<float> weights; };
+    const double step = side / size;
+    const double reach = std::max(1.0, step);
+    const auto parts = [&](double start) {
+        std::vector<part> all(width);
+        for (int at = 0; at < width; ++at) {
+            const double middle = (at + 0.5 - start) * step;
+            const double from = middle - reach / 2;
+            const double to = middle + reach / 2;
+            part & own = all[at];
+            own.first = std::max(0, static_cast<int>(std::floor(from)));
+            for (int pixel = own.first; pixel < side && pixel < to; ++pixel) {
+                own.weights.push_back(static_cast<float>(std::max(0.0, std::min(to, pixel + 1.0) - std::max(from, static_cast<double>(pixel))) / reach));
+            }
+        }
+        return all;
+    };
+    const auto across = parts(left);
+    const auto down = parts(top);
+    std::vector<float> rows(static_cast<size_t>(side) * width * 4, 0);
+    for (int y = 0; y < side; ++y) {
+        for (int x = 0; x < width; ++x) {
+            float * sum = &rows[(static_cast<size_t>(y) * width + x) * 4];
+            for (size_t index = 0; index < across[x].weights.size(); ++index) {
+                const uint32_t pixel = picture[static_cast<size_t>(y) * side + across[x].first + index];
+                for (int channel = 0; channel < 4; ++channel) sum[channel] += across[x].weights[index] * (pixel >> channel * 8 & 255);
+            }
+        }
+    }
+    for (int y = 0; y < width; ++y) {
+        for (int x = 0; x < width; ++x) {
+            float sum[4] = {};
+            for (size_t index = 0; index < down[y].weights.size(); ++index) {
+                const float * from = &rows[((down[y].first + index) * width + x) * 4];
+                for (int channel = 0; channel < 4; ++channel) sum[channel] += down[y].weights[index] * from[channel];
+            }
+            const uint32_t alpha = std::min(255u, static_cast<uint32_t>(std::lround(sum[3])));
+            uint32_t pixel = alpha << 24;
+            for (int channel = 0; channel < 3; ++channel) pixel |= std::min(alpha, static_cast<uint32_t>(std::lround(sum[channel]))) << channel * 8;
+            field[static_cast<size_t>(y) * width + x] = pixel;
+        }
+    }
 }
 
 startup_mark::startup_mark(int size, bool dark) : side(std::max(1, size)) {
@@ -324,11 +417,24 @@ startup_mark::startup_mark(int size, bool dark) : side(std::max(1, size)) {
     over(middle, middle_cover, &stripe_cover, stripe);
     const plane top_shadow = shadow(top_line, 1);
     over(middle, middle_cover, &top_shadow, shade);
+    middle_over = top_shadow;
+    for (size_t index = 0; index < middle_over.size(); ++index) middle_over[index] *= middle_cover[index];
     bottom_shadow = shadow(bottom_line, -1);
     for (size_t index = 0; index < bottom_shadow.size(); ++index) bottom_shadow[index] *= middle_cover[index];
 
     const auto edge = [&](const path & line, double strong, double weak) {
         return gradient{bounds(line), {0.45, 0}, {0.55, 1}, {{0, 0xFFFFFF, strong}, {0.22, 0xFFFFFF, weak}, {1, 0xFFFFFF, 0}}};
+    };
+    // How much of each pixel the bright edge takes.
+    const auto edge_over = [&](const plane & cover, const plane & line, const gradient & color) {
+        plane result(cover.size());
+        for (int y = 0; y < side; ++y) {
+            for (int x = 0; x < side; ++x) {
+                const size_t index = static_cast<size_t>(y) * side + x;
+                if (cover[index] > 0 && line[index] > 0) result[index] = static_cast<float>(color(grid.center_of(x, y)).a) * cover[index] * line[index];
+            }
+        }
+        return result;
     };
     top.assign(static_cast<size_t>(side) * side, pixel{});
     over(top, top_cover, nullptr, gradient{bounds(top_line), {0.94, 0.06}, {0.06, 0.94}, dark
@@ -336,14 +442,18 @@ startup_mark::startup_mark(int size, bool dark) : side(std::max(1, size)) {
         : std::vector<stop>{{0, 0x7DD3FC, 1}, {0.30, 0x0EA5E9, 1}, {0.76, 0x0284C7, 1}, {1, 0x0369A1, 1}}});
     over(top, top_cover, &stripe_cover, stripe);
     const plane top_light = grid.stroke(top_edge(), 2.6, top_cover);
-    over(top, top_cover, &top_light, edge(top_edge(), dark ? 0.62 : 0.68, 0.12));
+    const gradient top_shine = edge(top_edge(), dark ? 0.62 : 0.68, 0.12);
+    over(top, top_cover, &top_light, top_shine);
+    top_over = edge_over(top_cover, top_light, top_shine);
 
     bottom.assign(static_cast<size_t>(side) * side, pixel{});
     over(bottom, bottom_cover, nullptr, gradient{bounds(bottom_line), {0.06, 0.94}, {0.94, 0.06}, dark
         ? std::vector<stop>{{0, 0xDDD6FE, 1}, {0.34, 0xA78BFA, 1}, {0.76, 0x8B5CF6, 1}, {1, 0x6D28D9, 1}}
         : std::vector<stop>{{0, 0xB79FF8, 1}, {0.34, 0x8B5CF6, 1}, {0.76, 0x7C3AED, 1}, {1, 0x5B21B6, 1}}});
     const plane bottom_light = grid.stroke(bottom_edge(), 2.4, bottom_cover);
-    over(bottom, bottom_cover, &bottom_light, edge(bottom_edge(), dark ? 0.44 : 0.48, 0.10));
+    const gradient bottom_shine = edge(bottom_edge(), dark ? 0.44 : 0.48, 0.10);
+    over(bottom, bottom_cover, &bottom_light, bottom_shine);
+    bottom_over = edge_over(bottom_cover, bottom_light, bottom_shine);
 
     // The ribbon has its smooth edge already. A copy with the same edge over it would make it thinner.
     const auto mask = [](plane cover) {
@@ -359,10 +469,27 @@ void startup_mark::draw(double seconds, std::vector<uint32_t> & pixels) const {
     pixels.assign(static_cast<size_t>(side) * side, 0);
     const double scale = side / units * zoom;
     // How far the copy that uncovers a ribbon still is from it. The top and the bottom one come from the right, the middle one from the left.
-    const double top_left = 1 - curve(0.32, 0, 0.22, 1, (seconds - 0.06) / 0.40);
-    const double middle_left = 1 - curve(0.28, 0, 0.24, 1, (seconds - 0.42) / 0.40);
-    const double bottom_left = 1 - curve(0.22, 0.06, 0.16, 1, (seconds - 0.78) / 0.44);
-    const float shadow = static_cast<float>(curve(0, 0, 0.58, 1, (seconds - 0.79) / 0.24));
+    const double top_left = 1 - movement(0.32, 0, 0.22, 1, (seconds - 0.06) / 0.40);
+    const double middle_left = 1 - movement(0.28, 0, 0.24, 1, (seconds - 0.42) / 0.40);
+    const double bottom_left = 1 - movement(0.22, 0.06, 0.16, 1, (seconds - 0.78) / 0.44);
+    const float shadow = static_cast<float>(movement(0, 0, 0.58, 1, (seconds - 0.79) / 0.24));
+    const double lit = (seconds - light_start) / light_time;
+    const light top_light = light_at(top_spot, {{0, 155}, {0.38, -115}, {0.46, -160}}, {{0, -64}, {0.38, 48}, {0.46, 66}}, {{0, 0}, {0.12, 0.78}, {0.38, 0.58}, {0.46, 0}}, lit);
+    const light middle_light = light_at(middle_spot, {{0, -165}, {0.28, -165}, {0.68, 140}, {0.76, 185}}, {{0, -68}, {0.28, -68}, {0.68, 58}, {0.76, 76}}, {{0, 0}, {0.28, 0}, {0.42, 0.88}, {0.68, 0.78}, {0.76, 0}}, lit);
+    const light bottom_light = light_at(bottom_spot, {{0, 155}, {0.56, 155}, {0.94, -130}, {1, -175}}, {{0, -64}, {0.56, -64}, {0.94, 54}, {1, 72}}, {{0, 0}, {0.56, 0}, {0.70, 0.80}, {0.94, 0.38}, {1, 0}}, lit);
+    const canvas grid(side);
+    // The ribbon with the light on it. What lies over the light, a bright edge or a shadow, stays over it, and the shape of the ribbon
+    // stays as it is.
+    const auto shine = [&](const pixel & own, const light & spot, float over, const tint & color, int x, int y) {
+        if (!spot.on()) return own;
+        const tint value = spot.at(grid.center_of(x, y));
+        const float part = static_cast<float>(value.a);
+        if (part <= 0) return own;
+        const auto mix = [&](float under, double lies, double bright) { return under * (1 - part) + static_cast<float>(lies) * over * part + static_cast<float>(bright) * part * std::max(0.0f, own.a - over); };
+        return pixel{mix(own.r, color.r, value.r), mix(own.g, color.g, value.g), mix(own.b, color.b, value.b), own.a};
+    };
+    const tint white{1, 1, 1, 1};
+    const tint shade{2 / 255.0, 6 / 255.0, 23 / 255.0, 1};
     const double across = 248 * scale;
     const double down = -102.7 * scale;
     const auto uncovered = [&](const plane & mask, double from, double left, int x, int y) {
@@ -373,7 +500,7 @@ void startup_mark::draw(double seconds, std::vector<uint32_t> & pixels) const {
             const size_t index = static_cast<size_t>(y) * side + x;
             pixel sum{};
             if (middle[index].a > 0) {
-                const pixel & own = middle[index];
+                const pixel own = shine(middle[index], middle_light, middle_over[index], shade, x, y);
                 const float shown = uncovered(middle_mask, -1, middle_left, x, y);
                 const float dim = bottom_shadow[index] * shadow;
                 sum = {(own.r * (1 - dim) + 2 / 255.0f * dim) * shown, (own.g * (1 - dim) + 6 / 255.0f * dim) * shown,
@@ -383,8 +510,8 @@ void startup_mark::draw(double seconds, std::vector<uint32_t> & pixels) const {
                 const float rest = 1 - own.a * shown;
                 sum = {own.r * shown + sum.r * rest, own.g * shown + sum.g * rest, own.b * shown + sum.b * rest, own.a * shown + sum.a * rest};
             };
-            if (top[index].a > 0) add(top[index], uncovered(top_mask, 1, top_left, x, y));
-            if (bottom[index].a > 0) add(bottom[index], uncovered(bottom_mask, 1, bottom_left, x, y));
+            if (top[index].a > 0) add(shine(top[index], top_light, top_over[index], white, x, y), uncovered(top_mask, 1, top_left, x, y));
+            if (bottom[index].a > 0) add(shine(bottom[index], bottom_light, bottom_over[index], white, x, y), uncovered(bottom_mask, 1, bottom_left, x, y));
             if (sum.a <= 0) continue;
             const uint32_t alpha = static_cast<uint32_t>(std::lround(std::min(sum.a, 1.0f) * 255));
             const auto part = [&](float value) { return std::min(alpha, static_cast<uint32_t>(std::lround(std::max(value, 0.0f) * 255))); };

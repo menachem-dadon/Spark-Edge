@@ -200,8 +200,8 @@
 	});
 
 	const afterPicture = (then: () => void) => requestAnimationFrame(() => requestAnimationFrame(then));
-	// The window of Windows shows the mark of the program until here. Then its last picture clears over the page, and a window without
-	// that picture lets the page come by itself. Only once: a page that loads again is there at once.
+	// The window of Windows shows the mark of the program until here. Then the page comes under a cover, which goes when the mark has drawn
+	// itself, and a window without that cover lets the page come by itself. Only once: a page that loads again is there at once.
 	let app = $state<HTMLElement | null>(null);
 	$effect(() => {
 		if (!desktop.native || quick || !app) return;
