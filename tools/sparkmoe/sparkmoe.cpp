@@ -3842,7 +3842,7 @@ void free_slot_for_choice(app_state & state, const router_config & router, const
                 }
                 // a request that is not in the list any more ends now, so it gets the same few seconds
                 const auto & sources = work[other];
-                const bool only_background = std::all_of(sources.begin(), sources.end(), [](const json & source) { return source.value("kind", "") == "helper"; });
+                const bool only_background = std::all_of(sources.begin(), sources.end(), [](const json & source) { return sparkmoe::in_background(source.value("kind", "")); });
                 if (only_background) background = other;
                 else if (answering.empty()) answering = other;
             }
@@ -8412,18 +8412,20 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
                 return;
             }
             bool background = false;
+            // The model of a chat reads its own answer ahead. Another model would read it for nothing, so this work never goes to the background model.
+            const bool prepares = lowercase(request.get_header_value("X-Spark-Work")) == "prepare";
             if (generation) {
                 const bool alias = model == background_model_alias;
                 if (alias) model.clear();
                 background = alias || lowercase(request.get_header_value("X-Spark-Priority")) == "background";
-                if (background) model = background_target(state, model, request.body.size());
+                if (background && !prepares) model = background_target(state, model, request.body.size());
             }
             // The chat of the app loads a model only when the user asked for it, so its requests say that they must not.
             bool running_only = lowercase(request.get_header_value("X-Spark-Autoload")) == "never";
             {
                 std::lock_guard<std::mutex> lock(state.mutex);
                 // the background model is chosen in the settings for exactly this work, so it may load
-                if (background && !model.empty() && model == state.applied_router.background_model) running_only = false;
+                if (background && !prepares && !model.empty() && model == state.applied_router.background_model) running_only = false;
                 if (model.empty()) model = state.application.value("default_model", "");
                 if (model.empty() && state.library.size() == 1) model = state.library[0]["id"].get<std::string>();
                 model = canonical_model(state, model);
@@ -8450,6 +8452,7 @@ int run_manager(json launched = {{"action", "show"}}, [[maybe_unused]] const std
             if (request.path.find("/input_tokens") == std::string::npos) {
                 sparkmoe::request_info info;
                 info.source = sparkmoe::source_from_headers(request.get_header_value("User-Agent"), request.get_header_value("originator"), background);
+                if (prepares && info.source.kind == "helper") info.source.kind = "prepare";
                 if (grant && grant->connector) info.source = {"agent", grant->id, sparkmoe::connector_name(grant->id), false};
                 else if (grant && info.source.kind != "agent") info.source = {"api", "", grant->name, false};
                 else if (network && info.source.kind != "agent") info.source.kind = "api";

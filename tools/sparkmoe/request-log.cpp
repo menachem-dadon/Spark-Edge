@@ -234,7 +234,8 @@ json request_log::live() const {
     std::set<std::string> seen;
     for (auto item = entries.rbegin(); item != entries.rend(); ++item) {
         const auto & row = **item;
-        if (row.started >= midnight) ++today;
+        // The preparation is a part of the answer before it, so it does not count as a request of its own.
+        if (row.started >= midnight && (row.saved.is_null() ? row.info.source.kind : text(member(row.saved, "source"), "kind")) != "prepare") ++today;
         if (row.active()) active.push_back(row.to_json(now));
     }
     for (const bool running : {true, false}) {
@@ -243,7 +244,7 @@ json request_log::live() const {
             if (row.active() != running) continue;
             const json source = row.saved.is_null() ? json{{"kind", row.info.source.kind}, {"id", row.info.source.id}, {"name", row.info.source.name}, {"network", row.info.source.network}} : member(row.saved, "source");
             const int64_t last = row.active() ? now : row.saved.is_null() ? row.ended : row.started + static_cast<int64_t>(number(row.saved, "duration_ms"));
-            if (now - last > connected_ms || text(source, "kind") == "helper") continue;
+            if (now - last > connected_ms || in_background(text(source, "kind"))) continue;
             if (!seen.insert(source.dump()).second) continue;
             connected.push_back({{"source", source}, {"request", row.active() ? json(row.id) : json(nullptr)}, {"last_ms", row.active() ? json(nullptr) : json(last)}});
         }

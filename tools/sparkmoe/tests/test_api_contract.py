@@ -693,6 +693,11 @@ def test_background_model_loads_for_a_request_of_the_chat(helper_manager, models
     assert helper_manager.model_status(models.agent) == "loaded"
 
 
+def test_reading_ahead_stays_on_the_model_of_the_chat(helper_manager, models):
+    """It fills the cache of the model that answers, so another model would read for nothing."""
+    assert background_chat(helper_manager, models.agent, headers={"X-Spark-Priority": "background", "X-Spark-Work": "prepare"}) == models.agent
+
+
 def test_large_background_request_stays_on_main_model(helper_manager, models):
     # more than 128 bytes, and less than the 256 tokens of the main model
     content = "ABC " * 20

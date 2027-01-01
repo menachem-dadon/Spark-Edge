@@ -144,6 +144,18 @@ static void test_requests(const std::filesystem::path & folder) {
         CHECK(log.list(1)["requests"][0]["error"].get<std::string>().rfind("SE-", 0) == 0);
         CHECK(log.live()["today"] == 5);
 
+        // The model of a chat reads its answer ahead. It is in the list, but it is no request of its own and no program is connected.
+        sparkmoe::request_info ahead = chat;
+        ahead.source = {"prepare", "", "", false};
+        auto reading = log.start(ahead);
+        CHECK(log.live()["active"][0]["source"]["kind"] == "prepare");
+        reading->admitted(true);
+        reading->head(200, false);
+        reading->finish(true, false);
+        live = log.live();
+        CHECK(live["today"] == 5);
+        for (const auto & item : live["connected"]) CHECK(item["source"]["kind"] != "prepare");
+
         // The app lost the connection to an answer, and connects again.
         chat.conversation = "conversation-2";
         auto lost = log.start(chat);
@@ -166,7 +178,7 @@ static void test_requests(const std::filesystem::path & folder) {
     { std::ofstream(file, std::ios::binary | std::ios::app) << "not json\n{\"started_ms\":5,\"source\":{\"kind\":\"api\"}}\n"; }
     sparkmoe::request_log reopened(file);
     const auto rows = reopened.list(100)["requests"];
-    CHECK(rows.size() == 6);
+    CHECK(rows.size() == 7);
     CHECK(rows[0]["conversation"] == "conversation-2");
     CHECK(rows[0]["state"] == "done");
     CHECK(reopened.live()["today"] == 6);

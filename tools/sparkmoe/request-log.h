@@ -14,11 +14,14 @@
 namespace sparkmoe {
 // Who sent a request.
 struct request_source {
-    std::string kind = "api"; // chat, helper (titles and other background work of the app), agent, api
+    std::string kind = "api"; // chat, helper (titles and other background work of the app), prepare (the chat model reads its own answer ahead), agent, api
     std::string id;           // the connector, such as "claude-code"
     std::string name;         // the shown name, such as "Claude Code" or "curl"; empty for the app itself or when unknown
     bool network = false;     // it came from another computer
 };
+
+// The app asked for it by itself, and no answer waits for it.
+inline bool in_background(const std::string & kind) { return kind == "helper" || kind == "prepare"; }
 
 // Works out the source from the request headers. The text in a User-Agent comes from the other program, so only known characters of it are kept.
 request_source source_from_headers(const std::string & user_agent, const std::string & originator, bool background);

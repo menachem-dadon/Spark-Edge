@@ -64,6 +64,13 @@ def test_requests_have_source_stages_and_tokens(manager, models):
     row = finished(manager, before)
     assert row["source"]["kind"] == "helper" and row["conversation"] == "conversation-a"
 
+    # the model of a chat reads its answer ahead: a kind of its own
+    before = row["id"]
+    ahead = {**PAGE, "X-Spark-Priority": "background", "X-Spark-Work": "prepare", "X-Spark-Conversation": "conversation-a"}
+    assert ask(manager, models.agent, headers=ahead).status_code == 200
+    row = finished(manager, before)
+    assert row["source"]["kind"] == "prepare" and row["conversation"] == "conversation-a"
+
     before = row["id"]
     assert ask(manager, models.agent, headers={"User-Agent": "curl/8.4.0"}, messages="text").status_code >= 400
     row = finished(manager, before)
@@ -160,7 +167,7 @@ def test_diagnostics_bundle(manager, models):
 def test_request_file_has_one_line_per_request(manager):
     """The list comes back from this file after a restart."""
     lines = [json.loads(line) for line in (manager.state_dir / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert lines and all(line["source"]["kind"] in ("chat", "helper", "agent", "api") for line in lines)
+    assert lines and all(line["source"]["kind"] in ("chat", "helper", "prepare", "agent", "api") for line in lines)
     assert time.time() * 1000 - lines[-1]["started_ms"] < 60 * 60 * 1000
 
 

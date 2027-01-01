@@ -145,6 +145,7 @@ A generation request (`/v1/chat/completions`, `/v1/completions`, `/v1/responses`
 - With `spark-edge-background` and no background model, or a request too large for it, the request goes to the model that answered last and is still loaded, then to the default model.
 - The background model does not count in `models-max`. The Router itself starts with one place more, and the manager keeps the limit of the user. Before another model loads, the manager unloads the idle model used least recently. A model with an active request is never unloaded; while all of them are busy a generation request waits, and a manual load or an agent launch returns `SE-BUSY-LIMIT`.
 - `spark-edge-background` is not listed in `/v1/models`, and only generation requests are routed by it.
+- A background request with `X-Spark-Work: prepare` stays on the model it asks for. The built-in chat sends it after an answer, so the model reads its own answer into the cache. In `/api/requests` its `source.kind` is `prepare`, and it does not count in the requests of the day.
 
 ## Two models side by side
 
