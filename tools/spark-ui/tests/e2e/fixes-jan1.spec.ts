@@ -162,6 +162,15 @@ test.describe('a list of models that scrolls under a pointer that stands still',
 		await expect(page.locator('.tip:popover-open')).toHaveCount(1);
 	});
 
+	test('shows the tip of what the pointer moved to, also when the scroll ends just after that', async ({ page }) => {
+		const row = (await page.locator('.mrow').nth(4).boundingBox())!;
+		await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2);
+		// A few points, so the pointer is still on the same row.
+		await page.locator('.page-scroll').evaluate((node) => node.scrollBy({ top: 6, behavior: 'instant' }));
+		await expect(page.locator('.tip:popover-open')).toHaveCount(1);
+		expect(await page.evaluate(() => document.querySelector('.page-scroll')!.scrollTop)).toBe(6);
+	});
+
 	test('keeps the rows it drew, so a way back builds nothing again', async ({ page }) => {
 		const area = page.locator('.page-scroll:visible');
 		await expect.poll(() => page.locator('.mrow').count(), { timeout: 15_000 }).toBe(60);

@@ -38,7 +38,8 @@
 		let byKeyboard = false;
 		let pointer = { x: 0, y: 0 };
 		// What the pointer stands over. When an area scrolls under a pointer that stands still, or a press opens a menu there, other
-		// elements come under it by themselves: nobody asked for their words, so no tip opens until the pointer moves.
+		// elements come under it by themselves: nobody asked for their words, so no tip opens until the pointer moves. What the pointer
+		// moved to before that, and is still over, keeps its tip: a scroll often ends just after the pointer arrives.
 		let under: EventTarget | null = null;
 		let waits = false;
 		const changes = new MutationObserver(() => owner && (read(owner) ? place(owner) : hide()));
@@ -101,13 +102,15 @@
 			if (node.matches(':popover-open')) node.hidePopover();
 		}
 
+		const waitOf = (from: HTMLElement) => (isHelp(from) ? HELP_MS : WAIT_MS);
+
 		function still() {
 			waits = true;
 			closedAt = -Infinity;
-			if (next && !byKeyboard) {
-				clearTimeout(timer);
-				next = null;
-			}
+			const from = next;
+			if (!from || byKeyboard) return;
+			clearTimeout(timer);
+			timer = setTimeout(() => (from.contains(document.elementFromPoint(pointer.x, pointer.y)) ? show(from) : (next = null)), waitOf(from));
 		}
 
 		function plan(from: HTMLElement) {
@@ -115,7 +118,7 @@
 			clearTimeout(timer);
 			next = from;
 			if (owner || performance.now() - closedAt < NEXT_MS) show(from);
-			else timer = setTimeout(() => show(from), isHelp(from) ? HELP_MS : WAIT_MS);
+			else timer = setTimeout(() => show(from), waitOf(from));
 		}
 
 		function leave() {
@@ -158,7 +161,13 @@
 		on('pointerover', (event) => {
 			under = event.target;
 			if (event.pointerType === 'touch' || event.buttons) return;
-			if (waits && event.clientX === pointer.x && event.clientY === pointer.y) return;
+			if (waits && event.clientX === pointer.x && event.clientY === pointer.y) {
+				if (next && ownerOf(event.target) !== next) {
+					clearTimeout(timer);
+					next = null;
+				}
+				return;
+			}
 			waits = false;
 			pointer = { x: event.clientX, y: event.clientY };
 			const from = ownerOf(event.target);
